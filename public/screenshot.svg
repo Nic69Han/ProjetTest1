@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="800" viewBox="0 0 1400 800">
+  <defs>
+    <linearGradient id="g" x1="0" x2="1">
+      <stop offset="0" stop-color="#3b82f6" />
+      <stop offset="1" stop-color="#06b6d4" />
+    </linearGradient>
+  </defs>
+  <rect width="100%" height="100%" rx="8" fill="#0f172a" />
+  <rect x="40" y="40" width="1320" height="720" rx="6" fill="#020617" opacity="0.45" />
+
+  <!-- Header bar -->
+  <rect x="60" y="64" width="1240" height="72" rx="6" fill="url(#g)" opacity="0.2" />
+  <circle cx="88" cy="100" r="8" fill="#ef4444" />
+  <circle cx="108" cy="100" r="8" fill="#f59e0b" />
+  <circle cx="128" cy="100" r="8" fill="#34d399" />
+
+  <!-- Left sidebar -->
+  <rect x="60" y="160" width="220" height="540" rx="6" fill="#071437" opacity="0.6" />
+  <g fill="#9aa8c3" font-family="Arial, Helvetica, sans-serif" font-size="18">
+    <text x="86" y="210">Dashboard</text>
+    <text x="86" y="250">Production</text>
+    <text x="86" y="290">Articles</text>
+    <text x="86" y="330">History</text>
+  </g>
+
+  <!-- Main cards -->
+  <rect x="310" y="160" width="960" height="220" rx="6" fill="#0b1220" opacity="0.6" />
+  <rect x="310" y="400" width="450" height="300" rx="6" fill="#071634" opacity="0.6" />
+  <rect x="780" y="400" width="490" height="300" rx="6" fill="#071634" opacity="0.6" />
+
+  <!-- OEE Gauge placeholder -->
+  <g transform="translate(1030,550)">
+    <circle cx="-250" cy="-50" r="110" fill="none" stroke="#0ea5e9" stroke-width="14" opacity="0.35"/>
+    <circle cx="-250" cy="-50" r="110" fill="none" stroke="#34d399" stroke-width="10" stroke-dasharray="250" stroke-dashoffset="10"/>
+    <text x="-275" y="-40" fill="#e6eef8" font-family="Arial" font-size="40" text-anchor="middle">OEE</text>
+    <text x="-250" y="6" fill="#e6eef8" font-family="Arial" font-size="34" text-anchor="middle">82%</text>
+  </g>
+
+  <g fill="#cbd5e1" font-family="Arial, Helvetica, sans-serif" font-size="20">
+    <text x="330" y="195">Production</text>
+    <text x="330" y="235" opacity="0.6">Line A — Status OK</text>
+    <text x="330" y="445">Overview</text>
+  </g>
+
+  <g fill="#94a3b8" font-family="Arial, Helvetica, sans-serif" font-size="18">
+    <text x="930" y="445">Shift: Morning</text>
+    <text x="930" y="475">Batch: 00123</text>
+    <text x="930" y="505">Good: 1234</text>
+    <text x="930" y="535">Rejected: 12</text>
+  </g>
+
+  <!-- Footer hint -->
+  <text x="60" y="784" fill="#94a3b8" font-family="Arial, Helvetica, sans-serif" font-size="14">Screenshot placeholder — replace with an actual app screenshot (public/screenshot.svg)</text>
+</svg>

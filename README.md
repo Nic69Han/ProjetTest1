@@ -71,3 +71,12 @@ export default defineConfig([
   },
 ])
 ```
+
+## Screenshot
+
+Below is a screenshot of the running application — replace the placeholder with a real screenshot if you have one.
+
+![App screenshot](public/screenshot.svg)
+
+_Note: If you prefer a PNG/JPG screenshot, add it to the `public/` folder and update the image path above._
+
