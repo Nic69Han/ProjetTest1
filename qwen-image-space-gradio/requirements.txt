@@ -1,0 +1,7 @@
+gradio==5.49.1
+requests
+pillow
+huggingface_hub
+torch
+torchvision
+torchaudio
