@@ -9,6 +9,12 @@ import com.linkgrabber.app.data.AppSettings
 import com.linkgrabber.app.data.DownloadEntity
 import com.linkgrabber.app.engine.FileCategory
 import com.linkgrabber.app.engine.PageAnalyzer
+import com.linkgrabber.app.engine.plugins.HeaderCodec
+import com.linkgrabber.app.engine.plugins.PluginContext
+import com.linkgrabber.app.engine.plugins.PluginRegistry
+import com.linkgrabber.app.engine.plugins.PluginResult
+import com.linkgrabber.app.engine.plugins.PluginStrings
+import com.linkgrabber.app.engine.plugins.SitePlugin
 import com.linkgrabber.app.util.UrlExtractor
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +42,10 @@ data class GrabItem(
     /** True while the page behind this link is being analysed. */
     val analyzing: Boolean = false,
     val note: String? = null,
+    /** Extra request headers required by the source (site module). */
+    val headers: Map<String, String> = emptyMap(),
+    /** False for items a site module lists but that cannot be downloaded (always unchecked). */
+    val downloadable: Boolean = true,
 )
 
 data class GrabPackage(val id: Long, val name: String, val items: List<GrabItem>, val userNamed: Boolean = false)
@@ -91,20 +101,91 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Resolves [item]; when it turns out to be a web page and deep analysis is on, expands it (see [analyzePage]). */
-    private fun resolve(item: GrabItem, allowDeep: Boolean = true) {
+    private fun resolve(item: GrabItem, allowDeep: Boolean = true, allowPlugin: Boolean = true) {
         viewModelScope.launch {
-            val r = gate.withPermit { c.resolver.resolve(item.url) }
             val settings = c.settings.current
+            var pluginNote: String? = null
+            if (allowPlugin) {
+                val plugin = PluginRegistry.find(item.url, settings.disabledPlugins)
+                if (plugin != null) {
+                    val out = runPlugin(item, plugin, settings)
+                    if (out == null) return@launch // handled by the module
+                    pluginNote = out
+                }
+            }
+            val r = gate.withPermit { c.resolver.resolve(item.url, item.headers) }
             val deep = allowDeep && settings.deepAnalysis && r.online && PageAnalyzer.isPageLike(r.mimeType, item.url)
             updateItem(item.id) {
                 it.copy(
                     fileName = r.fileName, size = r.size, mimeType = r.mimeType, resolving = deep,
                     online = r.online, acceptRanges = r.acceptRanges, error = r.error,
-                    analyzing = deep, note = null,
+                    analyzing = deep, note = pluginNote,
                     category = if (it.category == FileCategory.OTHER) FileCategory.classify(r.fileName, r.mimeType) else it.category,
                 )
             }
             if (deep) analyzePage(item, settings.crawlDepth)
+        }
+    }
+
+    /**
+     * Runs a site module on [item]. Returns null when the module handled the link (items added, or the link
+     * marked not downloadable); otherwise the note to show while falling back to the generic path.
+     */
+    private suspend fun runPlugin(item: GrabItem, plugin: SitePlugin, settings: AppSettings): String? {
+        updateItem(item.id) { it.copy(resolving = true, analyzing = true, note = null, error = null) }
+        _analyzing.update { it + 1 }
+        val ctx = PluginContext(c.client, settings.optionsOf(plugin.id), PluginStrings { id, args -> str(id, *args) })
+        val result = try {
+            plugin.resolve(item.url, ctx)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            PluginResult.Failed(e.message ?: e.javaClass.simpleName)
+        } finally {
+            _analyzing.update { it - 1 }
+        }
+        when (result) {
+            is PluginResult.Unsupported -> {
+                updateItem(item.id) {
+                    it.copy(resolving = false, analyzing = false, online = false, downloadable = false, checked = false, note = result.reason, error = null)
+                }
+                return null
+            }
+            is PluginResult.Failed -> return str(R.string.plugin_failed_fallback, plugin.displayName, result.error)
+            is PluginResult.Found -> {
+                if (result.items.isEmpty()) return str(R.string.plugin_failed_fallback, plugin.displayName, str(R.string.grabber_no_files_on_page))
+                val newItems = result.items.map { f ->
+                    val probe = f.downloadable && f.size < 0
+                    GrabItem(
+                        id = ++idGen, url = f.url, fileName = f.fileName, size = f.size, category = f.category,
+                        resolving = probe, online = f.downloadable && f.size >= 0, error = f.error, note = f.note,
+                        headers = f.headers, downloadable = f.downloadable, checked = f.downloadable,
+                    )
+                }
+                val origin = _packages.value.firstOrNull { p -> p.items.any { it.id == item.id } }
+                val name = if (origin?.userNamed == true) origin.name else result.title.ifBlank { plugin.displayName }
+                _packages.update { l ->
+                    l.map { p -> p.copy(items = p.items.filter { it.id != item.id }) }.filter { it.items.isNotEmpty() } +
+                        GrabPackage(++idGen, name, newItems, userNamed = origin?.userNamed == true)
+                }
+                messages.tryEmit(str(R.string.grabber_added, newItems.size))
+                result.note?.let { messages.tryEmit(it) }
+                newItems.filter { it.resolving }.forEach { probeItem(it) }
+                return null
+            }
+        }
+    }
+
+    /** Size / online check of a module-provided item; keeps the module's file name. */
+    private fun probeItem(item: GrabItem) {
+        viewModelScope.launch {
+            val r = gate.withPermit { c.resolver.resolve(item.url, item.headers) }
+            updateItem(item.id) {
+                it.copy(
+                    size = r.size, mimeType = r.mimeType, resolving = false, online = r.online,
+                    acceptRanges = r.acceptRanges, error = r.error,
+                )
+            }
         }
     }
 
@@ -142,17 +223,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 GrabPackage(++idGen, name, newItems, userNamed = origin?.userNamed == true)
         }
         messages.tryEmit(str(R.string.grabber_added, newItems.size))
-        newItems.forEach { resolve(it, allowDeep = false) }
+        newItems.forEach { resolve(it, allowDeep = false, allowPlugin = false) }
     }
 
-    fun setChecked(itemId: Long, checked: Boolean) = updateItem(itemId) { it.copy(checked = checked) }
+    fun setChecked(itemId: Long, checked: Boolean) = updateItem(itemId) { it.copy(checked = checked && it.downloadable) }
 
     /** Checks / unchecks every item of the package whose category is in [categories] (all when empty). */
     fun setCheckedMany(packageId: Long, categories: Set<FileCategory>, checked: Boolean) {
         _packages.update { l ->
             l.map { p ->
                 if (p.id != packageId) p
-                else p.copy(items = p.items.map { if (categories.isEmpty() || it.category in categories) it.copy(checked = checked) else it })
+                else p.copy(items = p.items.map { if (categories.isEmpty() || it.category in categories) it.copy(checked = checked && it.downloadable) else it })
             }
         }
     }
@@ -184,10 +265,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun start(packageId: Long?) {
         val targets = _packages.value.filter { packageId == null || it.id == packageId }
         val entities = targets.flatMap { p ->
-            p.items.filter { it.checked && it.online && !it.resolving }.map {
+            p.items.filter { it.checked && it.downloadable && it.online && !it.resolving }.map {
                 DownloadEntity(
                     packageName = p.name, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
-                    totalBytes = it.size, acceptRanges = it.acceptRanges,
+                    totalBytes = it.size, acceptRanges = it.acceptRanges, headers = HeaderCodec.encode(it.headers),
                 )
             }
         }
@@ -213,6 +294,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun startAll() = c.engine.startAll()
     fun stopAll() = c.engine.stopAll()
     fun clearCompleted() = c.engine.clearCompleted()
+
+    fun setPluginEnabled(id: String, enabled: Boolean) =
+        updateSettings { it.copy(disabledPlugins = if (enabled) it.disabledPlugins - id else it.disabledPlugins + id) }
+
+    fun setPluginOption(pluginId: String, key: String, value: String) =
+        updateSettings { it.copy(pluginOptions = it.pluginOptions + ("$pluginId.$key" to value.trim())) }
 
     fun updateSettings(f: (AppSettings) -> AppSettings) = c.settings.update(f)
 

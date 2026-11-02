@@ -83,4 +83,25 @@
     <string name="settings_deep_analysis_desc">When a link points to a web page, look for the files it contains (videos, audio, images, archives, documents).</string>
     <string name="settings_crawl_depth">Crawl depth: %1$d</string>
     <string name="settings_crawl_depth_desc">0 = only the pasted page. 1–2 = also analyze pages linked from the same site (50 pages max).</string>
+    <string name="settings_site_modules">Site modules</string>
+    <string name="settings_site_modules_desc">Per-site modules resolve links of a specific website before the generic analysis.</string>
+    <string name="grabber_not_downloadable">Not downloadable</string>
+    <string name="plugin_failed_fallback">%1$s module failed (%2$s); using generic analysis.</string>
+    <string name="plugin_soundcloud_desc">Tracks, sets and track pages. Only downloads the artist has enabled.</string>
+    <string name="plugin_soundcloud_client_id">SoundCloud client ID (optional)</string>
+    <string name="plugin_soundcloud_client_id_hint">Leave empty to detect it automatically.</string>
+    <string name="plugin_soundcloud_not_downloadable">The artist has not enabled downloads for this track</string>
+    <string name="plugin_soundcloud_page_unsupported">This SoundCloud page type is not supported. Use a track, set or tracks-page link.</string>
+    <string name="plugin_soundcloud_no_client_id">Could not detect a SoundCloud client ID. You can enter one in the module settings.</string>
+    <string name="plugin_soundcloud_client_rejected">SoundCloud rejected the client ID set in the module settings.</string>
+    <string name="plugin_soundcloud_http">SoundCloud returned HTTP %1$d</string>
+    <string name="plugin_soundcloud_download_failed">Download link unavailable (HTTP %1$d)</string>
+    <string name="plugin_soundcloud_empty">No tracks found</string>
+    <string name="plugin_soundcloud_truncated">Only the first %1$d tracks were loaded.</string>
+    <string name="plugin_youtube_desc">Not supported: explains why only.</string>
+    <string name="plugin_youtube_unsupported">YouTube does not allow downloading videos through third-party apps. Use YouTube Premium offline mode in the YouTube app.</string>
+    <string name="plugin_soundcloud_token">SoundCloud OAuth token (optional)</string>
+    <string name="plugin_soundcloud_token_hint">Your own account token. SoundCloud usually requires a signed-in account to fetch the original file.</string>
+    <string name="plugin_soundcloud_login_required">SoundCloud requires a signed-in account to download this track. Set your OAuth token in the module settings.</string>
+    <string name="plugin_soundcloud_token_rejected">SoundCloud rejected the OAuth token (or this download is restricted).</string>
 </resources>

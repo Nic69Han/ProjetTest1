@@ -3,6 +3,7 @@ package com.linkgrabber.app
 import android.app.Application
 import androidx.room.Room
 import com.linkgrabber.app.data.AppDatabase
+import com.linkgrabber.app.data.MIGRATION_1_2
 import com.linkgrabber.app.data.SettingsRepository
 import com.linkgrabber.app.engine.DeepAnalyzer
 import com.linkgrabber.app.engine.DownloadEngine
@@ -15,7 +16,7 @@ import java.util.concurrent.TimeUnit
 
 class AppContainer(app: Application) {
     val settings = SettingsRepository(app)
-    val db: AppDatabase = Room.databaseBuilder(app, AppDatabase::class.java, "linkgrabber.db").build()
+    val db: AppDatabase = Room.databaseBuilder(app, AppDatabase::class.java, "linkgrabber.db").addMigrations(MIGRATION_1_2).build()
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)

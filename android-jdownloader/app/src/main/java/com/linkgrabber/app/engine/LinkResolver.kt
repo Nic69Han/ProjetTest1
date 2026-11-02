@@ -22,7 +22,7 @@ const val USER_AGENT = "LinkGrabber/1.0 (Android)"
 
 class LinkResolver(private val client: OkHttpClient) {
 
-    suspend fun resolve(url: String): ResolvedLink = withContext(Dispatchers.IO) {
+    suspend fun resolve(url: String, headers: Map<String, String> = emptyMap()): ResolvedLink = withContext(Dispatchers.IO) {
         val fallbackName = FileNames.fromUrl(url)
         try {
             var name = fallbackName
@@ -36,7 +36,7 @@ class LinkResolver(private val client: OkHttpClient) {
 
             // 1) HEAD
             runCatching {
-                client.newCall(request(url).head().build()).execute().use { r ->
+                client.newCall(request(url, headers).head().build()).execute().use { r ->
                     if (r.isSuccessful) {
                         ok = true
                         hasCd = r.header("Content-Disposition") != null
@@ -51,7 +51,7 @@ class LinkResolver(private val client: OkHttpClient) {
             // 2) Range probe: gives size + real range support (also when HEAD is refused or incomplete).
             if (!ok || size < 0 || !ranges) {
                 runCatching {
-                    client.newCall(request(url).header("Range", "bytes=0-0").get().build()).execute().use { r ->
+                    client.newCall(request(url, headers).header("Range", "bytes=0-0").get().build()).execute().use { r ->
                         val p = probe(r)
                         if (p == null) {
                             if (!ok) error = "HTTP ${r.code}"
@@ -88,5 +88,6 @@ class LinkResolver(private val client: OkHttpClient) {
     private fun cleanMime(ct: String?): String? =
         ct?.substringBefore(';')?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
 
-    private fun request(url: String) = Request.Builder().url(url).header("User-Agent", USER_AGENT)
+    private fun request(url: String, headers: Map<String, String>) =
+        Request.Builder().url(url).header("User-Agent", USER_AGENT).apply { headers.forEach { (k, v) -> header(k, v) } }
 }

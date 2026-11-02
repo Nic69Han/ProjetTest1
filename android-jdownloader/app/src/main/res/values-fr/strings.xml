@@ -83,4 +83,25 @@
     <string name="settings_deep_analysis_desc">Quand un lien pointe vers une page web, recherche les fichiers qu\'elle contient (vidéos, audio, images, archives, documents).</string>
     <string name="settings_crawl_depth">Profondeur d\'exploration : %1$d</string>
     <string name="settings_crawl_depth_desc">0 = uniquement la page collée. 1–2 = analyse aussi les pages liées du même site (50 pages max).</string>
+    <string name="settings_site_modules">Modules par site</string>
+    <string name="settings_site_modules_desc">Des modules propres à un site résolvent ses liens avant l\'analyse générique.</string>
+    <string name="grabber_not_downloadable">Non téléchargeable</string>
+    <string name="plugin_failed_fallback">Le module %1$s a échoué (%2$s) ; analyse générique utilisée.</string>
+    <string name="plugin_soundcloud_desc">Titres, sets et pages de titres. Uniquement les téléchargements activés par l\'artiste.</string>
+    <string name="plugin_soundcloud_client_id">Client ID SoundCloud (facultatif)</string>
+    <string name="plugin_soundcloud_client_id_hint">Laissez vide pour une détection automatique.</string>
+    <string name="plugin_soundcloud_not_downloadable">L\'artiste n\'a pas activé le téléchargement pour ce titre</string>
+    <string name="plugin_soundcloud_page_unsupported">Ce type de page SoundCloud n\'est pas pris en charge. Utilisez un lien de titre, de set ou de page de titres.</string>
+    <string name="plugin_soundcloud_no_client_id">Impossible de détecter un client ID SoundCloud. Vous pouvez en saisir un dans les réglages du module.</string>
+    <string name="plugin_soundcloud_client_rejected">SoundCloud a refusé le client ID saisi dans les réglages du module.</string>
+    <string name="plugin_soundcloud_http">SoundCloud a répondu HTTP %1$d</string>
+    <string name="plugin_soundcloud_download_failed">Lien de téléchargement indisponible (HTTP %1$d)</string>
+    <string name="plugin_soundcloud_empty">Aucun titre trouvé</string>
+    <string name="plugin_soundcloud_truncated">Seuls les %1$d premiers titres ont été chargés.</string>
+    <string name="plugin_youtube_desc">Non pris en charge : explique seulement pourquoi.</string>
+    <string name="plugin_youtube_unsupported">YouTube n\'autorise pas le téléchargement de vidéos via des applications tierces. Utilisez le mode hors connexion de YouTube Premium dans l\'application YouTube.</string>
+    <string name="plugin_soundcloud_token">Jeton OAuth SoundCloud (facultatif)</string>
+    <string name="plugin_soundcloud_token_hint">Le jeton de votre propre compte. SoundCloud exige en général un compte connecté pour récupérer le fichier original.</string>
+    <string name="plugin_soundcloud_login_required">SoundCloud exige un compte connecté pour télécharger ce titre. Renseignez votre jeton OAuth dans les réglages du module.</string>
+    <string name="plugin_soundcloud_token_rejected">SoundCloud a refusé le jeton OAuth (ou ce téléchargement est restreint).</string>
 </resources>

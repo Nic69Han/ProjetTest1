@@ -336,6 +336,7 @@ class DownloadEngine(
         if (range.end >= 0 && pos0 > range.end) return
 
         val rb = Request.Builder().url(item.url).header("User-Agent", USER_AGENT)
+        com.linkgrabber.app.engine.plugins.HeaderCodec.decode(item.headers).forEach { (k, v) -> rb.header(k, v) }
         val useRange = item.acceptRanges && item.totalBytes > 0
         if (useRange) rb.header("Range", "bytes=$pos0-${range.end}")
         val call = client.newCall(rb.build())

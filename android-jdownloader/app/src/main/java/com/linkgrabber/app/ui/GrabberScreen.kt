@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
@@ -240,9 +241,10 @@ private fun categoryIcon(c: FileCategory): ImageVector = when (c) {
 @Composable
 private fun GrabRow(item: GrabItem, vm: MainViewModel) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = item.checked, onCheckedChange = { vm.setChecked(item.id, it) })
+        Checkbox(checked = item.checked, enabled = item.downloadable, onCheckedChange = { vm.setChecked(item.id, it) })
         when {
             item.resolving -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            !item.downloadable -> Icon(Icons.Filled.Block, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
             item.online -> Icon(categoryIcon(item.category), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
             else -> Icon(Icons.Filled.Error, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
         }
@@ -252,6 +254,7 @@ private fun GrabRow(item: GrabItem, vm: MainViewModel) {
             val sub = when {
                 item.analyzing -> stringResource(R.string.grabber_analyzing)
                 item.resolving -> stringResource(R.string.grabber_resolving)
+                !item.downloadable -> stringResource(R.string.grabber_not_downloadable)
                 item.online -> stringResource(categoryLabel(item.category)) + " · " +
                     (if (item.size >= 0) Format.size(item.size) else stringResource(R.string.grabber_unknown_size))
                 else -> stringResource(R.string.grabber_offline) + (item.error?.let { " ($it)" } ?: "")
@@ -262,7 +265,7 @@ private fun GrabRow(item: GrabItem, vm: MainViewModel) {
             }
             Text(item.url, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (!item.resolving && !item.online) {
+        if (!item.resolving && !item.online && item.downloadable) {
             IconButton(onClick = { vm.retryResolve(item.id) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.action_retry)) }
         }
         IconButton(onClick = { vm.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete)) }
