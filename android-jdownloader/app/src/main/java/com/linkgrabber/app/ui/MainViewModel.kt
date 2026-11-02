@@ -1,0 +1,155 @@
+package com.linkgrabber.app.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.linkgrabber.app.LinkGrabberApp
+import com.linkgrabber.app.R
+import com.linkgrabber.app.data.AppSettings
+import com.linkgrabber.app.data.DownloadEntity
+import com.linkgrabber.app.util.UrlExtractor
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+data class GrabItem(
+    val id: Long,
+    val url: String,
+    val fileName: String,
+    val size: Long = -1,
+    val mimeType: String? = null,
+    val resolving: Boolean = true,
+    val online: Boolean = false,
+    val acceptRanges: Boolean = false,
+    val error: String? = null,
+)
+
+data class GrabPackage(val id: Long, val name: String, val items: List<GrabItem>)
+
+enum class Tab { GRABBER, DOWNLOADS, SETTINGS }
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val c = (app as LinkGrabberApp).container
+
+    val downloads: StateFlow<List<DownloadEntity>> =
+        c.db.downloadDao().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val speeds = c.engine.speeds
+    val waitingNetwork = c.engine.waitingForNetwork
+    val settings: StateFlow<AppSettings> = c.settings.flow
+
+    private val _packages = MutableStateFlow<List<GrabPackage>>(emptyList())
+    val packages: StateFlow<List<GrabPackage>> = _packages.asStateFlow()
+
+    private val _tab = MutableStateFlow(Tab.GRABBER)
+    val tab: StateFlow<Tab> = _tab.asStateFlow()
+
+    /** One-shot user messages (snackbar). */
+    val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    private var idGen = 0L
+    private var pkgCounter = 0
+    private val gate = Semaphore(4)
+
+    fun selectTab(t: Tab) { _tab.value = t }
+
+    /** Extracts URLs from [text] and adds the new ones as a package. Returns the number of links added. */
+    fun addText(text: String, packageName: String?): Int {
+        val urls = UrlExtractor.extract(text)
+        val known = _packages.value.flatMap { p -> p.items.map { it.url } }.toSet()
+        val fresh = urls.filter { it !in known }
+        if (fresh.isEmpty()) {
+            messages.tryEmit(str(if (urls.isEmpty()) R.string.grabber_no_links else R.string.grabber_all_known))
+            return 0
+        }
+        val items = fresh.map { u ->
+            GrabItem(id = ++idGen, url = u, fileName = com.linkgrabber.app.util.FileNames.fromUrl(u))
+        }
+        val name = packageName?.trim().orEmpty().ifBlank { str(R.string.grabber_package_default, ++pkgCounter) }
+        _packages.update { it + GrabPackage(++idGen, name, items) }
+        messages.tryEmit(str(R.string.grabber_added, items.size))
+        items.forEach { resolve(it) }
+        return items.size
+    }
+
+    private fun resolve(item: GrabItem) {
+        viewModelScope.launch {
+            gate.withPermit {
+                val r = c.resolver.resolve(item.url)
+                updateItem(item.id) {
+                    it.copy(
+                        fileName = r.fileName, size = r.size, mimeType = r.mimeType, resolving = false,
+                        online = r.online, acceptRanges = r.acceptRanges, error = r.error,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updateItem(id: Long, f: (GrabItem) -> GrabItem) {
+        _packages.update { pkgs -> pkgs.map { p -> p.copy(items = p.items.map { if (it.id == id) f(it) else it }) } }
+    }
+
+    fun renamePackage(id: Long, name: String) {
+        if (name.isBlank()) return
+        _packages.update { l -> l.map { if (it.id == id) it.copy(name = name.trim()) else it } }
+    }
+
+    fun removeItem(id: Long) {
+        _packages.update { l -> l.map { p -> p.copy(items = p.items.filter { it.id != id }) }.filter { it.items.isNotEmpty() } }
+    }
+
+    fun removePackage(id: Long) { _packages.update { l -> l.filter { it.id != id } } }
+
+    fun clearGrabber() { _packages.value = emptyList() }
+
+    fun retryResolve(id: Long) {
+        val item = _packages.value.flatMap { it.items }.firstOrNull { it.id == id } ?: return
+        updateItem(id) { it.copy(resolving = true, error = null) }
+        resolve(item)
+    }
+
+    /** Moves the online links of a package (or of every package when [packageId] is null) to the download list. */
+    fun start(packageId: Long?) {
+        val targets = _packages.value.filter { packageId == null || it.id == packageId }
+        val entities = targets.flatMap { p ->
+            p.items.filter { it.online && !it.resolving }.map {
+                DownloadEntity(
+                    packageName = p.name, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
+                    totalBytes = it.size, acceptRanges = it.acceptRanges,
+                )
+            }
+        }
+        if (entities.isEmpty()) { messages.tryEmit(str(R.string.grabber_nothing_to_start)); return }
+        val startedUrls = entities.map { it.url }.toSet()
+        viewModelScope.launch {
+            c.db.downloadDao().insertAll(entities)
+            c.engine.kick()
+        }
+        _packages.update { l ->
+            l.map { p -> if (targets.any { it.id == p.id }) p.copy(items = p.items.filter { it.url !in startedUrls }) else p }
+                .filter { it.items.isNotEmpty() }
+        }
+        _tab.value = Tab.DOWNLOADS
+    }
+
+    // ---- downloads
+    fun pause(id: Long) = c.engine.pause(id)
+    fun resume(id: Long) = c.engine.resume(id)
+    fun cancel(id: Long) = c.engine.cancel(id)
+    fun retry(id: Long) = c.engine.retry(id)
+    fun delete(id: Long, deleteFile: Boolean) = c.engine.delete(id, deleteFile)
+    fun startAll() = c.engine.startAll()
+    fun stopAll() = c.engine.stopAll()
+    fun clearCompleted() = c.engine.clearCompleted()
+
+    fun updateSettings(f: (AppSettings) -> AppSettings) = c.settings.update(f)
+
+    private fun str(id: Int, vararg a: Any) = getApplication<Application>().getString(id, *a)
+}

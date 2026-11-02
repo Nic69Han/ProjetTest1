@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LinkGrabber</string>
+    <string name="tab_grabber">LinkGrabber</string>
+    <string name="tab_downloads">Téléchargements</string>
+    <string name="tab_settings">Réglages</string>
+
+    <string name="grabber_hint">Collez des liens ou un texte contenant des liens</string>
+    <string name="grabber_package_name_hint">Nom du paquet (facultatif)</string>
+    <string name="grabber_add">Ajouter les liens</string>
+    <string name="grabber_paste_clipboard">Coller le presse-papiers</string>
+    <string name="grabber_clipboard_empty">Le presse-papiers est vide</string>
+    <string name="grabber_no_links">Aucun lien trouvé dans ce texte</string>
+    <string name="grabber_all_known">Ces liens sont déjà dans la liste</string>
+    <string name="grabber_added">%1$d lien(s) ajouté(s)</string>
+    <string name="grabber_empty">Aucun lien pour l\'instant. Collez des URL ci-dessus, copiez-en puis touchez « Coller le presse-papiers », ou partagez un lien vers cette application depuis votre navigateur.</string>
+    <string name="grabber_start_package">Démarrer le paquet</string>
+    <string name="grabber_start_all">Démarrer tous les paquets</string>
+    <string name="grabber_nothing_to_start">Aucun lien en ligne à démarrer</string>
+    <string name="grabber_clear">Vider la liste</string>
+    <string name="grabber_rename_package">Renommer le paquet</string>
+    <string name="grabber_package_default">Paquet %1$d</string>
+    <string name="grabber_package_summary">%1$d fichier(s) · %2$s</string>
+    <string name="grabber_resolving">Vérification du lien…</string>
+    <string name="grabber_offline">Hors ligne</string>
+    <string name="grabber_unknown_size">Taille inconnue</string>
+
+    <string name="dl_empty">Aucun téléchargement. Ajoutez des liens dans l\'onglet LinkGrabber puis démarrez-les.</string>
+    <string name="dl_start_all">Tout démarrer</string>
+    <string name="dl_stop_all">Tout arrêter</string>
+    <string name="dl_clear_completed">Effacer les terminés</string>
+    <string name="dl_summary">%1$d actif(s) · %2$d au total · %3$s</string>
+    <string name="dl_waiting_network">En attente d\'un réseau autorisé (Wi‑Fi uniquement)…</string>
+    <string name="dl_chunks">%1$d segments</string>
+    <string name="dl_delete_title">Retirer le téléchargement ?</string>
+    <string name="dl_delete_file">Supprimer aussi le fichier téléchargé</string>
+    <string name="dl_open_failed">Aucune application ne peut ouvrir ce fichier</string>
+
+    <string name="status_queued">En attente</string>
+    <string name="status_downloading">Téléchargement</string>
+    <string name="status_finishing">Enregistrement…</string>
+    <string name="status_paused">En pause</string>
+    <string name="status_completed">Terminé</string>
+    <string name="status_failed">Échec</string>
+    <string name="status_canceled">Annulé</string>
+
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Reprendre</string>
+    <string name="action_cancel">Annuler le téléchargement</string>
+    <string name="action_retry">Réessayer</string>
+    <string name="action_delete">Supprimer</string>
+    <string name="action_open">Ouvrir</string>
+    <string name="action_share">Partager</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Annuler</string>
+
+    <string name="settings_max_parallel">Téléchargements simultanés max : %1$d</string>
+    <string name="settings_chunks">Segments par téléchargement : %1$d</string>
+    <string name="settings_chunks_desc">Utilisé uniquement si le serveur accepte les requêtes par plage.</string>
+    <string name="settings_wifi_only">Wi‑Fi uniquement</string>
+    <string name="settings_wifi_only_desc">Met les téléchargements en attente hors Wi‑Fi ou Ethernet.</string>
+    <string name="settings_speed_limit">Limite de vitesse (Ko/s, 0 = illimitée)</string>
+    <string name="settings_auto_extract">Extraire automatiquement les ZIP</string>
+    <string name="settings_auto_extract_desc">Extrait les fichiers .zip dans un dossier une fois téléchargés.</string>
+
+    <string name="notif_channel">Téléchargements</string>
+    <string name="notif_text">%1$d actif(s), %2$d en attente · %3$s</string>
+    <string name="notif_waiting">En attente du Wi‑Fi…</string>
+    <string name="notif_stop_all">Tout arrêter</string>
+</resources>
