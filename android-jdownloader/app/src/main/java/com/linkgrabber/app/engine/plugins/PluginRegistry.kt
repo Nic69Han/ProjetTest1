@@ -3,16 +3,20 @@ package com.linkgrabber.app.engine.plugins
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 object PluginRegistry {
-    /** Add new site modules here. */
+    /** Add new site modules here. Order matters: the first enabled module that matches a URL wins. */
     val plugins: List<SitePlugin> = listOf(
+        YtDlpPlugin(),
         SoundCloudPlugin(),
-        YouTubePlugin(),
     )
 
     fun find(url: String, disabled: Set<String>): SitePlugin? {
         val http = url.toHttpUrlOrNull() ?: return null
         return plugins.firstOrNull { it.id !in disabled && it.matches(http) }
     }
+
+    /** Enabled modules that may also be tried on arbitrary web pages. */
+    fun genericPageModule(disabled: Set<String>): SitePlugin? =
+        plugins.firstOrNull { it.id !in disabled && it.triesGenericPages }
 }
 
 /** Extra request headers are stored in the database as "Name: value" lines. */

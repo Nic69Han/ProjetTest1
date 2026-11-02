@@ -3,6 +3,14 @@
 package com.linkgrabber.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import com.linkgrabber.app.engine.MediaProgress
+import com.linkgrabber.app.engine.media.MediaPhase
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -54,6 +62,7 @@ fun DownloadsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val list by vm.downloads.collectAsStateWithLifecycle()
     val speeds by vm.speeds.collectAsStateWithLifecycle()
     val waiting by vm.waitingNetwork.collectAsStateWithLifecycle()
+    val mediaProgress by vm.mediaProgress.collectAsStateWithLifecycle()
     var toDelete by remember { mutableStateOf<DownloadEntity?>(null) }
     val totalSpeed = speeds.values.sum()
 
@@ -101,7 +110,7 @@ fun DownloadsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier.padding(top = 8.dp))
                 }
                 items(items, key = { it.id }) { d ->
-                    DownloadRow(d, speeds[d.id] ?: 0L, vm) { toDelete = d }
+                    DownloadRow(d, speeds[d.id] ?: 0L, mediaProgress[d.id], vm) { toDelete = d }
                 }
             }
         }
@@ -130,13 +139,27 @@ fun DownloadsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DownloadRow(d: DownloadEntity, speed: Long, vm: MainViewModel, onDelete: () -> Unit) {
+private fun DownloadRow(d: DownloadEntity, speed: Long, mp: MediaProgress?, vm: MainViewModel, onDelete: () -> Unit) {
     val ctx = LocalContext.current
     val active = d.status == DownloadStatus.DOWNLOADING
-    val frac = if (d.totalBytes > 0) (d.downloadedBytes.toFloat() / d.totalBytes).coerceIn(0f, 1f) else 0f
+    val frac = when {
+        d.isMedia && mp != null -> mp.fraction
+        d.totalBytes > 0 -> (d.downloadedBytes.toFloat() / d.totalBytes).coerceIn(0f, 1f)
+        else -> 0f
+    }
+    val determinate = if (d.isMedia) mp != null && mp.fraction > 0f else d.totalBytes > 0
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(12.dp)) {
-            Text(d.fileName, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (d.isMedia && d.thumbnailUrl != null) {
+                    AsyncImage(
+                        model = d.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.width(64.dp).height(36.dp).clip(RoundedCornerShape(4.dp)),
+                    )
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+                }
+                Text(d.fileName, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            }
             Row(Modifier.padding(top = 2.dp)) {
                 Text(
                     statusLabel(d.status), style = MaterialTheme.typography.labelMedium,
@@ -151,7 +174,7 @@ private fun DownloadRow(d: DownloadEntity, speed: Long, vm: MainViewModel, onDel
                 }
             }
             if (d.status != DownloadStatus.COMPLETED) {
-                if (d.totalBytes > 0 && d.status != DownloadStatus.FINISHING) {
+                if (determinate && d.status != DownloadStatus.FINISHING) {
                     LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                 } else if (active || d.status == DownloadStatus.FINISHING) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
@@ -159,7 +182,14 @@ private fun DownloadRow(d: DownloadEntity, speed: Long, vm: MainViewModel, onDel
             }
             val info = buildString {
                 if (d.status == DownloadStatus.COMPLETED) append(Format.size(d.totalBytes))
-                else {
+                else if (d.isMedia) {
+                    if (active && mp != null) {
+                        if (mp.phase != MediaPhase.DOWNLOADING) append(phaseLabel(mp.phase)).append("  ·  ")
+                        append("${(frac * 100).toInt()}%")
+                        if (speed > 0) append("  ·  ").append(Format.speed(speed))
+                        if (mp.etaSec >= 0 && mp.phase == MediaPhase.DOWNLOADING) append("  ·  ETA ").append(Format.duration(mp.etaSec))
+                    } else if (d.downloadedBytes > 0) append(Format.size(d.downloadedBytes))
+                } else {
                     append(Format.size(d.downloadedBytes))
                     if (d.totalBytes > 0) append(" / ").append(Format.size(d.totalBytes)).append(" (${(frac * 100).toInt()}%)")
                     if (active && speed > 0) {

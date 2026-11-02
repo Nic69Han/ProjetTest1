@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.room.Room
 import com.linkgrabber.app.data.AppDatabase
 import com.linkgrabber.app.data.MIGRATION_1_2
+import com.linkgrabber.app.data.MIGRATION_2_3
+import com.linkgrabber.app.engine.media.YtDlpManager
 import com.linkgrabber.app.data.SettingsRepository
 import com.linkgrabber.app.engine.DeepAnalyzer
 import com.linkgrabber.app.engine.DownloadEngine
@@ -16,7 +18,7 @@ import java.util.concurrent.TimeUnit
 
 class AppContainer(app: Application) {
     val settings = SettingsRepository(app)
-    val db: AppDatabase = Room.databaseBuilder(app, AppDatabase::class.java, "linkgrabber.db").addMigrations(MIGRATION_1_2).build()
+    val db: AppDatabase = Room.databaseBuilder(app, AppDatabase::class.java, "linkgrabber.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -27,7 +29,8 @@ class AppContainer(app: Application) {
     val network = NetworkMonitor(app)
     val resolver = LinkResolver(client)
     val analyzer = PageFetcher(client).let { f -> DeepAnalyzer({ f.fetch(it) }) }
-    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network)
+    val ytdlp = YtDlpManager(app, settings)
+    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp)
 }
 
 class LinkGrabberApp : Application() {
@@ -38,5 +41,9 @@ class LinkGrabberApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.engine.start()
+        // Extracts python / yt-dlp / ffmpeg on first run: off the main thread; failures are reported to the UI.
+        container.ytdlp.initAsync(onReady = {
+            container.ytdlp.maybeAutoUpdate { container.network.isAllowed(container.settings.current.wifiOnly) }
+        })
     }
 }

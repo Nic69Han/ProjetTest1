@@ -1,6 +1,9 @@
 package com.linkgrabber.app.data
 
 import android.content.Context
+import com.linkgrabber.app.engine.media.DefaultAudioFormat
+import com.linkgrabber.app.engine.media.MediaOptions
+import com.linkgrabber.app.engine.media.MediaPreset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,7 +20,30 @@ data class AppSettings(
     val disabledPlugins: Set<String> = emptySet(),
     /** Module options, keyed "<plugin id>.<option key>". */
     val pluginOptions: Map<String, String> = emptyMap(),
+    // ---- media (yt-dlp)
+    /** Try yt-dlp on any web page that is not a direct file (after the direct-file check). */
+    val ytdlpOtherSites: Boolean = true,
+    /** Default media mode: false = video, true = audio. */
+    val mediaAudioDefault: Boolean = false,
+    val mediaAudioFormat: DefaultAudioFormat = DefaultAudioFormat.MP3,
+    /** 0 = best available. */
+    val mediaMaxHeight: Int = 0,
+    val mediaEmbedMetadata: Boolean = true,
+    val mediaSubtitles: Boolean = false,
+    val mediaSubtitleLangs: String = "en",
+    val mediaSponsorBlock: Boolean = false,
+    val mediaUseAria2c: Boolean = false,
+    val ytdlpAutoUpdate: Boolean = false,
 ) {
+    /** Preset a new media item starts with. */
+    val defaultPreset: MediaPreset
+        get() = if (mediaAudioDefault) mediaAudioFormat.preset else MediaPreset.forHeight(mediaMaxHeight)
+
+    fun defaultMediaOptions() = MediaOptions(
+        preset = defaultPreset, embedMetadata = mediaEmbedMetadata, subtitles = mediaSubtitles,
+        subtitleLangs = mediaSubtitleLangs.ifBlank { "en" }, sponsorBlock = mediaSponsorBlock,
+    )
+
     fun pluginEnabled(id: String) = id !in disabledPlugins
     /** Options of one module with the "<id>." prefix removed. */
     fun optionsOf(id: String): Map<String, String> =
@@ -40,9 +66,20 @@ class SettingsRepository(context: Context) {
         autoExtractZip = prefs.getBoolean("autoExtractZip", false),
         deepAnalysis = prefs.getBoolean("deepAnalysis", true),
         crawlDepth = prefs.getInt("crawlDepth", 0).coerceIn(0, 2),
-        disabledPlugins = prefs.getStringSet("disabledPlugins", emptySet())?.toSet().orEmpty(),
+        // SoundCloud's own module is superseded by yt-dlp: off until the user switches it on.
+        disabledPlugins = prefs.getStringSet("disabledPlugins", setOf("soundcloud"))?.toSet().orEmpty(),
         pluginOptions = prefs.all.filterKeys { it.startsWith(OPT_PREFIX) }
             .mapNotNull { (k, v) -> (v as? String)?.let { k.removePrefix(OPT_PREFIX) to it } }.toMap(),
+        ytdlpOtherSites = prefs.getBoolean("ytdlpOtherSites", true),
+        mediaAudioDefault = prefs.getBoolean("mediaAudioDefault", false),
+        mediaAudioFormat = DefaultAudioFormat.parse(prefs.getString("mediaAudioFormat", null)),
+        mediaMaxHeight = prefs.getInt("mediaMaxHeight", 0).coerceAtLeast(0),
+        mediaEmbedMetadata = prefs.getBoolean("mediaEmbedMetadata", true),
+        mediaSubtitles = prefs.getBoolean("mediaSubtitles", false),
+        mediaSubtitleLangs = prefs.getString("mediaSubtitleLangs", "en") ?: "en",
+        mediaSponsorBlock = prefs.getBoolean("mediaSponsorBlock", false),
+        mediaUseAria2c = prefs.getBoolean("mediaUseAria2c", false),
+        ytdlpAutoUpdate = prefs.getBoolean("ytdlpAutoUpdate", false),
     )
 
     fun update(block: (AppSettings) -> AppSettings) {
@@ -58,6 +95,16 @@ class SettingsRepository(context: Context) {
             .putBoolean("autoExtractZip", n.autoExtractZip)
             .putBoolean("deepAnalysis", n.deepAnalysis)
             .putInt("crawlDepth", n.crawlDepth.coerceIn(0, 2))
+            .putBoolean("ytdlpOtherSites", n.ytdlpOtherSites)
+            .putBoolean("mediaAudioDefault", n.mediaAudioDefault)
+            .putString("mediaAudioFormat", n.mediaAudioFormat.name)
+            .putInt("mediaMaxHeight", n.mediaMaxHeight.coerceAtLeast(0))
+            .putBoolean("mediaEmbedMetadata", n.mediaEmbedMetadata)
+            .putBoolean("mediaSubtitles", n.mediaSubtitles)
+            .putString("mediaSubtitleLangs", n.mediaSubtitleLangs)
+            .putBoolean("mediaSponsorBlock", n.mediaSponsorBlock)
+            .putBoolean("mediaUseAria2c", n.mediaUseAria2c)
+            .putBoolean("ytdlpAutoUpdate", n.ytdlpAutoUpdate)
         ed.apply()
         _flow.value = load()
     }

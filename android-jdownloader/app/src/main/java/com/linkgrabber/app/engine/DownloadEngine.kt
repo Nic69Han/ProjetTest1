@@ -6,6 +6,17 @@ import androidx.core.content.ContextCompat
 import com.linkgrabber.app.data.DownloadDao
 import com.linkgrabber.app.data.DownloadEntity
 import com.linkgrabber.app.data.DownloadStatus
+import com.linkgrabber.app.engine.media.MediaFiles
+import com.linkgrabber.app.engine.media.MediaOptionsCodec
+import com.linkgrabber.app.engine.media.MediaPhase
+import com.linkgrabber.app.engine.media.MediaProgressTracker
+import com.linkgrabber.app.engine.media.YtDlpArgs
+import com.linkgrabber.app.engine.media.YtDlpErrors
+import com.linkgrabber.app.engine.media.YtDlpManager
+import com.linkgrabber.app.engine.media.YtDlpProgress
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLException
+import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.linkgrabber.app.data.SettingsRepository
 import com.linkgrabber.app.util.ChunkPlanner
 import com.linkgrabber.app.util.ChunkRange
@@ -49,6 +60,9 @@ import java.util.concurrent.atomic.AtomicLongArray
 /** Non-retriable failure (HTTP 4xx, disk problems...). */
 class FatalDownloadException(message: String) : Exception(message)
 
+/** Live state of a yt-dlp download (not persisted; the row in Room only keeps bytes). */
+data class MediaProgress(val fraction: Float = 0f, val etaSec: Long = -1, val phase: MediaPhase = MediaPhase.PREPARING)
+
 data class Overall(
     val running: Int = 0,
     val queued: Int = 0,
@@ -65,6 +79,7 @@ class DownloadEngine(
     private val client: OkHttpClient,
     private val fileStore: FileStore,
     private val network: NetworkMonitor,
+    private val ytdlp: YtDlpManager,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val jobs = ConcurrentHashMap<Long, Job>()
@@ -74,6 +89,11 @@ class DownloadEngine(
 
     private val _speeds = MutableStateFlow<Map<Long, Long>>(emptyMap())
     val speeds: StateFlow<Map<Long, Long>> = _speeds.asStateFlow()
+
+    private val _media = MutableStateFlow<Map<Long, MediaProgress>>(emptyMap())
+    /** ETA / phase / fraction of running yt-dlp downloads, by download id. */
+    val media: StateFlow<Map<Long, MediaProgress>> = _media.asStateFlow()
+    private val runCounter = java.util.concurrent.atomic.AtomicLong()
 
     private val _running = MutableStateFlow(0)
     private val _waiting = MutableStateFlow(false)
@@ -178,6 +198,7 @@ class DownloadEngine(
             val item = dao.get(id)
             dao.delete(id)
             partFile(id).delete()
+            mediaDir(id).deleteRecursively()
             if (deleteFile) item?.savedUri?.let { fileStore.delete(it) }
             _speeds.update { it - id }
         }
@@ -212,17 +233,26 @@ class DownloadEngine(
 
     private suspend fun cleanupPartial(id: Long) {
         partFile(id).delete()
+        mediaDir(id).deleteRecursively() // yt-dlp partial files (.part, .ytdl, fragments)
         dao.resetProgress(id)
     }
 
     private fun partFile(id: Long) = File(fileStore.partDir(), "$id.part")
 
+    /** Working directory of one yt-dlp download, in the app cache dir. */
+    private fun mediaDir(id: Long) = File(File(context.cacheDir, "ytdlp-dl"), id.toString())
+
     // ---------------------------------------------------------------- download
 
     private suspend fun download(id: Long) {
         try {
-            dao.get(id) ?: return
+            val entity = dao.get(id) ?: return
             dao.setStatus(id, DownloadStatus.DOWNLOADING, null)
+            if (entity.isMedia) {
+                transferMedia(id)
+                finishMedia(id)
+                return
+            }
             var attempt = 0
             while (true) {
                 try {
@@ -254,6 +284,94 @@ class DownloadEngine(
             }
         } finally {
             _speeds.update { it - id }
+            _media.update { it - id }
+        }
+    }
+
+
+    // ---------------------------------------------------------------- yt-dlp (MEDIA) downloads
+
+    private suspend fun transferMedia(id: Long) {
+        val item = dao.get(id) ?: throw CancellationException("deleted")
+        if (!ytdlp.awaitReady()) throw FatalDownloadException(ytdlp.failureMessage() ?: "yt-dlp is not available")
+        val dir = mediaDir(id).apply { mkdirs() }
+        val s = settings.current
+        // The global limit is shared between the yt-dlp processes running now (approximation: each process limits itself).
+        val share = (jobs.size).coerceAtLeast(1)
+        val opts = MediaOptionsCodec.fromJson(item.ytdlpOptions).copy(
+            rateLimitKb = if (s.speedLimitKb > 0) (s.speedLimitKb / share).coerceAtLeast(1) else 0,
+            useAria2c = s.mediaUseAria2c && ytdlp.aria2cReady,
+        )
+        val request = YoutubeDLRequest(item.url).addCommands(YtDlpArgs.download(opts, dir.absolutePath))
+        val processId = "dl-$id-${runCounter.incrementAndGet()}"
+        val tracker = MediaProgressTracker()
+        val lock = Any()
+        val eta = java.util.concurrent.atomic.AtomicLong(-1L)
+
+        suspend fun publish() {
+            val snap = synchronized(lock) { tracker.snapshot() }
+            _speeds.update { it + (id to snap.speed) }
+            _media.update { it + (id to MediaProgress(snap.fraction, eta.get(), snap.phase)) }
+            dao.setMediaProgress(id, snap.doneBytes, snap.totalBytes)
+        }
+
+        try {
+            coroutineScope {
+                val ticker = launch { while (true) { delay(500); publish() } }
+                try {
+                    // Pause / cancel / network loss cancel this coroutine, which destroys the yt-dlp process.
+                    ytdlp.killOnCancel(processId) { pid ->
+                        YoutubeDL.getInstance().execute(request, pid) { _, etaSec, line ->
+                            synchronized(lock) { tracker.onLine(line) }
+                            if (YtDlpProgress.parse(line).percent != null) eta.set(etaSec)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: YoutubeDLException) {
+                    currentCoroutineContext().ensureActive() // a killed process also surfaces as an exception
+                    throw FatalDownloadException(YtDlpErrors.summarize(e.message))
+                } catch (e: YoutubeDL.CanceledException) {
+                    currentCoroutineContext().ensureActive()
+                    throw FatalDownloadException("yt-dlp stopped")
+                } finally {
+                    ticker.cancel()
+                }
+            }
+        } finally {
+            withContext(NonCancellable) { runCatching { publish() } }
+        }
+    }
+
+    private suspend fun finishMedia(id: Long) {
+        val item = dao.get(id) ?: return
+        val dir = mediaDir(id)
+        dao.setStatus(id, DownloadStatus.FINISHING, null)
+        withContext(Dispatchers.IO) {
+            val all = dir.listFiles()?.filter { it.isFile }.orEmpty()
+            val names = MediaFiles.pick(all.map { it.name }) { n -> all.firstOrNull { it.name == n }?.length() ?: 0L }
+            if (names.isEmpty()) throw IOException("yt-dlp produced no output file")
+            val pkgDir = FileNames.sanitize(item.packageName)
+            var primaryUri: String? = null
+            var primaryName = ""
+            var primarySize = 0L
+            val saved = ArrayList<String>()
+            try {
+                for ((i, n) in names.withIndex()) {
+                    val f = File(dir, n)
+                    val name = FileNames.sanitize(n)
+                    val uri = fileStore.save(f, pkgDir, name, fileStore.guessMime(name))
+                    if (i == 0) { primaryUri = uri; primaryName = name; primarySize = f.length() } else saved += uri
+                }
+            } catch (e: Exception) {
+                primaryUri?.let { fileStore.delete(it) }
+                saved.forEach { fileStore.delete(it) }
+                throw e
+            }
+            dir.deleteRecursively()
+            dao.setFileName(id, primaryName)
+            val note = if (names.size > 1) context.getString(com.linkgrabber.app.R.string.dl_media_extra_files, names.size - 1) else null
+            dao.markCompleted(id, primarySize, primaryUri!!, note)
         }
     }
 

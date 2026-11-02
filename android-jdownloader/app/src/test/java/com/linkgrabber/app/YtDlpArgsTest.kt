@@ -1,0 +1,130 @@
+package com.linkgrabber.app
+
+import com.linkgrabber.app.engine.media.MediaOptions
+import com.linkgrabber.app.engine.media.MediaOptionsCodec
+import com.linkgrabber.app.engine.media.MediaPreset
+import com.linkgrabber.app.engine.media.YtDlpArgs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class YtDlpArgsTest {
+    private val dir = "/cache/ytdlp-dl/7"
+
+    /** Value following [flag], or null. */
+    private fun List<String>.after(flag: String): String? = indexOf(flag).takeIf { it >= 0 }?.let { getOrNull(it + 1) }
+
+    @Test fun commonOptions() {
+        val a = YtDlpArgs.download(MediaOptions(), dir)
+        assertTrue("--no-mtime" in a)
+        assertTrue("--continue" in a)
+        assertTrue("--no-playlist" in a)
+        assertFalse("--restrict-filenames" in a)
+        assertEquals(dir, a.after("-P"))
+        assertEquals("%(title).200B [%(id)s].%(ext)s", a.after("-o"))
+    }
+
+    @Test fun bestVideoMergesToMp4WithoutSortOrCap() {
+        val a = YtDlpArgs.download(MediaOptions(MediaPreset.BEST_VIDEO), dir)
+        assertEquals("bv*+ba/b", a.after("-f"))
+        assertEquals("mp4", a.after("--merge-output-format"))
+        assertFalse("-S" in a)
+        assertFalse("-x" in a)
+    }
+
+    @Test fun resolutionCapUsesSortOnResolution() {
+        for (h in listOf(2160, 1440, 1080, 720, 480)) {
+            val a = YtDlpArgs.download(MediaOptions(MediaPreset.forHeight(h)), dir)
+            assertEquals("res:$h", a.after("-S"))
+            assertEquals("bv*+ba/b", a.after("-f"))
+            assertEquals("mp4", a.after("--merge-output-format"))
+        }
+    }
+
+    @Test fun mp3ExtractsAudioAndEmbedsCover() {
+        val a = YtDlpArgs.download(MediaOptions(MediaPreset.AUDIO_MP3), dir)
+        assertTrue("-x" in a)
+        assertEquals("mp3", a.after("--audio-format"))
+        assertEquals("ba/b", a.after("-f"))
+        assertTrue("--embed-metadata" in a)
+        assertTrue("--embed-thumbnail" in a)
+        assertFalse("--merge-output-format" in a)
+    }
+
+    @Test fun m4aPrefersM4aStream() {
+        val a = YtDlpArgs.download(MediaOptions(MediaPreset.AUDIO_M4A), dir)
+        assertEquals("ba[ext=m4a]/ba/b", a.after("-f"))
+        assertEquals("m4a", a.after("--audio-format"))
+        assertTrue("-x" in a)
+    }
+
+    @Test fun originalAudioIsNotConvertedNorGivenACover() {
+        val a = YtDlpArgs.download(MediaOptions(MediaPreset.AUDIO_ORIGINAL), dir)
+        assertEquals("ba/b", a.after("-f"))
+        assertFalse("-x" in a)
+        assertFalse("--audio-format" in a)
+        assertTrue("--embed-metadata" in a)
+        assertFalse("--embed-thumbnail" in a) // webm/opus cannot carry one: would fail the post-processing
+    }
+
+    @Test fun customFormatIsPassedAsASingleToken() {
+        val fmt = "bv*[height<=720]+ba/b; rm -rf /"
+        val a = YtDlpArgs.download(MediaOptions(MediaPreset.CUSTOM, customFormat = "  $fmt  "), dir)
+        assertEquals(fmt, a.after("-f"))
+        assertEquals(1, a.count { it == fmt })
+        assertFalse("--embed-thumbnail" in a)
+    }
+
+    @Test fun emptyCustomFormatFallsBackToBestVideo() {
+        val a = YtDlpArgs.download(MediaOptions(MediaPreset.CUSTOM, customFormat = "  "), dir)
+        assertEquals("bv*+ba/b", a.after("-f"))
+    }
+
+    @Test fun metadataCanBeDisabled() {
+        val a = YtDlpArgs.download(MediaOptions(MediaPreset.AUDIO_MP3, embedMetadata = false), dir)
+        assertFalse("--embed-metadata" in a)
+        assertFalse("--embed-thumbnail" in a)
+    }
+
+    @Test fun subtitlesAreEmbeddedInVideoButKeptForAudio() {
+        val v = YtDlpArgs.download(MediaOptions(MediaPreset.RES_720, subtitles = true, subtitleLangs = "en,fr"), dir)
+        assertTrue("--write-subs" in v)
+        assertEquals("en,fr", v.after("--sub-langs"))
+        assertTrue("--embed-subs" in v)
+        val a = YtDlpArgs.download(MediaOptions(MediaPreset.AUDIO_MP3, subtitles = true, subtitleLangs = " "), dir)
+        assertTrue("--write-subs" in a)
+        assertEquals("en", a.after("--sub-langs"))
+        assertFalse("--embed-subs" in a)
+        assertFalse("--write-subs" in YtDlpArgs.download(MediaOptions(), dir))
+    }
+
+    @Test fun sponsorBlockOnlyWhenEnabled() {
+        assertFalse("--sponsorblock-remove" in YtDlpArgs.download(MediaOptions(), dir))
+        val a = YtDlpArgs.download(MediaOptions(sponsorBlock = true), dir)
+        assertEquals("sponsor,selfpromo,interaction", a.after("--sponsorblock-remove"))
+    }
+
+    @Test fun rateLimitAndAria2c() {
+        assertFalse("--limit-rate" in YtDlpArgs.download(MediaOptions(), dir))
+        val a = YtDlpArgs.download(MediaOptions(rateLimitKb = 500, useAria2c = true), dir)
+        assertEquals("500K", a.after("--limit-rate"))
+        assertEquals("libaria2c.so", a.after("--downloader"))
+    }
+
+    @Test fun infoQueryIsFlatAndBounded() {
+        val a = YtDlpArgs.info(200)
+        assertTrue("--dump-single-json" in a)
+        assertTrue("--flat-playlist" in a)
+        assertEquals("200", a.after("--playlist-end"))
+    }
+
+    @Test fun optionsRoundTripThroughJsonAndDropRuntimeFields() {
+        val o = MediaOptions(MediaPreset.CUSTOM, "18/best", embedMetadata = false, subtitles = true, subtitleLangs = "de", sponsorBlock = true, rateLimitKb = 99, useAria2c = true)
+        val back = MediaOptionsCodec.fromJson(MediaOptionsCodec.toJson(o))
+        assertEquals(o.copy(rateLimitKb = 0, useAria2c = false), back)
+        assertEquals(MediaOptions(), MediaOptionsCodec.fromJson(null))
+        assertEquals(MediaOptions(), MediaOptionsCodec.fromJson("{not json"))
+        assertEquals(MediaPreset.BEST_VIDEO, MediaOptionsCodec.fromJson("""{"preset":"UNKNOWN"}""").preset)
+    }
+}

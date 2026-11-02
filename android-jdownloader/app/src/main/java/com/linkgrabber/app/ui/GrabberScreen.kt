@@ -5,6 +5,13 @@ package com.linkgrabber.app.ui
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import com.linkgrabber.app.engine.media.MediaPreset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -207,7 +214,13 @@ private fun PackageCard(pkg: GrabPackage, vm: MainViewModel, onRename: () -> Uni
                     TextButton(onClick = { vm.setCheckedMany(pkg.id, filter, false) }) { Text(stringResource(R.string.grabber_select_none)) }
                 }
             }
-            visible.forEach { item -> GrabRow(item, vm) }
+            if (pkg.items.count { it.media != null } > 1) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.media_format_for_all), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 8.dp))
+                    PresetPicker(current = null, label = stringResource(R.string.media_choose), onPick = { vm.setPresetAll(pkg.id, it) })
+                }
+            }
+            visible.forEach { item -> if (item.media != null) MediaRow(item, vm) else GrabRow(item, vm) }
             TextButton(
                 onClick = { vm.start(pkg.id) },
                 enabled = pkg.items.any { it.checked && it.online && !it.resolving },
@@ -269,5 +282,39 @@ private fun GrabRow(item: GrabItem, vm: MainViewModel) {
             IconButton(onClick = { vm.retryResolve(item.id) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.action_retry)) }
         }
         IconButton(onClick = { vm.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete)) }
+    }
+}
+
+@Composable
+private fun MediaRow(item: GrabItem, vm: MainViewModel) {
+    val m = item.media ?: return
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Checkbox(checked = item.checked, onCheckedChange = { vm.setChecked(item.id, it) })
+            AsyncImage(
+                model = m.thumbnail, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.width(96.dp).height(54.dp).clip(RoundedCornerShape(6.dp)),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(m.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                val meta = listOfNotNull(
+                    m.uploader, m.durationSec?.let { Format.duration(it) }, m.maxHeight?.let { "${it}p" },
+                ).joinToString(" · ")
+                if (meta.isNotEmpty()) {
+                    Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                PresetPicker(current = item.preset, onPick = { vm.setPreset(item.id, it) })
+            }
+            IconButton(onClick = { vm.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete)) }
+        }
+        if (item.preset == MediaPreset.CUSTOM) {
+            OutlinedTextField(
+                value = item.customFormat, onValueChange = { vm.setCustomFormat(item.id, it) },
+                singleLine = true, modifier = Modifier.fillMaxWidth().padding(start = 48.dp),
+                label = { Text(stringResource(R.string.media_custom_hint)) },
+                supportingText = { Text(stringResource(R.string.media_custom_desc)) },
+            )
+        }
     }
 }

@@ -98,10 +98,67 @@
     <string name="plugin_soundcloud_download_failed">Lien de téléchargement indisponible (HTTP %1$d)</string>
     <string name="plugin_soundcloud_empty">Aucun titre trouvé</string>
     <string name="plugin_soundcloud_truncated">Seuls les %1$d premiers titres ont été chargés.</string>
-    <string name="plugin_youtube_desc">Non pris en charge : explique seulement pourquoi.</string>
-    <string name="plugin_youtube_unsupported">YouTube n\'autorise pas le téléchargement de vidéos via des applications tierces. Utilisez le mode hors connexion de YouTube Premium dans l\'application YouTube.</string>
     <string name="plugin_soundcloud_token">Jeton OAuth SoundCloud (facultatif)</string>
     <string name="plugin_soundcloud_token_hint">Le jeton de votre propre compte. SoundCloud exige en général un compte connecté pour récupérer le fichier original.</string>
     <string name="plugin_soundcloud_login_required">SoundCloud exige un compte connecté pour télécharger ce titre. Renseignez votre jeton OAuth dans les réglages du module.</string>
     <string name="plugin_soundcloud_token_rejected">SoundCloud a refusé le jeton OAuth (ou ce téléchargement est restreint).</string>
+
+    <!-- Médias (yt-dlp) -->
+    <string name="plugin_ytdlp_desc">YouTube, SoundCloud et de nombreux autres sites, via yt-dlp. Vous êtes responsable du respect des conditions de chaque site et du droit d\'auteur.</string>
+    <string name="ytdlp_unavailable">yt-dlp n\'est pas disponible sur cet appareil</string>
+    <string name="ytdlp_empty_playlist">Aucun média trouvé dans cette playlist</string>
+    <string name="ytdlp_playlist_truncated">Seules les %1$d premières entrées de la playlist ont été chargées.</string>
+    <string name="ytdlp_init_failed">Impossible d\'initialiser yt-dlp : %1$s</string>
+    <string name="ytdlp_initializing">yt-dlp : initialisation (le premier démarrage peut prendre quelques secondes)…</string>
+    <string name="ytdlp_version">Version de yt-dlp : %1$s</string>
+    <string name="ytdlp_version_unknown">inconnue</string>
+    <string name="ytdlp_update">Mettre à jour yt-dlp</string>
+    <string name="ytdlp_updating">Mise à jour…</string>
+    <string name="ytdlp_updated">Mis à jour : %1$s</string>
+    <string name="ytdlp_up_to_date">Déjà à jour</string>
+    <string name="ytdlp_update_failed">Échec de la mise à jour : %1$s</string>
+
+    <string name="preset_best_video">Meilleure vidéo+audio (mp4)</string>
+    <string name="preset_res">Vidéo jusqu\'à %1$dp (mp4)</string>
+    <string name="preset_mp3">Meilleur audio → mp3</string>
+    <string name="preset_m4a">Meilleur audio → m4a</string>
+    <string name="preset_original">Meilleur audio (original / opus)</string>
+    <string name="preset_custom">Format personnalisé</string>
+    <string name="media_format_for_all">Format pour tous :</string>
+    <string name="media_choose">Choisir…</string>
+    <string name="media_custom_hint">Format yt-dlp (-f)</string>
+    <string name="media_custom_desc">Par exemple : bv*[height&lt;=720]+ba/b. Vide = meilleure vidéo+audio.</string>
+    <string name="phase_preparing">Préparation…</string>
+    <string name="phase_merging">Fusion des flux…</string>
+    <string name="phase_converting">Conversion…</string>
+    <string name="phase_embedding">Intégration des métadonnées…</string>
+    <string name="phase_sponsorblock">Suppression des segments…</string>
+    <string name="dl_media_extra_files">+%1$d fichier(s) supplémentaire(s) (sous-titres)</string>
+
+    <string name="settings_media">Médias (yt-dlp)</string>
+    <string name="settings_media_desc">Valeurs par défaut des téléchargements de médias. Chaque élément peut utiliser un autre format dans le LinkGrabber.</string>
+    <string name="settings_ytdlp_other">Utiliser yt-dlp pour les autres sites</string>
+    <string name="settings_ytdlp_other_desc">Quand un lien est une page web (et non un fichier direct), yt-dlp est interrogé en premier ; s\'il ne la prend pas en charge, l\'analyse de page habituelle s\'exécute.</string>
+    <string name="settings_media_mode">Mode média par défaut</string>
+    <string name="settings_media_audio_format">Format audio par défaut</string>
+    <string name="settings_media_max_res">Résolution maximale</string>
+    <string name="settings_media_best">Maximale</string>
+    <string name="settings_media_embed">Intégrer métadonnées et miniature</string>
+    <string name="settings_media_embed_desc">Les tags (et la pochette pour mp4, mp3 et m4a) sont écrits dans le fichier.</string>
+    <string name="settings_media_subs">Télécharger les sous-titres</string>
+    <string name="settings_media_subs_desc">Intégrés aux fichiers vidéo ; enregistrés à part pour l\'audio.</string>
+    <string name="settings_media_sub_langs">Langues des sous-titres</string>
+    <string name="settings_media_sub_langs_hint">Codes séparés par des virgules, ex. en,fr</string>
+    <string name="settings_media_sponsorblock">SponsorBlock : supprimer des segments</string>
+    <string name="settings_media_sponsorblock_desc">Coupe les segments de sponsor, d\'autopromotion et de rappel d\'interaction (YouTube). Demande du temps de ré-encodage.</string>
+    <string name="settings_media_aria2c">Utiliser aria2c</string>
+    <string name="settings_media_aria2c_desc">Téléchargeur multi-connexions pour yt-dlp. Expérimental.</string>
+    <string name="settings_ytdlp">yt-dlp</string>
+    <string name="settings_ytdlp_auto">Mettre à jour yt-dlp au démarrage (hebdomadaire)</string>
+    <string name="settings_ytdlp_auto_desc">Télécharge la dernière version stable de yt-dlp depuis GitHub au plus une fois par semaine (respecte « Wi‑Fi uniquement »). Les sites changent souvent ; la mise à jour corrige la plupart des erreurs d\'extraction.</string>
+    <string name="settings_about">À propos</string>
+    <string name="settings_about_desc">LinkGrabber est un logiciel libre sous licence %1$s. Il embarque des composants GPL (youtubedl-android).</string>
+    <string name="settings_legal_notice">Vous êtes responsable du respect des conditions des sites depuis lesquels vous téléchargez et du droit d\'auteur applicable.</string>
+    <string name="settings_licenses">Licences open source</string>
+    <string name="settings_licenses_intro">LinkGrabber est distribué sous %1$s. Composants utilisés :</string>
 </resources>

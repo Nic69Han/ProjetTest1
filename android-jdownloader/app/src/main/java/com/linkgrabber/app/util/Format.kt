@@ -24,4 +24,13 @@ object Format {
         return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, sec)
         else String.format(Locale.US, "%02d:%02d", m, sec)
     }
+
+    /** h:mm:ss / mm:ss of a duration in seconds. */
+    fun duration(totalSec: Long): String {
+        if (totalSec < 0) return "--:--"
+        val h = totalSec / 3600
+        val m = (totalSec % 3600) / 60
+        val s = totalSec % 60
+        return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
+    }
 }

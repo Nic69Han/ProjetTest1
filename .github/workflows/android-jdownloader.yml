@@ -1,4 +1,4 @@
-name: Android LinkGrabber (debug APK)
+name: Android LinkGrabber (debug APKs)
 
 on:
   push:
@@ -27,11 +27,15 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
-      - name: Build debug APK
+      - name: Build debug APKs (one per ABI + universal)
         run: ./gradlew assembleDebug --no-daemon
+
+      # ABI splits: app-<abi>-debug.apk for armeabi-v7a, arm64-v8a, x86, x86_64 plus app-universal-debug.apk
+      - name: List APKs
+        run: ls -l app/build/outputs/apk/debug/*.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: linkgrabber-debug-apk
-          path: android-jdownloader/app/build/outputs/apk/debug/app-debug.apk
+          name: linkgrabber-debug-apks
+          path: android-jdownloader/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error

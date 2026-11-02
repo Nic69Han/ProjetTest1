@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.Flow
 
 enum class DownloadStatus { QUEUED, DOWNLOADING, FINISHING, PAUSED, COMPLETED, FAILED, CANCELED }
 
+/** FILE = direct HTTP download (also stored as null for rows created before DB v3); MEDIA = yt-dlp download. */
+enum class DownloadKind { FILE, MEDIA }
+
 @Entity(tableName = "downloads")
 data class DownloadEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -35,11 +38,21 @@ data class DownloadEntity(
     val createdAt: Long = System.currentTimeMillis(),
     /** Extra request headers required by the source (site module), as "Name: value" lines. */
     val headers: String? = null,
-)
+    /** Null for rows created before v3 (= [DownloadKind.FILE]). */
+    val kind: DownloadKind? = null,
+    /** MEDIA only: persisted yt-dlp options as JSON (see MediaOptionsCodec). */
+    val ytdlpOptions: String? = null,
+    /** MEDIA only: cover image shown in the download list. */
+    val thumbnailUrl: String? = null,
+) {
+    val isMedia: Boolean get() = kind == DownloadKind.MEDIA
+}
 
 class Converters {
     @TypeConverter fun fromStatus(s: DownloadStatus): String = s.name
     @TypeConverter fun toStatus(s: String): DownloadStatus = DownloadStatus.valueOf(s)
+    @TypeConverter fun fromKind(k: DownloadKind?): String? = k?.name
+    @TypeConverter fun toKind(s: String?): DownloadKind? = s?.let { v -> DownloadKind.entries.firstOrNull { it.name == v } }
 }
 
 @Dao
@@ -87,11 +100,17 @@ interface DownloadDao {
     @Query("UPDATE downloads SET status = 'COMPLETED', error = :note, downloadedBytes = :size, totalBytes = :size, savedUri = :uri WHERE id = :id")
     suspend fun markCompleted(id: Long, size: Long, uri: String, note: String?)
 
+    @Query("UPDATE downloads SET fileName = :name WHERE id = :id")
+    suspend fun setFileName(id: Long, name: String)
+
+    @Query("UPDATE downloads SET downloadedBytes = :bytes, totalBytes = :total WHERE id = :id")
+    suspend fun setMediaProgress(id: Long, bytes: Long, total: Long)
+
     @Query("UPDATE downloads SET status = :to, error = NULL WHERE status IN (:from)")
     suspend fun moveStatuses(from: List<DownloadStatus>, to: DownloadStatus)
 }
 
-@Database(entities = [DownloadEntity::class], version = 2, exportSchema = false)
+@Database(entities = [DownloadEntity::class], version = 3, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -101,5 +120,14 @@ abstract class AppDatabase : RoomDatabase() {
 val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE downloads ADD COLUMN headers TEXT")
+    }
+}
+
+/** v2 -> v3: yt-dlp media downloads. Three nullable columns; existing rows are untouched (kind NULL = FILE). */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE downloads ADD COLUMN kind TEXT")
+        db.execSQL("ALTER TABLE downloads ADD COLUMN ytdlpOptions TEXT")
+        db.execSQL("ALTER TABLE downloads ADD COLUMN thumbnailUrl TEXT")
     }
 }

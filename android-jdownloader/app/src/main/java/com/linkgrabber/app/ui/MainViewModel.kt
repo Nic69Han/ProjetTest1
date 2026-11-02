@@ -7,6 +7,11 @@ import com.linkgrabber.app.LinkGrabberApp
 import com.linkgrabber.app.R
 import com.linkgrabber.app.data.AppSettings
 import com.linkgrabber.app.data.DownloadEntity
+import com.linkgrabber.app.data.DownloadKind
+import com.linkgrabber.app.engine.media.MediaOptionsCodec
+import com.linkgrabber.app.engine.media.MediaPreset
+import com.linkgrabber.app.engine.media.YtDlpState
+import com.linkgrabber.app.engine.plugins.PluginMedia
 import com.linkgrabber.app.engine.FileCategory
 import com.linkgrabber.app.engine.PageAnalyzer
 import com.linkgrabber.app.engine.plugins.HeaderCodec
@@ -21,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -46,6 +52,11 @@ data class GrabItem(
     val headers: Map<String, String> = emptyMap(),
     /** False for items a site module lists but that cannot be downloaded (always unchecked). */
     val downloadable: Boolean = true,
+    /** Set for yt-dlp media items (downloaded by yt-dlp, not over plain HTTP). */
+    val media: PluginMedia? = null,
+    val preset: MediaPreset = MediaPreset.BEST_VIDEO,
+    /** yt-dlp format selector used when [preset] is CUSTOM. */
+    val customFormat: String = "",
 )
 
 data class GrabPackage(val id: Long, val name: String, val items: List<GrabItem>, val userNamed: Boolean = false)
@@ -60,6 +71,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val speeds = c.engine.speeds
     val waitingNetwork = c.engine.waitingForNetwork
     val settings: StateFlow<AppSettings> = c.settings.flow
+    val mediaProgress = c.engine.media
+    val ytdlpState = c.ytdlp.state
+    val ytdlpUpdate = c.ytdlp.update
 
     private val _packages = MutableStateFlow<List<GrabPackage>>(emptyList())
     val packages: StateFlow<List<GrabPackage>> = _packages.asStateFlow()
@@ -77,6 +91,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var idGen = 0L
     private var pkgCounter = 0
     private val gate = Semaphore(4)
+    private val mediaGate = Semaphore(2)
+
+    init {
+        // Surface an initialisation failure of yt-dlp once, as a message.
+        viewModelScope.launch {
+            val st = c.ytdlp.state.first { it !is YtDlpState.Initializing }
+            if (st is YtDlpState.Failed) messages.tryEmit(str(R.string.ytdlp_init_failed, st.message))
+        }
+    }
 
     fun selectTab(t: Tab) { _tab.value = t }
 
@@ -100,21 +123,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return items.size
     }
 
+    private sealed interface PluginOutcome {
+        data object Handled : PluginOutcome
+        data class Fallback(val note: String?) : PluginOutcome
+    }
+
     /** Resolves [item]; when it turns out to be a web page and deep analysis is on, expands it (see [analyzePage]). */
     private fun resolve(item: GrabItem, allowDeep: Boolean = true, allowPlugin: Boolean = true) {
         viewModelScope.launch {
             val settings = c.settings.current
             var pluginNote: String? = null
-            if (allowPlugin) {
-                val plugin = PluginRegistry.find(item.url, settings.disabledPlugins)
-                if (plugin != null) {
-                    val out = runPlugin(item, plugin, settings)
-                    if (out == null) return@launch // handled by the module
-                    pluginNote = out
+            val plugin = if (allowPlugin) PluginRegistry.find(item.url, settings.disabledPlugins) else null
+            if (plugin != null) {
+                when (val out = runPlugin(item, plugin, settings)) {
+                    PluginOutcome.Handled -> return@launch // handled by the module
+                    is PluginOutcome.Fallback -> pluginNote = out.note
                 }
             }
             val r = gate.withPermit { c.resolver.resolve(item.url, item.headers) }
-            val deep = allowDeep && settings.deepAnalysis && r.online && PageAnalyzer.isPageLike(r.mimeType, item.url)
+            val pageLike = r.online && PageAnalyzer.isPageLike(r.mimeType, item.url)
+            // Not a direct file: let the media module (yt-dlp) have a go before the generic page analysis.
+            if (allowPlugin && plugin == null && pageLike && settings.ytdlpOtherSites) {
+                val generic = PluginRegistry.genericPageModule(settings.disabledPlugins)
+                if (generic != null) {
+                    when (val out = runPlugin(item, generic, settings)) {
+                        PluginOutcome.Handled -> return@launch
+                        is PluginOutcome.Fallback -> if (out.note != null) pluginNote = out.note
+                    }
+                }
+            }
+            val deep = allowDeep && settings.deepAnalysis && pageLike
             updateItem(item.id) {
                 it.copy(
                     fileName = r.fileName, size = r.size, mimeType = r.mimeType, resolving = deep,
@@ -128,15 +166,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Runs a site module on [item]. Returns null when the module handled the link (items added, or the link
-     * marked not downloadable); otherwise the note to show while falling back to the generic path.
+     * Runs a site module on [item]. Returns [PluginOutcome.Handled] when the module handled the link (items added,
+     * or the link marked not downloadable); otherwise [PluginOutcome.Fallback] with the note to show while falling
+     * back to the generic path.
      */
-    private suspend fun runPlugin(item: GrabItem, plugin: SitePlugin, settings: AppSettings): String? {
+    private suspend fun runPlugin(item: GrabItem, plugin: SitePlugin, settings: AppSettings): PluginOutcome {
         updateItem(item.id) { it.copy(resolving = true, analyzing = true, note = null, error = null) }
         _analyzing.update { it + 1 }
-        val ctx = PluginContext(c.client, settings.optionsOf(plugin.id), PluginStrings { id, args -> str(id, *args) })
+        val ctx = PluginContext(c.client, settings.optionsOf(plugin.id), PluginStrings { id, args -> str(id, *args) }, c.ytdlp)
         val result = try {
-            plugin.resolve(item.url, ctx)
+            if (plugin.id == com.linkgrabber.app.engine.plugins.YtDlpPlugin.ID) mediaGate.withPermit { plugin.resolve(item.url, ctx) }
+            else plugin.resolve(item.url, ctx)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -149,17 +189,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 updateItem(item.id) {
                     it.copy(resolving = false, analyzing = false, online = false, downloadable = false, checked = false, note = result.reason, error = null)
                 }
-                return null
+                return PluginOutcome.Handled
             }
-            is PluginResult.Failed -> return str(R.string.plugin_failed_fallback, plugin.displayName, result.error)
+            PluginResult.NotHandled -> return PluginOutcome.Fallback(null)
+            is PluginResult.Failed -> return PluginOutcome.Fallback(str(R.string.plugin_failed_fallback, plugin.displayName, result.error))
             is PluginResult.Found -> {
-                if (result.items.isEmpty()) return str(R.string.plugin_failed_fallback, plugin.displayName, str(R.string.grabber_no_files_on_page))
+                if (result.items.isEmpty()) return PluginOutcome.Fallback(str(R.string.plugin_failed_fallback, plugin.displayName, str(R.string.grabber_no_files_on_page)))
+                val defaults = settings.defaultPreset
                 val newItems = result.items.map { f ->
-                    val probe = f.downloadable && f.size < 0
+                    val isMedia = f.media != null
+                    val probe = f.downloadable && f.size < 0 && !isMedia
                     GrabItem(
                         id = ++idGen, url = f.url, fileName = f.fileName, size = f.size, category = f.category,
-                        resolving = probe, online = f.downloadable && f.size >= 0, error = f.error, note = f.note,
+                        resolving = probe, online = f.downloadable && (f.size >= 0 || isMedia), error = f.error, note = f.note,
                         headers = f.headers, downloadable = f.downloadable, checked = f.downloadable,
+                        media = f.media, preset = defaults,
                     )
                 }
                 val origin = _packages.value.firstOrNull { p -> p.items.any { it.id == item.id } }
@@ -171,7 +215,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 messages.tryEmit(str(R.string.grabber_added, newItems.size))
                 result.note?.let { messages.tryEmit(it) }
                 newItems.filter { it.resolving }.forEach { probeItem(it) }
-                return null
+                return PluginOutcome.Handled
             }
         }
     }
@@ -266,7 +310,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val targets = _packages.value.filter { packageId == null || it.id == packageId }
         val entities = targets.flatMap { p ->
             p.items.filter { it.checked && it.downloadable && it.online && !it.resolving }.map {
-                DownloadEntity(
+                if (it.media != null) mediaEntity(p.name, it)
+                else DownloadEntity(
                     packageName = p.name, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
                     totalBytes = it.size, acceptRanges = it.acceptRanges, headers = HeaderCodec.encode(it.headers),
                 )
@@ -284,6 +329,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _tab.value = Tab.DOWNLOADS
     }
+
+    private fun mediaEntity(pkg: String, it: GrabItem): DownloadEntity {
+        val opts = c.settings.current.defaultMediaOptions().copy(preset = it.preset, customFormat = it.customFormat.trim())
+        return DownloadEntity(
+            packageName = pkg, url = it.url, fileName = it.media?.title ?: it.fileName,
+            kind = DownloadKind.MEDIA, ytdlpOptions = MediaOptionsCodec.toJson(opts), thumbnailUrl = it.media?.thumbnail,
+        )
+    }
+
+    // ---- media choices (grabber)
+    fun setPreset(itemId: Long, preset: MediaPreset) = updateItem(itemId) { it.copy(preset = preset) }
+    fun setCustomFormat(itemId: Long, format: String) = updateItem(itemId) { it.copy(customFormat = format) }
+    fun setPresetAll(packageId: Long, preset: MediaPreset) {
+        _packages.update { l -> l.map { p -> if (p.id != packageId) p else p.copy(items = p.items.map { if (it.media != null) it.copy(preset = preset) else it }) } }
+    }
+
+    // ---- yt-dlp
+    fun updateYtDlp() = c.ytdlp.updateNow()
 
     // ---- downloads
     fun pause(id: Long) = c.engine.pause(id)

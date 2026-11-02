@@ -17,13 +17,20 @@ import java.io.OutputStream
  * devices, in the app-specific external Downloads directory.
  */
 class FileStore(private val context: Context) {
+    private companion object {
+        /** Types MimeTypeMap may not know (yt-dlp outputs). */
+        val EXTRA_MIMES = mapOf(
+            "vtt" to "text/vtt", "srt" to "application/x-subrip", "opus" to "audio/opus",
+            "m4a" to "audio/mp4", "mka" to "audio/x-matroska", "webm" to "video/webm",
+        )
+    }
 
     fun partDir(): File =
         File(context.getExternalFilesDir(null) ?: context.filesDir, "parts").apply { mkdirs() }
 
     fun guessMime(name: String, fallback: String? = null): String {
         val ext = FileNames.extension(name)
-        val fromExt = ext?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+        val fromExt = ext?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) ?: EXTRA_MIMES[it] }
         return fromExt ?: fallback?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
     }
 

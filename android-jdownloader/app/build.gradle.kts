@@ -35,6 +35,17 @@ android {
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // youtubedl-android ships yt-dlp/ffmpeg/python as native libs that must be extracted to disk to be executed.
+        jniLibs { useLegacyPackaging = true }
+    }
+    // One APK per ABI (the native yt-dlp/python/ffmpeg bundles are large) + a universal APK.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = true
+        }
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -62,6 +73,13 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jsoup:jsoup:1.18.3")
+
+    // yt-dlp for Android (GPL-3.0): library = python + yt-dlp, ffmpeg = merge/convert/embed, aria2c = optional downloader
+    val ytdlAndroid = "0.18.1"
+    implementation("io.github.junkfood02.youtubedl-android:library:$ytdlAndroid")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:$ytdlAndroid")
+    implementation("io.github.junkfood02.youtubedl-android:aria2c:$ytdlAndroid")
+    implementation("io.coil-kt:coil-compose:2.7.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

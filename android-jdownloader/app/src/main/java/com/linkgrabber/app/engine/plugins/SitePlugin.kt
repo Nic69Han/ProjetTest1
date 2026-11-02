@@ -1,6 +1,7 @@
 package com.linkgrabber.app.engine.plugins
 
 import com.linkgrabber.app.engine.FileCategory
+import com.linkgrabber.app.engine.media.MediaBackend
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 
@@ -16,6 +17,12 @@ interface SitePlugin {
     val descriptionRes: Int get() = 0
     /** Optional text settings shown under the module in the settings screen. */
     val options: List<PluginOption> get() = emptyList()
+    /**
+     * True: besides the hosts in [matches], the module may also be tried on any other web page, but only after the
+     * direct-file check found an HTML page (see MainViewModel). [PluginResult.NotHandled] then continues with the
+     * generic page analysis.
+     */
+    val triesGenericPages: Boolean get() = false
 
     fun matches(url: HttpUrl): Boolean
     suspend fun resolve(url: String, ctx: PluginContext): PluginResult
@@ -34,6 +41,8 @@ class PluginContext(
     /** The module's own options, keyed by [PluginOption.key]. */
     val options: Map<String, String>,
     val strings: PluginStrings,
+    /** yt-dlp access for media modules (null in unit tests). */
+    val media: MediaBackend? = null,
 )
 
 data class PluginItem(
@@ -48,12 +57,25 @@ data class PluginItem(
     val headers: Map<String, String> = emptyMap(),
     /** False: shown in the grabber (unchecked) but cannot be started; [note] says why. */
     val downloadable: Boolean = true,
+    /** Set for yt-dlp media: the item is downloaded by yt-dlp, [url] is the page to hand to it. */
+    val media: PluginMedia? = null,
+)
+
+data class PluginMedia(
+    val title: String,
+    val uploader: String? = null,
+    val durationSec: Long? = null,
+    val thumbnail: String? = null,
+    /** Highest video height offered by the site, when known. */
+    val maxHeight: Int? = null,
 )
 
 sealed interface PluginResult {
     data class Found(val title: String, val items: List<PluginItem>, val note: String? = null) : PluginResult
     /** The site does not allow downloading this; [reason] is shown to the user and no generic fallback is tried. */
     data class Unsupported(val reason: String) : PluginResult
+    /** The module does not know this page (e.g. yt-dlp "Unsupported URL"): silently continue with the generic path. */
+    data object NotHandled : PluginResult
     /** The module failed; the grabber falls back to the generic path and shows [error]. */
     data class Failed(val error: String) : PluginResult
 }
