@@ -67,4 +67,20 @@
     <string name="notif_text">%1$d active, %2$d queued · %3$s</string>
     <string name="notif_waiting">Waiting for Wi‑Fi…</string>
     <string name="notif_stop_all">Stop all</string>
+
+    <string name="grabber_analyzing">Analyzing page…</string>
+    <string name="grabber_no_files_on_page">No files found on page</string>
+    <string name="grabber_select_all">All</string>
+    <string name="grabber_select_none">None</string>
+    <string name="grabber_selected_count">%1$d selected</string>
+    <string name="cat_video">Video</string>
+    <string name="cat_audio">Audio</string>
+    <string name="cat_image">Images</string>
+    <string name="cat_archive">Archives</string>
+    <string name="cat_document">Documents</string>
+    <string name="cat_other">Other</string>
+    <string name="settings_deep_analysis">Deep page analysis</string>
+    <string name="settings_deep_analysis_desc">When a link points to a web page, look for the files it contains (videos, audio, images, archives, documents).</string>
+    <string name="settings_crawl_depth">Crawl depth: %1$d</string>
+    <string name="settings_crawl_depth_desc">0 = only the pasted page. 1–2 = also analyze pages linked from the same site (50 pages max).</string>
 </resources>

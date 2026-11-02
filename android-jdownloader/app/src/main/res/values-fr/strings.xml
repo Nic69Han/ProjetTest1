@@ -67,4 +67,20 @@
     <string name="notif_text">%1$d actif(s), %2$d en attente · %3$s</string>
     <string name="notif_waiting">En attente du Wi‑Fi…</string>
     <string name="notif_stop_all">Tout arrêter</string>
+
+    <string name="grabber_analyzing">Analyse de la page…</string>
+    <string name="grabber_no_files_on_page">Aucun fichier trouvé sur la page</string>
+    <string name="grabber_select_all">Tout</string>
+    <string name="grabber_select_none">Aucun</string>
+    <string name="grabber_selected_count">%1$d sélectionné(s)</string>
+    <string name="cat_video">Vidéo</string>
+    <string name="cat_audio">Audio</string>
+    <string name="cat_image">Images</string>
+    <string name="cat_archive">Archives</string>
+    <string name="cat_document">Documents</string>
+    <string name="cat_other">Autre</string>
+    <string name="settings_deep_analysis">Analyse approfondie des pages</string>
+    <string name="settings_deep_analysis_desc">Quand un lien pointe vers une page web, recherche les fichiers qu\'elle contient (vidéos, audio, images, archives, documents).</string>
+    <string name="settings_crawl_depth">Profondeur d\'exploration : %1$d</string>
+    <string name="settings_crawl_depth_desc">0 = uniquement la page collée. 1–2 = analyse aussi les pages liées du même site (50 pages max).</string>
 </resources>

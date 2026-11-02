@@ -11,6 +11,8 @@ data class AppSettings(
     val wifiOnly: Boolean = false,
     val speedLimitKb: Int = 0,
     val autoExtractZip: Boolean = false,
+    val deepAnalysis: Boolean = true,
+    val crawlDepth: Int = 0,
 )
 
 class SettingsRepository(context: Context) {
@@ -25,6 +27,8 @@ class SettingsRepository(context: Context) {
         wifiOnly = prefs.getBoolean("wifiOnly", false),
         speedLimitKb = prefs.getInt("speedLimitKb", 0).coerceAtLeast(0),
         autoExtractZip = prefs.getBoolean("autoExtractZip", false),
+        deepAnalysis = prefs.getBoolean("deepAnalysis", true),
+        crawlDepth = prefs.getInt("crawlDepth", 0).coerceIn(0, 2),
     )
 
     fun update(block: (AppSettings) -> AppSettings) {
@@ -35,6 +39,8 @@ class SettingsRepository(context: Context) {
             .putBoolean("wifiOnly", n.wifiOnly)
             .putInt("speedLimitKb", n.speedLimitKb.coerceAtLeast(0))
             .putBoolean("autoExtractZip", n.autoExtractZip)
+            .putBoolean("deepAnalysis", n.deepAnalysis)
+            .putInt("crawlDepth", n.crawlDepth.coerceIn(0, 2))
             .apply()
         _flow.value = load()
     }

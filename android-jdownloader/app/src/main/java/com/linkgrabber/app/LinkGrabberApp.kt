@@ -4,10 +4,12 @@ import android.app.Application
 import androidx.room.Room
 import com.linkgrabber.app.data.AppDatabase
 import com.linkgrabber.app.data.SettingsRepository
+import com.linkgrabber.app.engine.DeepAnalyzer
 import com.linkgrabber.app.engine.DownloadEngine
 import com.linkgrabber.app.engine.FileStore
 import com.linkgrabber.app.engine.LinkResolver
 import com.linkgrabber.app.engine.NetworkMonitor
+import com.linkgrabber.app.engine.PageFetcher
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -23,6 +25,7 @@ class AppContainer(app: Application) {
     val fileStore = FileStore(app)
     val network = NetworkMonitor(app)
     val resolver = LinkResolver(client)
+    val analyzer = PageFetcher(client).let { f -> DeepAnalyzer({ f.fetch(it) }) }
     val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network)
 }
 

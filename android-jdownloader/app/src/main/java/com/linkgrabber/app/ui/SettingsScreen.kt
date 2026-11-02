@@ -71,6 +71,17 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
             ToggleRow(R.string.settings_auto_extract, R.string.settings_auto_extract_desc, s.autoExtractZip) { c -> vm.updateSettings { it.copy(autoExtractZip = c) } }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+
+            ToggleRow(R.string.settings_deep_analysis, R.string.settings_deep_analysis_desc, s.deepAnalysis) { c -> vm.updateSettings { it.copy(deepAnalysis = c) } }
+            if (s.deepAnalysis) {
+                Text(stringResource(R.string.settings_crawl_depth, s.crawlDepth), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.settings_crawl_depth_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(
+                    value = s.crawlDepth.toFloat(), onValueChange = { v -> vm.updateSettings { it.copy(crawlDepth = v.toInt()) } },
+                    valueRange = 0f..2f, steps = 1,
+                )
+            }
         }
     }
 }

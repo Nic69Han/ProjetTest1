@@ -7,6 +7,8 @@ import com.linkgrabber.app.LinkGrabberApp
 import com.linkgrabber.app.R
 import com.linkgrabber.app.data.AppSettings
 import com.linkgrabber.app.data.DownloadEntity
+import com.linkgrabber.app.engine.FileCategory
+import com.linkgrabber.app.engine.PageAnalyzer
 import com.linkgrabber.app.util.UrlExtractor
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,9 +31,14 @@ data class GrabItem(
     val online: Boolean = false,
     val acceptRanges: Boolean = false,
     val error: String? = null,
+    val category: FileCategory = FileCategory.OTHER,
+    val checked: Boolean = true,
+    /** True while the page behind this link is being analysed. */
+    val analyzing: Boolean = false,
+    val note: String? = null,
 )
 
-data class GrabPackage(val id: Long, val name: String, val items: List<GrabItem>)
+data class GrabPackage(val id: Long, val name: String, val items: List<GrabItem>, val userNamed: Boolean = false)
 
 enum class Tab { GRABBER, DOWNLOADS, SETTINGS }
 
@@ -53,6 +60,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** One-shot user messages (snackbar). */
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
+    private val _analyzing = MutableStateFlow(0)
+    /** Number of pages currently being analysed (drives the progress indicator). */
+    val analyzing: StateFlow<Int> = _analyzing.asStateFlow()
+
     private var idGen = 0L
     private var pkgCounter = 0
     private val gate = Semaphore(4)
@@ -71,23 +82,77 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val items = fresh.map { u ->
             GrabItem(id = ++idGen, url = u, fileName = com.linkgrabber.app.util.FileNames.fromUrl(u))
         }
-        val name = packageName?.trim().orEmpty().ifBlank { str(R.string.grabber_package_default, ++pkgCounter) }
-        _packages.update { it + GrabPackage(++idGen, name, items) }
+        val custom = packageName?.trim().orEmpty()
+        val name = custom.ifBlank { str(R.string.grabber_package_default, ++pkgCounter) }
+        _packages.update { it + GrabPackage(++idGen, name, items, userNamed = custom.isNotEmpty()) }
         messages.tryEmit(str(R.string.grabber_added, items.size))
         items.forEach { resolve(it) }
         return items.size
     }
 
-    private fun resolve(item: GrabItem) {
+    /** Resolves [item]; when it turns out to be a web page and deep analysis is on, expands it (see [analyzePage]). */
+    private fun resolve(item: GrabItem, allowDeep: Boolean = true) {
         viewModelScope.launch {
-            gate.withPermit {
-                val r = c.resolver.resolve(item.url)
-                updateItem(item.id) {
-                    it.copy(
-                        fileName = r.fileName, size = r.size, mimeType = r.mimeType, resolving = false,
-                        online = r.online, acceptRanges = r.acceptRanges, error = r.error,
-                    )
-                }
+            val r = gate.withPermit { c.resolver.resolve(item.url) }
+            val settings = c.settings.current
+            val deep = allowDeep && settings.deepAnalysis && r.online && PageAnalyzer.isPageLike(r.mimeType, item.url)
+            updateItem(item.id) {
+                it.copy(
+                    fileName = r.fileName, size = r.size, mimeType = r.mimeType, resolving = deep,
+                    online = r.online, acceptRanges = r.acceptRanges, error = r.error,
+                    analyzing = deep, note = null,
+                    category = if (it.category == FileCategory.OTHER) FileCategory.classify(r.fileName, r.mimeType) else it.category,
+                )
+            }
+            if (deep) analyzePage(item, settings.crawlDepth)
+        }
+    }
+
+    private suspend fun analyzePage(item: GrabItem, depth: Int) {
+        _analyzing.update { it + 1 }
+        val result = try {
+            c.analyzer.analyze(item.url, depth)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } finally {
+            _analyzing.update { it - 1 }
+        }
+        val known = _packages.value.flatMap { p -> p.items.map { it.url } }.toSet()
+        val fresh = result?.items?.filter { it.url !in known && it.url != item.url }.orEmpty()
+        if (result == null || fresh.isEmpty()) {
+            // Nothing usable: keep the page itself, as before, with a note.
+            updateItem(item.id) { it.copy(resolving = false, analyzing = false, note = str(R.string.grabber_no_files_on_page)) }
+            return
+        }
+        val imageCount = fresh.count { it.category == FileCategory.IMAGE }
+        val newItems = fresh.map { f ->
+            GrabItem(
+                id = ++idGen, url = f.url, fileName = com.linkgrabber.app.util.FileNames.fromUrl(f.url),
+                category = f.category,
+                checked = !(f.category == FileCategory.IMAGE && imageCount > 20),
+            )
+        }
+        val origin = _packages.value.firstOrNull { p -> p.items.any { it.id == item.id } }
+        val host = runCatching { java.net.URL(item.url).host }.getOrDefault("").ifBlank { item.url }
+        val name = if (origin?.userNamed == true) origin.name else (result.title ?: host)
+        _packages.update { l ->
+            l.map { p -> p.copy(items = p.items.filter { it.id != item.id }) }.filter { it.items.isNotEmpty() } +
+                GrabPackage(++idGen, name, newItems, userNamed = origin?.userNamed == true)
+        }
+        messages.tryEmit(str(R.string.grabber_added, newItems.size))
+        newItems.forEach { resolve(it, allowDeep = false) }
+    }
+
+    fun setChecked(itemId: Long, checked: Boolean) = updateItem(itemId) { it.copy(checked = checked) }
+
+    /** Checks / unchecks every item of the package whose category is in [categories] (all when empty). */
+    fun setCheckedMany(packageId: Long, categories: Set<FileCategory>, checked: Boolean) {
+        _packages.update { l ->
+            l.map { p ->
+                if (p.id != packageId) p
+                else p.copy(items = p.items.map { if (categories.isEmpty() || it.category in categories) it.copy(checked = checked) else it })
             }
         }
     }
@@ -119,7 +184,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun start(packageId: Long?) {
         val targets = _packages.value.filter { packageId == null || it.id == packageId }
         val entities = targets.flatMap { p ->
-            p.items.filter { it.online && !it.resolving }.map {
+            p.items.filter { it.checked && it.online && !it.resolving }.map {
                 DownloadEntity(
                     packageName = p.name, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
                     totalBytes = it.size, acceptRanges = it.acceptRanges,
