@@ -141,6 +141,10 @@ object YtDlpErrors {
         else -> MediaErrorKind.OTHER
     }
 
+    /** True when yt-dlp failed because the server refused the media data (HTTP 403). */
+    fun isForbidden(message: String?): Boolean =
+        message != null && Regex("""HTTP Error 403|\b403:? Forbidden""", RegexOption.IGNORE_CASE).containsMatchIn(message)
+
     /** Last "ERROR:" line of yt-dlp's stderr, without the prefix; whole text (trimmed, bounded) when there is none. */
     fun summarize(message: String?): String {
         if (message.isNullOrBlank()) return "yt-dlp failed"

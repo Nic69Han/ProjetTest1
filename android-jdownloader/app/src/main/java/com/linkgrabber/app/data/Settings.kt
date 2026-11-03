@@ -33,7 +33,7 @@ data class AppSettings(
     val mediaSubtitleLangs: String = "en",
     val mediaSponsorBlock: Boolean = false,
     val mediaUseAria2c: Boolean = false,
-    val ytdlpAutoUpdate: Boolean = false,
+    val ytdlpAutoUpdate: Boolean = true,
 ) {
     /** Preset a new media item starts with. */
     val defaultPreset: MediaPreset
@@ -79,7 +79,7 @@ class SettingsRepository(context: Context) {
         mediaSubtitleLangs = prefs.getString("mediaSubtitleLangs", "en") ?: "en",
         mediaSponsorBlock = prefs.getBoolean("mediaSponsorBlock", false),
         mediaUseAria2c = prefs.getBoolean("mediaUseAria2c", false),
-        ytdlpAutoUpdate = prefs.getBoolean("ytdlpAutoUpdate", false),
+        ytdlpAutoUpdate = prefs.getBoolean("ytdlpAutoUpdate", true),
     )
 
     fun update(block: (AppSettings) -> AppSettings) {

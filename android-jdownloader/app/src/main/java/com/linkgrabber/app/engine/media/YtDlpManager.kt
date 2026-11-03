@@ -8,6 +8,7 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yausername.youtubedl_android.YoutubeDLResponse
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,7 @@ class YtDlpManager(private val app: Context, private val settings: SettingsRepos
     @Volatile var aria2cReady = false
         private set
     @Volatile private var started = false
+    private val updateMutex = kotlinx.coroutines.sync.Mutex()
 
     /** Called once from Application.onCreate; all the heavy work runs on a background thread. */
     fun initAsync(onReady: () -> Unit = {}) {
@@ -121,13 +123,21 @@ class YtDlpManager(private val app: Context, private val settings: SettingsRepos
 
     fun updateNow() {
         if (_update.value == UpdateState.Running) return
+        scope.launch { updateAndWait() }
+    }
+
+    /**
+     * Updates yt-dlp to the latest stable release and waits for the result. Returns true when the update ran
+     * without error (whether or not a newer version was installed).
+     */
+    suspend fun updateAndWait(): Boolean = updateMutex.withLock {
         _update.value = UpdateState.Running
-        scope.launch {
-            if (!awaitReady()) {
-                _update.value = UpdateState.Error(failureMessage() ?: "yt-dlp is not available")
-                return@launch
-            }
-            _update.value = try {
+        if (!awaitReady()) {
+            _update.value = UpdateState.Error(failureMessage() ?: "yt-dlp is not available")
+            return@withLock false
+        }
+        val result = withContext(Dispatchers.IO) {
+            try {
                 val before = currentVersion()
                 val status = YoutubeDL.getInstance().updateYoutubeDL(app, YoutubeDL.UpdateChannel.STABLE)
                 prefs.edit().putLong("lastCheck", System.currentTimeMillis()).apply()
@@ -138,22 +148,27 @@ class YtDlpManager(private val app: Context, private val settings: SettingsRepos
                 UpdateState.Error(e.message ?: e.javaClass.simpleName)
             }
         }
+        _update.value = result
+        result is UpdateState.Done
     }
 
-    /** Weekly background update when enabled; honours "Wi-Fi only" through [networkAllowed]. */
+    /**
+     * Background update when enabled: on first launch (the yt-dlp bundled in the APK is usually outdated, which
+     * makes YouTube answer HTTP 403) and then at most once a day. Honours "Wi-Fi only" through [networkAllowed].
+     */
     fun maybeAutoUpdate(networkAllowed: () -> Boolean) {
         scope.launch {
             val s = settings.current
             if (!s.ytdlpAutoUpdate) return@launch
             val last = prefs.getLong("lastCheck", 0L)
-            if (System.currentTimeMillis() - last < WEEK_MS) return@launch
+            if (last != 0L && System.currentTimeMillis() - last < DAY_MS) return@launch
             if (!awaitReady() || !networkAllowed()) return@launch
-            updateNow()
+            updateAndWait()
         }
     }
 
     companion object {
         const val MAX_PLAYLIST_ENTRIES = 200
-        const val WEEK_MS = 7L * 24 * 3600 * 1000
+        const val DAY_MS = 24L * 3600 * 1000
     }
 }

@@ -154,8 +154,8 @@
     <string name="settings_media_aria2c">Use aria2c</string>
     <string name="settings_media_aria2c_desc">Multi-connection downloader for yt-dlp. Experimental.</string>
     <string name="settings_ytdlp">yt-dlp</string>
-    <string name="settings_ytdlp_auto">Auto-update yt-dlp on start (weekly)</string>
-    <string name="settings_ytdlp_auto_desc">Downloads the latest stable yt-dlp from GitHub at most once a week (respects Wi‑Fi only). Sites change often; updating fixes most extraction errors.</string>
+    <string name="settings_ytdlp_auto">Auto-update yt-dlp (first launch, then daily)</string>
+    <string name="settings_ytdlp_auto_desc">Downloads the latest stable yt-dlp from GitHub at first launch and then at most once a day (respects Wi‑Fi only). Sites change often; updating fixes most extraction errors.</string>
     <string name="settings_about">About</string>
     <string name="settings_about_desc">LinkGrabber is free software under the %1$s licence. It bundles GPL components (youtubedl-android).</string>
     <string name="settings_legal_notice">You are responsible for respecting the terms of the sites you download from and applicable copyright law.</string>

@@ -319,11 +319,26 @@ class DownloadEngine(
             coroutineScope {
                 val ticker = launch { while (true) { delay(500); publish() } }
                 try {
-                    // Pause / cancel / network loss cancel this coroutine, which destroys the yt-dlp process.
-                    ytdlp.killOnCancel(processId) { pid ->
-                        YoutubeDL.getInstance().execute(request, pid) { _, etaSec, line ->
-                            synchronized(lock) { tracker.onLine(line) }
-                            if (YtDlpProgress.parse(line).percent != null) eta.set(etaSec)
+                    var attempt = 0
+                    while (true) {
+                        try {
+                            // Pause / cancel / network loss cancel this coroutine, which destroys the yt-dlp process.
+                            ytdlp.killOnCancel("$processId-$attempt") { pid ->
+                                YoutubeDL.getInstance().execute(request, pid) { _, etaSec, line ->
+                                    synchronized(lock) { tracker.onLine(line) }
+                                    if (YtDlpProgress.parse(line).percent != null) eta.set(etaSec)
+                                }
+                            }
+                            break
+                        } catch (e: YoutubeDLException) {
+                            currentCoroutineContext().ensureActive()
+                            // HTTP 403 on the media data almost always means the site changed and yt-dlp is
+                            // outdated: update it once, then retry (yt-dlp resumes thanks to --continue).
+                            if (attempt == 0 && YtDlpErrors.isForbidden(e.message) && ytdlp.updateAndWait()) {
+                                attempt++
+                                continue
+                            }
+                            throw e
                         }
                     }
                 } catch (e: CancellationException) {

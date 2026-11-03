@@ -154,8 +154,8 @@
     <string name="settings_media_aria2c">Utiliser aria2c</string>
     <string name="settings_media_aria2c_desc">Téléchargeur multi-connexions pour yt-dlp. Expérimental.</string>
     <string name="settings_ytdlp">yt-dlp</string>
-    <string name="settings_ytdlp_auto">Mettre à jour yt-dlp au démarrage (hebdomadaire)</string>
-    <string name="settings_ytdlp_auto_desc">Télécharge la dernière version stable de yt-dlp depuis GitHub au plus une fois par semaine (respecte « Wi‑Fi uniquement »). Les sites changent souvent ; la mise à jour corrige la plupart des erreurs d\'extraction.</string>
+    <string name="settings_ytdlp_auto">Mettre à jour yt-dlp automatiquement (1er lancement, puis quotidien)</string>
+    <string name="settings_ytdlp_auto_desc">Télécharge la dernière version stable de yt-dlp depuis GitHub au premier lancement puis au plus une fois par jour (respecte « Wi‑Fi uniquement »). Les sites changent souvent ; la mise à jour corrige la plupart des erreurs d\'extraction.</string>
     <string name="settings_about">À propos</string>
     <string name="settings_about_desc">LinkGrabber est un logiciel libre sous licence %1$s. Il embarque des composants GPL (youtubedl-android).</string>
     <string name="settings_legal_notice">Vous êtes responsable du respect des conditions des sites depuis lesquels vous téléchargez et du droit d\'auteur applicable.</string>
