@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "LinkGrabber"
+rootProject.name = "Grappin"
 include(":app")

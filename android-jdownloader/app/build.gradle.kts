@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.linkgrabber.app"
+    namespace = "app.grappin"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.linkgrabber.app"
+        applicationId = "app.grappin"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

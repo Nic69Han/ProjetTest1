@@ -1,4 +1,4 @@
-name: Android LinkGrabber (debug APKs)
+name: Android Grappin (debug APKs)
 
 on:
   push:
@@ -36,6 +36,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: linkgrabber-debug-apks
+          name: grappin-debug-apks
           path: android-jdownloader/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error

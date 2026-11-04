@@ -1,16 +1,16 @@
-# LinkGrabber (Android)
+# Grappin (Android)
 
 Gestionnaire de téléchargements pour Android, **inspiré des fonctionnalités de JDownloader**
 (capture de liens, paquets, file de téléchargement, reprise, segmentation). Application
 originale : elle n'utilise ni le nom, ni le logo, ni les ressources de JDownloader et n'a aucun lien
 avec ce projet.
 
-- Package : `com.linkgrabber.app` — Kotlin, Jetpack Compose (Material 3), Room, OkHttp, coroutines/Flow
+- Package : `app.grappin` — Kotlin, Jetpack Compose (Material 3), Room, OkHttp, coroutines/Flow
 - `minSdk 26`, `targetSdk`/`compileSdk 35`
 
 ## Fonctionnalités
 
-- **LinkGrabber** : collez une ou plusieurs URL (ou un texte contenant des URL, extraites par regex),
+- **Onglet Liens** : collez une ou plusieurs URL (ou un texte contenant des URL, extraites par regex),
   bouton « Coller le presse-papiers », réception de liens via le menu *Partager* d'Android
   (`ACTION_SEND text/plain`). Chaque lien est vérifié (HEAD, puis requête `Range: bytes=0-0` si besoin) :
   nom du fichier (`Content-Disposition` ou chemin de l'URL), taille, statut en ligne / hors ligne,
@@ -37,7 +37,7 @@ avec ce projet.
   **segmenté** (1 à 4 segments) quand le serveur accepte les plages, nouvelles tentatives automatiques
   avec délai croissant sur erreur réseau / 5xx, reprise après redémarrage de l'application
   (état dans Room), option **Wi‑Fi uniquement**, limite de vitesse globale.
-- **Stockage** : les fichiers terminés sont copiés dans `Téléchargements/LinkGrabber/<paquet>/` via
+- **Stockage** : les fichiers terminés sont copiés dans `Téléchargements/Grappin/<paquet>/` via
   MediaStore (Android 10+) ; sur Android 8/9 ils vont dans le dossier externe propre à l'application.
   Boutons **Ouvrir** et **Partager** sur les fichiers terminés (URI `content://` / FileProvider).
 - **Réglages** : téléchargements simultanés, segments par téléchargement, Wi‑Fi uniquement,
@@ -50,10 +50,10 @@ avec ce projet.
 Le téléchargement de médias s'appuie sur [yt-dlp](https://github.com/yt-dlp/yt-dlp) (domaine public, Unlicense) intégré via la
 bibliothèque [youtubedl-android](https://github.com/yausername/youtubedl-android) (`io.github.junkfood02.youtubedl-android:library`,
 `:ffmpeg`, `:aria2c`, version 0.18.1 ; Python, yt-dlp, FFmpeg et aria2c sont embarqués dans l'APK). Le code d'intégration de
-LinkGrabber est écrit pour ce projet.
+Grappin est écrit pour ce projet.
 
 - **Initialisation** : `YoutubeDL`, `FFmpeg` et `Aria2c` sont initialisés une seule fois, hors du thread principal, dans
-  `LinkGrabberApp` (`YtDlpManager`). Le premier démarrage décompresse Python/yt-dlp (quelques secondes) ; en cas d'échec,
+  `GrappinApp` (`YtDlpManager`). Le premier démarrage décompresse Python/yt-dlp (quelques secondes) ; en cas d'échec,
   le message d'erreur est affiché (message + section yt-dlp des Réglages) et les liens retombent sur le chemin générique.
 - **Quand yt-dlp est utilisé** : liens `youtube.com` / `youtu.be` / `music.youtube.com` / `soundcloud.com` directement ;
   pour tout autre lien, **seulement si** le contrôle « fichier direct » aboutit à une page HTML et que le réglage
@@ -62,7 +62,7 @@ LinkGrabber est écrit pour ce projet.
 - **Métadonnées** : `yt-dlp --dump-single-json --flat-playlist` (titre, auteur, durée, miniature, formats, entrées de playlist,
   200 entrées au maximum), analysé par `YtDlpInfoParser`. Une playlist donne un paquet avec un élément par vidéo (infos « plates »,
   sans requête par élément).
-- **Choix de format par élément** (menu dans le LinkGrabber, et « Format pour tous » pour un paquet) : meilleure vidéo+audio (mp4),
+- **Choix de format par élément** (menu dans l'onglet Liens, et « Format pour tous » pour un paquet) : meilleure vidéo+audio (mp4),
   plafonds 2160/1440/1080/720/480 (`-S res:N`), meilleur audio → mp3 ou m4a (`-x --audio-format`), audio original (opus, sans
   conversion), ou **format personnalisé** (`-f <expression>`, passé comme un seul argument, jamais via un shell).
 - **Réglages → Médias (yt-dlp)** : mode par défaut (vidéo/audio), format audio par défaut, résolution maximale, intégration des
@@ -75,17 +75,17 @@ LinkGrabber est écrit pour ce projet.
   (`-o "%(title).200B [%(id)s].%(ext)s" --no-mtime`) ; progression, ETA et vitesse (lue dans la ligne de sortie) alimentent la
   ligne de la liste et la notification ; le nombre de téléchargements parallèles est respecté. **Pause** = arrêt du processus
   (`destroyProcessById`), **Reprendre** = nouvelle exécution avec `--continue` ; **Annuler/Supprimer** efface les fichiers partiels.
-  À la fin, les fichiers sont copiés dans `Téléchargements/LinkGrabber/<paquet>/`. La limite de vitesse globale est répartie entre
+  À la fin, les fichiers sont copiés dans `Téléchargements/Grappin/<paquet>/`. La limite de vitesse globale est répartie entre
   les processus actifs (`--limit-rate`).
 
 > **Responsabilité** : vous êtes seul responsable du respect des conditions d'utilisation des sites et du droit d'auteur.
 > N'utilisez la fonction média que pour des contenus que vous avez le droit de télécharger (vos propres contenus, licences
-> libres, domaine public, autorisation du titulaire). Les auteurs de LinkGrabber déclinent toute responsabilité en cas d'usage illicite.
+> libres, domaine public, autorisation du titulaire). Les auteurs de Grappin déclinent toute responsabilité en cas d'usage illicite.
 
 ## Modules par site
 
 Un **module** (`SitePlugin`, dossier `engine/plugins/`) sait résoudre les liens d'un site précis. Dans le
-LinkGrabber, avant la résolution générique et l'analyse approfondie, si l'URL correspond à un module activé,
+Grappin, avant la résolution générique et l'analyse approfondie, si l'URL correspond à un module activé,
 c'est lui qui est utilisé : ses fichiers forment un paquet nommé d'après le titre renvoyé, puis sont vérifiés
 (taille, en ligne) par le résolveur habituel quand la taille est inconnue. Si le module échoue, l'application
 retombe sur le chemin générique et affiche l'erreur du module en note. Un module peut aussi renvoyer des
@@ -152,7 +152,7 @@ le calcul des plages de segments et la protection contre le zip slip.
 
 - **Depuis GitHub Actions** : le workflow `.github/workflows/android-jdownloader.yml` construit l'APK
   de debug (un APK par ABI + un universel) à chaque push sur la branche `jdownloader`. Ouvrez l'exécution dans l'onglet *Actions*,
-  téléchargez l'artefact `linkgrabber-debug-apks`, décompressez-le et installez l'APK correspondant à votre
+  téléchargez l'artefact `grappin-debug-apks`, décompressez-le et installez l'APK correspondant à votre
   architecture (voir « APK par ABI »), ou `app-universal-debug.apk` (autorisez les sources inconnues sur l'appareil).
 - **Depuis un poste de développement** avec un appareil/émulateur connecté en ADB :
   `./gradlew installDebug`.
@@ -168,7 +168,7 @@ le calcul des plages de segments et la protection contre le zip slip.
 - Le téléchargement segmenté dépend du support de `Range` par le serveur (sinon : flux unique, sans reprise).
 - Authentification HTTP, cookies et proxies ne sont pas gérés (hors en-têtes fournis par un module).
 - SoundCloud : les liens de fichier original renvoyés par l'API sont signés et expirent ; un téléchargement
-  repris très longtemps après peut échouer (le relancer depuis le LinkGrabber). Le module dépend de l'API
+  repris très longtemps après peut échouer (le relancer depuis l'onglet Liens). Le module dépend de l'API
   non documentée du site web, qui peut changer.
 - La limite de vitesse est globale (partagée entre tous les téléchargements).
 - Médias : l'extraction dépend de yt-dlp et des sites, qui changent souvent (mettre yt-dlp à jour en cas d'erreur) ; les contenus
@@ -181,7 +181,7 @@ le calcul des plages de segments et la protection contre le zip slip.
 
 ## Licence
 
-LinkGrabber est distribué sous **GNU GPL v3** (voir [`LICENSE`](LICENSE)) : il embarque youtubedl-android (GPL-3.0), et
+Grappin est distribué sous **GNU GPL v3** (voir [`LICENSE`](LICENSE)) : il embarque youtubedl-android (GPL-3.0), et
 l'application dans son ensemble doit donc être distribuée sous une licence compatible. Composants tiers (aussi listés dans
 *Réglages → Licences open source*) :
 

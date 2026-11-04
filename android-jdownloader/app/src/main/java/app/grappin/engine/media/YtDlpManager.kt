@@ -1,0 +1,174 @@
+package app.grappin.engine.media
+
+import android.content.Context
+import app.grappin.data.SettingsRepository
+import com.yausername.aria2c.Aria2c
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLException
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import com.yausername.youtubedl_android.YoutubeDLResponse
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
+
+sealed interface YtDlpState {
+    data object Initializing : YtDlpState
+    data class Ready(val version: String?) : YtDlpState
+    data class Failed(val message: String) : YtDlpState
+}
+
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Running : UpdateState
+    data class Done(val version: String?, val changed: Boolean) : UpdateState
+    data class Error(val message: String) : UpdateState
+}
+
+class MediaException(val kind: MediaErrorKind, message: String) : Exception(message)
+
+/** What the grabber needs from yt-dlp (kept as an interface so plugins stay free of Android classes). */
+interface MediaBackend {
+    suspend fun fetchInfo(url: String): MediaInfo
+}
+
+/**
+ * Owns the one-time initialisation of yt-dlp / FFmpeg / aria2c (extracts the bundled python, yt-dlp and
+ * binaries on first run) and the yt-dlp update flow.
+ */
+class YtDlpManager(private val app: Context, private val settings: SettingsRepository) : MediaBackend {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prefs = app.getSharedPreferences("ytdlp", Context.MODE_PRIVATE)
+    private val pid = AtomicLong()
+
+    private val _state = MutableStateFlow<YtDlpState>(YtDlpState.Initializing)
+    val state: StateFlow<YtDlpState> = _state.asStateFlow()
+    private val _update = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val update: StateFlow<UpdateState> = _update.asStateFlow()
+    @Volatile var aria2cReady = false
+        private set
+    @Volatile private var started = false
+    private val updateMutex = kotlinx.coroutines.sync.Mutex()
+
+    /** Called once from Application.onCreate; all the heavy work runs on a background thread. */
+    fun initAsync(onReady: () -> Unit = {}) {
+        if (started) return
+        started = true
+        scope.launch {
+            try {
+                YoutubeDL.getInstance().init(app)
+                FFmpeg.getInstance().init(app)
+                // aria2c is optional: a failure here must not disable yt-dlp itself.
+                aria2cReady = runCatching { Aria2c.getInstance().init(app) }.isSuccess
+                _state.value = YtDlpState.Ready(currentVersion())
+                onReady()
+            } catch (e: Throwable) {
+                _state.value = YtDlpState.Failed(e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    private fun currentVersion(): String? =
+        runCatching { YoutubeDL.getInstance().version(app) }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    /** Suspends until initialisation is over; false when it failed. */
+    suspend fun awaitReady(): Boolean = _state.first { it !is YtDlpState.Initializing } is YtDlpState.Ready
+
+    fun failureMessage(): String? = (state.value as? YtDlpState.Failed)?.message
+
+    // ---------------------------------------------------------------- metadata
+
+    override suspend fun fetchInfo(url: String): MediaInfo = withContext(Dispatchers.IO) {
+        if (!awaitReady()) throw MediaException(MediaErrorKind.NOT_READY, failureMessage() ?: "yt-dlp is not available")
+        val req = YoutubeDLRequest(url).addCommands(YtDlpArgs.info(MAX_PLAYLIST_ENTRIES))
+        val res: YoutubeDLResponse = try {
+            killOnCancel("info-${pid.incrementAndGet()}") { id -> YoutubeDL.getInstance().execute(req, id) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: YoutubeDLException) {
+            throw MediaException(YtDlpErrors.classify(e.message), YtDlpErrors.summarize(e.message))
+        }
+        try {
+            YtDlpInfoParser.parse(res.out, url)
+        } catch (e: MediaInfoException) {
+            throw MediaException(MediaErrorKind.OTHER, e.message ?: "invalid metadata")
+        }
+    }
+
+    /**
+     * Runs the blocking [block] and, if the calling coroutine is cancelled meanwhile, kills the yt-dlp process
+     * (blocking calls are not interruptible by coroutine cancellation).
+     */
+    suspend fun <T> killOnCancel(processId: String, block: (String) -> T): T = coroutineScope {
+        val watcher = launch { try { awaitCancellation() } finally { YoutubeDL.getInstance().destroyProcessById(processId) } }
+        try {
+            withContext(Dispatchers.IO) { block(processId) }
+        } finally {
+            watcher.cancel()
+        }
+    }
+
+    // ---------------------------------------------------------------- update
+
+    fun updateNow() {
+        if (_update.value == UpdateState.Running) return
+        scope.launch { updateAndWait() }
+    }
+
+    /**
+     * Updates yt-dlp to the latest stable release and waits for the result. Returns true when the update ran
+     * without error (whether or not a newer version was installed).
+     */
+    suspend fun updateAndWait(): Boolean = updateMutex.withLock {
+        _update.value = UpdateState.Running
+        if (!awaitReady()) {
+            _update.value = UpdateState.Error(failureMessage() ?: "yt-dlp is not available")
+            return@withLock false
+        }
+        val result = withContext(Dispatchers.IO) {
+            try {
+                val before = currentVersion()
+                val status = YoutubeDL.getInstance().updateYoutubeDL(app, YoutubeDL.UpdateChannel.STABLE)
+                prefs.edit().putLong("lastCheck", System.currentTimeMillis()).apply()
+                val after = currentVersion()
+                _state.value = YtDlpState.Ready(after)
+                UpdateState.Done(after, changed = status == YoutubeDL.UpdateStatus.DONE && before != after)
+            } catch (e: Throwable) {
+                UpdateState.Error(e.message ?: e.javaClass.simpleName)
+            }
+        }
+        _update.value = result
+        result is UpdateState.Done
+    }
+
+    /**
+     * Background update when enabled: on first launch (the yt-dlp bundled in the APK is usually outdated, which
+     * makes YouTube answer HTTP 403) and then at most once a day. Honours "Wi-Fi only" through [networkAllowed].
+     */
+    fun maybeAutoUpdate(networkAllowed: () -> Boolean) {
+        scope.launch {
+            val s = settings.current
+            if (!s.ytdlpAutoUpdate) return@launch
+            val last = prefs.getLong("lastCheck", 0L)
+            if (last != 0L && System.currentTimeMillis() - last < DAY_MS) return@launch
+            if (!awaitReady() || !networkAllowed()) return@launch
+            updateAndWait()
+        }
+    }
+
+    companion object {
+        const val MAX_PLAYLIST_ENTRIES = 200
+        const val DAY_MS = 24L * 3600 * 1000
+    }
+}

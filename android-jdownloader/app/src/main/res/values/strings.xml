@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">LinkGrabber</string>
-    <string name="tab_grabber">LinkGrabber</string>
+    <string name="app_name">Grappin</string>
+    <string name="tab_grabber">Links</string>
     <string name="tab_downloads">Downloads</string>
     <string name="tab_settings">Settings</string>
 
@@ -25,7 +25,7 @@
     <string name="grabber_offline">Offline</string>
     <string name="grabber_unknown_size">Unknown size</string>
 
-    <string name="dl_empty">No downloads yet. Add links in the LinkGrabber tab and start them.</string>
+    <string name="dl_empty">No downloads yet. Add links in the Links tab and start them.</string>
     <string name="dl_start_all">Start all</string>
     <string name="dl_stop_all">Stop all</string>
     <string name="dl_clear_completed">Clear finished</string>
@@ -136,7 +136,7 @@
     <string name="dl_media_extra_files">+%1$d extra file(s) (subtitles)</string>
 
     <string name="settings_media">Media (yt-dlp)</string>
-    <string name="settings_media_desc">Defaults for media downloads. Each item can use another format in the LinkGrabber.</string>
+    <string name="settings_media_desc">Defaults for media downloads. Each item can use another format in the Links tab.</string>
     <string name="settings_ytdlp_other">Use yt-dlp for other sites</string>
     <string name="settings_ytdlp_other_desc">When a link is a web page (not a direct file), ask yt-dlp first; if it does not support the page, the normal page analysis runs.</string>
     <string name="settings_media_mode">Default media mode</string>
@@ -157,8 +157,8 @@
     <string name="settings_ytdlp_auto">Auto-update yt-dlp (first launch, then daily)</string>
     <string name="settings_ytdlp_auto_desc">Downloads the latest stable yt-dlp from GitHub at first launch and then at most once a day (respects Wi‑Fi only). Sites change often; updating fixes most extraction errors.</string>
     <string name="settings_about">About</string>
-    <string name="settings_about_desc">LinkGrabber is free software under the %1$s licence. It bundles GPL components (youtubedl-android).</string>
+    <string name="settings_about_desc">Grappin is free software under the %1$s licence. It bundles GPL components (youtubedl-android).</string>
     <string name="settings_legal_notice">You are responsible for respecting the terms of the sites you download from and applicable copyright law.</string>
     <string name="settings_licenses">Open-source licenses</string>
-    <string name="settings_licenses_intro">LinkGrabber is distributed under %1$s. Components it uses:</string>
+    <string name="settings_licenses_intro">Grappin is distributed under %1$s. Components it uses:</string>
 </resources>

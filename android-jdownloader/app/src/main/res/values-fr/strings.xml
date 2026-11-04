@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">LinkGrabber</string>
-    <string name="tab_grabber">LinkGrabber</string>
+    <string name="app_name">Grappin</string>
+    <string name="tab_grabber">Liens</string>
     <string name="tab_downloads">Téléchargements</string>
     <string name="tab_settings">Réglages</string>
 
@@ -25,7 +25,7 @@
     <string name="grabber_offline">Hors ligne</string>
     <string name="grabber_unknown_size">Taille inconnue</string>
 
-    <string name="dl_empty">Aucun téléchargement. Ajoutez des liens dans l\'onglet LinkGrabber puis démarrez-les.</string>
+    <string name="dl_empty">Aucun téléchargement. Ajoutez des liens dans l\'onglet Liens puis démarrez-les.</string>
     <string name="dl_start_all">Tout démarrer</string>
     <string name="dl_stop_all">Tout arrêter</string>
     <string name="dl_clear_completed">Effacer les terminés</string>
@@ -136,7 +136,7 @@
     <string name="dl_media_extra_files">+%1$d fichier(s) supplémentaire(s) (sous-titres)</string>
 
     <string name="settings_media">Médias (yt-dlp)</string>
-    <string name="settings_media_desc">Valeurs par défaut des téléchargements de médias. Chaque élément peut utiliser un autre format dans le LinkGrabber.</string>
+    <string name="settings_media_desc">Valeurs par défaut des téléchargements de médias. Chaque élément peut utiliser un autre format dans l\'onglet Liens.</string>
     <string name="settings_ytdlp_other">Utiliser yt-dlp pour les autres sites</string>
     <string name="settings_ytdlp_other_desc">Quand un lien est une page web (et non un fichier direct), yt-dlp est interrogé en premier ; s\'il ne la prend pas en charge, l\'analyse de page habituelle s\'exécute.</string>
     <string name="settings_media_mode">Mode média par défaut</string>
@@ -157,8 +157,8 @@
     <string name="settings_ytdlp_auto">Mettre à jour yt-dlp automatiquement (1er lancement, puis quotidien)</string>
     <string name="settings_ytdlp_auto_desc">Télécharge la dernière version stable de yt-dlp depuis GitHub au premier lancement puis au plus une fois par jour (respecte « Wi‑Fi uniquement »). Les sites changent souvent ; la mise à jour corrige la plupart des erreurs d\'extraction.</string>
     <string name="settings_about">À propos</string>
-    <string name="settings_about_desc">LinkGrabber est un logiciel libre sous licence %1$s. Il embarque des composants GPL (youtubedl-android).</string>
+    <string name="settings_about_desc">Grappin est un logiciel libre sous licence %1$s. Il embarque des composants GPL (youtubedl-android).</string>
     <string name="settings_legal_notice">Vous êtes responsable du respect des conditions des sites depuis lesquels vous téléchargez et du droit d\'auteur applicable.</string>
     <string name="settings_licenses">Licences open source</string>
-    <string name="settings_licenses_intro">LinkGrabber est distribué sous %1$s. Composants utilisés :</string>
+    <string name="settings_licenses_intro">Grappin est distribué sous %1$s. Composants utilisés :</string>
 </resources>

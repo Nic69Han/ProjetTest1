@@ -1,4 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Grappin: a grappling hook whose shaft ends in a download arrow. Scaled into the 66dp adaptive-icon safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:pathData="M50,28h8v22h10L54,66 40,50h10zM34,74h40v8H34z" />
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.74" android:scaleY="0.74" android:translateY="-2">
+        <path android:strokeColor="#FFB547" android:strokeWidth="5" android:fillColor="#00000000"
+            android:pathData="M54,16a6,6 0 1,1 0,12a6,6 0 1,1 0,-12" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:fillColor="#00000000"
+            android:pathData="M54,28V72M54,72C40,72 30,64 28,52M54,72C68,72 78,64 80,52" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
+            android:pathData="M22,56L28,48L34,56M74,56L80,48L86,56" />
+        <path android:strokeColor="#FFB547" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
+            android:pathData="M44,84L54,94L64,84" />
+    </group>
 </vector>
