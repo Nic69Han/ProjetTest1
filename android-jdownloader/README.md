@@ -40,10 +40,70 @@ avec ce projet.
 - **Stockage** : les fichiers terminés sont copiés dans `Téléchargements/Grappin/<paquet>/` via
   MediaStore (Android 10+) ; sur Android 8/9 ils vont dans le dossier externe propre à l'application.
   Boutons **Ouvrir** et **Partager** sur les fichiers terminés (URI `content://` / FileProvider).
-- **Réglages** : téléchargements simultanés, segments par téléchargement, Wi‑Fi uniquement,
-  limite de vitesse (Ko/s, 0 = illimitée), analyse approfondie des pages et profondeur d'exploration, extraction automatique des archives ZIP (`java.util.zip`,
-  protégée contre le « zip slip »).
-- Interface Material 3 claire/sombre (couleurs dynamiques sur Android 12+), **anglais (par défaut) et français**.
+- **Réglages** : thème (Système / Clair / Sombre), téléchargements simultanés, segments par téléchargement, Wi‑Fi uniquement,
+  limite de vitesse (Ko/s, 0 = illimitée), « si le fichier existe déjà », démarrage automatique, planificateur, archives
+  (extraction, mots de passe), analyse approfondie des pages et profondeur d'exploration.
+- Interface **anglais (par défaut) et français** ; voir « Nouveau look » ci-dessous.
+
+## Nouveau look
+
+Interface reprise de maquettes « à la Apple » (sans aucune ressource Apple), entièrement en Compose :
+
+- **Palette** : bleu marine `#1D2B6B`, ambre `#FFB547` (texte sur ambre `#3A2600` / `#1A1305`), encre `#0E1220`. Clair : fond
+  `#F2F3F7`, cartes blanches ; sombre : noir pur `#000000`, cartes `#14161E`, surface secondaire `#262A38`. Succès `#46C77A`,
+  erreur `#E5484D`. Suit le mode sombre du système, avec un choix **Système / Clair / Sombre** dans les Réglages
+  (les couleurs dynamiques Material You ne sont plus utilisées : la palette de la marque est fixe).
+- **Police Figtree** (SIL OFL 1.1, `res/font/figtree.ttf`, police variable 400–800 ; notice et licence complète dans
+  *Réglages → Licences open source*), chiffres tabulaires (`tnum`) pour les vitesses, tailles et durées.
+- **Grand titre** par onglet (34 sp, graisse 800) avec petit sous-titre grisé (« 24 fichiers trouvés · 2 paquets »,
+  « 3 en cours · 12,4 Mo/s ») qui se réduit dans la barre du haut au défilement.
+- **Barre de navigation flottante** (coins 32 dp) en verre dépoli grâce à [Haze](https://github.com/chrisbanes/haze) 1.1.1 :
+  le contenu est flouté derrière la barre sur Android 12+, simple teinte translucide en dessous ; l'onglet actif a une pastille.
+- **Onglet Liens** : bannière ambre « Lien dans le presse-papiers » avec bouton *Ajouter* (le presse-papiers n'est lu que lorsque
+  l'application est au premier plan et a le focus), paquets en cartes (rayon 22 dp, ombre très douce en clair, aucune en sombre)
+  avec filtres de catégorie en pastilles et cases rondes, médias en carte sombre avec miniature et pastille de format,
+  grand bouton ambre flottant « Télécharger N fichiers ».
+- **Feuille « Ajouter des liens »** (`ModalBottomSheet`, 32 dp) : champ multiligne à chasse fixe, pastilles « 3 liens détectés » /
+  « 2 vidéos ou musiques », interrupteur *Analyser les pages*, contrôle segmenté Vidéo / Audio MP3 / Personnalisé et bouton
+  « Analyser N liens ».
+- **Onglet Téléchargements** : trois tuiles (Vitesse, Restant, Fin vers), **anneaux de progression** de 52 dp avec le pourcentage,
+  lignes à **glisser pour révéler** *Reprendre/Pause* et *Supprimer* (les mêmes actions existent dans le menu « ⋮ » de chaque ligne et
+  comme actions d'accessibilité), section *Terminé* avec bouton Partager, couleurs de succès/erreur.
+- **Mouvement** : animations à ressort pour les changements de liste (`animateItem`), nombres qui glissent vers leur nouvelle valeur,
+  retours haptiques légers à l'ajout, au démarrage, à la pause et à la fin d'un téléchargement. Descriptions de contenu sur tous les
+  boutons-icônes, zones tactiles de 48 dp.
+
+## Fonctions « à la JDownloader »
+
+- **Archives** : après téléchargement, extraction automatique de **ZIP** (zip4j), **7z** (Apache Commons Compress + XZ) et **RAR**
+  (Junrar). Junrar lit RAR 1.x à 4.x ; **RAR5 n'est pas pris en charge** : l'archive est détectée (signature) et la ligne affiche
+  « Les archives RAR5 ne sont pas encore prises en charge » au lieu d'échouer en silence. **Archives en plusieurs parties** :
+  `.part1.rar`/`.part2.rar…`, `.rar` + `.r00`/`.r01…`, `.7z.001…`, `.zip.001…` ; l'extraction ne démarre que lorsque **toutes**
+  les parties du lot sont terminées (numérotation sans trou), à partir de la première partie (`ArchiveSets`, testé). **Mots de passe** :
+  liste dans les Réglages (un par ligne) + mot de passe facultatif par paquet ; ordre d'essai = mot de passe du paquet, puis la liste ;
+  message clair « Mot de passe requis » / « Mot de passe incorrect ». Option *Supprimer l'archive après extraction réussie*
+  (désactivée par défaut). Protection « zip slip » pour tous les formats (`ZipPaths.safeEntryPath`). Les fichiers extraits vont dans
+  `Téléchargements/Grappin/<paquet>/<nom de l'archive>/`.
+- **Si le fichier existe déjà** : *Demander* / *Renommer automatiquement* (`nom (1).ext`, par défaut) / *Écraser* / *Ignorer*,
+  pour les téléchargements normaux et médias enregistrés dans Téléchargements. « Demander » affiche une boîte de dialogue ; si
+  l'application est en arrière-plan, le fichier est renommé et une note est ajoutée sur la ligne. Sous Android 10+, Grappin ne peut
+  remplacer que les fichiers qu'il a créés lui-même ; sinon le nouveau fichier est renommé (avec une note).
+- **Priorités et ordre de la file** : priorité par paquet et par fichier (la plus haute, haute, normale, basse) et ordre manuel :
+  **glisser-déposer** (appui long) pour réordonner les paquets et les fichiers de la section *En cours*, ou *Placer en premier /
+  en dernier* dans le menu « ⋮ » (accessibilité). Le moteur choisit le prochain élément par priorité effective (la plus urgente de
+  celle du paquet et du fichier), puis ordre du paquet, puis ordre du fichier (`QueueOrder`, testé). Room v3 → v4 : colonnes
+  `priority`, `position`, `checksum`, `integrity`, `completedAt` et table `packages`, sans perte de données (instructions SQL
+  testées sur une base v3 remplie, avec JDBC SQLite).
+- **Réglages par paquet** (menu du paquet → *Réglages du paquet*) : sous-dossier de destination (par défaut le nom du paquet, donc
+  `Téléchargements/Grappin/<paquet>/`), mot de passe des archives, commentaire.
+- **Contrôle d'intégrité** : si la page ou l'utilisateur fournit une empreinte, elle est vérifiée après téléchargement. Sources :
+  champ *Somme de contrôle…* dans le menu « ⋮ » d'un fichier (MD5, SHA‑1, SHA‑256 ou CRC32, algorithme deviné d'après la longueur),
+  en-têtes HTTP (`Content-MD5`, `Digest`, `X-Checksum-*`) et fichiers `.md5`, `.sha1`, `.sha256`, `.sfv` du même paquet (formats GNU,
+  BSD, SFV, empreinte seule). Pastille **Vérifié** ou **Somme de contrôle incorrecte** (le fichier reste enregistré).
+- **Démarrage automatique** : *Démarrer dès que les liens sont analysés* (désactivé par défaut).
+- **Planificateur** (WorkManager) : heure de démarrage de tous les téléchargements et heure de pause, chacune facultative, avec
+  jours de la semaine, et *limite de vitesse pendant cette période*. WorkManager est volontairement inexact : « peut démarrer avec
+  quelques minutes de retard ».
 
 ## Médias (yt-dlp)
 
@@ -146,7 +206,11 @@ comme l'exige youtubedl-android pour exécuter ses binaires.
 Les tests couvrent la construction des options yt-dlp (vidéo plafonnée, mp3, m4a, opus, format personnalisé, sous-titres,
 SponsorBlock, limite de débit), l'analyse de la vitesse/progression dans les lignes yt-dlp, la conversion du JSON `--dump-single-json`
 (fixtures réalistes, sans réseau) en modèle, l'extraction d'URL, l'analyse de pages HTML (`PageAnalyzer`, exploration), l'analyse de `Content-Disposition` / des noms de fichier,
-le calcul des plages de segments et la protection contre le zip slip.
+le calcul des plages de segments et la protection contre le zip slip. Nouveaux tests : détection des lots d'archives
+multi-parties et ordre des mots de passe, extraction 7z (fixture générée dans le test, y compris 7z multi-volumes, zip slip),
+ZIP chiffré (AES) avec essai de plusieurs mots de passe, signature RAR5, analyse des fichiers `.sfv`/`.md5`/`.sha1`/`.sha256` et
+calcul CRC32/MD5/SHA‑1/SHA‑256, calcul de la prochaine exécution du planificateur (jours, minuit, changement d'heure), ordre de la
+file (priorité puis position), noms uniques `nom (1).ext` et migration Room v3 → v4.
 
 ## Installer l'APK
 
@@ -164,7 +228,12 @@ le calcul des plages de segments et la protection contre le zip slip.
 - L'analyse de pages ne lit que le HTML reçu : les pages dont le contenu est généré par JavaScript
   (applications monopages, lecteurs vidéo chargés dynamiquement) ne peuvent pas être analysées sans WebView ;
   les liens de streaming `.m3u8` / `.mpd` sont ignorés et un `og:video` pointant vers un lecteur intégré n'est pas retenu.
-- Extraction automatique : **ZIP uniquement** (pas de RAR, 7z, archives chiffrées ou multi-volumes).
+- Extraction automatique : ZIP, 7z et RAR 1.x–4.x ; **pas de RAR5**, pas de RAR dont les en-têtes sont chiffrés, pas de ZIP
+  multi-volumes de type `.z01`. Les extractions de RAR n'ont pas pu être testées avec un vrai fichier RAR (aucun outil pour en
+  créer dans l'environnement de développement) ; ZIP et 7z sont testés avec des fichiers générés par les tests.
+- Planificateur : WorkManager n'est pas exact, et Android peut refuser de lancer le service de téléchargement depuis l'arrière-plan
+  (le moteur reprend alors les téléchargements sans notification tant que le processus vit).
+- Les mots de passe d'archives (liste des Réglages, réglages de paquet) sont stockés en clair dans les préférences privées de l'application.
 - Le téléchargement segmenté dépend du support de `Range` par le serveur (sinon : flux unique, sans reprise).
 - Authentification HTTP, cookies et proxies ne sont pas gérés (hors en-têtes fournis par un module).
 - SoundCloud : les liens de fichier original renvoyés par l'API sont signés et expirent ; un téléchargement
@@ -193,7 +262,10 @@ l'application dans son ensemble doit donc être distribuée sous une licence com
 | aria2 | GPL-2.0-or-later |
 | Python embarqué, QuickJS | PSF, MIT |
 | Jsoup | MIT |
-| OkHttp, Coil, Jackson, AndroidX / Compose / Room, coroutines Kotlin | Apache-2.0 |
+| Figtree (police) | SIL Open Font License 1.1 |
+| Apache Commons Compress, Zip4j, Haze, Compose Reorderable, OkHttp, Coil, Jackson, AndroidX / Compose / Room / WorkManager, coroutines Kotlin | Apache-2.0 |
+| XZ for Java | Domaine public / 0BSD |
+| Junrar (extraction RAR) | Licence UnRAR (gratuite, extraction seule : interdit de recréer l'algorithme de compression RAR) |
 
 Le projet n'est affilié ni à Seal, ni à yt-dlp, ni à JDownloader ; le code d'intégration a été écrit pour ce projet sans
 reprendre de code de Seal. **Vous êtes responsable du respect des conditions d'utilisation des sites et du droit d'auteur.**
