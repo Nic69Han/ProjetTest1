@@ -81,6 +81,18 @@ dependencies {
     implementation("io.github.junkfood02.youtubedl-android:aria2c:$ytdlAndroid")
     implementation("io.coil-kt:coil-compose:2.7.0")
 
+    // Archives: 7z (+ xz codec), RAR (RAR 1.x-4.x only), password-protected ZIP
+    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.tukaani:xz:1.10")
+    implementation("com.github.junrar:junrar:7.5.5")
+    implementation("net.lingala.zip4j:zip4j:2.11.5")
+    // UI: frosted-glass navigation bar, drag-and-drop reordering
+    implementation("dev.chrisbanes.haze:haze:1.1.1")
+    implementation("sh.calvin.reorderable:reorderable:2.4.3")
+    // Scheduler
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
     testImplementation("org.json:json:20240303")
 }

@@ -13,7 +13,7 @@
     <string name="grabber_no_links">Aucun lien trouvé dans ce texte</string>
     <string name="grabber_all_known">Ces liens sont déjà dans la liste</string>
     <string name="grabber_added">%1$d lien(s) ajouté(s)</string>
-    <string name="grabber_empty">Aucun lien pour l\'instant. Collez des URL ci-dessus, copiez-en puis touchez « Coller le presse-papiers », ou partagez un lien vers cette application depuis votre navigateur.</string>
+    <string name="grabber_empty">Aucun lien pour l\'instant. Touchez + pour ajouter des liens, copiez un lien et utilisez la bannière qui apparaît, ou partagez un lien vers cette application depuis votre navigateur.</string>
     <string name="grabber_start_package">Démarrer le paquet</string>
     <string name="grabber_start_all">Démarrer tous les paquets</string>
     <string name="grabber_nothing_to_start">Aucun lien en ligne à démarrer</string>
@@ -60,8 +60,8 @@
     <string name="settings_wifi_only">Wi‑Fi uniquement</string>
     <string name="settings_wifi_only_desc">Met les téléchargements en attente hors Wi‑Fi ou Ethernet.</string>
     <string name="settings_speed_limit">Limite de vitesse (Ko/s, 0 = illimitée)</string>
-    <string name="settings_auto_extract">Extraire automatiquement les ZIP</string>
-    <string name="settings_auto_extract_desc">Extrait les fichiers .zip dans un dossier une fois téléchargés.</string>
+    <string name="settings_auto_extract">Extraire automatiquement les archives</string>
+    <string name="settings_auto_extract_desc">Les fichiers ZIP, 7z et RAR sont extraits dans un dossier à côté de l\'archive une fois téléchargés. Les archives en plusieurs parties (.part1.rar, .r00, .7z.001, .zip.001) sont extraites quand toutes les parties sont terminées.</string>
 
     <string name="notif_channel">Téléchargements</string>
     <string name="notif_text">%1$d actif(s), %2$d en attente · %3$s</string>
@@ -161,4 +161,128 @@
     <string name="settings_legal_notice">Vous êtes responsable du respect des conditions des sites depuis lesquels vous téléchargez et du droit d\'auteur applicable.</string>
     <string name="settings_licenses">Licences open source</string>
     <string name="settings_licenses_intro">Grappin est distribué sous %1$s. Composants utilisés :</string>
+
+    <!-- Nouveau style / onglet Liens -->
+    <string name="links_subtitle">%1$d fichier(s) trouvé(s) · %2$d paquet(s)</string>
+    <string name="links_subtitle_empty">Rien pour l\'instant</string>
+    <string name="clip_title">Lien dans le presse-papiers</string>
+    <string name="clip_add">Ajouter</string>
+    <string name="clip_dismiss">Ignorer</string>
+    <string name="filter_all">Tout</string>
+    <string name="action_more">Plus d\'options</string>
+    <string name="save">Enregistrer</string>
+    <string name="add_title">Ajouter des liens</string>
+    <string name="add_links_label">Liens ou texte contenant des liens</string>
+    <string name="add_analyse">Analyser</string>
+    <string name="add_analyse_pages">Analyser les pages</string>
+    <string name="add_analyse_pages_desc">Cherche vidéos, audios et fichiers</string>
+    <string name="add_media_format">Format des médias</string>
+    <string name="add_audio_mp3">Audio MP3</string>
+    <string name="preset_custom_short">Personnalisé</string>
+    <string name="preset_short_best">MP4 · Meilleur</string>
+    <string name="preset_short_res">MP4 · %1$dp</string>
+    <string name="preset_short_mp3">MP3</string>
+    <string name="preset_short_m4a">M4A</string>
+    <string name="preset_short_original">Audio d\'origine</string>
+    <plurals name="add_links_detected">
+        <item quantity="one">%d lien détecté</item>
+        <item quantity="other">%d liens détectés</item>
+    </plurals>
+    <plurals name="add_media_detected">
+        <item quantity="one">%d vidéo ou musique</item>
+        <item quantity="other">%d vidéos ou musiques</item>
+    </plurals>
+    <plurals name="add_analyse_n">
+        <item quantity="one">Analyser %d lien</item>
+        <item quantity="other">Analyser %d liens</item>
+    </plurals>
+    <plurals name="download_n_files">
+        <item quantity="one">Télécharger %d fichier</item>
+        <item quantity="other">Télécharger %d fichiers</item>
+    </plurals>
+    <plurals name="files_count">
+        <item quantity="one">%d fichier</item>
+        <item quantity="other">%d fichiers</item>
+    </plurals>
+    <string name="grabber_auto_started">%1$d téléchargement(s) démarré(s)</string>
+
+    <!-- Onglet Téléchargements -->
+    <string name="dl_subtitle">%1$d en cours · %2$s</string>
+    <string name="dl_subtitle_empty">Aucun téléchargement en cours</string>
+    <string name="stat_speed">Vitesse</string>
+    <string name="stat_remaining">Restant</string>
+    <string name="stat_done_at">Fin vers</string>
+    <string name="dl_section_active">En cours</string>
+    <string name="dl_section_done">Terminé</string>
+    <string name="dl_of">%1$s sur %2$s</string>
+    <string name="pkg_menu">Options du paquet</string>
+    <string name="pkg_settings">Réglages du paquet</string>
+    <string name="move_top">Placer en premier</string>
+    <string name="move_bottom">Placer en dernier</string>
+    <string name="priority">Priorité</string>
+    <string name="prio_highest">La plus haute</string>
+    <string name="prio_high">Haute</string>
+    <string name="prio_normal">Normale</string>
+    <string name="prio_low">Basse</string>
+    <string name="pkg_folder">Sous-dossier de destination</string>
+    <string name="pkg_folder_hint">Dans Téléchargements/Grappin. Vide = le nom du paquet.</string>
+    <string name="pkg_password">Mot de passe des archives</string>
+    <string name="pkg_password_hint">Essayé en premier pour extraire les archives de ce paquet.</string>
+    <string name="pkg_comment">Commentaire</string>
+    <string name="pkg_show">Afficher</string>
+    <string name="pkg_hide">Masquer</string>
+    <string name="checksum_menu">Somme de contrôle…</string>
+    <string name="checksum_field">Somme de contrôle attendue</string>
+    <string name="checksum_hint">MD5, SHA-1, SHA-256 ou CRC32 en hexadécimal (préfixe possible, ex. sha256:…). Vide = supprimer.</string>
+    <string name="checksum_invalid">Ce n\'est pas une empreinte valide</string>
+    <string name="integrity_verified">Vérifié</string>
+    <string name="integrity_mismatch">Somme de contrôle incorrecte</string>
+
+    <!-- Fichier déjà présent -->
+    <string name="exists_title">Le fichier existe déjà</string>
+    <string name="exists_message">« %1$s » existe déjà dans le dossier de destination.</string>
+    <string name="exists_rename">Renommer</string>
+    <string name="exists_skip">Ignorer</string>
+    <string name="exists_overwrite">Écraser</string>
+    <string name="exists_ask">Demander</string>
+    <string name="exists_rename_auto">Renommer automatiquement</string>
+    <string name="dl_note_ask_background">L\'application était en arrière-plan : le fichier a été renommé.</string>
+    <string name="dl_note_skipped">Ignoré : un fichier de ce nom existe déjà.</string>
+    <string name="dl_note_overwrite_failed">Le fichier existant n\'a pas pu être remplacé : le nouveau fichier a été renommé.</string>
+
+    <!-- Archives -->
+    <string name="archive_extracting">Extraction…</string>
+    <string name="archive_extracted">%1$d fichier(s) extrait(s)</string>
+    <string name="archive_password_required">Mot de passe requis : saisissez-en un dans les réglages du paquet ou dans la liste de mots de passe.</string>
+    <string name="archive_wrong_password">Mot de passe incorrect : aucun des mots de passe connus ne fonctionne.</string>
+    <string name="archive_rar5">Les archives RAR5 ne sont pas encore prises en charge.</string>
+    <string name="archive_failed">Échec de l\'extraction : %1$s</string>
+    <string name="archive_deleted">archive supprimée</string>
+
+    <!-- Réglages -->
+    <string name="settings_subtitle">Préférences</string>
+    <string name="settings_appearance">Apparence</string>
+    <string name="theme_system">Système</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_dark">Sombre</string>
+    <string name="settings_downloads">Téléchargements</string>
+    <string name="settings_auto_start">Démarrer dès que les liens sont analysés</string>
+    <string name="settings_auto_start_desc">Évite de lancer le démarrage à la main dans l\'onglet Liens.</string>
+    <string name="settings_exists">Si le fichier existe déjà</string>
+    <string name="settings_exists_desc">S\'applique à l\'enregistrement dans Téléchargements. « Renommer » ajoute (1), (2)… au nom.</string>
+    <string name="settings_exists_ask_desc">Une boîte de dialogue vous interroge. Si l\'application est en arrière-plan, le fichier est renommé et une note est ajoutée.</string>
+    <string name="settings_archives">Archives</string>
+    <string name="settings_delete_archive">Supprimer l\'archive après une extraction réussie</string>
+    <string name="settings_delete_archive_desc">Supprime le ou les fichiers d\'archive de Téléchargements une fois tout extrait.</string>
+    <string name="settings_passwords">Mots de passe (un par ligne)</string>
+    <string name="settings_passwords_desc">Essayés dans cet ordre après le mot de passe du paquet.</string>
+    <string name="settings_rar5_note">Les archives RAR5 ne sont pas encore prises en charge. ZIP, 7z et RAR 1.x-4.x le sont.</string>
+    <string name="settings_pages">Analyse des pages</string>
+    <string name="settings_schedule">Planificateur</string>
+    <string name="settings_schedule_desc">Peut démarrer avec quelques minutes de retard : Android choisit l\'heure exacte pour économiser la batterie.</string>
+    <string name="settings_schedule_start">Tout démarrer à</string>
+    <string name="settings_schedule_stop">Tout mettre en pause à</string>
+    <string name="settings_schedule_limit">Limite de vitesse pendant cette période (Ko/s, 0 = aucune)</string>
+    <string name="settings_schedule_limit_desc">S\'applique entre l\'heure de démarrage et l\'heure de pause ; les deux doivent être activées.</string>
+    <string name="settings_ofl_full">Licence complète de la police (OFL)</string>
 </resources>

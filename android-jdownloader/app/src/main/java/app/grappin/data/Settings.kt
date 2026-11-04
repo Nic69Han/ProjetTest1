@@ -4,16 +4,30 @@ import android.content.Context
 import app.grappin.engine.media.DefaultAudioFormat
 import app.grappin.engine.media.MediaOptions
 import app.grappin.engine.media.MediaPreset
+import app.grappin.util.ScheduleSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** What to do when a file with the same name already exists in the destination folder. */
+enum class ExistsPolicy { ASK, RENAME, OVERWRITE, SKIP }
 
 data class AppSettings(
     val maxParallel: Int = 3,
     val chunks: Int = 2,
     val wifiOnly: Boolean = false,
     val speedLimitKb: Int = 0,
-    val autoExtractZip: Boolean = false,
+    /** Extract ZIP / 7z / RAR archives once downloaded (key kept as "autoExtractZip" for existing installs). */
+    val autoExtract: Boolean = false,
+    /** One password per line, tried after the package's own password. */
+    val archivePasswords: String = "",
+    val deleteArchiveAfterExtract: Boolean = false,
+    val existsPolicy: ExistsPolicy = ExistsPolicy.RENAME,
+    val autoStart: Boolean = false,
+    val schedule: ScheduleSettings = ScheduleSettings(),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val deepAnalysis: Boolean = true,
     val crawlDepth: Int = 0,
     /** Ids of site modules the user switched off (all modules are on by default). */
@@ -63,7 +77,21 @@ class SettingsRepository(context: Context) {
         chunks = prefs.getInt("chunks", 2).coerceIn(1, 4),
         wifiOnly = prefs.getBoolean("wifiOnly", false),
         speedLimitKb = prefs.getInt("speedLimitKb", 0).coerceAtLeast(0),
-        autoExtractZip = prefs.getBoolean("autoExtractZip", false),
+        autoExtract = prefs.getBoolean("autoExtractZip", false),
+        archivePasswords = prefs.getString("archivePasswords", "") ?: "",
+        deleteArchiveAfterExtract = prefs.getBoolean("deleteArchiveAfterExtract", false),
+        existsPolicy = ExistsPolicy.entries.firstOrNull { it.name == prefs.getString("existsPolicy", null) } ?: ExistsPolicy.RENAME,
+        autoStart = prefs.getBoolean("autoStart", false),
+        schedule = ScheduleSettings(
+            startEnabled = prefs.getBoolean("schedStartOn", false),
+            startMinute = prefs.getInt("schedStartMin", 22 * 60).coerceIn(0, 1439),
+            startDays = prefs.getInt("schedStartDays", app.grappin.util.Days.ALL),
+            stopEnabled = prefs.getBoolean("schedStopOn", false),
+            stopMinute = prefs.getInt("schedStopMin", 7 * 60).coerceIn(0, 1439),
+            stopDays = prefs.getInt("schedStopDays", app.grappin.util.Days.ALL),
+            limitKb = prefs.getInt("schedLimitKb", 0).coerceAtLeast(0),
+        ),
+        themeMode = ThemeMode.entries.firstOrNull { it.name == prefs.getString("themeMode", null) } ?: ThemeMode.SYSTEM,
         deepAnalysis = prefs.getBoolean("deepAnalysis", true),
         crawlDepth = prefs.getInt("crawlDepth", 0).coerceIn(0, 2),
         // SoundCloud's own module is superseded by yt-dlp: off until the user switches it on.
@@ -92,7 +120,19 @@ class SettingsRepository(context: Context) {
         ed.putInt("chunks", n.chunks.coerceIn(1, 4))
             .putBoolean("wifiOnly", n.wifiOnly)
             .putInt("speedLimitKb", n.speedLimitKb.coerceAtLeast(0))
-            .putBoolean("autoExtractZip", n.autoExtractZip)
+            .putBoolean("autoExtractZip", n.autoExtract)
+            .putString("archivePasswords", n.archivePasswords)
+            .putBoolean("deleteArchiveAfterExtract", n.deleteArchiveAfterExtract)
+            .putString("existsPolicy", n.existsPolicy.name)
+            .putBoolean("autoStart", n.autoStart)
+            .putBoolean("schedStartOn", n.schedule.startEnabled)
+            .putInt("schedStartMin", n.schedule.startMinute)
+            .putInt("schedStartDays", n.schedule.startDays)
+            .putBoolean("schedStopOn", n.schedule.stopEnabled)
+            .putInt("schedStopMin", n.schedule.stopMinute)
+            .putInt("schedStopDays", n.schedule.stopDays)
+            .putInt("schedLimitKb", n.schedule.limitKb.coerceAtLeast(0))
+            .putString("themeMode", n.themeMode.name)
             .putBoolean("deepAnalysis", n.deepAnalysis)
             .putInt("crawlDepth", n.crawlDepth.coerceIn(0, 2))
             .putBoolean("ytdlpOtherSites", n.ytdlpOtherSites)

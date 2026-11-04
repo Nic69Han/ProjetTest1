@@ -1,9 +1,11 @@
 package app.grappin.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
@@ -44,8 +46,36 @@ data class DownloadEntity(
     val ytdlpOptions: String? = null,
     /** MEDIA only: cover image shown in the download list. */
     val thumbnailUrl: String? = null,
+    /** v4: 0 = highest ... 3 = low (see util.Priority). */
+    @ColumnInfo(defaultValue = "2") val priority: Int = 2,
+    /** v4: manual queue order, lower first. */
+    @ColumnInfo(defaultValue = "0") val position: Long = 0,
+    /** v4: expected hash as "algo:hex" (user, page or checksum file). */
+    val checksum: String? = null,
+    /** v4: null = not checked, "VERIFIED" or "MISMATCH". */
+    val integrity: String? = null,
+    /** v4: when the download finished (epoch millis). */
+    val completedAt: Long? = null,
 ) {
     val isMedia: Boolean get() = kind == DownloadKind.MEDIA
+}
+
+/** v4: per-package settings and order. A package is identified by its name (as in [DownloadEntity.packageName]). */
+@Entity(tableName = "packages")
+data class PackageEntity(
+    @PrimaryKey val name: String,
+    @ColumnInfo(defaultValue = "2") val priority: Int = 2,
+    @ColumnInfo(defaultValue = "0") val position: Long = 0,
+    /** Destination sub-folder under Downloads/Grappin; null = the package name. */
+    val folder: String? = null,
+    /** Archive password for this package. */
+    val password: String? = null,
+    val comment: String? = null,
+)
+
+object Integrity {
+    const val VERIFIED = "VERIFIED"
+    const val MISMATCH = "MISMATCH"
 }
 
 class Converters {
@@ -78,6 +108,58 @@ interface DownloadDao {
     @Query("DELETE FROM downloads WHERE status = 'COMPLETED'")
     suspend fun deleteCompleted()
 
+    // ---- v4: packages, priority, order, integrity
+    @Query("SELECT * FROM packages ORDER BY position ASC, name ASC")
+    fun observePackages(): Flow<List<PackageEntity>>
+
+    @Query("SELECT * FROM packages")
+    suspend fun getPackages(): List<PackageEntity>
+
+    @Query("SELECT * FROM packages WHERE name = :name")
+    suspend fun getPackage(name: String): PackageEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPackages(list: List<PackageEntity>)
+
+    @Query("SELECT COALESCE(MAX(position), 0) FROM downloads")
+    suspend fun maxPosition(): Long
+
+    @Query("SELECT COALESCE(MAX(position), 0) FROM packages")
+    suspend fun maxPackagePosition(): Long
+
+    @Query("UPDATE packages SET folder = :folder, password = :password, comment = :comment WHERE name = :name")
+    suspend fun setPackageSettings(name: String, folder: String?, password: String?, comment: String?)
+
+    @Query("UPDATE packages SET priority = :priority WHERE name = :name")
+    suspend fun setPackagePriority(name: String, priority: Int)
+
+    @Query("UPDATE packages SET position = :position WHERE name = :name")
+    suspend fun setPackagePosition(name: String, position: Long)
+
+    @Query("DELETE FROM packages WHERE name NOT IN (SELECT DISTINCT packageName FROM downloads)")
+    suspend fun deleteOrphanPackages()
+
+    @Query("UPDATE downloads SET priority = :priority WHERE id = :id")
+    suspend fun setPriority(id: Long, priority: Int)
+
+    @Query("UPDATE downloads SET position = :position WHERE id = :id")
+    suspend fun setPosition(id: Long, position: Long)
+
+    @Query("UPDATE downloads SET checksum = :checksum, integrity = :integrity WHERE id = :id")
+    suspend fun setChecksum(id: Long, checksum: String?, integrity: String?)
+
+    @Query("UPDATE downloads SET integrity = :integrity WHERE id = :id")
+    suspend fun setIntegrity(id: Long, integrity: String?)
+
+    @Query("UPDATE downloads SET error = :note WHERE id = :id")
+    suspend fun setNote(id: Long, note: String?)
+
+    @Query("UPDATE downloads SET savedUri = NULL, error = :note WHERE id = :id")
+    suspend fun clearSaved(id: Long, note: String?)
+
+    @Query("SELECT * FROM downloads WHERE packageName = :pkg")
+    suspend fun byPackage(pkg: String): List<DownloadEntity>
+
     @Query("UPDATE downloads SET status = :status, error = :error WHERE id = :id")
     suspend fun setStatus(id: Long, status: DownloadStatus, error: String?)
 
@@ -97,8 +179,8 @@ interface DownloadDao {
     @Query("UPDATE downloads SET downloadedBytes = 0, chunkProgress = '', chunkCount = 0 WHERE id = :id")
     suspend fun resetProgress(id: Long)
 
-    @Query("UPDATE downloads SET status = 'COMPLETED', error = :note, downloadedBytes = :size, totalBytes = :size, savedUri = :uri WHERE id = :id")
-    suspend fun markCompleted(id: Long, size: Long, uri: String, note: String?)
+    @Query("UPDATE downloads SET status = 'COMPLETED', error = :note, downloadedBytes = :size, totalBytes = :size, savedUri = :uri, completedAt = :now, fileName = :name WHERE id = :id")
+    suspend fun markCompleted(id: Long, size: Long, uri: String, note: String?, name: String, now: Long = System.currentTimeMillis())
 
     @Query("UPDATE downloads SET fileName = :name WHERE id = :id")
     suspend fun setFileName(id: Long, name: String)
@@ -110,7 +192,7 @@ interface DownloadDao {
     suspend fun moveStatuses(from: List<DownloadStatus>, to: DownloadStatus)
 }
 
-@Database(entities = [DownloadEntity::class], version = 3, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class], version = 4, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -129,5 +211,27 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL("ALTER TABLE downloads ADD COLUMN kind TEXT")
         db.execSQL("ALTER TABLE downloads ADD COLUMN ytdlpOptions TEXT")
         db.execSQL("ALTER TABLE downloads ADD COLUMN thumbnailUrl TEXT")
+    }
+}
+
+/**
+ * v3 -> v4: priorities, manual order, per-package settings, integrity. Only adds columns / a table; no data is touched.
+ * Kept as plain SQL so a JVM test can run it against a v3-shaped database.
+ */
+val MIGRATION_3_4_SQL: List<String> = listOf(
+    "ALTER TABLE downloads ADD COLUMN priority INTEGER NOT NULL DEFAULT 2",
+    "ALTER TABLE downloads ADD COLUMN position INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE downloads ADD COLUMN checksum TEXT",
+    "ALTER TABLE downloads ADD COLUMN integrity TEXT",
+    "ALTER TABLE downloads ADD COLUMN completedAt INTEGER",
+    "CREATE TABLE IF NOT EXISTS packages (name TEXT NOT NULL, priority INTEGER NOT NULL DEFAULT 2, position INTEGER NOT NULL DEFAULT 0, folder TEXT, password TEXT, comment TEXT, PRIMARY KEY(name))",
+    // Keep the existing order: files by id, packages by their first file.
+    "UPDATE downloads SET position = id",
+    "INSERT OR IGNORE INTO packages (name, position) SELECT packageName, MIN(id) FROM downloads GROUP BY packageName",
+)
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_3_4_SQL.forEach { db.execSQL(it) }
     }
 }

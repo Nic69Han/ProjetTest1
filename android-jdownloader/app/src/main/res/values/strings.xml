@@ -13,7 +13,7 @@
     <string name="grabber_no_links">No links found in this text</string>
     <string name="grabber_all_known">These links are already in the list</string>
     <string name="grabber_added">Added %1$d link(s)</string>
-    <string name="grabber_empty">No links yet. Paste URLs above, copy some and tap \"Paste clipboard\", or share a link to this app from your browser.</string>
+    <string name="grabber_empty">No links yet. Tap + to add links, copy a link and use the banner that appears, or share a link to this app from your browser.</string>
     <string name="grabber_start_package">Start package</string>
     <string name="grabber_start_all">Start all packages</string>
     <string name="grabber_nothing_to_start">No online link to start</string>
@@ -60,8 +60,8 @@
     <string name="settings_wifi_only">Wi‑Fi only</string>
     <string name="settings_wifi_only_desc">Pause downloads when not connected to Wi‑Fi or Ethernet.</string>
     <string name="settings_speed_limit">Speed limit (KB/s, 0 = unlimited)</string>
-    <string name="settings_auto_extract">Auto-extract ZIP archives</string>
-    <string name="settings_auto_extract_desc">Extract .zip files into a folder next to the archive once downloaded.</string>
+    <string name="settings_auto_extract">Auto-extract archives</string>
+    <string name="settings_auto_extract_desc">ZIP, 7z and RAR files are extracted into a folder next to the archive once downloaded. Multi-part sets (.part1.rar, .r00, .7z.001, .zip.001) are extracted when all parts are done.</string>
 
     <string name="notif_channel">Downloads</string>
     <string name="notif_text">%1$d active, %2$d queued · %3$s</string>
@@ -161,4 +161,128 @@
     <string name="settings_legal_notice">You are responsible for respecting the terms of the sites you download from and applicable copyright law.</string>
     <string name="settings_licenses">Open-source licenses</string>
     <string name="settings_licenses_intro">Grappin is distributed under %1$s. Components it uses:</string>
+
+    <!-- Style / Links tab -->
+    <string name="links_subtitle">%1$d file(s) found · %2$d package(s)</string>
+    <string name="links_subtitle_empty">Nothing here yet</string>
+    <string name="clip_title">Link in clipboard</string>
+    <string name="clip_add">Add</string>
+    <string name="clip_dismiss">Dismiss</string>
+    <string name="filter_all">All</string>
+    <string name="action_more">More options</string>
+    <string name="save">Save</string>
+    <string name="add_title">Add links</string>
+    <string name="add_links_label">Links or text containing links</string>
+    <string name="add_analyse">Analyse</string>
+    <string name="add_analyse_pages">Analyse pages</string>
+    <string name="add_analyse_pages_desc">Looks for videos, audio and files</string>
+    <string name="add_media_format">Media format</string>
+    <string name="add_audio_mp3">Audio MP3</string>
+    <string name="preset_custom_short">Custom</string>
+    <string name="preset_short_best">MP4 · Best</string>
+    <string name="preset_short_res">MP4 · %1$dp</string>
+    <string name="preset_short_mp3">MP3</string>
+    <string name="preset_short_m4a">M4A</string>
+    <string name="preset_short_original">Original audio</string>
+    <plurals name="add_links_detected">
+        <item quantity="one">%d link detected</item>
+        <item quantity="other">%d links detected</item>
+    </plurals>
+    <plurals name="add_media_detected">
+        <item quantity="one">%d video or song</item>
+        <item quantity="other">%d videos or songs</item>
+    </plurals>
+    <plurals name="add_analyse_n">
+        <item quantity="one">Analyse %d link</item>
+        <item quantity="other">Analyse %d links</item>
+    </plurals>
+    <plurals name="download_n_files">
+        <item quantity="one">Download %d file</item>
+        <item quantity="other">Download %d files</item>
+    </plurals>
+    <plurals name="files_count">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <string name="grabber_auto_started">Started %1$d download(s)</string>
+
+    <!-- Downloads tab -->
+    <string name="dl_subtitle">%1$d active · %2$s</string>
+    <string name="dl_subtitle_empty">Nothing downloading</string>
+    <string name="stat_speed">Speed</string>
+    <string name="stat_remaining">Remaining</string>
+    <string name="stat_done_at">Done at</string>
+    <string name="dl_section_active">In progress</string>
+    <string name="dl_section_done">Done</string>
+    <string name="dl_of">%1$s of %2$s</string>
+    <string name="pkg_menu">Package options</string>
+    <string name="pkg_settings">Package settings</string>
+    <string name="move_top">Move to top</string>
+    <string name="move_bottom">Move to bottom</string>
+    <string name="priority">Priority</string>
+    <string name="prio_highest">Highest</string>
+    <string name="prio_high">High</string>
+    <string name="prio_normal">Normal</string>
+    <string name="prio_low">Low</string>
+    <string name="pkg_folder">Destination sub-folder</string>
+    <string name="pkg_folder_hint">Inside Downloads/Grappin. Empty = the package name.</string>
+    <string name="pkg_password">Archive password</string>
+    <string name="pkg_password_hint">Tried first when extracting archives of this package.</string>
+    <string name="pkg_comment">Comment</string>
+    <string name="pkg_show">Show</string>
+    <string name="pkg_hide">Hide</string>
+    <string name="checksum_menu">Checksum…</string>
+    <string name="checksum_field">Expected checksum</string>
+    <string name="checksum_hint">MD5, SHA-1, SHA-256 or CRC32 in hexadecimal (optionally prefixed, e.g. sha256:…). Empty removes it.</string>
+    <string name="checksum_invalid">This is not a valid hash</string>
+    <string name="integrity_verified">Verified</string>
+    <string name="integrity_mismatch">Checksum mismatch</string>
+
+    <!-- File already exists -->
+    <string name="exists_title">File already exists</string>
+    <string name="exists_message">\"%1$s\" already exists in the destination folder.</string>
+    <string name="exists_rename">Rename</string>
+    <string name="exists_skip">Skip</string>
+    <string name="exists_overwrite">Overwrite</string>
+    <string name="exists_ask">Ask</string>
+    <string name="exists_rename_auto">Rename automatically</string>
+    <string name="dl_note_ask_background">The app was in the background: the file was renamed.</string>
+    <string name="dl_note_skipped">Skipped: a file with this name already exists.</string>
+    <string name="dl_note_overwrite_failed">The existing file could not be replaced: the new file was renamed.</string>
+
+    <!-- Archives -->
+    <string name="archive_extracting">Extracting…</string>
+    <string name="archive_extracted">Extracted %1$d file(s)</string>
+    <string name="archive_password_required">Password required: set one in Package settings or in the password list.</string>
+    <string name="archive_wrong_password">Wrong password: none of the known passwords worked.</string>
+    <string name="archive_rar5">RAR5 archives are not supported yet.</string>
+    <string name="archive_failed">Extraction failed: %1$s</string>
+    <string name="archive_deleted">archive deleted</string>
+
+    <!-- Settings -->
+    <string name="settings_subtitle">Preferences</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_downloads">Downloads</string>
+    <string name="settings_auto_start">Start downloads as soon as links are analysed</string>
+    <string name="settings_auto_start_desc">Skips the manual start in the Links tab.</string>
+    <string name="settings_exists">If the file already exists</string>
+    <string name="settings_exists_desc">Applies when saving to Downloads. \"Rename\" adds (1), (2)… to the name.</string>
+    <string name="settings_exists_ask_desc">A dialog asks you. If the app is in the background, the file is renamed and a note is added.</string>
+    <string name="settings_archives">Archives</string>
+    <string name="settings_delete_archive">Delete archive after successful extraction</string>
+    <string name="settings_delete_archive_desc">Removes the archive file(s) from Downloads once everything was extracted.</string>
+    <string name="settings_passwords">Passwords (one per line)</string>
+    <string name="settings_passwords_desc">Tried in this order after the package password.</string>
+    <string name="settings_rar5_note">RAR5 archives are not supported yet. ZIP, 7z and RAR 1.x-4.x are.</string>
+    <string name="settings_pages">Page analysis</string>
+    <string name="settings_schedule">Scheduler</string>
+    <string name="settings_schedule_desc">Can start a few minutes late: Android decides the exact time to save battery.</string>
+    <string name="settings_schedule_start">Start all downloads at</string>
+    <string name="settings_schedule_stop">Pause all downloads at</string>
+    <string name="settings_schedule_limit">Speed limit during this period (KB/s, 0 = none)</string>
+    <string name="settings_schedule_limit_desc">Applies between the start time and the pause time; both must be switched on.</string>
+    <string name="settings_ofl_full">Full font licence (OFL)</string>
 </resources>

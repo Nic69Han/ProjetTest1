@@ -33,4 +33,15 @@ object Format {
         val s = totalSec % 60
         return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
     }
+
+    /** (value, unit) of a size, e.g. 12.4 / "MB" - for stat tiles that style the unit separately. */
+    fun sizeParts(bytes: Long): Pair<String, String> {
+        if (bytes <= 0) return "0" to "B"
+        if (bytes < 1024) return "$bytes" to "B"
+        val units = arrayOf("KB", "MB", "GB", "TB")
+        var v = bytes / 1024.0
+        var i = 0
+        while (v >= 1024 && i < units.size - 1) { v /= 1024; i++ }
+        return String.format(Locale.getDefault(), "%.1f", v) to units[i]
+    }
 }

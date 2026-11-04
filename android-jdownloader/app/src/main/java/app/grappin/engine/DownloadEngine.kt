@@ -6,6 +6,18 @@ import androidx.core.content.ContextCompat
 import app.grappin.data.DownloadDao
 import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadStatus
+import app.grappin.data.ExistsPolicy
+import app.grappin.R
+import app.grappin.util.Checksum
+import app.grappin.util.PackageOrder
+import app.grappin.util.Priority
+import app.grappin.util.QueueEntry
+import app.grappin.util.QueueOrder
+import app.grappin.util.Scheduler
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import app.grappin.engine.media.MediaFiles
 import app.grappin.engine.media.MediaOptionsCodec
 import app.grappin.engine.media.MediaPhase
@@ -63,6 +75,13 @@ class FatalDownloadException(message: String) : Exception(message)
 /** Live state of a yt-dlp download (not persisted; the row in Room only keeps bytes). */
 data class MediaProgress(val fraction: Float = 0f, val etaSec: Long = -1, val phase: MediaPhase = MediaPhase.PREPARING)
 
+enum class ConflictChoice { RENAME, OVERWRITE, SKIP }
+
+/** A question for the user: the file [fileName] already exists. [answer] completes with null when the app left the screen. */
+class ConflictRequest(val downloadId: Long, val fileName: String, val answer: CompletableDeferred<ConflictChoice?>)
+
+private data class Saved(val location: String, val name: String, val note: String?)
+
 data class Overall(
     val running: Int = 0,
     val queued: Int = 0,
@@ -80,12 +99,31 @@ class DownloadEngine(
     private val fileStore: FileStore,
     private val network: NetworkMonitor,
     private val ytdlp: YtDlpManager,
+    private val post: PostProcessor,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val stopReason = ConcurrentHashMap<Long, DownloadStatus>()
     private val kicks = Channel<Unit>(Channel.CONFLATED)
-    private val limiter = RateLimiter { settings.current.speedLimitKb * 1024L }
+    private val limiter = RateLimiter { effectiveLimitKb() * 1024L }
+
+    @Volatile private var limitCache: Pair<Int, Long> = 0 to 0L
+
+    /** Global speed limit combined with the scheduler's limit for the current period (0 = unlimited). */
+    private fun effectiveLimitKb(): Int {
+        val now = System.currentTimeMillis()
+        val (v, t) = limitCache
+        if (now - t < 5000) return v
+        val s = settings.current
+        val r = Scheduler.combineLimits(s.speedLimitKb, Scheduler.scheduledLimitKb(now, java.time.ZoneId.systemDefault(), s.schedule))
+        limitCache = r to now
+        return r
+    }
+
+    private val conflictLock = Mutex()
+    private val _conflict = MutableStateFlow<ConflictRequest?>(null)
+    /** The question currently waiting for the user ("file exists": ask), shown as a dialog by the UI. */
+    val conflict: StateFlow<ConflictRequest?> = _conflict.asStateFlow()
 
     private val _speeds = MutableStateFlow<Map<Long, Long>>(emptyMap())
     val speeds: StateFlow<Map<Long, Long>> = _speeds.asStateFlow()
@@ -130,7 +168,7 @@ class DownloadEngine(
     private suspend fun schedule() {
         val s = settings.current
         val allowed = network.isAllowed(s.wifiOnly)
-        val queued = dao.byStatus(DownloadStatus.QUEUED)
+        val queued = orderedQueue()
         if (!allowed) {
             _waiting.value = queued.isNotEmpty() || jobs.isNotEmpty()
             jobs.keys.forEach { id -> stopReason[id] = DownloadStatus.QUEUED; jobs[id]?.cancel() }
@@ -144,6 +182,14 @@ class DownloadEngine(
             launchJob(item.id)
             slots--
         }
+    }
+
+    /** Queued items in start order: priority, then package order, then file order. */
+    private suspend fun orderedQueue(): List<DownloadEntity> {
+        val queued = dao.byStatus(DownloadStatus.QUEUED)
+        val pk = dao.getPackages().associate { it.name to PackageOrder(it.priority, it.position) }
+        val byId = queued.associateBy { it.id }
+        return QueueOrder.sort(queued.map { QueueEntry(it.id, it.packageName, it.priority, it.position) }, pk).mapNotNull { byId[it.id] }
     }
 
     private fun launchJob(id: Long) {
@@ -197,6 +243,7 @@ class DownloadEngine(
             stopAndJoin(id, DownloadStatus.CANCELED)
             val item = dao.get(id)
             dao.delete(id)
+            dao.deleteOrphanPackages()
             partFile(id).delete()
             mediaDir(id).deleteRecursively()
             if (deleteFile) item?.savedUri?.let { fileStore.delete(it) }
@@ -220,7 +267,76 @@ class DownloadEngine(
         }
     }
 
-    fun clearCompleted() { scope.launch { dao.deleteCompleted() } }
+    fun clearCompleted() { scope.launch { dao.deleteCompleted(); dao.deleteOrphanPackages() } }
+
+    // ---- priority, order, package settings, checksum
+    fun setPriority(id: Long, p: Priority) { scope.launch { dao.setPriority(id, p.rank); kick() } }
+    fun setPackagePriority(name: String, p: Priority) { scope.launch { dao.setPackagePriority(name, p.rank); kick() } }
+
+    /** Moves a file to the top / bottom of its package. */
+    fun moveFile(id: Long, toTop: Boolean) {
+        scope.launch {
+            val item = dao.get(id) ?: return@launch
+            val files = dao.byPackage(item.packageName).sortedWith(compareBy({ it.position }, { it.id }))
+            applyFileOrder(files, QueueOrder.move(files.map { it.id }, id, toTop))
+        }
+    }
+
+    /** [orderedIds] is the new order of a subset of one package's files. */
+    fun reorderFiles(orderedIds: List<Long>) {
+        scope.launch {
+            val rows = orderedIds.mapNotNull { dao.get(it) }
+            applyFileOrder(rows, orderedIds)
+        }
+    }
+
+    private suspend fun applyFileOrder(rows: List<DownloadEntity>, newOrder: List<Long>) {
+        val positions = rows.associate { it.id to it.position }
+        val assign = QueueOrder.reassign(newOrder.mapNotNull { positions[it] }, newOrder)
+        assign.forEach { (id, pos) -> dao.setPosition(id, pos) }
+        kick()
+    }
+
+    fun movePackage(name: String, toTop: Boolean) {
+        scope.launch {
+            val pk = dao.getPackages().sortedWith(compareBy({ it.position }, { it.name }))
+            applyPackageOrder(pk.associate { it.name to it.position }, QueueOrder.moveNames(pk.map { it.name }, name, toTop))
+        }
+    }
+
+    fun reorderPackages(orderedNames: List<String>) {
+        scope.launch {
+            val all = dao.getPackages().associate { it.name to it.position }
+            applyPackageOrder(all.filterKeys { it in orderedNames }, orderedNames)
+        }
+    }
+
+    private suspend fun applyPackageOrder(positions: Map<String, Long>, newOrder: List<String>) {
+        val slots = newOrder.mapNotNull { positions[it] }.sorted()
+        val usable = if (slots.size == newOrder.size && slots.distinct().size == slots.size) slots else newOrder.indices.map { it.toLong() }
+        newOrder.forEachIndexed { i, n -> dao.setPackagePosition(n, usable[i]) }
+        kick()
+    }
+
+    fun savePackageSettings(name: String, folder: String?, password: String?, comment: String?) {
+        scope.launch {
+            dao.setPackageSettings(name, folder?.trim()?.ifEmpty { null }, password?.trim()?.ifEmpty { null }, comment?.trim()?.ifEmpty { null })
+        }
+    }
+
+    /** Sets (or clears, for blank input) the expected hash of a file; false when the text is not a valid hash. */
+    fun setChecksum(id: Long, input: String): Boolean {
+        val trimmed = input.trim()
+        val parsed = if (trimmed.isEmpty()) null else (Checksum.parseUserInput(trimmed) ?: return false)
+        scope.launch {
+            dao.setChecksum(id, parsed?.encode(), null)
+            dao.get(id)?.let { post.verifyStored(it) }
+        }
+        return true
+    }
+
+    /** The user's answer to [conflict]. */
+    fun answerConflict(choice: ConflictChoice) { _conflict.value?.answer?.complete(choice) }
 
     private suspend fun stopAndJoin(id: Long, reason: DownloadStatus) {
         val job = jobs[id]
@@ -299,7 +415,7 @@ class DownloadEngine(
         // The global limit is shared between the yt-dlp processes running now (approximation: each process limits itself).
         val share = (jobs.size).coerceAtLeast(1)
         val opts = MediaOptionsCodec.fromJson(item.ytdlpOptions).copy(
-            rateLimitKb = if (s.speedLimitKb > 0) (s.speedLimitKb / share).coerceAtLeast(1) else 0,
+            rateLimitKb = effectiveLimitKb().let { lim -> if (lim > 0) (lim / share).coerceAtLeast(1) else 0 },
             useAria2c = s.mediaUseAria2c && ytdlp.aria2cReady,
         )
         val request = YoutubeDLRequest(item.url).addCommands(YtDlpArgs.download(opts, dir.absolutePath))
@@ -366,27 +482,73 @@ class DownloadEngine(
             val all = dir.listFiles()?.filter { it.isFile }.orEmpty()
             val names = MediaFiles.pick(all.map { it.name }) { n -> all.firstOrNull { it.name == n }?.length() ?: 0L }
             if (names.isEmpty()) throw IOException("no file was produced")
-            val pkgDir = FileNames.sanitize(item.packageName)
-            var primaryUri: String? = null
-            var primaryName = ""
+            val pkgDir = post.packageDir(item.packageName)
+            var primary: Saved? = null
             var primarySize = 0L
             val saved = ArrayList<String>()
             try {
                 for ((i, n) in names.withIndex()) {
                     val f = File(dir, n)
                     val name = FileNames.sanitize(n)
-                    val uri = fileStore.save(f, pkgDir, name, fileStore.guessMime(name))
-                    if (i == 0) { primaryUri = uri; primaryName = name; primarySize = f.length() } else saved += uri
+                    val r = saveFile(id, f, pkgDir, name, fileStore.guessMime(name))
+                    if (i == 0) { primary = r; primarySize = f.length() } else saved += r.location
                 }
             } catch (e: Exception) {
-                primaryUri?.let { fileStore.delete(it) }
+                primary?.let { fileStore.delete(it.location) }
                 saved.forEach { fileStore.delete(it) }
                 throw e
             }
             dir.deleteRecursively()
-            dao.setFileName(id, primaryName)
-            val note = if (names.size > 1) context.getString(app.grappin.R.string.dl_media_extra_files, names.size - 1) else null
-            dao.markCompleted(id, primarySize, primaryUri!!, note)
+            val p = primary!!
+            val extra = if (names.size > 1) context.getString(R.string.dl_media_extra_files, names.size - 1) else null
+            val note = listOfNotNull(p.note, extra).joinToString(" · ").ifEmpty { null }
+            dao.markCompleted(id, primarySize, p.location, note, p.name)
+        }
+    }
+
+    /**
+     * Saves [src] in the destination folder, applying the "file already exists" setting.
+     * With "ask", the user is asked through [conflict]; when the app is not on screen the file is renamed instead.
+     */
+    private suspend fun saveFile(downloadId: Long, src: File, relDir: String, name: String, mime: String): Saved {
+        val existing = fileStore.find(relDir, name)
+            ?: return Saved(fileStore.save(src, relDir, name, mime), name, null)
+        var policy = settings.current.existsPolicy
+        var note: String? = null
+        if (policy == ExistsPolicy.ASK) {
+            val choice = askUser(downloadId, name)
+            if (choice == null) {
+                policy = ExistsPolicy.RENAME
+                note = context.getString(R.string.dl_note_ask_background)
+            } else policy = when (choice) {
+                ConflictChoice.RENAME -> ExistsPolicy.RENAME
+                ConflictChoice.OVERWRITE -> ExistsPolicy.OVERWRITE
+                ConflictChoice.SKIP -> ExistsPolicy.SKIP
+            }
+        }
+        if (policy == ExistsPolicy.SKIP) return Saved(existing, name, context.getString(R.string.dl_note_skipped))
+        if (policy == ExistsPolicy.OVERWRITE) {
+            fileStore.delete(existing)
+            if (fileStore.find(relDir, name) == null) return Saved(fileStore.save(src, relDir, name, mime), name, note)
+            note = context.getString(R.string.dl_note_overwrite_failed) // not our file: Android would not let us replace it
+        }
+        val unique = fileStore.uniqueName(relDir, name)
+        return Saved(fileStore.save(src, relDir, unique, mime), unique, note)
+    }
+
+    private suspend fun askUser(id: Long, name: String): ConflictChoice? {
+        if (!AppForeground.resumed.value) return null
+        return conflictLock.withLock {
+            if (!AppForeground.resumed.value) return@withLock null
+            val req = ConflictRequest(id, name, CompletableDeferred())
+            _conflict.value = req
+            val watcher = scope.launch { AppForeground.resumed.first { !it }; req.answer.complete(null) }
+            try {
+                req.answer.await()
+            } finally {
+                watcher.cancel()
+                _conflict.value = null
+            }
         }
     }
 
@@ -530,22 +692,17 @@ class DownloadEngine(
                 dao.resetProgress(id); part.delete()
                 throw IOException("Size mismatch ($size/${item.totalBytes})")
             }
+            val (checksum, integrity) = post.verifyLocal(item, part)
             val name = FileNames.sanitize(item.fileName)
-            val pkgDir = FileNames.sanitize(item.packageName)
+            val pkgDir = post.packageDir(item.packageName)
             val mime = fileStore.guessMime(name, item.mimeType)
-            val uri = fileStore.save(part, pkgDir, name, mime)
-            var note: String? = null
-            if (settings.current.autoExtractZip && ZipExtractor.isZip(name, item.mimeType)) {
-                note = try {
-                    val n = ZipExtractor.extract(part, fileStore, pkgDir + "/" + name.substringBeforeLast('.'))
-                    "ZIP: $n"
-                } catch (e: Exception) {
-                    "ZIP extraction failed: ${e.message}"
-                }
-            }
+            val saved = saveFile(id, part, pkgDir, name, mime)
             part.delete()
-            dao.markCompleted(id, size, uri, note)
+            if (checksum != item.checksum || integrity != null) dao.setChecksum(id, checksum, integrity)
+            dao.markCompleted(id, size, saved.location, saved.note, saved.name)
         }
+        // Checksum files and archives; a failure here never turns the finished download into a failed one.
+        runCatching { post.onCompleted(id) }
     }
 
     companion object {

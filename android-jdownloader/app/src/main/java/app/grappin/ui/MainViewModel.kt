@@ -8,6 +8,15 @@ import app.grappin.R
 import app.grappin.data.AppSettings
 import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadKind
+import app.grappin.data.PackageEntity
+import app.grappin.engine.ConflictChoice
+import app.grappin.engine.ConflictRequest
+import app.grappin.util.Priority
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import app.grappin.engine.media.MediaOptionsCodec
 import app.grappin.engine.media.MediaPreset
 import app.grappin.engine.media.YtDlpState
@@ -57,11 +66,23 @@ data class GrabItem(
     val preset: MediaPreset = MediaPreset.BEST_VIDEO,
     /** yt-dlp format selector used when [preset] is CUSTOM. */
     val customFormat: String = "",
+    /** Hash announced by the server / page, as "algo:hex". */
+    val checksum: String? = null,
+    /** Media format chosen in the add sheet for the media found behind this link. */
+    val presetOverride: MediaPreset? = null,
+    /** "Analyse pages" choice made in the add sheet (null = the global setting). */
+    val deepOverride: Boolean? = null,
 )
 
 data class GrabPackage(val id: Long, val name: String, val items: List<GrabItem>, val userNamed: Boolean = false)
 
 enum class Tab { GRABBER, DOWNLOADS, SETTINGS }
+
+/** Format choice of the add-links sheet. */
+enum class MediaMode { VIDEO, AUDIO, CUSTOM }
+
+/** Light haptic cues requested by the view model (the UI performs them). */
+enum class Haptic { ADD, START, DONE }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val c = (app as GrappinApp).container
@@ -74,6 +95,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val mediaProgress = c.engine.media
     val ytdlpState = c.ytdlp.state
     val ytdlpUpdate = c.ytdlp.update
+    val packageRows: StateFlow<List<PackageEntity>> =
+        c.db.downloadDao().observePackages().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val conflict: StateFlow<ConflictRequest?> = c.engine.conflict
+    val haptics = MutableSharedFlow<Haptic>(extraBufferCapacity = 8)
 
     private val _packages = MutableStateFlow<List<GrabPackage>>(emptyList())
     val packages: StateFlow<List<GrabPackage>> = _packages.asStateFlow()
@@ -99,12 +124,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val st = c.ytdlp.state.first { it !is YtDlpState.Initializing }
             if (st is YtDlpState.Failed) messages.tryEmit(str(R.string.ytdlp_init_failed, st.message))
         }
+        // "Start downloads as soon as links are analysed": once nothing is being checked any more, start what is ready.
+        viewModelScope.launch {
+            combine(_packages, _analyzing, c.settings.flow.map { it.autoStart }.distinctUntilChanged()) { pk, an, auto ->
+                val busy = an > 0 || pk.any { p -> p.items.any { it.resolving || it.analyzing } }
+                val ready = pk.any { p -> p.items.any { it.checked && it.downloadable && it.online && !it.resolving } }
+                auto && !busy && ready
+            }.distinctUntilChanged().collectLatest { go ->
+                if (go) {
+                    delay(700) // let late results of the same paste settle
+                    start(null, switchTab = false)
+                }
+            }
+        }
     }
 
     fun selectTab(t: Tab) { _tab.value = t }
 
     /** Extracts URLs from [text] and adds the new ones as a package. Returns the number of links added. */
-    fun addText(text: String, packageName: String?): Int {
+    fun addText(text: String, packageName: String?, mediaMode: MediaMode? = null, deepAnalysis: Boolean? = null): Int {
         val urls = UrlExtractor.extract(text)
         val known = _packages.value.flatMap { p -> p.items.map { it.url } }.toSet()
         val fresh = urls.filter { it !in known }
@@ -112,13 +150,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             messages.tryEmit(str(if (urls.isEmpty()) R.string.grabber_no_links else R.string.grabber_all_known))
             return 0
         }
+        val st = c.settings.current
+        val override = when (mediaMode) {
+            null -> null
+            MediaMode.VIDEO -> MediaPreset.forHeight(st.mediaMaxHeight)
+            MediaMode.AUDIO -> MediaPreset.AUDIO_MP3
+            MediaMode.CUSTOM -> MediaPreset.CUSTOM
+        }
         val items = fresh.map { u ->
-            GrabItem(id = ++idGen, url = u, fileName = app.grappin.util.FileNames.fromUrl(u))
+            GrabItem(
+                id = ++idGen, url = u, fileName = app.grappin.util.FileNames.fromUrl(u),
+                presetOverride = override, deepOverride = deepAnalysis,
+            )
         }
         val custom = packageName?.trim().orEmpty()
         val name = custom.ifBlank { str(R.string.grabber_package_default, ++pkgCounter) }
         _packages.update { it + GrabPackage(++idGen, name, items, userNamed = custom.isNotEmpty()) }
         messages.tryEmit(str(R.string.grabber_added, items.size))
+        haptics.tryEmit(Haptic.ADD)
         items.forEach { resolve(it) }
         return items.size
     }
@@ -132,6 +181,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun resolve(item: GrabItem, allowDeep: Boolean = true, allowPlugin: Boolean = true) {
         viewModelScope.launch {
             val settings = c.settings.current
+            val deepOn = item.deepOverride ?: settings.deepAnalysis
             var pluginNote: String? = null
             val plugin = if (allowPlugin) PluginRegistry.find(item.url, settings.disabledPlugins) else null
             if (plugin != null) {
@@ -143,7 +193,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val r = gate.withPermit { c.resolver.resolve(item.url, item.headers) }
             val pageLike = r.online && PageAnalyzer.isPageLike(r.mimeType, item.url)
             // Not a direct file: let the media module (yt-dlp) have a go before the generic page analysis.
-            if (allowPlugin && plugin == null && pageLike && settings.ytdlpOtherSites) {
+            if (allowPlugin && plugin == null && pageLike && settings.ytdlpOtherSites && deepOn) {
                 val generic = PluginRegistry.genericPageModule(settings.disabledPlugins)
                 if (generic != null) {
                     when (val out = runPlugin(item, generic, settings)) {
@@ -152,12 +202,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
-            val deep = allowDeep && settings.deepAnalysis && pageLike
+            val deep = allowDeep && deepOn && pageLike
             updateItem(item.id) {
                 it.copy(
                     fileName = r.fileName, size = r.size, mimeType = r.mimeType, resolving = deep,
                     online = r.online, acceptRanges = r.acceptRanges, error = r.error,
-                    analyzing = deep, note = pluginNote,
+                    analyzing = deep, note = pluginNote, checksum = r.checksum ?: it.checksum,
                     category = if (it.category == FileCategory.OTHER) FileCategory.classify(r.fileName, r.mimeType) else it.category,
                 )
             }
@@ -195,7 +245,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             is PluginResult.Failed -> return PluginOutcome.Fallback(str(R.string.plugin_failed_fallback, plugin.displayName, result.error))
             is PluginResult.Found -> {
                 if (result.items.isEmpty()) return PluginOutcome.Fallback(str(R.string.plugin_failed_fallback, plugin.displayName, str(R.string.grabber_no_files_on_page)))
-                val defaults = settings.defaultPreset
+                val defaults = item.presetOverride ?: settings.defaultPreset
                 val newItems = result.items.map { f ->
                     val isMedia = f.media != null
                     val probe = f.downloadable && f.size < 0 && !isMedia
@@ -227,7 +277,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             updateItem(item.id) {
                 it.copy(
                     size = r.size, mimeType = r.mimeType, resolving = false, online = r.online,
-                    acceptRanges = r.acceptRanges, error = r.error,
+                    acceptRanges = r.acceptRanges, error = r.error, checksum = r.checksum ?: it.checksum,
                 )
             }
         }
@@ -306,7 +356,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Moves the online links of a package (or of every package when [packageId] is null) to the download list. */
-    fun start(packageId: Long?) {
+    fun start(packageId: Long?, switchTab: Boolean = true) {
         val targets = _packages.value.filter { packageId == null || it.id == packageId }
         val entities = targets.flatMap { p ->
             p.items.filter { it.checked && it.downloadable && it.online && !it.resolving }.map {
@@ -314,20 +364,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else DownloadEntity(
                     packageName = p.name, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
                     totalBytes = it.size, acceptRanges = it.acceptRanges, headers = HeaderCodec.encode(it.headers),
+                    checksum = it.checksum,
                 )
             }
         }
         if (entities.isEmpty()) { messages.tryEmit(str(R.string.grabber_nothing_to_start)); return }
         val startedUrls = entities.map { it.url }.toSet()
         viewModelScope.launch {
-            c.db.downloadDao().insertAll(entities)
+            val dao = c.db.downloadDao()
+            val base = dao.maxPosition()
+            val pbase = dao.maxPackagePosition()
+            dao.insertPackages(entities.map { it.packageName }.distinct().mapIndexed { i, n -> PackageEntity(n, position = pbase + 1 + i) })
+            dao.insertAll(entities.mapIndexed { i, e -> e.copy(position = base + 1 + i) })
             c.engine.kick()
         }
+        haptics.tryEmit(Haptic.START)
+        if (!switchTab) messages.tryEmit(str(R.string.grabber_auto_started, entities.size))
         _packages.update { l ->
             l.map { p -> if (targets.any { it.id == p.id }) p.copy(items = p.items.filter { it.url !in startedUrls }) else p }
                 .filter { it.items.isNotEmpty() }
         }
-        _tab.value = Tab.DOWNLOADS
+        if (switchTab) _tab.value = Tab.DOWNLOADS
     }
 
     private fun mediaEntity(pkg: String, it: GrabItem): DownloadEntity {
@@ -357,6 +414,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun startAll() = c.engine.startAll()
     fun stopAll() = c.engine.stopAll()
     fun clearCompleted() = c.engine.clearCompleted()
+    fun setPriority(id: Long, p: Priority) = c.engine.setPriority(id, p)
+    fun setPackagePriority(name: String, p: Priority) = c.engine.setPackagePriority(name, p)
+    fun moveFile(id: Long, toTop: Boolean) = c.engine.moveFile(id, toTop)
+    fun movePackage(name: String, toTop: Boolean) = c.engine.movePackage(name, toTop)
+    fun reorderFiles(ids: List<Long>) = c.engine.reorderFiles(ids)
+    fun reorderPackages(names: List<String>) = c.engine.reorderPackages(names)
+    fun savePackageSettings(name: String, folder: String?, password: String?, comment: String?) =
+        c.engine.savePackageSettings(name, folder, password, comment)
+    fun setChecksum(id: Long, input: String): Boolean = c.engine.setChecksum(id, input)
+    fun answerConflict(choice: ConflictChoice) = c.engine.answerConflict(choice)
 
     fun setPluginEnabled(id: String, enabled: Boolean) =
         updateSettings { it.copy(disabledPlugins = if (enabled) it.disabledPlugins - id else it.disabledPlugins + id) }

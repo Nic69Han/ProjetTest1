@@ -16,6 +16,8 @@ data class ResolvedLink(
     val online: Boolean,
     val acceptRanges: Boolean,
     val error: String? = null,
+    /** Hash announced by the server (Content-MD5, Digest, X-Checksum-*), as "algo:hex". */
+    val checksum: String? = null,
 )
 
 const val USER_AGENT = "Grappin/1.0 (Android)"
@@ -31,6 +33,7 @@ class LinkResolver(private val client: OkHttpClient) {
             var ranges = false
             var ok = false
             var error: String? = null
+            var checksum: String? = null
 
             var hasCd = false
 
@@ -44,6 +47,7 @@ class LinkResolver(private val client: OkHttpClient) {
                         size = r.header("Content-Length")?.toLongOrNull() ?: -1
                         mime = cleanMime(r.header("Content-Type"))
                         ranges = r.header("Accept-Ranges")?.contains("bytes", true) == true
+                        checksum = app.grappin.util.Checksums.fromHeaders { h -> r.header(h) }?.encode()
                     } else error = "HTTP ${r.code}"
                 }
             }
@@ -62,28 +66,31 @@ class LinkResolver(private val client: OkHttpClient) {
                             if (p.size >= 0) size = p.size
                             mime = p.mime ?: mime
                             ranges = p.ranges
+                            checksum = checksum ?: p.checksum
                         }
                     }
                 }.onFailure { if (!ok) error = it.message ?: it.javaClass.simpleName }
             }
-            ResolvedLink(url, name, size, mime, ok, ranges && size > 0, if (ok) null else error ?: "offline")
+            ResolvedLink(url, name, size, mime, ok, ranges && size > 0, if (ok) null else error ?: "offline", checksum)
         } catch (e: Exception) {
             ResolvedLink(url, fallbackName, -1, null, false, false, e.message ?: e.javaClass.simpleName)
         }
     }
 
-    private data class Probe(val name: String, val size: Long, val mime: String?, val ranges: Boolean)
+    private data class Probe(val name: String, val size: Long, val mime: String?, val ranges: Boolean, val checksum: String? = null)
 
     private fun probe(r: Response): Probe? {
         if (!r.isSuccessful) return null
         val name = FileNames.resolve(r.header("Content-Disposition"), r.request.url.toString())
         val mime = cleanMime(r.header("Content-Type"))
         return if (r.code == 206) {
-            Probe(name, ChunkPlanner.totalFromContentRange(r.header("Content-Range")), mime, true)
+            Probe(name, ChunkPlanner.totalFromContentRange(r.header("Content-Range")), mime, true, hdrSum(r))
         } else {
-            Probe(name, r.header("Content-Length")?.toLongOrNull() ?: -1, mime, false)
+            Probe(name, r.header("Content-Length")?.toLongOrNull() ?: -1, mime, false, hdrSum(r))
         }
     }
+
+    private fun hdrSum(r: Response): String? = app.grappin.util.Checksums.fromHeaders { h -> r.header(h) }?.encode()
 
     private fun cleanMime(ct: String?): String? =
         ct?.substringBefore(';')?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }

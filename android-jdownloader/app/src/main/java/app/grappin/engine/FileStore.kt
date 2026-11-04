@@ -46,6 +46,61 @@ class FileStore(private val context: Context) {
         else openLegacy(safeDir, name)
     }
 
+    private fun cleanDir(relDir: String) =
+        relDir.split('/').filter { it.isNotBlank() }.joinToString("/") { FileNames.sanitize(it) }
+
+    /** Location (content:// URI or path) of a file with this name in Downloads/Grappin/[relDir], or null. */
+    fun find(relDir: String, name: String): String? {
+        val dir = cleanDir(relDir)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) findMediaStore(dir, name) else {
+            val f = File(legacyDir(dir), name)
+            if (f.exists()) f.absolutePath else null
+        }
+    }
+
+    private fun findMediaStore(relDir: String, name: String): String? {
+        val base = Environment.DIRECTORY_DOWNLOADS + "/Grappin" + if (relDir.isNotEmpty()) "/$relDir" else ""
+        val resolver = context.contentResolver
+        val projection = arrayOf(MediaStore.MediaColumns._ID)
+        val sel = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?)"
+        return runCatching {
+            resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, sel, arrayOf(name, base, "$base/"), null)?.use { c ->
+                if (c.moveToFirst()) android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)).toString() else null
+            }
+        }.getOrNull()
+    }
+
+    /** First "name (n).ext" that does not exist yet in [relDir]. */
+    fun uniqueName(relDir: String, name: String): String = FileNames.uniqueName(name) { find(relDir, it) != null }
+
+    fun openInput(location: String): java.io.InputStream =
+        if (location.startsWith("content://")) context.contentResolver.openInputStream(Uri.parse(location)) ?: throw IOException("Cannot open $location")
+        else File(location).inputStream()
+
+    fun copyTo(location: String, dest: File) {
+        openInput(location).use { i -> dest.outputStream().use { o -> i.copyTo(o, 64 * 1024) } }
+    }
+
+    /** Reads at most [maxBytes] of a small text file (checksum files). */
+    fun readText(location: String, maxBytes: Int = 1 shl 20): String =
+        openInput(location).use { String(it.readNBytesCompat(maxBytes), Charsets.UTF_8) }
+
+    private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (out.size() < max) {
+            val n = read(buf, 0, minOf(buf.size, max - out.size()))
+            if (n < 0) break
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    private fun legacyDir(relDir: String): File {
+        val base = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "Grappin")
+        return if (relDir.isEmpty()) base else File(base, relDir)
+    }
+
     fun save(src: File, relDir: String, name: String, mime: String): String {
         val out = openOutput(relDir, name, mime)
         try {
@@ -87,11 +142,7 @@ class FileStore(private val context: Context) {
     }
 
     private fun openLegacy(relDir: String, name: String): Output {
-        val base = File(
-            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
-            "Grappin"
-        )
-        val dir = if (relDir.isEmpty()) base else File(base, relDir)
+        val dir = legacyDir(relDir)
         if (!dir.exists() && !dir.mkdirs()) throw IOException("Cannot create $dir")
         val target = uniqueFile(dir, name)
         return Output(

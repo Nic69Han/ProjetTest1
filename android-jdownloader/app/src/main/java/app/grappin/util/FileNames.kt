@@ -53,4 +53,19 @@ object FileNames {
 
     fun extension(name: String): String? =
         name.substringAfterLast('.', "").lowercase().takeIf { it.isNotEmpty() && it.length <= 8 }
+
+    /** "name.ext" -> "name (1).ext", "name (2).ext"... until [exists] says the candidate is free. */
+    fun uniqueName(name: String, exists: (String) -> Boolean): String {
+        if (!exists(name)) return name
+        val dot = name.lastIndexOf('.')
+        val hasExt = dot > 0 && name.length - dot <= 9
+        val stem = if (hasExt) name.substring(0, dot) else name
+        val ext = if (hasExt) name.substring(dot) else ""
+        var i = 1
+        while (true) {
+            val c = "$stem ($i)$ext"
+            if (!exists(c)) return c
+            i++
+        }
+    }
 }

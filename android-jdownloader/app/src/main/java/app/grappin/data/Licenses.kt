@@ -18,6 +18,18 @@ object Licenses {
         LicenseEntry("Coil", "Apache-2.0", "https://coil-kt.github.io/coil"),
         LicenseEntry("Jackson", "Apache-2.0", "https://github.com/FasterXML/jackson"),
         LicenseEntry("AndroidX, Jetpack Compose, Room", "Apache-2.0", "https://developer.android.com/jetpack"),
+        LicenseEntry("Figtree (font)", "SIL Open Font License 1.1", "https://github.com/erikdkennedy/figtree"),
+        LicenseEntry("Apache Commons Compress", "Apache-2.0", "https://commons.apache.org/proper/commons-compress"),
+        LicenseEntry("XZ for Java", "Public domain / 0BSD", "https://tukaani.org/xz/java.html"),
+        LicenseEntry("Junrar (RAR extraction)", "UnRAR licence (freeware, extraction only)", "https://github.com/junrar/junrar"),
+        LicenseEntry("Zip4j", "Apache-2.0", "https://github.com/srikanth-lingala/zip4j"),
+        LicenseEntry("Haze (frosted-glass blur)", "Apache-2.0", "https://github.com/chrisbanes/haze"),
+        LicenseEntry("Compose Reorderable", "Apache-2.0", "https://github.com/Calvin-LL/Reorderable"),
+        LicenseEntry("AndroidX WorkManager", "Apache-2.0", "https://developer.android.com/jetpack/androidx/releases/work"),
         LicenseEntry("Kotlin coroutines", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
     )
 }
+
+/** Notice required by the SIL Open Font License for the bundled Figtree font (full text: assets/licenses/OFL-Figtree.txt). */
+const val FIGTREE_NOTICE = "Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree). " +
+    "This Font Software is licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org)."

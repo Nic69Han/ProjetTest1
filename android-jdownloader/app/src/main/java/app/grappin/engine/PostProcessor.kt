@@ -1,0 +1,156 @@
+package app.grappin.engine
+
+import android.content.Context
+import app.grappin.R
+import app.grappin.data.DownloadDao
+import app.grappin.data.DownloadEntity
+import app.grappin.data.DownloadStatus
+import app.grappin.data.Integrity
+import app.grappin.data.SettingsRepository
+import app.grappin.util.ArchivePasswords
+import app.grappin.util.ArchiveSets
+import app.grappin.util.Checksum
+import app.grappin.util.Checksums
+import app.grappin.util.FileNames
+import app.grappin.util.SetMember
+import app.grappin.util.SetState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/** What happens after a file is saved: checksum verification, checksum files, archive extraction. */
+class PostProcessor(
+    private val context: Context,
+    private val dao: DownloadDao,
+    private val settings: SettingsRepository,
+    private val fileStore: FileStore,
+) {
+    private val extracting = ConcurrentHashMap.newKeySet<String>()
+
+    suspend fun packageDir(packageName: String): String {
+        val folder = dao.getPackage(packageName)?.folder?.trim().orEmpty()
+        return FileNames.sanitize(folder.ifEmpty { packageName })
+    }
+
+    // ---------------------------------------------------------------- integrity
+
+    /** Verifies the local file against the item's own checksum or one from a checksum file. Returns (checksum, integrity). */
+    suspend fun verifyLocal(item: DownloadEntity, local: File): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        val expected = Checksum.decode(item.checksum) ?: sidecarFor(item)
+        if (expected == null) return@withContext item.checksum to null
+        val ok = runCatching { local.inputStream().use { Checksums.matches(expected, it) } }.getOrNull()
+        expected.encode() to when (ok) { true -> Integrity.VERIFIED; false -> Integrity.MISMATCH; null -> null }
+    }
+
+    /** Checks a file that is already stored (checksum entered or discovered after the download). */
+    suspend fun verifyStored(item: DownloadEntity) = withContext(Dispatchers.IO) {
+        val expected = Checksum.decode(item.checksum)
+        val uri = item.savedUri
+        if (expected == null || uri == null || item.status != DownloadStatus.COMPLETED) return@withContext
+        val ok = runCatching { fileStore.openInput(uri).use { Checksums.matches(expected, it) } }.getOrNull()
+        dao.setIntegrity(item.id, when (ok) { true -> Integrity.VERIFIED; false -> Integrity.MISMATCH; null -> null })
+    }
+
+    private suspend fun sidecarFor(item: DownloadEntity): Checksum? {
+        for (s in dao.byPackage(item.packageName)) {
+            val uri = s.savedUri ?: continue
+            if (s.id == item.id || s.status != DownloadStatus.COMPLETED || !Checksums.isSidecarName(s.fileName)) continue
+            val entries = runCatching { Checksums.parseSidecar(s.fileName, fileStore.readText(uri)) }.getOrNull() ?: continue
+            Checksums.find(entries, item.fileName)?.let { return it }
+        }
+        return null
+    }
+
+    // ---------------------------------------------------------------- after completion
+
+    suspend fun onCompleted(id: Long) {
+        val item = dao.get(id) ?: return
+        runCatching { applyChecksumFile(item) }
+        if (settings.current.autoExtract && !item.isMedia && ArchiveSets.isArchive(item.fileName)) {
+            runCatching { extractIfReady(item) }
+        }
+    }
+
+    /** A finished .md5 / .sha1 / .sha256 / .sfv file: hand its hashes to the other files of the package. */
+    private suspend fun applyChecksumFile(sidecar: DownloadEntity) {
+        if (!Checksums.isSidecarName(sidecar.fileName)) return
+        val uri = sidecar.savedUri ?: return
+        val entries = Checksums.parseSidecar(sidecar.fileName, withContext(Dispatchers.IO) { fileStore.readText(uri) })
+        if (entries.isEmpty()) return
+        for (other in dao.byPackage(sidecar.packageName)) {
+            if (other.id == sidecar.id || other.checksum != null) continue // a checksum entered by the user wins
+            val c = Checksums.find(entries, other.fileName) ?: continue
+            dao.setChecksum(other.id, c.encode(), null)
+            verifyStored(other.copy(checksum = c.encode()))
+        }
+    }
+
+    // ---------------------------------------------------------------- archives
+
+    private suspend fun extractIfReady(item: DownloadEntity) {
+        val all = dao.byPackage(item.packageName).filter { !it.isMedia }
+        val members = all.map { SetMember(it.id, it.fileName, it.status == DownloadStatus.COMPLETED && it.savedUri != null) }
+        val set = ArchiveSets.setOf(members, item.id) ?: return
+        if (ArchiveSets.state(set) != SetState.READY) return
+        val firstId = set.first.id
+        val key = "${item.packageName}|${set.parts.first().second.key}"
+        if (!extracting.add(key)) return
+        var success = false
+        try {
+            val parts = set.parts.map { (m, _) -> all.first { it.id == m.id } }
+            dao.setNote(firstId, context.getString(R.string.archive_extracting))
+            val pkgRow = dao.getPackage(item.packageName)
+            val passwords = ArchivePasswords.candidates(pkgRow?.password, ArchivePasswords.parseList(settings.current.archivePasswords))
+            val relDir = packageDir(item.packageName) + "/" + FileNames.sanitize(set.base)
+            val result = withContext(Dispatchers.IO) { extract(set.format, parts, passwords, relDir) }
+            val note = when (result) {
+                is ExtractResult.Success -> context.getString(R.string.archive_extracted, result.count)
+                ExtractResult.PasswordRequired -> context.getString(R.string.archive_password_required)
+                ExtractResult.WrongPassword -> context.getString(R.string.archive_wrong_password)
+                ExtractResult.Rar5Unsupported -> context.getString(R.string.archive_rar5)
+                is ExtractResult.Failed -> context.getString(R.string.archive_failed, result.message)
+            }
+            if (result is ExtractResult.Success && settings.current.deleteArchiveAfterExtract) {
+                val deleted = note + " · " + context.getString(R.string.archive_deleted)
+                for ((i, p) in parts.withIndex()) {
+                    p.savedUri?.let { fileStore.delete(it) }
+                    dao.clearSaved(p.id, if (i == 0) deleted else null)
+                }
+            } else dao.setNote(firstId, note)
+            success = result is ExtractResult.Success
+        } finally {
+            if (!success) extracting.remove(key)
+        }
+    }
+
+    private fun extract(
+        format: app.grappin.util.ArchiveFormat, parts: List<DownloadEntity>, passwords: List<String>, relDir: String,
+    ): ExtractResult {
+        val tmp = File(File(context.cacheDir, "extract"), "${parts.first().id}-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val files = ArrayList<File>()
+            for (p in parts) {
+                val f = File(tmp, FileNames.sanitize(p.fileName))
+                fileStore.copyTo(p.savedUri!!, f)
+                files += f
+            }
+            val sink = object : EntrySink {
+                override fun open(safePath: String): EntryOut {
+                    val dirPart = safePath.substringBeforeLast('/', "")
+                    val name = safePath.substringAfterLast('/')
+                    val target = listOf(relDir, dirPart).filter { it.isNotEmpty() }.joinToString("/")
+                    val o = fileStore.openOutput(target, name, fileStore.guessMime(name))
+                    return object : EntryOut {
+                        override val stream = o.stream
+                        override fun finish() { o.finish() }
+                        override fun abort() { o.abort() }
+                    }
+                }
+            }
+            return ArchiveExtractor.extract(format, files, passwords, sink)
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+}
