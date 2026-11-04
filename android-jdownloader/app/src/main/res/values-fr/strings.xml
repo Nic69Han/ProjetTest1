@@ -157,7 +157,7 @@
     <string name="settings_ytdlp_auto">Mettre à jour automatiquement (1er lancement, puis quotidien)</string>
     <string name="settings_ytdlp_auto_desc">Télécharge la dernière prise en charge des sites au premier lancement puis au plus une fois par jour (respecte « Wi‑Fi uniquement »). Les sites changent souvent ; la mise à jour corrige la plupart des erreurs.</string>
     <string name="settings_about">À propos</string>
-    <string name="settings_about_desc">Grappin est un logiciel libre sous licence %1$s. Il embarque des composants GPL (youtubedl-android).</string>
+    <string name="settings_about_desc">Grappin est un logiciel libre sous licence %1$s. Il embarque des composants GPL (youtubedl-android). L\'extraction des archives RAR utilise Junrar, distribué sous licence UnRAR : gratuite, limitée à l\'extraction (elle interdit de s\'en servir pour recréer le format de compression RAR). Cette licence n\'est pas une licence libre et n\'est pas compatible avec la GPL ; ce composant est donc mentionné à part ici.</string>
     <string name="settings_legal_notice">Vous êtes responsable du respect des conditions des sites depuis lesquels vous téléchargez et du droit d\'auteur applicable.</string>
     <string name="settings_licenses">Licences open source</string>
     <string name="settings_licenses_intro">Grappin est distribué sous %1$s. Composants utilisés :</string>

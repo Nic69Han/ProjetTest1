@@ -267,5 +267,9 @@ l'application dans son ensemble doit donc être distribuée sous une licence com
 | XZ for Java | Domaine public / 0BSD |
 | Junrar (extraction RAR) | Licence UnRAR (gratuite, extraction seule : interdit de recréer l'algorithme de compression RAR) |
 
+> **Note sur le RAR** : Junrar n'est pas sous licence libre. La licence UnRAR n'est pas compatible avec la GPL ;
+> l'éditeur de Grappin a choisi de conserver ce composant et le mentionne à part, dans l'écran « À propos » de l'application
+> et ici. Pour une distribution strictement GPL, il suffit de retirer la dépendance `junrar` (ZIP et 7z restent pris en charge).
+
 Le projet n'est affilié ni à Seal, ni à yt-dlp, ni à JDownloader ; le code d'intégration a été écrit pour ce projet sans
 reprendre de code de Seal. **Vous êtes responsable du respect des conditions d'utilisation des sites et du droit d'auteur.**

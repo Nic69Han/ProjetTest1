@@ -21,7 +21,7 @@ object Licenses {
         LicenseEntry("Figtree (font)", "SIL Open Font License 1.1", "https://github.com/erikdkennedy/figtree"),
         LicenseEntry("Apache Commons Compress", "Apache-2.0", "https://commons.apache.org/proper/commons-compress"),
         LicenseEntry("XZ for Java", "Public domain / 0BSD", "https://tukaani.org/xz/java.html"),
-        LicenseEntry("Junrar (RAR extraction)", "UnRAR licence (freeware, extraction only)", "https://github.com/junrar/junrar"),
+        LicenseEntry("Junrar (RAR extraction)", "UnRAR licence (freeware, extraction only; not GPL-compatible)", "https://github.com/junrar/junrar"),
         LicenseEntry("Zip4j", "Apache-2.0", "https://github.com/srikanth-lingala/zip4j"),
         LicenseEntry("Haze (frosted-glass blur)", "Apache-2.0", "https://github.com/chrisbanes/haze"),
         LicenseEntry("Compose Reorderable", "Apache-2.0", "https://github.com/Calvin-LL/Reorderable"),
