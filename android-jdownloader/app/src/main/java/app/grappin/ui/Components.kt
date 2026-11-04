@@ -1,0 +1,413 @@
+package app.grappin.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeChild
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+val CardRadius = 22.dp
+
+/** Height reserved at the bottom of scrolling screens for the floating navigation bar. */
+val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
+
+/** Performs a light haptic cue. */
+@Composable
+fun rememberHaptic(): (HapticFeedbackType) -> Unit {
+    val h = LocalHapticFeedback.current
+    return remember(h) { { t -> runCatching { h.performHapticFeedback(t) } ; Unit } }
+}
+
+/** A white (light) / #14161E (dark) card, 22dp radius, very soft shadow in light mode only. */
+@Composable
+fun GCard(modifier: Modifier = Modifier, radius: Dp = CardRadius, color: Color = grappin.card, content: @Composable () -> Unit) {
+    val g = grappin
+    val shape = RoundedCornerShape(radius)
+    Box(
+        modifier
+            .then(if (g.dark) Modifier else Modifier.shadow(10.dp, shape, ambientColor = g.ink.copy(alpha = 0.06f), spotColor = g.ink.copy(alpha = 0.08f)))
+            .clip(shape)
+            .background(color)
+    ) { content() }
+}
+
+/** Round checkbox: filled circle with a check when on; 48dp touch target. */
+@Composable
+fun RoundCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, description: String? = null) {
+    val g = grappin
+    Box(
+        modifier
+            .size(48.dp)
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        val fill by animateFloatAsState(if (checked) 1f else 0f, spring(stiffness = Spring.StiffnessMedium), label = "check")
+        Box(
+            Modifier.size(22.dp).clip(CircleShape)
+                .background(g.accent.copy(alpha = fill))
+                .border(2.dp, if (checked) g.accent else g.muted.copy(alpha = if (enabled) 0.5f else 0.25f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Icon(Icons.Filled.Check, null, Modifier.size(14.dp), tint = g.onAccent)
+        }
+    }
+}
+
+/** Rounded pill used for filters; the visual is compact but the touch target is 48dp high. */
+@Composable
+fun Pill(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null) {
+    val g = grappin
+    Box(
+        modifier.heightIn(min = 48.dp).selectable(selected = selected, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.clip(RoundedCornerShape(99.dp)).background(if (selected) g.chipSelected else g.chip).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            leading?.invoke()
+            Text(label, color = if (selected) g.onChipSelected else g.onChip, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+/** Small non-interactive tag ("MP4 · 1080p", "Verified"...). */
+@Composable
+fun Tag(text: String, background: Color, color: Color, modifier: Modifier = Modifier) {
+    Text(
+        text, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = modifier.clip(RoundedCornerShape(99.dp)).background(background).padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(text.uppercase(), style = GrappinType.SectionLabel, color = grappin.muted, modifier = modifier)
+}
+
+/** Circular progress (52dp by default) around a label. A null [fraction] spins. */
+@Composable
+fun ProgressRing(fraction: Float?, modifier: Modifier = Modifier, size: Dp = 52.dp, stroke: Dp = 5.dp, dim: Boolean = false, content: @Composable () -> Unit) {
+    val g = grappin
+    val animated by animateFloatAsState(fraction ?: 0f, spring(stiffness = Spring.StiffnessLow), label = "ring")
+    val spin = rememberInfiniteTransition(label = "spin")
+    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "angle")
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val s = stroke.toPx()
+            val inset = s / 2
+            val arcSize = Size(this.size.width - s, this.size.height - s)
+            drawArc(g.surface2, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(s))
+            val color = if (dim) g.muted else g.amber
+            if (fraction != null) {
+                drawArc(color, -90f, 360f * animated.coerceIn(0f, 1f), false, Offset(inset, inset), arcSize, style = Stroke(s, cap = StrokeCap.Round))
+            } else {
+                drawArc(color, angle - 90f, 90f, false, Offset(inset, inset), arcSize, style = Stroke(s, cap = StrokeCap.Round))
+            }
+        }
+        content()
+    }
+}
+
+/** Number that glides to its new value instead of jumping. */
+@Composable
+fun animatedFloat(target: Float): Float = animateFloatAsState(target, spring(stiffness = Spring.StiffnessLow), label = "num").value
+
+// ------------------------------------------------------------------ large title that collapses into the top bar
+
+@Composable
+fun LargeTitleHeader(title: String, subtitle: String?, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+    Row(
+        modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.weight(1f)) {
+            if (subtitle != null) Text(subtitle, style = GrappinType.Subtitle, color = grappin.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = GrappinType.LargeTitle, color = grappin.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        trailing?.invoke()
+    }
+}
+
+/** 0 while the large title is fully visible, 1 once it has scrolled away. */
+@Composable
+fun rememberCollapseFraction(state: LazyListState, thresholdDp: Int = 56): Float {
+    val px = with(LocalDensity.current) { thresholdDp.dp.toPx() }
+    val f by remember(state, px) {
+        derivedStateOf {
+            if (state.firstVisibleItemIndex > 0) 1f else (state.firstVisibleItemScrollOffset / px).coerceIn(0f, 1f)
+        }
+    }
+    return f
+}
+
+/** Small top bar that fades in (background and centred title) as the large title collapses. */
+@Composable
+fun CollapsedTopBar(title: String, fraction: Float, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
+    val g = grappin
+    Box(modifier.fillMaxWidth().background(g.ground.copy(alpha = 0.94f * fraction))) {
+        Column {
+            Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+            Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    title, color = g.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.alpha(fraction), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically, content = actions)
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ floating, frosted navigation bar
+
+data class NavEntry(val label: String, val icon: ImageVector, val badge: Int = 0)
+
+val NavBarHeight = 64.dp
+val NavBarBottomGap = 12.dp
+
+@Composable
+fun FloatingNavBar(entries: List<NavEntry>, selected: Int, onSelect: (Int) -> Unit, hazeState: HazeState, modifier: Modifier = Modifier) {
+    val g = grappin
+    val shape = RoundedCornerShape(32.dp)
+    val tint = if (g.dark) Color(0xFF1E212D) else Color.White
+    // Frosted glass where the platform can blur (Android 12+); a more opaque translucent tint elsewhere.
+    val style = HazeStyle(
+        backgroundColor = g.ground,
+        tint = HazeTint(tint.copy(alpha = 0.62f)),
+        blurRadius = 24.dp,
+        noiseFactor = 0.04f,
+        fallbackTint = HazeTint(tint.copy(alpha = 0.94f)),
+    )
+    Row(
+        modifier
+            .padding(horizontal = 20.dp)
+            .navigationBarsPadding()
+            .padding(bottom = NavBarBottomGap)
+            .fillMaxWidth()
+            .height(NavBarHeight)
+            .shadow(if (g.dark) 0.dp else 14.dp, shape, ambientColor = g.ink.copy(alpha = 0.08f), spotColor = g.ink.copy(alpha = 0.10f))
+            .clip(shape)
+            .hazeChild(hazeState, shape, style)
+            .border(0.5.dp, g.ink.copy(alpha = 0.08f), shape)
+            .padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        entries.forEachIndexed { i, e ->
+            val sel = i == selected
+            val pillAlpha by animateFloatAsState(if (sel) 1f else 0f, spring(stiffness = Spring.StiffnessMedium), label = "pill")
+            Column(
+                Modifier.weight(1f).fillMaxHeight().clip(shape)
+                    .selectable(selected = sel, role = Role.Tab, onClick = { onSelect(i) }),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(99.dp))
+                        .background(if (g.dark) g.amber.copy(alpha = 0.18f * pillAlpha) else Color(0xFFE3E8FF).copy(alpha = pillAlpha))
+                        .padding(horizontal = 18.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(e.icon, null, Modifier.size(22.dp), tint = if (sel) (if (g.dark) g.amber else g.navy) else g.muted)
+                    if (e.badge > 0) {
+                        Text(
+                            e.badge.coerceAtMost(99).toString(), color = g.onAmber, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-4).dp)
+                                .clip(RoundedCornerShape(99.dp)).background(g.amber).padding(horizontal = 5.dp),
+                        )
+                    }
+                }
+                Text(
+                    e.label, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (sel) (if (g.dark) g.amber else g.navy) else g.muted, maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ swipe to reveal actions
+
+class SwipeAction(val label: String, val icon: ImageVector, val color: Color, val onClick: () -> Unit)
+
+@Composable
+fun SwipeActionsRow(actions: List<SwipeAction>, modifier: Modifier = Modifier, radius: Dp = 20.dp, content: @Composable () -> Unit) {
+    if (actions.isEmpty()) { Box(modifier) { content() }; return }
+    val actionWidth = 76.dp
+    val totalPx = with(LocalDensity.current) { (actionWidth * actions.size).toPx() }
+    val offset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val shape = RoundedCornerShape(radius)
+    fun close() { scope.launch { offset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) } }
+    Box(
+        modifier.clip(shape).semantics { customActions = actions.map { a -> CustomAccessibilityAction(a.label) { a.onClick(); true } } },
+    ) {
+        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.End) {
+            actions.forEach { a ->
+                Column(
+                    Modifier.width(actionWidth).fillMaxHeight().background(a.color).clickable { close(); a.onClick() },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(a.icon, null, Modifier.size(22.dp), tint = Color.White)
+                    Text(a.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
+        Box(
+            Modifier
+                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { d -> scope.launch { offset.snapTo((offset.value + d).coerceIn(-totalPx, 0f)) } },
+                    onDragStopped = { v ->
+                        val target = if (offset.value < -totalPx / 2 || v < -900f) -totalPx else 0f
+                        offset.animateTo(target, spring(stiffness = Spring.StiffnessMediumLow))
+                    },
+                )
+        ) { content() }
+    }
+}
+
+// ------------------------------------------------------------------ segmented control
+
+@Composable
+fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val g = grappin
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(g.surface2).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEachIndexed { i, label ->
+            val sel = i == selected
+            Box(
+                Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(9.dp))
+                    .background(if (sel) (if (g.dark) g.card else Color.White) else Color.Transparent)
+                    .selectable(selected = sel, role = Role.RadioButton, onClick = { onSelect(i) }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, fontSize = 13.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold, color = if (sel) g.ink else g.muted, textAlign = TextAlign.Center, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Big pill button (navy "Analyse" / amber "Download N files"). */
+@Composable
+fun BigPillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, amber: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null) {
+    val g = grappin
+    val bg = if (amber) g.amber else g.accent
+    val fg = if (amber) g.onAmber else g.onAccent
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(27.dp))
+            .background(if (enabled) bg else bg.copy(alpha = 0.35f))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { Icon(icon, null, Modifier.size(20.dp), tint = fg); Spacer(Modifier.width(10.dp)) }
+        Text(text, color = fg, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+@Composable
+fun StatTile(label: String, value: String, unit: String?, modifier: Modifier = Modifier) {
+    val g = grappin
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(g.card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, color = g.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            if (unit != null) Text(" $unit", color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+fun listContentPadding(top: Dp = 0.dp, bottom: Dp) = PaddingValues(start = 20.dp, end = 20.dp, top = top, bottom = bottom)
+
+@Composable
+fun ProvideBottomInset(inset: Dp, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalBottomBarInset provides inset, content = content)
+}

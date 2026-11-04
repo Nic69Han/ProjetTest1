@@ -1,6 +1,12 @@
 package app.grappin.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -46,6 +52,44 @@ fun phaseLabel(p: MediaPhase): String = stringResource(
         MediaPhase.SPONSORBLOCK -> R.string.phase_sponsorblock
     }
 )
+
+@Composable
+fun presetShortLabel(p: MediaPreset): String = when (p) {
+    MediaPreset.BEST_VIDEO -> stringResource(R.string.preset_short_best)
+    MediaPreset.RES_2160, MediaPreset.RES_1440, MediaPreset.RES_1080, MediaPreset.RES_720, MediaPreset.RES_480 ->
+        stringResource(R.string.preset_short_res, p.maxHeight)
+    MediaPreset.AUDIO_MP3 -> stringResource(R.string.preset_short_mp3)
+    MediaPreset.AUDIO_M4A -> stringResource(R.string.preset_short_m4a)
+    MediaPreset.AUDIO_ORIGINAL -> stringResource(R.string.preset_short_original)
+    MediaPreset.CUSTOM -> stringResource(R.string.preset_custom_short)
+}
+
+/** Translucent pill with a drop-down menu to choose a [MediaPreset] (used on the dark media card). */
+@Composable
+fun PresetPill(current: MediaPreset, onPick: (MediaPreset) -> Unit, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(
+            Modifier.heightIn(min = 48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { open = true },
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(99.dp))
+                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Text(presetShortLabel(current), color = androidx.compose.ui.graphics.Color.White, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+                Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color.White)
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            MediaPreset.entries.forEach { p ->
+                DropdownMenuItem(text = { Text(presetLabel(p)) }, onClick = { open = false; onPick(p) })
+            }
+        }
+    }
+}
 
 /** Button + drop-down menu to choose a [MediaPreset]. */
 @Composable

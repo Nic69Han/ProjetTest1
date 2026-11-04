@@ -2,34 +2,44 @@
 
 package app.grappin.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextButton
-import app.grappin.data.Licenses
-import app.grappin.engine.media.DefaultAudioFormat
-import app.grappin.engine.media.UpdateState
-import app.grappin.engine.media.YtDlpState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,13 +47,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.R
 import app.grappin.data.AppSettings
+import app.grappin.data.ExistsPolicy
+import app.grappin.data.FIGTREE_NOTICE
+import app.grappin.data.Licenses
+import app.grappin.data.ThemeMode
+import app.grappin.engine.media.DefaultAudioFormat
+import app.grappin.engine.media.UpdateState
+import app.grappin.engine.media.YtDlpState
 import app.grappin.engine.plugins.PluginRegistry
+import app.grappin.util.Days
+import app.grappin.util.ScheduleSettings
+import app.grappin.util.Scheduler
+import java.time.DayOfWeek
+import java.time.format.TextStyle as DayStyle
+import java.util.Locale
+import androidx.compose.material3.FilterChip
 
 @Composable
 fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
@@ -52,100 +81,262 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val ytState by vm.ytdlpState.collectAsStateWithLifecycle()
     val ytUpdate by vm.ytdlpUpdate.collectAsStateWithLifecycle()
     var showLicenses by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val collapse = rememberCollapseFraction(listState)
+    val g = grappin
 
-    Column(modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(stringResource(R.string.tab_settings)) })
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Text(stringResource(R.string.settings_max_parallel, s.maxParallel), style = MaterialTheme.typography.titleMedium)
-            Slider(
-                value = s.maxParallel.toFloat(), onValueChange = { v -> vm.updateSettings { it.copy(maxParallel = v.toInt()) } },
-                valueRange = 1f..10f, steps = 8,
-            )
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 20.dp, end = 20.dp,
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
+                bottom = LocalBottomBarInset.current + 16.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item { LargeTitleHeader(stringResource(R.string.tab_settings), stringResource(R.string.settings_subtitle)) }
 
-            Text(stringResource(R.string.settings_chunks, s.chunks), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.settings_chunks_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Slider(
-                value = s.chunks.toFloat(), onValueChange = { v -> vm.updateSettings { it.copy(chunks = v.toInt()) } },
-                valueRange = 1f..4f, steps = 2,
-            )
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
-            ToggleRow(R.string.settings_wifi_only, R.string.settings_wifi_only_desc, s.wifiOnly) { c -> vm.updateSettings { it.copy(wifiOnly = c) } }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
-            OutlinedTextField(
-                value = limitText,
-                onValueChange = { t ->
-                    val digits = t.filter { it.isDigit() }.take(7)
-                    limitText = digits
-                    vm.updateSettings { it.copy(speedLimitKb = digits.toIntOrNull() ?: 0) }
-                },
-                label = { Text(stringResource(R.string.settings_speed_limit)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
-            ToggleRow(R.string.settings_auto_extract, R.string.settings_auto_extract_desc, s.autoExtractZip) { c -> vm.updateSettings { it.copy(autoExtractZip = c) } }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
-            ToggleRow(R.string.settings_deep_analysis, R.string.settings_deep_analysis_desc, s.deepAnalysis) { c -> vm.updateSettings { it.copy(deepAnalysis = c) } }
-            if (s.deepAnalysis) {
-                Text(stringResource(R.string.settings_crawl_depth, s.crawlDepth), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.settings_crawl_depth_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(
-                    value = s.crawlDepth.toFloat(), onValueChange = { v -> vm.updateSettings { it.copy(crawlDepth = v.toInt()) } },
-                    valueRange = 0f..2f, steps = 1,
-                )
+            item {
+                Section(R.string.settings_appearance) {
+                    SegmentedControl(
+                        listOf(stringResource(R.string.theme_system), stringResource(R.string.theme_light), stringResource(R.string.theme_dark)),
+                        s.themeMode.ordinal, { i -> vm.updateSettings { it.copy(themeMode = ThemeMode.entries[i]) } },
+                    )
+                }
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
-            MediaSettings(s, vm)
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            YtDlpSettings(s, vm, ytState, ytUpdate)
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
-            Text(stringResource(R.string.settings_site_modules), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.settings_site_modules_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            PluginRegistry.plugins.forEach { p ->
-                val enabled = s.pluginEnabled(p.id)
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(p.displayName, style = MaterialTheme.typography.titleMedium)
-                        if (p.descriptionRes != 0) {
-                            Text(stringResource(p.descriptionRes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            item {
+                Section(R.string.settings_downloads) {
+                    Text(stringResource(R.string.settings_max_parallel, s.maxParallel), style = MaterialTheme.typography.titleMedium)
+                    Slider(
+                        value = s.maxParallel.toFloat(), onValueChange = { v -> vm.updateSettings { it.copy(maxParallel = v.toInt()) } },
+                        valueRange = 1f..10f, steps = 8, colors = sliderColors(),
+                    )
+                    Text(stringResource(R.string.settings_chunks, s.chunks), style = MaterialTheme.typography.titleMedium)
+                    Hint(R.string.settings_chunks_desc)
+                    Slider(
+                        value = s.chunks.toFloat(), onValueChange = { v -> vm.updateSettings { it.copy(chunks = v.toInt()) } },
+                        valueRange = 1f..4f, steps = 2, colors = sliderColors(),
+                    )
+                    ToggleRow(R.string.settings_wifi_only, R.string.settings_wifi_only_desc, s.wifiOnly) { c -> vm.updateSettings { it.copy(wifiOnly = c) } }
+                    ToggleRow(R.string.settings_auto_start, R.string.settings_auto_start_desc, s.autoStart) { c -> vm.updateSettings { it.copy(autoStart = c) } }
+                    OutlinedTextField(
+                        value = limitText,
+                        onValueChange = { t ->
+                            val digits = t.filter { it.isDigit() }.take(7)
+                            limitText = digits
+                            vm.updateSettings { it.copy(speedLimitKb = digits.toIntOrNull() ?: 0) }
+                        },
+                        label = { Text(stringResource(R.string.settings_speed_limit)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(stringResource(R.string.settings_exists), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ExistsPolicy.entries.forEach { p ->
+                            Pill(stringResource(existsLabel(p)), s.existsPolicy == p, { vm.updateSettings { it.copy(existsPolicy = p) } })
                         }
                     }
-                    Switch(checked = enabled, onCheckedChange = { vm.setPluginEnabled(p.id, it) })
+                    Hint(if (s.existsPolicy == ExistsPolicy.ASK) R.string.settings_exists_ask_desc else R.string.settings_exists_desc)
                 }
-                if (enabled) {
-                    p.options.forEach { opt ->
-                        var text by remember(p.id, opt.key) { mutableStateOf(s.pluginOptions["${p.id}.${opt.key}"].orEmpty()) }
-                        OutlinedTextField(
-                            value = text,
-                            onValueChange = { text = it; vm.setPluginOption(p.id, opt.key, it) },
-                            label = { Text(stringResource(opt.labelRes)) },
-                            supportingText = if (opt.hintRes != 0) ({ Text(stringResource(opt.hintRes)) }) else null,
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            }
+
+            item { ScheduleSection(s.schedule) { f -> vm.updateSettings { it.copy(schedule = f(it.schedule)) } } }
+
+            item {
+                Section(R.string.settings_archives) {
+                    ToggleRow(R.string.settings_auto_extract, R.string.settings_auto_extract_desc, s.autoExtract) { c -> vm.updateSettings { it.copy(autoExtract = c) } }
+                    ToggleRow(R.string.settings_delete_archive, R.string.settings_delete_archive_desc, s.deleteArchiveAfterExtract) { c -> vm.updateSettings { it.copy(deleteArchiveAfterExtract = c) } }
+                    var pw by remember { mutableStateOf(s.archivePasswords) }
+                    OutlinedTextField(
+                        value = pw, onValueChange = { pw = it; vm.updateSettings { st -> st.copy(archivePasswords = it) } },
+                        label = { Text(stringResource(R.string.settings_passwords)) },
+                        supportingText = { Text(stringResource(R.string.settings_passwords_desc)) },
+                        minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(),
+                    )
+                    Hint(R.string.settings_rar5_note)
+                }
+            }
+
+            item {
+                Section(R.string.settings_pages) {
+                    ToggleRow(R.string.settings_deep_analysis, R.string.settings_deep_analysis_desc, s.deepAnalysis) { c -> vm.updateSettings { it.copy(deepAnalysis = c) } }
+                    if (s.deepAnalysis) {
+                        Text(stringResource(R.string.settings_crawl_depth, s.crawlDepth), style = MaterialTheme.typography.titleMedium)
+                        Hint(R.string.settings_crawl_depth_desc)
+                        Slider(
+                            value = s.crawlDepth.toFloat(), onValueChange = { v -> vm.updateSettings { it.copy(crawlDepth = v.toInt()) } },
+                            valueRange = 0f..2f, steps = 1, colors = sliderColors(),
                         )
                     }
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 12.dp))
-            Text(stringResource(R.string.settings_about), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.settings_about_desc, Licenses.APP_LICENSE), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stringResource(R.string.settings_legal_notice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-            OutlinedButton(onClick = { showLicenses = true }, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.settings_licenses)) }
+
+            item { Section(null) { MediaSettings(s, vm) } }
+            item { Section(null) { YtDlpSettings(s, vm, ytState, ytUpdate) } }
+
+            item {
+                Section(R.string.settings_site_modules) {
+                    Hint(R.string.settings_site_modules_desc)
+                    PluginRegistry.plugins.forEach { p ->
+                        val enabled = s.pluginEnabled(p.id)
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(p.displayName, style = MaterialTheme.typography.titleMedium)
+                                if (p.descriptionRes != 0) Hint(p.descriptionRes)
+                            }
+                            Switch(checked = enabled, onCheckedChange = { vm.setPluginEnabled(p.id, it) }, colors = switchColors())
+                        }
+                        if (enabled) {
+                            p.options.forEach { opt ->
+                                var text by remember(p.id, opt.key) { mutableStateOf(s.pluginOptions["${p.id}.${opt.key}"].orEmpty()) }
+                                OutlinedTextField(
+                                    value = text,
+                                    onValueChange = { text = it; vm.setPluginOption(p.id, opt.key, it) },
+                                    label = { Text(stringResource(opt.labelRes)) },
+                                    supportingText = if (opt.hintRes != 0) ({ Text(stringResource(opt.hintRes)) }) else null,
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Section(R.string.settings_about) {
+                    Text(stringResource(R.string.settings_about_desc, Licenses.APP_LICENSE), style = MaterialTheme.typography.bodySmall, color = g.muted)
+                    Text(stringResource(R.string.settings_legal_notice), style = MaterialTheme.typography.bodySmall, color = g.muted)
+                    OutlinedButton(onClick = { showLicenses = true }) { Text(stringResource(R.string.settings_licenses)) }
+                }
+            }
         }
+        CollapsedTopBar(stringResource(R.string.tab_settings), collapse, Modifier.align(Alignment.TopCenter))
     }
     if (showLicenses) LicensesDialog { showLicenses = false }
 }
 
 @Composable
+private fun sliderColors() = SliderDefaults.colors(
+    thumbColor = grappin.accent, activeTrackColor = grappin.accent, inactiveTrackColor = grappin.surface2,
+    activeTickColor = grappin.onAccent, inactiveTickColor = grappin.muted.copy(alpha = 0.4f),
+)
+
+@Composable
+private fun switchColors() = SwitchDefaults.colors(
+    checkedTrackColor = grappin.accent, checkedThumbColor = grappin.onAccent,
+    uncheckedTrackColor = grappin.surface2, uncheckedThumbColor = grappin.muted, uncheckedBorderColor = grappin.surface2,
+)
+
+private fun existsLabel(p: ExistsPolicy) = when (p) {
+    ExistsPolicy.ASK -> R.string.exists_ask
+    ExistsPolicy.RENAME -> R.string.exists_rename_auto
+    ExistsPolicy.OVERWRITE -> R.string.exists_overwrite
+    ExistsPolicy.SKIP -> R.string.exists_skip
+}
+
+@Composable
+private fun Section(title: Int?, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (title != null) SectionLabel(stringResource(title), Modifier.padding(start = 4.dp))
+        GCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
+    }
+}
+
+@Composable
+private fun Hint(res: Int) {
+    Text(stringResource(res), style = MaterialTheme.typography.bodySmall, color = grappin.muted)
+}
+
+// ------------------------------------------------------------------ scheduler
+
+@Composable
+private fun ScheduleSection(sch: ScheduleSettings, update: ((ScheduleSettings) -> ScheduleSettings) -> Unit) {
+    var limit by remember { mutableStateOf(sch.limitKb.toString()) }
+    Section(R.string.settings_schedule) {
+        Hint(R.string.settings_schedule_desc)
+        ScheduleEntry(
+            R.string.settings_schedule_start, sch.startEnabled, sch.startMinute, sch.startDays,
+            onEnabled = { c -> update { it.copy(startEnabled = c) } },
+            onMinute = { m -> update { it.copy(startMinute = m) } },
+            onDays = { d -> update { it.copy(startDays = d) } },
+        )
+        HorizontalDivider(color = grappin.divider)
+        ScheduleEntry(
+            R.string.settings_schedule_stop, sch.stopEnabled, sch.stopMinute, sch.stopDays,
+            onEnabled = { c -> update { it.copy(stopEnabled = c) } },
+            onMinute = { m -> update { it.copy(stopMinute = m) } },
+            onDays = { d -> update { it.copy(stopDays = d) } },
+        )
+        HorizontalDivider(color = grappin.divider)
+        OutlinedTextField(
+            value = limit,
+            onValueChange = { t ->
+                val digits = t.filter { it.isDigit() }.take(7)
+                limit = digits
+                update { it.copy(limitKb = digits.toIntOrNull() ?: 0) }
+            },
+            label = { Text(stringResource(R.string.settings_schedule_limit)) },
+            supportingText = { Text(stringResource(R.string.settings_schedule_limit_desc)) },
+            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun ScheduleEntry(
+    title: Int, enabled: Boolean, minute: Int, days: Int,
+    onEnabled: (Boolean) -> Unit, onMinute: (Int) -> Unit, onDays: (Int) -> Unit,
+) {
+    var picking by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Switch(checked = enabled, onCheckedChange = onEnabled, colors = switchColors())
+    }
+    if (enabled) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = { picking = true }) { Text(Scheduler.formatMinute(minute), fontWeight = FontWeight.Bold) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            DayOfWeek.entries.forEachIndexed { i, d ->
+                val on = Days.has(days, d)
+                Box(
+                    Modifier.weight(1f).height(48.dp).selectable(selected = on, role = Role.Checkbox, onClick = { onDays(Days.toggle(days, i)) }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape).background(if (on) grappin.accent else grappin.chip),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(d.getDisplayName(DayStyle.NARROW, Locale.getDefault()), color = if (on) grappin.onAccent else grappin.onChip, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+    if (picking) {
+        val ctx = LocalContext.current
+        val state = rememberTimePickerState(minute / 60, minute % 60, android.text.format.DateFormat.is24HourFormat(ctx))
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            text = { TimePicker(state) },
+            confirmButton = { TextButton(onClick = { onMinute(state.hour * 60 + state.minute); picking = false }) { Text(stringResource(R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+@Composable
 private fun LicensesDialog(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var showOfl by remember { mutableStateOf(false) }
+    val ofl = remember(showOfl) { if (showOfl) runCatching { ctx.assets.open("licenses/OFL-Figtree.txt").bufferedReader().readText() }.getOrNull() else null }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.settings_licenses)) },
@@ -158,6 +349,9 @@ private fun LicensesDialog(onClose: () -> Unit) {
                     Text(l.license, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                     Text(l.url, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                 }
+                Text(FIGTREE_NOTICE, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
+                TextButton(onClick = { showOfl = !showOfl }) { Text(stringResource(R.string.settings_ofl_full)) }
+                if (ofl != null) Text(ofl, style = MaterialTheme.typography.labelSmall)
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.ok)) } },
@@ -245,6 +439,6 @@ private fun ToggleRow(title: Int, desc: Int, checked: Boolean, onChange: (Boolea
             Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = onChange, colors = switchColors())
     }
 }

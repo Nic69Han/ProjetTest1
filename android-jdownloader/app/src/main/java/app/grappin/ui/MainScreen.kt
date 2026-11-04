@@ -1,59 +1,107 @@
 package app.grappin.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.R
 import app.grappin.data.DownloadStatus
+import app.grappin.engine.ConflictChoice
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 
 @Composable
 fun MainScreen(vm: MainViewModel) {
     val tab by vm.tab.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
+    val conflict by vm.conflict.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val hazeState = remember { HazeState() }
+    val haptic = rememberHaptic()
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        vm.haptics.collect { h -> haptic(if (h == Haptic.DONE) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove) }
+    }
     val active = downloads.count { it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED }
+    // A light cue when a download finishes (not for the ones that were already finished at launch).
+    val completed = downloads.count { it.status == DownloadStatus.COMPLETED }
+    var lastCompleted by remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+    LaunchedEffect(completed) {
+        val prev = lastCompleted
+        if (prev != null && completed > prev) haptic(HapticFeedbackType.LongPress)
+        if (downloads.isNotEmpty() || prev != null) lastCompleted = completed
+    }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == Tab.GRABBER, onClick = { vm.selectTab(Tab.GRABBER) },
-                    icon = { Icon(Icons.Filled.Link, null) }, label = { Text(stringResource(R.string.tab_grabber)) },
-                )
-                NavigationBarItem(
-                    selected = tab == Tab.DOWNLOADS, onClick = { vm.selectTab(Tab.DOWNLOADS) },
-                    icon = { Icon(Icons.Filled.CloudDownload, null) },
-                    label = { Text(stringResource(R.string.tab_downloads) + if (active > 0) " ($active)" else "") },
-                )
-                NavigationBarItem(
-                    selected = tab == Tab.SETTINGS, onClick = { vm.selectTab(Tab.SETTINGS) },
-                    icon = { Icon(Icons.Filled.Settings, null) }, label = { Text(stringResource(R.string.tab_settings)) },
-                )
+    val navInset = NavBarHeight + NavBarBottomGap + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val entries = listOf(
+        NavEntry(stringResource(R.string.tab_grabber), Icons.Filled.Link),
+        NavEntry(stringResource(R.string.tab_downloads), Icons.Filled.CloudDownload, active),
+        NavEntry(stringResource(R.string.tab_settings), Icons.Filled.Settings),
+    )
+
+    Box(Modifier.fillMaxSize().background(grappin.ground)) {
+        ProvideBottomInset(navInset) {
+            Box(Modifier.fillMaxSize().haze(hazeState)) {
+                Crossfade(tab, label = "tab") { t ->
+                    when (t) {
+                        Tab.GRABBER -> GrabberScreen(vm, Modifier.fillMaxSize())
+                        Tab.DOWNLOADS -> DownloadsScreen(vm, Modifier.fillMaxSize())
+                        Tab.SETTINGS -> SettingsScreen(vm, Modifier.fillMaxSize())
+                    }
+                }
             }
-        },
-    ) { pad ->
-        when (tab) {
-            Tab.GRABBER -> GrabberScreen(vm, Modifier.padding(pad))
-            Tab.DOWNLOADS -> DownloadsScreen(vm, Modifier.padding(pad))
-            Tab.SETTINGS -> SettingsScreen(vm, Modifier.padding(pad))
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + 4.dp))
+        FloatingNavBar(
+            entries = entries,
+            selected = when (tab) { Tab.GRABBER -> 0; Tab.DOWNLOADS -> 1; Tab.SETTINGS -> 2 },
+            onSelect = { vm.selectTab(listOf(Tab.GRABBER, Tab.DOWNLOADS, Tab.SETTINGS)[it]) },
+            hazeState = hazeState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
+    conflict?.let { req ->
+        AlertDialog(
+            onDismissRequest = { vm.answerConflict(ConflictChoice.RENAME) },
+            title = { Text(stringResource(R.string.exists_title)) },
+            text = {
+                Column { Text(stringResource(R.string.exists_message, req.fileName)) }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.answerConflict(ConflictChoice.RENAME) }) { Text(stringResource(R.string.exists_rename)) }
+            },
+            dismissButton = {
+                androidx.compose.foundation.layout.Row {
+                    TextButton(onClick = { vm.answerConflict(ConflictChoice.SKIP) }) { Text(stringResource(R.string.exists_skip)) }
+                    TextButton(onClick = { vm.answerConflict(ConflictChoice.OVERWRITE) }) { Text(stringResource(R.string.exists_overwrite)) }
+                }
+            },
+        )
     }
 }

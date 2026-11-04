@@ -4,60 +4,64 @@ package app.grappin.ui
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
-import app.grappin.engine.media.MediaPreset
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,99 +69,146 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import app.grappin.R
 import app.grappin.engine.FileCategory
+import app.grappin.engine.media.MediaPreset
 import app.grappin.util.Format
+import app.grappin.util.UrlExtractor
+import coil.compose.AsyncImage
 
 @Composable
 fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val packages by vm.packages.collectAsStateWithLifecycle()
     val analyzing by vm.analyzing.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
-    var text by rememberSaveable { mutableStateOf("") }
-    var pkgName by rememberSaveable { mutableStateOf("") }
+    val g = grappin
+    val haptic = rememberHaptic()
+    val listState = rememberLazyListState()
+    val collapse = rememberCollapseFraction(listState)
+    var showSheet by rememberSaveable { mutableStateOf(false) }
+    var sheetText by rememberSaveable { mutableStateOf("") }
     var renaming by remember { mutableStateOf<GrabPackage?>(null) }
 
-    Column(modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(stringResource(R.string.tab_grabber)) }, actions = {
-            if (packages.isNotEmpty()) {
-                IconButton(onClick = { vm.clearGrabber() }) { Icon(Icons.Filled.Delete, stringResource(R.string.grabber_clear)) }
-            }
-        })
-        if (analyzing > 0) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(
-                stringResource(R.string.grabber_analyzing),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+    // Link in the clipboard: read only while the app is in the foreground and its window has focus (Android 10+ rule).
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val focused = LocalWindowInfo.current.isWindowFocused
+    var clipText by remember { mutableStateOf<String?>(null) }
+    var dismissedClip by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(lifecycleState, focused, packages.size) {
+        if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && focused) {
+            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val txt = runCatching { cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString() }.getOrNull()
+            clipText = txt?.takeIf { UrlExtractor.extract(it).isNotEmpty() }
         }
+    }
+
+    val allItems = packages.flatMap { it.items }
+    val readyCount = allItems.count { it.checked && it.downloadable && it.online && !it.resolving }
+    val bottomInset = LocalBottomBarInset.current
+
+    Box(modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = 20.dp, end = 20.dp,
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
+                bottom = bottomInset + if (readyCount > 0) 84.dp else 16.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = text, onValueChange = { text = it },
-                        modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6,
-                        label = { Text(stringResource(R.string.grabber_hint)) },
-                    )
-                    OutlinedTextField(
-                        value = pkgName, onValueChange = { pkgName = it }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.grabber_package_name_hint)) },
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                if (vm.addText(text, pkgName) > 0) { text = ""; pkgName = "" }
-                            },
-                            enabled = text.isNotBlank(),
-                        ) {
-                            Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.grabber_add))
+            item(key = "header") {
+                LargeTitleHeader(
+                    title = stringResource(R.string.tab_grabber),
+                    subtitle = if (allItems.isEmpty()) stringResource(R.string.links_subtitle_empty)
+                    else stringResource(R.string.links_subtitle, allItems.size, packages.size),
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (packages.isNotEmpty()) {
+                                IconButton(onClick = { vm.clearGrabber() }) { Icon(Icons.Filled.Delete, stringResource(R.string.grabber_clear), tint = g.muted) }
+                            }
+                            Box(
+                                Modifier.size(48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { sheetText = ""; showSheet = true },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(Modifier.size(44.dp).clip(CircleShape).background(g.accent), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Filled.Add, stringResource(R.string.add_title), tint = g.onAccent)
+                                }
+                            }
                         }
-                        OutlinedButton(onClick = {
-                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clip = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
-                            if (clip.isNullOrBlank()) vm.messages.tryEmit(ctx.getString(R.string.grabber_clipboard_empty))
-                            else vm.addText(clip, pkgName.ifBlank { null }).let { if (it > 0) pkgName = "" }
-                        }) {
-                            Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.grabber_paste_clipboard))
-                        }
+                    },
+                )
+            }
+            if (analyzing > 0) {
+                item(key = "analysing") {
+                    Column {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().clip(RoundedCornerShape(99.dp)), color = g.amber, trackColor = g.surface2)
+                        Text(stringResource(R.string.grabber_analyzing), style = GrappinType.Subtitle, color = g.muted, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
             }
+            val clip = clipText
+            if (clip != null && clip != dismissedClip) {
+                item(key = "clipboard") {
+                    ClipboardBanner(
+                        url = UrlExtractor.extract(clip).first().substringAfter("://").removePrefix("www."),
+                        onAdd = { dismissedClip = clip; sheetText = clip; showSheet = true },
+                        onDismiss = { dismissedClip = clip },
+                    )
+                }
+            }
             if (packages.isEmpty()) {
-                item {
+                item(key = "empty") {
                     Text(
-                        stringResource(R.string.grabber_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        stringResource(R.string.grabber_empty), color = g.muted, fontSize = 15.sp,
                         modifier = Modifier.padding(top = 24.dp),
                     )
                 }
             }
             items(packages, key = { it.id }) { pkg ->
-                PackageCard(pkg, vm, onRename = { renaming = pkg })
+                PackageCard(pkg, vm, onRename = { renaming = pkg }, modifier = Modifier.animateItem())
             }
         }
-        if (packages.size > 1) {
-            Button(
-                onClick = { vm.start(null) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            ) { Text(stringResource(R.string.grabber_start_all)) }
+
+        CollapsedTopBar(stringResource(R.string.tab_grabber), collapse, Modifier.align(Alignment.TopCenter))
+
+        AnimatedVisibility(
+            visible = readyCount > 0,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = bottomInset + 12.dp),
+            enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically(),
+        ) {
+            BigPillButton(
+                text = pluralStringResource(R.plurals.download_n_files, readyCount, readyCount),
+                onClick = { haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); vm.start(null) },
+                amber = true, icon = Icons.Filled.Download,
+            )
         }
+    }
+
+    if (showSheet) {
+        AddLinksSheet(
+            settings = settings, initialText = sheetText,
+            onDismiss = { showSheet = false },
+            onAnalyse = { text, name, mode, deep -> vm.addText(text, name, mode, deep) },
+        )
     }
 
     renaming?.let { pkg ->
@@ -176,64 +227,94 @@ fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PackageCard(pkg: GrabPackage, vm: MainViewModel, onRename: () -> Unit) {
+private fun ClipboardBanner(url: String, onAdd: () -> Unit, onDismiss: () -> Unit) {
+    val g = grappin
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(g.bannerBg)
+            .border(1.dp, g.bannerBorder, RoundedCornerShape(18.dp)).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(g.amber), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp), tint = Color(0xFF3A2600))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.clip_title), color = g.onBanner, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(url, color = g.onBannerMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(
+            Modifier.heightIn48().clip(RoundedCornerShape(99.dp)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAdd),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                stringResource(R.string.clip_add), color = if (g.dark) Color(0xFF1A1305) else Color(0xFFFFF4E0), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(if (g.dark) g.amber else Color(0xFF3A2600)).padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+        IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, stringResource(R.string.clip_dismiss), Modifier.size(18.dp), tint = g.onBannerMuted) }
+    }
+}
+
+private fun Modifier.heightIn48() = this.then(Modifier.height(48.dp))
+
+@Composable
+private fun PackageCard(pkg: GrabPackage, vm: MainViewModel, onRename: () -> Unit, modifier: Modifier = Modifier) {
+    val g = grappin
     var filter by remember(pkg.id) { mutableStateOf(emptySet<FileCategory>()) }
+    var menu by remember { mutableStateOf(false) }
     val counts = pkg.items.groupingBy { it.category }.eachCount()
     val visible = if (filter.isEmpty()) pkg.items else pkg.items.filter { it.category in filter }
     val selected = pkg.items.count { it.checked }
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(12.dp)) {
+    GCard(modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(pkg.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(pkg.name, color = g.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        stringResource(R.string.grabber_package_summary, pkg.items.size, Format.size(pkg.items.filter { it.size > 0 }.sumOf { it.size })) +
-                            " · " + stringResource(R.string.grabber_selected_count, selected),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        stringResource(R.string.grabber_package_summary, pkg.items.size, Format.size(pkg.items.filter { it.size > 0 }.sumOf { it.size })),
+                        color = g.muted, fontSize = 13.sp,
                     )
                 }
-                IconButton(onClick = onRename) { Icon(Icons.Filled.Edit, stringResource(R.string.grabber_rename_package)) }
-                IconButton(onClick = { vm.removePackage(pkg.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete)) }
+                Text("$selected / ${pkg.items.size}", color = if (g.dark) g.amber else g.navy, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more), tint = g.muted) }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grabber_start_package)) }, leadingIcon = { Icon(Icons.Filled.PlayArrow, null) },
+                            enabled = pkg.items.any { it.checked && it.online && !it.resolving }, onClick = { menu = false; vm.start(pkg.id) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grabber_select_all)) }, onClick = { menu = false; vm.setCheckedMany(pkg.id, filter, true) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grabber_select_none)) }, onClick = { menu = false; vm.setCheckedMany(pkg.id, filter, false) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grabber_rename_package)) }, onClick = { menu = false; onRename() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, leadingIcon = { Icon(Icons.Filled.Close, null) }, onClick = { menu = false; vm.removePackage(pkg.id) })
+                    }
+                }
             }
             if (counts.size > 1 || pkg.items.size > 1) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pill(stringResource(R.string.filter_all) + " ${pkg.items.size}", filter.isEmpty(), { filter = emptySet() })
                     FileCategory.entries.filter { (counts[it] ?: 0) > 0 }.forEach { cat ->
-                        FilterChip(
-                            selected = cat in filter,
-                            onClick = { filter = if (cat in filter) filter - cat else filter + cat },
-                            label = { Text("${stringResource(categoryLabel(cat))} (${counts[cat]})") },
-                            leadingIcon = { Icon(categoryIcon(cat), null, Modifier.size(18.dp)) },
-                        )
+                        Pill("${stringResource(categoryLabel(cat))} ${counts[cat]}", cat in filter, { filter = if (cat in filter) filter - cat else filter + cat })
                     }
-                    TextButton(onClick = { vm.setCheckedMany(pkg.id, filter, true) }) { Text(stringResource(R.string.grabber_select_all)) }
-                    TextButton(onClick = { vm.setCheckedMany(pkg.id, filter, false) }) { Text(stringResource(R.string.grabber_select_none)) }
                 }
             }
             if (pkg.items.count { it.media != null } > 1) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.media_format_for_all), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 8.dp))
+                    Text(stringResource(R.string.media_format_for_all), color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 8.dp))
                     PresetPicker(current = null, label = stringResource(R.string.media_choose), onPick = { vm.setPresetAll(pkg.id, it) })
                 }
             }
-            visible.forEach { item -> if (item.media != null) MediaRow(item, vm) else GrabRow(item, vm) }
-            TextButton(
-                onClick = { vm.start(pkg.id) },
-                enabled = pkg.items.any { it.checked && it.online && !it.resolving },
-                modifier = Modifier.align(Alignment.End),
-            ) {
-                Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.grabber_start_package))
+            Column {
+                visible.forEachIndexed { i, item ->
+                    if (item.media != null) MediaCard(item, vm, Modifier.padding(vertical = 6.dp))
+                    else {
+                        GrabRow(item, vm)
+                        if (i < visible.lastIndex && visible[i + 1].media == null) Box(Modifier.fillMaxWidth().height(1.dp).background(g.divider))
+                    }
+                }
             }
         }
     }
 }
 
-private fun categoryLabel(c: FileCategory): Int = when (c) {
+fun categoryLabel(c: FileCategory): Int = when (c) {
     FileCategory.VIDEO -> R.string.cat_video
     FileCategory.AUDIO -> R.string.cat_audio
     FileCategory.IMAGE -> R.string.cat_image
@@ -242,7 +323,7 @@ private fun categoryLabel(c: FileCategory): Int = when (c) {
     FileCategory.OTHER -> R.string.cat_other
 }
 
-private fun categoryIcon(c: FileCategory): ImageVector = when (c) {
+fun categoryIcon(c: FileCategory): ImageVector = when (c) {
     FileCategory.VIDEO -> Icons.Filled.Movie
     FileCategory.AUDIO -> Icons.Filled.MusicNote
     FileCategory.IMAGE -> Icons.Filled.Image
@@ -251,19 +332,37 @@ private fun categoryIcon(c: FileCategory): ImageVector = when (c) {
     FileCategory.OTHER -> Icons.AutoMirrored.Filled.InsertDriveFile
 }
 
+/** Soft tile colours per category: (background, icon). */
+@Composable
+fun categoryTile(c: FileCategory): Pair<Color, Color> {
+    val dark = grappin.dark
+    return when (c) {
+        FileCategory.VIDEO -> if (dark) Color(0xFF1C2347) to Color(0xFF9DB0FF) else Color(0xFFE3E8FF) to Color(0xFF1D2B6B)
+        FileCategory.AUDIO -> if (dark) Color(0xFF3A2A10) to Color(0xFFFFB547) else Color(0xFFFFEFD6) to Color(0xFF8A5A00)
+        FileCategory.IMAGE -> if (dark) Color(0xFF12341F) to Color(0xFF46C77A) else Color(0xFFE4F4EC) to Color(0xFF1F7A47)
+        FileCategory.ARCHIVE -> if (dark) Color(0xFF2A2145) to Color(0xFFB7A0FF) else Color(0xFFEDE7FF) to Color(0xFF5B3FB0)
+        FileCategory.DOCUMENT -> if (dark) Color(0xFF3A1A1F) to Color(0xFFFF8A8E) else Color(0xFFFFE7E7) to Color(0xFFB03A3A)
+        FileCategory.OTHER -> grappin.surface2 to grappin.muted
+    }
+}
+
 @Composable
 private fun GrabRow(item: GrabItem, vm: MainViewModel) {
+    val g = grappin
+    val (tileBg, tileFg) = categoryTile(item.category)
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = item.checked, enabled = item.downloadable, onCheckedChange = { vm.setChecked(item.id, it) })
-        when {
-            item.resolving -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            !item.downloadable -> Icon(Icons.Filled.Block, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
-            item.online -> Icon(categoryIcon(item.category), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
-            else -> Icon(Icons.Filled.Error, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
+        RoundCheck(item.checked, { vm.setChecked(item.id, it) }, enabled = item.downloadable, description = item.fileName)
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tileBg), contentAlignment = Alignment.Center) {
+            when {
+                item.resolving -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = g.amber)
+                !item.downloadable -> Icon(Icons.Filled.Block, null, Modifier.size(18.dp), tint = g.muted)
+                item.online -> Icon(categoryIcon(item.category), null, Modifier.size(18.dp), tint = tileFg)
+                else -> Icon(Icons.Filled.Error, null, Modifier.size(18.dp), tint = g.error)
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.fileName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(item.fileName, color = if (item.checked) g.ink else g.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val sub = when {
                 item.analyzing -> stringResource(R.string.grabber_analyzing)
                 item.resolving -> stringResource(R.string.grabber_resolving)
@@ -272,46 +371,51 @@ private fun GrabRow(item: GrabItem, vm: MainViewModel) {
                     (if (item.size >= 0) Format.size(item.size) else stringResource(R.string.grabber_unknown_size))
                 else -> stringResource(R.string.grabber_offline) + (item.error?.let { " ($it)" } ?: "")
             }
-            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            item.note?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary, maxLines = 2)
-            }
-            Text(item.url, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, color = if (!item.online && !item.resolving && item.downloadable) g.error else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            item.note?.let { Text(it, color = if (g.dark) g.amber else Color(0xFF8A5A00), fontSize = 12.sp, maxLines = 2) }
         }
         if (!item.resolving && !item.online && item.downloadable) {
-            IconButton(onClick = { vm.retryResolve(item.id) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.action_retry)) }
+            IconButton(onClick = { vm.retryResolve(item.id) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.action_retry), tint = g.muted) }
         }
-        IconButton(onClick = { vm.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete)) }
+        IconButton(onClick = { vm.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete), Modifier.size(20.dp), tint = g.muted) }
     }
 }
 
+/** Dark media card: thumbnail, kind label, title, channel · duration and the format pill. */
 @Composable
-private fun MediaRow(item: GrabItem, vm: MainViewModel) {
+private fun MediaCard(item: GrabItem, vm: MainViewModel, modifier: Modifier = Modifier) {
     val m = item.media ?: return
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            Checkbox(checked = item.checked, onCheckedChange = { vm.setChecked(item.id, it) })
-            AsyncImage(
-                model = m.thumbnail, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.width(96.dp).height(54.dp).clip(RoundedCornerShape(6.dp)),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(m.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                val meta = listOfNotNull(
-                    m.uploader, m.durationSec?.let { Format.duration(it) }, m.maxHeight?.let { "${it}p" },
-                ).joinToString(" · ")
-                if (meta.isNotEmpty()) {
-                    Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val audio = item.category == FileCategory.AUDIO || item.preset.audioOnly
+    Column(modifier) {
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF2A3B8F), Color(0xFF0E1220)))),
+        ) {
+            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(96.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF3B4FB0)), contentAlignment = Alignment.Center) {
+                    AsyncImage(model = m.thumbnail, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    if (m.thumbnail == null) Icon(if (audio) Icons.Filled.MusicNote else Icons.Filled.PlayArrow, null, Modifier.size(34.dp), tint = Color.White)
                 }
-                PresetPicker(current = item.preset, onPick = { vm.setPreset(item.id, it) })
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        stringResource(if (audio) R.string.cat_audio else R.string.cat_video).uppercase(),
+                        color = Color(0xFFFFB547), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.06.sp,
+                    )
+                    Text(m.title, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val meta = listOfNotNull(m.uploader, m.durationSec?.let { Format.duration(it) }, m.maxHeight?.let { "${it}p" }).joinToString(" · ")
+                    if (meta.isNotEmpty()) Text(meta, color = Color(0xFFC8CEE6), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    PresetPill(item.preset, { vm.setPreset(item.id, it) })
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    RoundCheck(item.checked, { vm.setChecked(item.id, it) }, description = m.title)
+                    IconButton(onClick = { vm.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete), Modifier.size(20.dp), tint = Color(0xFFC8CEE6)) }
+                }
             }
-            IconButton(onClick = { vm.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete)) }
         }
         if (item.preset == MediaPreset.CUSTOM) {
             OutlinedTextField(
                 value = item.customFormat, onValueChange = { vm.setCustomFormat(item.id, it) },
-                singleLine = true, modifier = Modifier.fillMaxWidth().padding(start = 48.dp),
+                singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 label = { Text(stringResource(R.string.media_custom_hint)) },
                 supportingText = { Text(stringResource(R.string.media_custom_desc)) },
             )
