@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Grappin notification icon (monochrome). -->
+<!-- Grappin notification icon (monochrome logo B). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="12" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
-        android:pathData="M54,14V70M54,70C38,70 26,60 24,46M54,70C70,70 82,60 84,46M40,86L54,98L68,86" />
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="1.15" android:scaleY="1.15" android:translateX="-6">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="11" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
+            android:pathData="M76,34A28,28 0 1,0 82,54H56M82,54V80M72,72L82,82L92,72" />
+    </group>
 </vector>
