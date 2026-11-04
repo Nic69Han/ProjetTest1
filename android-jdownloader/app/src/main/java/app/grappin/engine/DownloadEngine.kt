@@ -293,7 +293,7 @@ class DownloadEngine(
 
     private suspend fun transferMedia(id: Long) {
         val item = dao.get(id) ?: throw CancellationException("deleted")
-        if (!ytdlp.awaitReady()) throw FatalDownloadException(ytdlp.failureMessage() ?: "yt-dlp is not available")
+        if (!ytdlp.awaitReady()) throw FatalDownloadException(ytdlp.failureMessage() ?: "media downloads are not available")
         val dir = mediaDir(id).apply { mkdirs() }
         val s = settings.current
         // The global limit is shared between the yt-dlp processes running now (approximation: each process limits itself).
@@ -348,7 +348,7 @@ class DownloadEngine(
                     throw FatalDownloadException(YtDlpErrors.summarize(e.message))
                 } catch (e: YoutubeDL.CanceledException) {
                     currentCoroutineContext().ensureActive()
-                    throw FatalDownloadException("yt-dlp stopped")
+                    throw FatalDownloadException("download stopped")
                 } finally {
                     ticker.cancel()
                 }
@@ -365,7 +365,7 @@ class DownloadEngine(
         withContext(Dispatchers.IO) {
             val all = dir.listFiles()?.filter { it.isFile }.orEmpty()
             val names = MediaFiles.pick(all.map { it.name }) { n -> all.firstOrNull { it.name == n }?.length() ?: 0L }
-            if (names.isEmpty()) throw IOException("yt-dlp produced no output file")
+            if (names.isEmpty()) throw IOException("no file was produced")
             val pkgDir = FileNames.sanitize(item.packageName)
             var primaryUri: String? = null
             var primaryName = ""

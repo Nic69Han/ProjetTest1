@@ -15,7 +15,7 @@ import okhttp3.HttpUrl
  */
 class YtDlpPlugin : SitePlugin {
     override val id = ID
-    override val displayName = "Media (yt-dlp)"
+    override val displayName = "Media"
     override val descriptionRes = R.string.plugin_ytdlp_desc
     override val triesGenericPages = true
 
@@ -29,7 +29,7 @@ class YtDlpPlugin : SitePlugin {
             throw e
         } catch (e: MediaException) {
             return if (e.kind == MediaErrorKind.UNSUPPORTED_URL) PluginResult.NotHandled
-            else PluginResult.Failed(e.message ?: "yt-dlp")
+            else PluginResult.Failed(e.message ?: "media lookup failed")
         } catch (e: Exception) {
             return PluginResult.Failed(e.message ?: e.javaClass.simpleName)
         }

@@ -90,7 +90,7 @@ class YtDlpManager(private val app: Context, private val settings: SettingsRepos
     // ---------------------------------------------------------------- metadata
 
     override suspend fun fetchInfo(url: String): MediaInfo = withContext(Dispatchers.IO) {
-        if (!awaitReady()) throw MediaException(MediaErrorKind.NOT_READY, failureMessage() ?: "yt-dlp is not available")
+        if (!awaitReady()) throw MediaException(MediaErrorKind.NOT_READY, failureMessage() ?: "media downloads are not available")
         val req = YoutubeDLRequest(url).addCommands(YtDlpArgs.info(MAX_PLAYLIST_ENTRIES))
         val res: YoutubeDLResponse = try {
             killOnCancel("info-${pid.incrementAndGet()}") { id -> YoutubeDL.getInstance().execute(req, id) }
@@ -133,7 +133,7 @@ class YtDlpManager(private val app: Context, private val settings: SettingsRepos
     suspend fun updateAndWait(): Boolean = updateMutex.withLock {
         _update.value = UpdateState.Running
         if (!awaitReady()) {
-            _update.value = UpdateState.Error(failureMessage() ?: "yt-dlp is not available")
+            _update.value = UpdateState.Error(failureMessage() ?: "media downloads are not available")
             return@withLock false
         }
         val result = withContext(Dispatchers.IO) {

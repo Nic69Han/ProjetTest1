@@ -55,13 +55,13 @@ object YtDlpInfoParser {
      */
     fun parse(output: String, fallbackUrl: String? = null): MediaInfo {
         val whole = output.trim()
-        if (whole.isEmpty()) throw MediaInfoException("yt-dlp returned no metadata")
+        if (whole.isEmpty()) throw MediaInfoException("no media information returned")
         val root = try {
             JSONObject(whole)
         } catch (e: JSONException) {
             val line = whole.lineSequence().map { it.trim() }.lastOrNull { it.startsWith("{") }
-                ?: throw MediaInfoException("Invalid yt-dlp metadata: ${e.message}")
-            try { JSONObject(line) } catch (e2: JSONException) { throw MediaInfoException("Invalid yt-dlp metadata: ${e2.message}") }
+                ?: throw MediaInfoException("Invalid media information: ${e.message}")
+            try { JSONObject(line) } catch (e2: JSONException) { throw MediaInfoException("Invalid media information: ${e2.message}") }
         }
         return fromJson(root, fallbackUrl)
     }
@@ -147,10 +147,22 @@ object YtDlpErrors {
 
     /** Last "ERROR:" line of yt-dlp's stderr, without the prefix; whole text (trimmed, bounded) when there is none. */
     fun summarize(message: String?): String {
-        if (message.isNullOrBlank()) return "yt-dlp failed"
+        if (message.isNullOrBlank()) return "media download failed"
         val err = message.lines().map { it.trim() }.lastOrNull { it.startsWith("ERROR:") }
         val text = (err?.removePrefix("ERROR:")?.trim() ?: message.trim())
-        return text.replace(Regex("""\u001B\[[0-9;]*m"""), "").take(300)
+        return stripToolHints(text.replace(Regex("""\u001B\[[0-9;]*m"""), "")).take(300)
+    }
+
+    /**
+     * Removes the engine's own advice to its command-line users ("please report this issue…", "use yt-dlp -U…"),
+     * which means nothing to an app user and would name the engine in the UI.
+     */
+    internal fun stripToolHints(text: String): String {
+        var t = text
+        val cut = Regex("""[;.]\s*(please report this issue|confirm you are on the latest version)""", RegexOption.IGNORE_CASE).find(t)
+        if (cut != null) t = t.substring(0, cut.range.first)
+        t = t.split(Regex("""(?<=[.;])\s+""")).filterNot { it.contains("yt-dlp", ignoreCase = true) }.joinToString(" ")
+        return t.trim().trimEnd(';').trim().ifEmpty { "media download failed" }
     }
 }
 
