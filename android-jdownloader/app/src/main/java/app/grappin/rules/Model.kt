@@ -23,6 +23,8 @@ data class LinkInfo(
     val sizeBytes: Long = -1,
     val source: LinkSource = LinkSource.PASTED,
     val pageTitle: String? = null,
+    /** True for items downloaded as media: they can get a format preset, but not a new file name. */
+    val isMedia: Boolean = false,
 ) {
     val host: String get() = LinkText.host(url)
     val extension: String get() = LinkText.extension(fileName)

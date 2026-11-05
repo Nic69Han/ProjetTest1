@@ -22,6 +22,7 @@ import app.grappin.engine.media.MediaPreset
 import app.grappin.engine.media.YtDlpState
 import app.grappin.engine.plugins.PluginMedia
 import app.grappin.engine.FileCategory
+import app.grappin.rules.LinkSource
 import app.grappin.engine.PageAnalyzer
 import app.grappin.engine.plugins.HeaderCodec
 import app.grappin.engine.plugins.PluginContext
@@ -72,11 +73,29 @@ data class GrabItem(
     val presetOverride: MediaPreset? = null,
     /** "Analyse pages" choice made in the add sheet (null = the global setting). */
     val deepOverride: Boolean? = null,
+    /** Where the link came from (rules can depend on it). */
+    val source: LinkSource = LinkSource.PASTED,
+    /** Title of the page / playlist the link was found on. */
+    val pageTitle: String? = null,
+    /** True once the filters had their say on this item (they run when the item has been resolved). */
+    val evaluated: Boolean = false,
+    /** Hidden by a link filter; kept so the user can restore it. */
+    val filtered: Boolean = false,
+    /** Name of the filter that ignored it. */
+    val filteredBy: String? = null,
+    /** Restored by the user: the filters do not look at it again. */
+    val filterExempt: Boolean = false,
 )
 
 data class GrabPackage(val id: Long, val name: String, val items: List<GrabItem>, val userNamed: Boolean = false)
 
 enum class Tab { GRABBER, DOWNLOADS, SETTINGS }
+
+/** A full-screen page opened above the tabs. Editors carry the id of the rule being edited (null = a new one). */
+sealed interface Screen {
+    data object Filters : Screen
+    data class FilterEditor(val id: String?) : Screen
+}
 
 /** Format choice of the add-links sheet. */
 enum class MediaMode { VIDEO, AUDIO, CUSTOM }
@@ -128,7 +147,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             combine(_packages, _analyzing, c.settings.flow.map { it.autoStart }.distinctUntilChanged()) { pk, an, auto ->
                 val busy = an > 0 || pk.any { p -> p.items.any { it.resolving || it.analyzing } }
-                val ready = pk.any { p -> p.items.any { it.checked && it.downloadable && it.online && !it.resolving } }
+                val ready = pk.any { p -> p.items.any { it.checked && it.downloadable && it.online && !it.resolving && !it.filtered } }
                 auto && !busy && ready
             }.distinctUntilChanged().collectLatest { go ->
                 if (go) {
@@ -140,6 +159,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun selectTab(t: Tab) { _tab.value = t }
+
+    // ---- full-screen pages above the tabs (statistics, rule lists and editors)
+    private val _screens = MutableStateFlow<List<Screen>>(emptyList())
+    val screens: StateFlow<List<Screen>> = _screens.asStateFlow()
+    fun open(s: Screen) { _screens.update { it + s } }
+    fun back() { _screens.update { it.dropLast(1) } }
+
+    /** Changes the Links tab and then lets the filters look at the items that finished resolving. */
+    private fun mutate(f: (List<GrabPackage>) -> List<GrabPackage>) {
+        _packages.update { GrabberPipeline.reconcile(f(it), pipelineConfig()) }
+    }
+
+    private fun pipelineConfig() = PipelineConfig(
+        filters = c.settings.current.filters,
+        date = java.time.LocalDate.now().toString(),
+        categoryLabel = { cat -> str(categoryLabel(cat)) },
+    )
 
     /** Extracts URLs from [text] and adds the new ones as a package. Returns the number of links added. */
     fun addText(text: String, packageName: String?, mediaMode: MediaMode? = null, deepAnalysis: Boolean? = null): Int {
@@ -165,7 +201,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val custom = packageName?.trim().orEmpty()
         val name = custom.ifBlank { str(R.string.grabber_package_default, ++pkgCounter) }
-        _packages.update { it + GrabPackage(++idGen, name, items, userNamed = custom.isNotEmpty()) }
+        mutate { it + GrabPackage(++idGen, name, items, userNamed = custom.isNotEmpty()) }
         messages.tryEmit(str(R.string.grabber_added, items.size))
         haptics.tryEmit(Haptic.ADD)
         items.forEach { resolve(it) }
@@ -254,11 +290,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         resolving = probe, online = f.downloadable && (f.size >= 0 || isMedia), error = f.error, note = f.note,
                         headers = f.headers, downloadable = f.downloadable, checked = f.downloadable,
                         media = f.media, preset = defaults,
+                        source = if (result.items.size > 1) LinkSource.PLAYLIST else item.source,
+                        pageTitle = result.title.ifBlank { null },
                     )
                 }
                 val origin = _packages.value.firstOrNull { p -> p.items.any { it.id == item.id } }
                 val name = if (origin?.userNamed == true) origin.name else result.title.ifBlank { plugin.displayName }
-                _packages.update { l ->
+                mutate { l ->
                     l.map { p -> p.copy(items = p.items.filter { it.id != item.id }) }.filter { it.items.isNotEmpty() } +
                         GrabPackage(++idGen, name, newItems, userNamed = origin?.userNamed == true)
                 }
@@ -307,12 +345,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 id = ++idGen, url = f.url, fileName = app.grappin.util.FileNames.fromUrl(f.url),
                 category = f.category,
                 checked = !(f.category == FileCategory.IMAGE && imageCount > 20),
+                source = LinkSource.PAGE, pageTitle = result.title,
             )
         }
         val origin = _packages.value.firstOrNull { p -> p.items.any { it.id == item.id } }
         val host = runCatching { java.net.URL(item.url).host }.getOrDefault("").ifBlank { item.url }
         val name = if (origin?.userNamed == true) origin.name else (result.title ?: host)
-        _packages.update { l ->
+        mutate { l ->
             l.map { p -> p.copy(items = p.items.filter { it.id != item.id }) }.filter { it.items.isNotEmpty() } +
                 GrabPackage(++idGen, name, newItems, userNamed = origin?.userNamed == true)
         }
@@ -324,34 +363,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Checks / unchecks every item of the package whose category is in [categories] (all when empty). */
     fun setCheckedMany(packageId: Long, categories: Set<FileCategory>, checked: Boolean) {
-        _packages.update { l ->
+        mutate { l ->
             l.map { p ->
                 if (p.id != packageId) p
-                else p.copy(items = p.items.map { if (categories.isEmpty() || it.category in categories) it.copy(checked = checked && it.downloadable) else it })
+                else p.copy(items = p.items.map { if (!it.filtered && (categories.isEmpty() || it.category in categories)) it.copy(checked = checked && it.downloadable) else it })
             }
         }
     }
 
     private fun updateItem(id: Long, f: (GrabItem) -> GrabItem) {
-        _packages.update { pkgs -> pkgs.map { p -> p.copy(items = p.items.map { if (it.id == id) f(it) else it }) } }
+        mutate { pkgs -> pkgs.map { p -> p.copy(items = p.items.map { if (it.id == id) f(it) else it }) } }
     }
 
     fun renamePackage(id: Long, name: String) {
         if (name.isBlank()) return
-        _packages.update { l -> l.map { if (it.id == id) it.copy(name = name.trim()) else it } }
+        mutate { l -> l.map { if (it.id == id) it.copy(name = name.trim()) else it } }
     }
 
     fun removeItem(id: Long) {
-        _packages.update { l -> l.map { p -> p.copy(items = p.items.filter { it.id != id }) }.filter { it.items.isNotEmpty() } }
+        mutate { l -> l.map { p -> p.copy(items = p.items.filter { it.id != id }) }.filter { it.items.isNotEmpty() } }
     }
 
-    fun removePackage(id: Long) { _packages.update { l -> l.filter { it.id != id } } }
+    fun removePackage(id: Long) { mutate { l -> l.filter { it.id != id } } }
+
+    /** Brings an item hidden by a filter back (the filters then leave it alone). */
+    fun restoreFiltered(itemId: Long) = updateItem(itemId) { it.copy(filtered = false, filteredBy = null, filterExempt = true) }
+
+    fun restoreAllFiltered(packageId: Long) {
+        mutate { l -> l.map { p -> if (p.id != packageId) p else p.copy(items = p.items.map { if (it.filtered) it.copy(filtered = false, filteredBy = null, filterExempt = true) else it }) } }
+    }
 
     fun clearGrabber() { _packages.value = emptyList() }
 
     fun retryResolve(id: Long) {
         val item = _packages.value.flatMap { it.items }.firstOrNull { it.id == id } ?: return
-        updateItem(id) { it.copy(resolving = true, error = null) }
+        updateItem(id) { it.copy(resolving = true, error = null, evaluated = false) }
         resolve(item)
     }
 
@@ -359,7 +405,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun start(packageId: Long?, switchTab: Boolean = true) {
         val targets = _packages.value.filter { packageId == null || it.id == packageId }
         val entities = targets.flatMap { p ->
-            p.items.filter { it.checked && it.downloadable && it.online && !it.resolving }.map {
+            p.items.filter { it.checked && it.downloadable && it.online && !it.resolving && !it.filtered }.map {
                 if (it.media != null) mediaEntity(p.name, it)
                 else DownloadEntity(
                     packageName = p.name, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
@@ -380,7 +426,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         haptics.tryEmit(Haptic.START)
         if (!switchTab) messages.tryEmit(str(R.string.grabber_auto_started, entities.size))
-        _packages.update { l ->
+        mutate { l ->
             l.map { p -> if (targets.any { it.id == p.id }) p.copy(items = p.items.filter { it.url !in startedUrls }) else p }
                 .filter { it.items.isNotEmpty() }
         }
@@ -399,7 +445,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setPreset(itemId: Long, preset: MediaPreset) = updateItem(itemId) { it.copy(preset = preset) }
     fun setCustomFormat(itemId: Long, format: String) = updateItem(itemId) { it.copy(customFormat = format) }
     fun setPresetAll(packageId: Long, preset: MediaPreset) {
-        _packages.update { l -> l.map { p -> if (p.id != packageId) p else p.copy(items = p.items.map { if (it.media != null) it.copy(preset = preset) else it }) } }
+        mutate { l -> l.map { p -> if (p.id != packageId) p else p.copy(items = p.items.map { if (it.media != null) it.copy(preset = preset) else it }) } }
     }
 
     // ---- yt-dlp

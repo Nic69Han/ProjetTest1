@@ -4,6 +4,13 @@ import android.content.Context
 import app.grappin.engine.media.DefaultAudioFormat
 import app.grappin.engine.media.MediaOptions
 import app.grappin.engine.media.MediaPreset
+import app.grappin.R
+import app.grappin.engine.FileCategory
+import app.grappin.rules.Condition
+import app.grappin.rules.FilterAction
+import app.grappin.rules.FilterRule
+import app.grappin.rules.NameMatch
+import app.grappin.rules.RulesJson
 import app.grappin.util.ScheduleSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,6 +55,9 @@ data class AppSettings(
     val mediaSponsorBlock: Boolean = false,
     val mediaUseAria2c: Boolean = false,
     val ytdlpAutoUpdate: Boolean = true,
+    // ---- link filters
+    /** Ordered link filters; the first enabled rule that matches decides. */
+    val filters: List<FilterRule> = emptyList(),
 ) {
     /** Preset a new media item starts with. */
     val defaultPreset: MediaPreset
@@ -66,7 +76,19 @@ data class AppSettings(
 
 private const val OPT_PREFIX = "pluginOpt."
 
-class SettingsRepository(context: Context) {
+/** The two example filters shipped switched off (their names are localised when first stored). */
+fun exampleFilters(context: Context): List<FilterRule> = listOf(
+    FilterRule(
+        "example-small-images", context.getString(R.string.example_filter_small_images), enabled = false, action = FilterAction.IGNORE,
+        conditions = listOf(Condition.Category(setOf(FileCategory.IMAGE)), Condition.Size(null, 50L * 1024)),
+    ),
+    FilterRule(
+        "example-text-files", context.getString(R.string.example_filter_text_files), enabled = false, action = FilterAction.IGNORE,
+        conditions = listOf(Condition.Name(NameMatch.EXTENSIONS, "txt, nfo")),
+    ),
+)
+
+class SettingsRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val _flow = MutableStateFlow(load())
     val flow: StateFlow<AppSettings> = _flow.asStateFlow()
@@ -108,6 +130,7 @@ class SettingsRepository(context: Context) {
         mediaSponsorBlock = prefs.getBoolean("mediaSponsorBlock", false),
         mediaUseAria2c = prefs.getBoolean("mediaUseAria2c", false),
         ytdlpAutoUpdate = prefs.getBoolean("ytdlpAutoUpdate", true),
+        filters = prefs.getString("linkFilters", null)?.let { RulesJson.filtersFromJson(RulesJson.parseArray(it)) } ?: exampleFilters(context),
     )
 
     fun update(block: (AppSettings) -> AppSettings) {
@@ -145,6 +168,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("mediaSponsorBlock", n.mediaSponsorBlock)
             .putBoolean("mediaUseAria2c", n.mediaUseAria2c)
             .putBoolean("ytdlpAutoUpdate", n.ytdlpAutoUpdate)
+            .putString("linkFilters", RulesJson.filtersToJson(n.filters).toString())
         ed.apply()
         _flow.value = load()
     }

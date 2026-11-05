@@ -147,6 +147,17 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             item { ScheduleSection(s.schedule) { f -> vm.updateSettings { it.copy(schedule = f(it.schedule)) } } }
 
             item {
+                Section(R.string.settings_rules_section) {
+                    NavRow(
+                        stringResource(R.string.settings_filters_title),
+                        stringResource(R.string.rules_summary, s.filters.size, s.filters.count { it.enabled && app.grappin.rules.RuleChecks.problem(it.conditions) == null }),
+                        onClick = { vm.open(Screen.Filters) },
+                    )
+                    Hint(R.string.settings_filters_desc)
+                }
+            }
+
+            item {
                 Section(R.string.settings_archives) {
                     ToggleRow(R.string.settings_auto_extract, R.string.settings_auto_extract_desc, s.autoExtract) { c -> vm.updateSettings { it.copy(autoExtract = c) } }
                     ToggleRow(R.string.settings_delete_archive, R.string.settings_delete_archive_desc, s.deleteArchiveAfterExtract) { c -> vm.updateSettings { it.copy(deleteArchiveAfterExtract = c) } }

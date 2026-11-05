@@ -39,6 +39,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
@@ -120,7 +123,7 @@ fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         }
     }
 
-    val allItems = packages.flatMap { it.items }
+    val allItems = packages.flatMap { it.items }.filter { !it.filtered }
     val readyCount = allItems.count { it.checked && it.downloadable && it.online && !it.resolving }
     val bottomInset = LocalBottomBarInset.current
 
@@ -261,25 +264,28 @@ private fun PackageCard(pkg: GrabPackage, vm: MainViewModel, onRename: () -> Uni
     val g = grappin
     var filter by remember(pkg.id) { mutableStateOf(emptySet<FileCategory>()) }
     var menu by remember { mutableStateOf(false) }
-    val counts = pkg.items.groupingBy { it.category }.eachCount()
-    val visible = if (filter.isEmpty()) pkg.items else pkg.items.filter { it.category in filter }
-    val selected = pkg.items.count { it.checked }
+    val shown = pkg.items.filter { !it.filtered }
+    val hidden = pkg.items.filter { it.filtered }
+    var showHidden by remember(pkg.id) { mutableStateOf(false) }
+    val counts = shown.groupingBy { it.category }.eachCount()
+    val visible = if (filter.isEmpty()) shown else shown.filter { it.category in filter }
+    val selected = shown.count { it.checked }
     GCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(pkg.name, color = g.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        stringResource(R.string.grabber_package_summary, pkg.items.size, Format.size(pkg.items.filter { it.size > 0 }.sumOf { it.size })),
+                        stringResource(R.string.grabber_package_summary, shown.size, Format.size(shown.filter { it.size > 0 }.sumOf { it.size })),
                         color = g.muted, fontSize = 13.sp,
                     )
                 }
-                Text("$selected / ${pkg.items.size}", color = if (g.dark) g.amber else g.navy, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("$selected / ${shown.size}", color = if (g.dark) g.amber else g.navy, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more), tint = g.muted) }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.grabber_start_package)) }, leadingIcon = { Icon(Icons.Filled.PlayArrow, null) },
-                            enabled = pkg.items.any { it.checked && it.online && !it.resolving }, onClick = { menu = false; vm.start(pkg.id) })
+                            enabled = shown.any { it.checked && it.online && !it.resolving }, onClick = { menu = false; vm.start(pkg.id) })
                         DropdownMenuItem(text = { Text(stringResource(R.string.grabber_select_all)) }, onClick = { menu = false; vm.setCheckedMany(pkg.id, filter, true) })
                         DropdownMenuItem(text = { Text(stringResource(R.string.grabber_select_none)) }, onClick = { menu = false; vm.setCheckedMany(pkg.id, filter, false) })
                         DropdownMenuItem(text = { Text(stringResource(R.string.grabber_rename_package)) }, onClick = { menu = false; onRename() })
@@ -287,15 +293,15 @@ private fun PackageCard(pkg: GrabPackage, vm: MainViewModel, onRename: () -> Uni
                     }
                 }
             }
-            if (counts.size > 1 || pkg.items.size > 1) {
+            if (counts.size > 1 || shown.size > 1) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Pill(stringResource(R.string.filter_all) + " ${pkg.items.size}", filter.isEmpty(), { filter = emptySet() })
+                    Pill(stringResource(R.string.filter_all) + " ${shown.size}", filter.isEmpty(), { filter = emptySet() })
                     FileCategory.entries.filter { (counts[it] ?: 0) > 0 }.forEach { cat ->
                         Pill("${stringResource(categoryLabel(cat))} ${counts[cat]}", cat in filter, { filter = if (cat in filter) filter - cat else filter + cat })
                     }
                 }
             }
-            if (pkg.items.count { it.media != null } > 1) {
+            if (shown.count { it.media != null } > 1) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.media_format_for_all), color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 8.dp))
                     PresetPicker(current = null, label = stringResource(R.string.media_choose), onPick = { vm.setPresetAll(pkg.id, it) })
@@ -308,6 +314,46 @@ private fun PackageCard(pkg: GrabPackage, vm: MainViewModel, onRename: () -> Uni
                         GrabRow(item, vm)
                         if (i < visible.lastIndex && visible[i + 1].media == null) Box(Modifier.fillMaxWidth().height(1.dp).background(g.divider))
                     }
+                }
+            }
+            if (hidden.isNotEmpty()) FilteredSection(hidden, showHidden, { showHidden = !showHidden }, vm, pkg.id)
+        }
+    }
+}
+
+/** Collapsible "N filtered" row of a package: shows what the link filters ignored and lets the user restore it. */
+@Composable
+private fun FilteredSection(hidden: List<GrabItem>, expanded: Boolean, onToggle: () -> Unit, vm: MainViewModel, packageId: Long) {
+    val g = grappin
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(g.surface2)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn48().clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onToggle).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.FilterList, null, Modifier.size(18.dp), tint = g.muted)
+            Text(
+                pluralStringResource(R.plurals.filtered_row, hidden.size, hidden.size), color = g.ink, fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 10.dp),
+            )
+            Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = g.muted)
+        }
+        AnimatedVisibility(expanded) {
+            Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 4.dp)) {
+                hidden.forEach { item ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                            Text(item.fileName, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val by = item.filteredBy?.let { stringResource(R.string.filtered_by, it) }.orEmpty()
+                            Text(
+                                listOf(if (item.size >= 0) Format.size(item.size) else "", by).filter { it.isNotEmpty() }.joinToString(" · "),
+                                color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(onClick = { vm.restoreFiltered(item.id) }) { Text(stringResource(R.string.filtered_restore)) }
+                    }
+                }
+                if (hidden.size > 1) {
+                    TextButton(onClick = { vm.restoreAllFiltered(packageId) }) { Text(stringResource(R.string.filtered_restore_all)) }
                 }
             }
         }

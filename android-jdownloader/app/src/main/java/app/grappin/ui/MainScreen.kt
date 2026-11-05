@@ -1,5 +1,6 @@
 package app.grappin.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,7 @@ fun MainScreen(vm: MainViewModel) {
     val tab by vm.tab.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     val conflict by vm.conflict.collectAsStateWithLifecycle()
+    val screens by vm.screens.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val hazeState = remember { HazeState() }
     val haptic = rememberHaptic()
@@ -84,6 +86,17 @@ fun MainScreen(vm: MainViewModel) {
             hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+        // Full-screen pages (rule lists and editors, statistics) above the tabs and the navigation bar.
+        val top = screens.lastOrNull()
+        if (top != null) {
+            BackHandler { vm.back() }
+            Box(Modifier.fillMaxSize().background(grappin.ground)) {
+                when (top) {
+                    Screen.Filters -> FiltersScreen(vm)
+                    is Screen.FilterEditor -> FilterEditorScreen(vm, top.id)
+                }
+            }
+        }
     }
 
     conflict?.let { req ->

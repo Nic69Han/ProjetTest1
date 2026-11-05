@@ -73,12 +73,12 @@ class AutoRuleSet(rules: List<AutoRule>) {
             val a = e.rule.actions
             a.packageName?.let { p -> Placeholders.expand(p, info, ctx).takeIf { it.isNotEmpty() }?.let { v -> result = result.copy(packageName = v); owner[ActionField.PACKAGE_NAME] = e.rule } }
             a.subfolder?.let { p -> Placeholders.expand(p, info, ctx).replace('/', '-').replace('\\', '-').takeIf { it.isNotEmpty() }?.let { v -> result = result.copy(subfolder = v); owner[ActionField.SUBFOLDER] = e.rule } }
-            a.fileName?.let { p -> Placeholders.expandFileName(p, info, ctx).takeIf { it.isNotEmpty() }?.let { v -> result = result.copy(fileName = v); owner[ActionField.FILE_NAME] = e.rule } }
+            a.fileName?.takeIf { !info.isMedia }?.let { p -> Placeholders.expandFileName(p, info, ctx).takeIf { it.isNotEmpty() }?.let { v -> result = result.copy(fileName = v); owner[ActionField.FILE_NAME] = e.rule } }
             a.priority?.let { result = result.copy(priority = it); owner[ActionField.PRIORITY] = e.rule }
             a.archivePassword?.let { result = result.copy(archivePassword = it); owner[ActionField.ARCHIVE_PASSWORD] = e.rule }
             a.autoExtract?.let { result = result.copy(autoExtract = it); owner[ActionField.AUTO_EXTRACT] = e.rule }
             a.autoStart?.let { result = result.copy(autoStart = it); owner[ActionField.AUTO_START] = e.rule }
-            a.mediaPreset?.let { result = result.copy(mediaPreset = it); owner[ActionField.MEDIA_PRESET] = e.rule }
+            a.mediaPreset?.takeIf { info.isMedia }?.let { result = result.copy(mediaPreset = it); owner[ActionField.MEDIA_PRESET] = e.rule }
         }
         if (owner.isEmpty()) return AutoOutcome.NONE
         val hits = owner.entries.groupBy({ it.value.id }, { it.key }).map { (id, fields) ->

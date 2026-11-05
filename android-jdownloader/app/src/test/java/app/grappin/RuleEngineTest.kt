@@ -127,9 +127,9 @@ class RuleEngineTest {
         assertEquals("pw", a.archivePassword)
         assertEquals(true, a.autoExtract)
         assertEquals(false, a.autoStart)
-        assertEquals(MediaPreset.AUDIO_MP3, a.mediaPreset)
+        assertNull(a.mediaPreset) // a plain file has no media format
         assertEquals(1, out.hits.size)
-        assertEquals(ActionField.entries.toSet(), out.hits[0].fields)
+        assertEquals(ActionField.entries.toSet() - ActionField.MEDIA_PRESET, out.hits[0].fields)
     }
 
     @Test fun noMatchNoChange() {
@@ -187,6 +187,17 @@ class RuleEngineTest {
         assertNull(out.actions.packageName)
         assertEquals(Priority.HIGH, out.actions.priority)
         assertEquals(setOf(ActionField.PRIORITY), out.hits.single().fields)
+    }
+
+    @Test fun mediaItemsGetPresetsButNotRenames() {
+        val r = auto("r", RuleActions(fileName = "{name}-x", mediaPreset = MediaPreset.AUDIO_MP3, priority = Priority.LOW), host("site.com"))
+        val media = AutoRuleSet(listOf(r)).apply(link().copy(isMedia = true), ctx)
+        assertEquals(MediaPreset.AUDIO_MP3, media.actions.mediaPreset)
+        assertNull(media.actions.fileName)
+        assertEquals(setOf(ActionField.MEDIA_PRESET, ActionField.PRIORITY), media.hits.single().fields)
+        val file = AutoRuleSet(listOf(r)).apply(link(), ctx)
+        assertNull(file.actions.mediaPreset)
+        assertEquals("Report.final-x.pdf", file.actions.fileName)
     }
 
     @Test fun sizeAndCategoryAndSourceDriveRules() {
