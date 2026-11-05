@@ -309,9 +309,9 @@ private fun PackageCard(pkg: GrabPackage, vm: MainViewModel, onRename: () -> Uni
             }
             Column {
                 visible.forEachIndexed { i, item ->
-                    if (item.media != null) MediaCard(item, vm, Modifier.padding(vertical = 6.dp))
+                    if (item.media != null) MediaCard(item, vm, pkg.name, Modifier.padding(vertical = 6.dp))
                     else {
-                        GrabRow(item, vm)
+                        GrabRow(item, vm, pkg.name)
                         if (i < visible.lastIndex && visible[i + 1].media == null) Box(Modifier.fillMaxWidth().height(1.dp).background(g.divider))
                     }
                 }
@@ -393,7 +393,7 @@ fun categoryTile(c: FileCategory): Pair<Color, Color> {
 }
 
 @Composable
-private fun GrabRow(item: GrabItem, vm: MainViewModel) {
+private fun GrabRow(item: GrabItem, vm: MainViewModel, packageName: String) {
     val g = grappin
     val (tileBg, tileFg) = categoryTile(item.category)
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -419,6 +419,7 @@ private fun GrabRow(item: GrabItem, vm: MainViewModel) {
             }
             Text(sub, color = if (!item.online && !item.resolving && item.downloadable) g.error else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             item.note?.let { Text(it, color = if (g.dark) g.amber else Color(0xFF8A5A00), fontSize = 12.sp, maxLines = 2) }
+            if (item.ruleHits.isNotEmpty()) RuleChip(item, packageName, Modifier.padding(top = 4.dp))
         }
         if (!item.resolving && !item.online && item.downloadable) {
             IconButton(onClick = { vm.retryResolve(item.id) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.action_retry), tint = g.muted) }
@@ -429,7 +430,7 @@ private fun GrabRow(item: GrabItem, vm: MainViewModel) {
 
 /** Dark media card: thumbnail, kind label, title, channel · duration and the format pill. */
 @Composable
-private fun MediaCard(item: GrabItem, vm: MainViewModel, modifier: Modifier = Modifier) {
+private fun MediaCard(item: GrabItem, vm: MainViewModel, packageName: String, modifier: Modifier = Modifier) {
     val m = item.media ?: return
     val audio = item.category == FileCategory.AUDIO || item.preset.audioOnly
     Column(modifier) {
@@ -451,6 +452,7 @@ private fun MediaCard(item: GrabItem, vm: MainViewModel, modifier: Modifier = Mo
                     val meta = listOfNotNull(m.uploader, m.durationSec?.let { Format.duration(it) }, m.maxHeight?.let { "${it}p" }).joinToString(" · ")
                     if (meta.isNotEmpty()) Text(meta, color = Color(0xFFC8CEE6), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     PresetPill(item.preset, { vm.setPreset(item.id, it) })
+                    if (item.ruleHits.isNotEmpty()) RuleChip(item, packageName)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     RoundCheck(item.checked, { vm.setChecked(item.id, it) }, description = m.title)

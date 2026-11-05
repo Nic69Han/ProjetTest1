@@ -6,11 +6,14 @@ import app.grappin.engine.media.MediaOptions
 import app.grappin.engine.media.MediaPreset
 import app.grappin.R
 import app.grappin.engine.FileCategory
+import app.grappin.rules.AutoRule
 import app.grappin.rules.Condition
 import app.grappin.rules.FilterAction
 import app.grappin.rules.FilterRule
 import app.grappin.rules.NameMatch
+import app.grappin.rules.RuleActions
 import app.grappin.rules.RulesJson
+import app.grappin.rules.TextMatch
 import app.grappin.util.ScheduleSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +61,8 @@ data class AppSettings(
     // ---- link filters
     /** Ordered link filters; the first enabled rule that matches decides. */
     val filters: List<FilterRule> = emptyList(),
+    /** Ordered automatic rules ("packagizer"); for each field the last matching rule wins. */
+    val autoRules: List<AutoRule> = emptyList(),
 ) {
     /** Preset a new media item starts with. */
     val defaultPreset: MediaPreset
@@ -85,6 +90,15 @@ fun exampleFilters(context: Context): List<FilterRule> = listOf(
     FilterRule(
         "example-text-files", context.getString(R.string.example_filter_text_files), enabled = false, action = FilterAction.IGNORE,
         conditions = listOf(Condition.Name(NameMatch.EXTENSIONS, "txt, nfo")),
+    ),
+)
+
+/** The example automatic rule, shipped switched off. */
+fun exampleAutoRules(context: Context): List<AutoRule> = listOf(
+    AutoRule(
+        "example-soundcloud-audio", context.getString(R.string.example_rule_soundcloud), enabled = false,
+        conditions = listOf(Condition.Host(TextMatch.CONTAINS, "soundcloud.com"), Condition.Category(setOf(FileCategory.AUDIO))),
+        actions = RuleActions(packageName = "Music", mediaPreset = MediaPreset.AUDIO_MP3),
     ),
 )
 
@@ -131,6 +145,7 @@ class SettingsRepository(private val context: Context) {
         mediaUseAria2c = prefs.getBoolean("mediaUseAria2c", false),
         ytdlpAutoUpdate = prefs.getBoolean("ytdlpAutoUpdate", true),
         filters = prefs.getString("linkFilters", null)?.let { RulesJson.filtersFromJson(RulesJson.parseArray(it)) } ?: exampleFilters(context),
+        autoRules = prefs.getString("autoRules", null)?.let { RulesJson.rulesFromJson(RulesJson.parseArray(it)) } ?: exampleAutoRules(context),
     )
 
     fun update(block: (AppSettings) -> AppSettings) {
@@ -169,6 +184,7 @@ class SettingsRepository(private val context: Context) {
             .putBoolean("mediaUseAria2c", n.mediaUseAria2c)
             .putBoolean("ytdlpAutoUpdate", n.ytdlpAutoUpdate)
             .putString("linkFilters", RulesJson.filtersToJson(n.filters).toString())
+            .putString("autoRules", RulesJson.rulesToJson(n.autoRules).toString())
         ed.apply()
         _flow.value = load()
     }

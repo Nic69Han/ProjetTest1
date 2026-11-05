@@ -63,14 +63,18 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.R
 import app.grappin.engine.FileCategory
+import app.grappin.rules.AutoRule
+import app.grappin.rules.AutoRuleSet
 import app.grappin.rules.Condition
 import app.grappin.rules.ConditionError
 import app.grappin.rules.Conditions
+import app.grappin.rules.ExpandContext
 import app.grappin.rules.FilterAction
 import app.grappin.rules.FilterRule
 import app.grappin.rules.LinkInfo
 import app.grappin.rules.LinkSource
 import app.grappin.rules.NameMatch
+import app.grappin.rules.RuleActions
 import app.grappin.rules.RuleChecks
 import app.grappin.rules.RuleProblem
 import app.grappin.rules.RulesJson
@@ -325,12 +329,24 @@ private fun fmtNumber(d: Double): String =
 
 /** "N of M current links match": runs the rule's conditions on what is in the Links tab right now. */
 @Composable
-fun PreviewCard(conditions: List<Condition>, vm: MainViewModel) {
+fun PreviewCard(conditions: List<Condition>, vm: MainViewModel, actions: RuleActions? = null) {
     val g = grappin
     val packages by vm.packages.collectAsStateWithLifecycle()
     val links: List<LinkInfo> = remember(packages) { packages.flatMap { p -> p.items.filter { it.downloadable }.map { GrabberPipeline.infoOf(it) } } }
     val problem = remember(conditions) { RuleChecks.problem(conditions) }
     val matches = remember(conditions, links) { RuleChecks.matching(conditions, links) }
+    val labels = FileCategory.entries.associateWith { stringResource(categoryLabel(it)) }
+    // What the actions would do to the first matches.
+    val results = remember(matches, actions) {
+        if (actions == null || actions.isEmpty) emptyList()
+        else {
+            val set = AutoRuleSet(listOf(AutoRule("preview", "", true, conditions, actions)))
+            matches.take(3).mapIndexed { i, m ->
+                val out = set.apply(m, ExpandContext(java.time.LocalDate.now().toString(), i + 1) { labels.getValue(it) }).actions
+                listOfNotNull(out.packageName?.let { "▸ $it" }, out.fileName?.let { "${m.fileName} → $it" }).joinToString(" · ")
+            }.filter { it.isNotEmpty() }
+        }
+    }
     GCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionLabel(stringResource(R.string.preview_title))
@@ -344,6 +360,10 @@ fun PreviewCard(conditions: List<Condition>, vm: MainViewModel) {
                     )
                     matches.take(4).forEach { Text(it.fileName, color = g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     if (matches.size > 4) Text("…", color = g.muted, fontSize = 13.sp)
+                    if (results.isNotEmpty()) {
+                        Text(stringResource(R.string.rule_preview_result), color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                        results.forEach { Text(it, color = if (g.dark) g.amber else g.navy, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    }
                 }
             }
         }

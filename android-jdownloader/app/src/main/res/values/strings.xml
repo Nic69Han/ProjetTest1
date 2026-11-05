@@ -367,4 +367,44 @@
     <string name="example_filter_text_files">Ignore .txt/.nfo files</string>
 
     <string name="settings_rules_section">Filters and rules</string>
+
+    <!-- Rules: automatic rules -->
+    <string name="settings_rules_title">Automatic rules</string>
+    <string name="settings_rules_desc">Rename, sort and configure links as they arrive in the Links tab.</string>
+    <string name="rules_intro">Automatic rules run on each link once it has been checked (so its size and type are known), after the link filters. They are applied in order; when several rules set the same field, the last one wins. A package you named yourself is never renamed by a rule.</string>
+    <string name="rule_add">Add a rule</string>
+    <string name="rule_new">New rule</string>
+    <string name="rule_edit">Edit rule</string>
+    <string name="rules_empty">No automatic rules yet.</string>
+    <string name="rule_actions">Actions</string>
+    <string name="rule_actions_desc">What to do with matching links. Leave a field empty to leave it alone.</string>
+    <string name="rule_actions_none">Choose at least one action: a rule without actions does nothing.</string>
+    <string name="act_package">Package name</string>
+    <string name="act_subfolder">Destination sub-folder</string>
+    <string name="act_rename">Rename file</string>
+    <string name="act_priority">Priority</string>
+    <string name="act_password">Archive password</string>
+    <string name="act_extract">Extract archives</string>
+    <string name="act_start">Start automatically</string>
+    <string name="act_format">Media format</string>
+    <string name="act_keep">Unchanged</string>
+    <string name="act_on">On</string>
+    <string name="act_off">Off</string>
+    <string name="act_placeholders">Placeholders: {host} {page_title} {date} {ext} {category}</string>
+    <string name="act_rename_hint">Placeholders: {name} {ext} {n} ({n:3} = 001) and the ones above. The original extension is kept unless the pattern has {ext} or a dot. Not used for media downloads.</string>
+    <string name="act_format_hint">Only applies to videos and music.</string>
+    <string name="act_sum_package">Package: %1$s</string>
+    <string name="act_sum_folder">Folder: %1$s</string>
+    <string name="act_sum_rename">Rename: %1$s</string>
+    <string name="act_sum_priority">Priority: %1$s</string>
+    <string name="act_sum_password">Archive password</string>
+    <string name="act_sum_extract">Extract: %1$s</string>
+    <string name="act_sum_start">Start: %1$s</string>
+    <string name="act_sum_format">Format: %1$s</string>
+    <string name="act_sum_none">No actions</string>
+    <string name="rule_chip">Rule</string>
+    <string name="rule_chip_title">Changed by rules</string>
+    <string name="rule_chip_set">set</string>
+    <string name="rule_preview_result">Result on the first matches:</string>
+    <string name="example_rule_soundcloud">Audio from soundcloud.com → package “Music”, MP3</string>
 </resources>

@@ -482,7 +482,7 @@ class DownloadEngine(
             val all = dir.listFiles()?.filter { it.isFile }.orEmpty()
             val names = MediaFiles.pick(all.map { it.name }) { n -> all.firstOrNull { it.name == n }?.length() ?: 0L }
             if (names.isEmpty()) throw IOException("no file was produced")
-            val pkgDir = post.packageDir(item.packageName)
+            val pkgDir = post.packageDir(item.packageName, item.folder)
             var primary: Saved? = null
             var primarySize = 0L
             val saved = ArrayList<String>()
@@ -694,7 +694,7 @@ class DownloadEngine(
             }
             val (checksum, integrity) = post.verifyLocal(item, part)
             val name = FileNames.sanitize(item.fileName)
-            val pkgDir = post.packageDir(item.packageName)
+            val pkgDir = post.packageDir(item.packageName, item.folder)
             val mime = fileStore.guessMime(name, item.mimeType)
             val saved = saveFile(id, part, pkgDir, name, mime)
             part.delete()

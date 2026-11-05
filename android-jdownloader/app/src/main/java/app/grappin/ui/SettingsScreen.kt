@@ -154,6 +154,13 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         onClick = { vm.open(Screen.Filters) },
                     )
                     Hint(R.string.settings_filters_desc)
+                    HorizontalDivider(color = g.divider)
+                    NavRow(
+                        stringResource(R.string.settings_rules_title),
+                        stringResource(R.string.rules_summary, s.autoRules.size, s.autoRules.count { it.enabled && app.grappin.rules.RuleChecks.problem(it.conditions) == null }),
+                        onClick = { vm.open(Screen.Rules) },
+                    )
+                    Hint(R.string.settings_rules_desc)
                 }
             }
 

@@ -23,6 +23,7 @@ import app.grappin.engine.media.YtDlpState
 import app.grappin.engine.plugins.PluginMedia
 import app.grappin.engine.FileCategory
 import app.grappin.rules.LinkSource
+import app.grappin.rules.RuleHit
 import app.grappin.engine.PageAnalyzer
 import app.grappin.engine.plugins.HeaderCodec
 import app.grappin.engine.plugins.PluginContext
@@ -85,6 +86,16 @@ data class GrabItem(
     val filteredBy: String? = null,
     /** Restored by the user: the filters do not look at it again. */
     val filterExempt: Boolean = false,
+    // ---- set by automatic rules (null = not touched)
+    val priority: Priority? = null,
+    val folder: String? = null,
+    val archivePassword: String? = null,
+    val autoExtract: Boolean? = null,
+    val autoStart: Boolean? = null,
+    /** The name the link had before a rename rule. */
+    val originalName: String? = null,
+    /** The rules whose values this item carries (drives the "rule" chip). */
+    val ruleHits: List<RuleHit> = emptyList(),
 )
 
 data class GrabPackage(val id: Long, val name: String, val items: List<GrabItem>, val userNamed: Boolean = false)
@@ -95,6 +106,8 @@ enum class Tab { GRABBER, DOWNLOADS, SETTINGS }
 sealed interface Screen {
     data object Filters : Screen
     data class FilterEditor(val id: String?) : Screen
+    data object Rules : Screen
+    data class RuleEditor(val id: String?) : Screen
 }
 
 /** Format choice of the add-links sheet. */
@@ -147,12 +160,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             combine(_packages, _analyzing, c.settings.flow.map { it.autoStart }.distinctUntilChanged()) { pk, an, auto ->
                 val busy = an > 0 || pk.any { p -> p.items.any { it.resolving || it.analyzing } }
-                val ready = pk.any { p -> p.items.any { it.checked && it.downloadable && it.online && !it.resolving && !it.filtered } }
-                auto && !busy && ready
+                // An automatic rule can force "start" or "don't start" for a link, whatever the global setting says.
+                val ready = pk.any { p -> p.items.any { isReady(it) && (it.autoStart ?: auto) } }
+                !busy && ready
             }.distinctUntilChanged().collectLatest { go ->
                 if (go) {
                     delay(700) // let late results of the same paste settle
-                    start(null, switchTab = false)
+                    start(null, switchTab = false, autoOnly = true)
                 }
             }
         }
@@ -168,11 +182,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Changes the Links tab and then lets the filters look at the items that finished resolving. */
     private fun mutate(f: (List<GrabPackage>) -> List<GrabPackage>) {
-        _packages.update { GrabberPipeline.reconcile(f(it), pipelineConfig()) }
+        _packages.update { GrabberPipeline.reconcile(f(it), pipelineConfig()) { ++idGen } }
     }
 
     private fun pipelineConfig() = PipelineConfig(
         filters = c.settings.current.filters,
+        rules = c.settings.current.autoRules,
         date = java.time.LocalDate.now().toString(),
         categoryLabel = { cat -> str(categoryLabel(cat)) },
     )
@@ -387,10 +402,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun removePackage(id: Long) { mutate { l -> l.filter { it.id != id } } }
 
     /** Brings an item hidden by a filter back (the filters then leave it alone). */
-    fun restoreFiltered(itemId: Long) = updateItem(itemId) { it.copy(filtered = false, filteredBy = null, filterExempt = true) }
+    fun restoreFiltered(itemId: Long) = updateItem(itemId) { it.copy(filtered = false, filteredBy = null, filterExempt = true, evaluated = false) }
 
     fun restoreAllFiltered(packageId: Long) {
-        mutate { l -> l.map { p -> if (p.id != packageId) p else p.copy(items = p.items.map { if (it.filtered) it.copy(filtered = false, filteredBy = null, filterExempt = true) else it }) } }
+        mutate { l -> l.map { p -> if (p.id != packageId) p else p.copy(items = p.items.map { if (it.filtered) it.copy(filtered = false, filteredBy = null, filterExempt = true, evaluated = false) else it }) } }
     }
 
     fun clearGrabber() { _packages.value = emptyList() }
@@ -402,20 +417,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Moves the online links of a package (or of every package when [packageId] is null) to the download list. */
-    fun start(packageId: Long?, switchTab: Boolean = true) {
+    fun start(packageId: Long?, switchTab: Boolean = true, autoOnly: Boolean = false) {
+        val globalAuto = c.settings.current.autoStart
         val targets = _packages.value.filter { packageId == null || it.id == packageId }
+        val started = ArrayList<Long>()
         val entities = targets.flatMap { p ->
-            p.items.filter { it.checked && it.downloadable && it.online && !it.resolving && !it.filtered }.map {
-                if (it.media != null) mediaEntity(p.name, it)
-                else DownloadEntity(
-                    packageName = p.name, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
-                    totalBytes = it.size, acceptRanges = it.acceptRanges, headers = HeaderCodec.encode(it.headers),
-                    checksum = it.checksum,
+            p.items.filter { isReady(it) && (!autoOnly || (it.autoStart ?: globalAuto)) }.map {
+                started += it.id
+                val ruleValues = { e: DownloadEntity ->
+                    e.copy(priority = it.priority?.rank ?: e.priority, folder = it.folder, archivePassword = it.archivePassword, autoExtract = it.autoExtract)
+                }
+                ruleValues(
+                    if (it.media != null) mediaEntity(p.name, it)
+                    else DownloadEntity(
+                        packageName = p.name, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
+                        totalBytes = it.size, acceptRanges = it.acceptRanges, headers = HeaderCodec.encode(it.headers),
+                        checksum = it.checksum,
+                    )
                 )
             }
         }
         if (entities.isEmpty()) { messages.tryEmit(str(R.string.grabber_nothing_to_start)); return }
-        val startedUrls = entities.map { it.url }.toSet()
+        val startedIds = started.toSet()
         viewModelScope.launch {
             val dao = c.db.downloadDao()
             val base = dao.maxPosition()
@@ -427,11 +450,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         haptics.tryEmit(Haptic.START)
         if (!switchTab) messages.tryEmit(str(R.string.grabber_auto_started, entities.size))
         mutate { l ->
-            l.map { p -> if (targets.any { it.id == p.id }) p.copy(items = p.items.filter { it.url !in startedUrls }) else p }
+            l.map { p -> if (targets.any { it.id == p.id }) p.copy(items = p.items.filter { it.id !in startedIds }) else p }
                 .filter { it.items.isNotEmpty() }
         }
         if (switchTab) _tab.value = Tab.DOWNLOADS
     }
+
+    /** A link that can be started now. */
+    private fun isReady(it: GrabItem) = it.checked && it.downloadable && it.online && !it.resolving && !it.filtered
 
     private fun mediaEntity(pkg: String, it: GrabItem): DownloadEntity {
         val opts = c.settings.current.defaultMediaOptions().copy(preset = it.preset, customFormat = it.customFormat.trim())

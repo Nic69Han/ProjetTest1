@@ -28,7 +28,10 @@ class PostProcessor(
 ) {
     private val extracting = ConcurrentHashMap.newKeySet<String>()
 
-    suspend fun packageDir(packageName: String): String {
+    /** Destination folder under Downloads/Grappin: the file's own sub-folder (automatic rule), else the package's, else its name. */
+    suspend fun packageDir(packageName: String, itemFolder: String? = null): String {
+        val own = itemFolder?.trim().orEmpty()
+        if (own.isNotEmpty()) return FileNames.sanitize(own)
         val folder = dao.getPackage(packageName)?.folder?.trim().orEmpty()
         return FileNames.sanitize(folder.ifEmpty { packageName })
     }
@@ -67,7 +70,7 @@ class PostProcessor(
     suspend fun onCompleted(id: Long) {
         val item = dao.get(id) ?: return
         runCatching { applyChecksumFile(item) }
-        if (settings.current.autoExtract && !item.isMedia && ArchiveSets.isArchive(item.fileName)) {
+        if ((item.autoExtract ?: settings.current.autoExtract) && !item.isMedia && ArchiveSets.isArchive(item.fileName)) {
             runCatching { extractIfReady(item) }
         }
     }
@@ -102,7 +105,8 @@ class PostProcessor(
             dao.setNote(firstId, context.getString(R.string.archive_extracting))
             val pkgRow = dao.getPackage(item.packageName)
             val passwords = ArchivePasswords.candidates(pkgRow?.password, ArchivePasswords.parseList(settings.current.archivePasswords))
-            val relDir = packageDir(item.packageName) + "/" + FileNames.sanitize(set.base)
+                .let { base -> (parts.mapNotNull { it.archivePassword?.trim()?.takeIf { p -> p.isNotEmpty() } } + base).distinct() }
+            val relDir = packageDir(item.packageName, parts.first().folder) + "/" + FileNames.sanitize(set.base)
             val result = withContext(Dispatchers.IO) { extract(set.format, parts, passwords, relDir) }
             val note = when (result) {
                 is ExtractResult.Success -> context.getString(R.string.archive_extracted, result.count)

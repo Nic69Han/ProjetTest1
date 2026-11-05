@@ -367,4 +367,44 @@
     <string name="example_filter_text_files">Ignorer les fichiers .txt/.nfo</string>
 
     <string name="settings_rules_section">Filtres et règles</string>
+
+    <!-- Rules: automatic rules -->
+    <string name="settings_rules_title">Règles automatiques</string>
+    <string name="settings_rules_desc">Renommez, classez et configurez les liens dès leur arrivée dans l\'onglet Liens.</string>
+    <string name="rules_intro">Les règles automatiques s\'appliquent à chaque lien une fois vérifié (sa taille et son type sont donc connus), après les filtres de liens. Elles sont appliquées dans l\'ordre ; quand plusieurs règles modifient le même champ, la dernière l\'emporte. Un paquet que vous avez nommé vous-même n\'est jamais renommé par une règle.</string>
+    <string name="rule_add">Ajouter une règle</string>
+    <string name="rule_new">Nouvelle règle</string>
+    <string name="rule_edit">Modifier la règle</string>
+    <string name="rules_empty">Aucune règle automatique pour l\'instant.</string>
+    <string name="rule_actions">Actions</string>
+    <string name="rule_actions_desc">Que faire des liens qui correspondent. Laissez un champ vide pour ne rien changer.</string>
+    <string name="rule_actions_none">Choisissez au moins une action : une règle sans action ne fait rien.</string>
+    <string name="act_package">Nom du paquet</string>
+    <string name="act_subfolder">Sous-dossier de destination</string>
+    <string name="act_rename">Renommer le fichier</string>
+    <string name="act_priority">Priorité</string>
+    <string name="act_password">Mot de passe d\'archive</string>
+    <string name="act_extract">Extraire les archives</string>
+    <string name="act_start">Démarrer automatiquement</string>
+    <string name="act_format">Format média</string>
+    <string name="act_keep">Inchangé</string>
+    <string name="act_on">Oui</string>
+    <string name="act_off">Non</string>
+    <string name="act_placeholders">Variables : {host} {page_title} {date} {ext} {category}</string>
+    <string name="act_rename_hint">Variables : {name} {ext} {n} ({n:3} = 001) et les précédentes. L\'extension d\'origine est conservée sauf si le motif contient {ext} ou un point. Sans effet sur les téléchargements média.</string>
+    <string name="act_format_hint">S\'applique uniquement aux vidéos et aux musiques.</string>
+    <string name="act_sum_package">Paquet : %1$s</string>
+    <string name="act_sum_folder">Dossier : %1$s</string>
+    <string name="act_sum_rename">Renommer : %1$s</string>
+    <string name="act_sum_priority">Priorité : %1$s</string>
+    <string name="act_sum_password">Mot de passe d\'archive</string>
+    <string name="act_sum_extract">Extraire : %1$s</string>
+    <string name="act_sum_start">Démarrer : %1$s</string>
+    <string name="act_sum_format">Format : %1$s</string>
+    <string name="act_sum_none">Aucune action</string>
+    <string name="rule_chip">Règle</string>
+    <string name="rule_chip_title">Modifié par des règles</string>
+    <string name="rule_chip_set">défini</string>
+    <string name="rule_preview_result">Résultat sur les premiers liens :</string>
+    <string name="example_rule_soundcloud">Audio de soundcloud.com → paquet « Music », MP3</string>
 </resources>

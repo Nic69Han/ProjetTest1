@@ -56,6 +56,12 @@ data class DownloadEntity(
     val integrity: String? = null,
     /** v4: when the download finished (epoch millis). */
     val completedAt: Long? = null,
+    /** v5: destination sub-folder set by an automatic rule; overrides the package's folder. */
+    val folder: String? = null,
+    /** v5: archive password set by an automatic rule, tried before the package's. */
+    val archivePassword: String? = null,
+    /** v5: null = follow the global setting, true / false = forced by an automatic rule. */
+    val autoExtract: Boolean? = null,
 ) {
     val isMedia: Boolean get() = kind == DownloadKind.MEDIA
 }
@@ -192,7 +198,7 @@ interface DownloadDao {
     suspend fun moveStatuses(from: List<DownloadStatus>, to: DownloadStatus)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class], version = 4, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class], version = 5, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -233,5 +239,21 @@ val MIGRATION_3_4_SQL: List<String> = listOf(
 val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         MIGRATION_3_4_SQL.forEach { db.execSQL(it) }
+    }
+}
+
+/**
+ * v4 -> v5: per-download values set by automatic rules (destination sub-folder, archive password, auto-extract).
+ * Three nullable columns; no data is touched. Plain SQL so a JVM test can run it against a v4-shaped database.
+ */
+val MIGRATION_4_5_SQL: List<String> = listOf(
+    "ALTER TABLE downloads ADD COLUMN folder TEXT",
+    "ALTER TABLE downloads ADD COLUMN archivePassword TEXT",
+    "ALTER TABLE downloads ADD COLUMN autoExtract INTEGER",
+)
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_4_5_SQL.forEach { db.execSQL(it) }
     }
 }
