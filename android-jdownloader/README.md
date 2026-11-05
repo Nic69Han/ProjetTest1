@@ -142,6 +142,61 @@ Grappin est écrit pour ce projet.
 > N'utilisez la fonction média que pour des contenus que vous avez le droit de télécharger (vos propres contenus, licences
 > libres, domaine public, autorisation du titulaire). Les auteurs de Grappin déclinent toute responsabilité en cas d'usage illicite.
 
+## Filtres, règles automatiques, statistiques et sauvegarde
+
+### Filtres de liens (Réglages › Filtres et règles › Filtres de liens)
+
+Liste **ordonnée** de règles *Accepter* / *Ignorer*, chacune avec un nom, un interrupteur et des **conditions combinées par ET** :
+hôte (contient / égal / regex), nom de fichier (liste d'extensions, contient, égal, regex), catégorie (vidéo, audio, image, archive,
+document, autre), taille (min/max en Ko, Mo, Go), regex sur l'URL, source (lien collé / trouvé par l'analyse d'une page / entrée d'une
+playlist média). **La première règle active qui correspond décide** ; aucune correspondance = le lien est conservé. Les filtres
+s'appliquent quand un lien a fini d'être vérifié (sa taille et sa catégorie sont alors connues) : une condition de taille ne s'applique
+jamais à un lien dont la taille est inconnue. Un lien ignoré n'est **pas supprimé** : il reste dans son paquet sous une ligne repliable
+« N filtrés » qui le montre, indique quelle règle l'a ignoré et permet de le **restaurer** (un lien restauré n'est plus filtré).
+Deux exemples sont livrés **désactivés** : « Ignorer les images de moins de 50 Ko » et « Ignorer les fichiers .txt/.nfo ».
+
+### Règles automatiques (Réglages › Filtres et règles › Règles automatiques)
+
+Règles ordonnées avec les mêmes conditions et des **actions** : nom du paquet, sous-dossier de destination, nouveau nom de fichier,
+priorité, mot de passe d'archive, extraction automatique oui/non, démarrage automatique oui/non, format média (meilleure vidéo, 1080/720/480p,
+mp3, m4a, audio d'origine). Elles s'appliquent **après les filtres** (un lien ignoré ne reçoit aucune règle) et après la vérification du lien,
+**dans l'ordre** ; pour un même champ, **la dernière règle qui le définit l'emporte**. Variables : `{host}`, `{page_title}`, `{date}`,
+`{ext}`, `{category}` (nom du paquet et sous-dossier) et `{name}`, `{ext}`, `{n}` / `{n:3}` (rename ; `{n}` = position du lien dans son
+paquet). L'extension d'origine est conservée sauf si le motif contient `{ext}` ou un point. Une pastille **Règle** sur le lien indique
+qu'une règle l'a modifié ; un appui affiche quelle règle a défini quoi. Un exemple est livré **désactivé** (« Audio de soundcloud.com →
+paquet Music, MP3 »). Choix de conception : un paquet que l'utilisateur a nommé lui-même n'est jamais renommé par une règle ; le
+renommage ne s'applique pas aux médias (yt-dlp nomme le fichier) ni le format média aux fichiers ordinaires.
+Les valeurs de dossier, de mot de passe et d'extraction sont mémorisées par téléchargement (Room v5, colonnes `folder`,
+`archivePassword`, `autoExtract`) et utilisées par le moteur et l'extracteur.
+
+**Éditeur plein écran** (filtres et règles) : nom, interrupteur, conditions avec erreurs en direct et carte **« Tester sur les liens actuels »**
+qui compte combien de liens de l'onglet Liens correspondent (et, pour une règle, montre le résultat des actions sur les premiers).
+Une **regex invalide ne plante jamais** : la condition affiche l'erreur, la règle est inactive (et désactivée à l'enregistrement).
+Une regex à retour arrière catastrophique est coupée par un budget de lectures et ne correspond pas. Toute la logique (conditions,
+unités de taille, variables, ordre/priorité des règles, filtres puis règles) est du Kotlin pur dans `rules/`, sans type Android.
+
+### Statistiques (icône graphique de l'en-tête de Téléchargements, ou Réglages)
+
+Courbe de vitesse **des 5 dernières minutes** (un échantillon par seconde, tampon circulaire de 300 valeurs, aire lissée ambre sur fond marine,
+dessinée avec le `Canvas` de Compose, sans bibliothèque de graphiques), totaux **aujourd'hui / 7 jours / 30 jours / depuis le début**
+(octets, fichiers terminés, échoués), vitesse moyenne (octets ÷ secondes où un téléchargement était actif) et **principaux hôtes** par
+volume, pour la période choisie. Le moteur compte les octets réellement lus (par hôte) ; les agrégats **journaliers** sont écrits dans Room toutes les
+5 secondes (table `daily_stats`, une ligne par jour et par hôte). Les statistiques démarrent à l'installation de cette version
+(rien n'est déduit de l'historique existant).
+
+### Sauvegarde et restauration (Réglages › Sauvegarde)
+
+**Export** (Storage Access Framework, `CreateDocument`) vers un fichier JSON `{"format": "grappin-backup", "version": 1, ...}` contenant
+les réglages, les filtres, les règles, le planificateur et les interrupteurs/options de modules. La case **« Inclure les mots de passe
+d'archives »** (désactivée par défaut) ajoute la liste des mots de passe — **en clair** dans le fichier, avertissement affiché ; sans elle,
+aucun mot de passe n'est écrit (ni ceux des règles, ni ceux des paquets). La case **« Inclure la file d'attente »** ajoute les liens et paquets non
+terminés (jamais les fichiers). **Import** (`OpenDocument`) : le fichier est validé (JSON, bon `format`, `version` entière ≥ 1 et connue,
+types des sections), puis une **prévisualisation** (« 21 réglages · 2 filtres · 1 règle · planificateur … ») permet de choisir
+**Fusionner** (garde l'existant, ajoute les filtres/règles dont l'identifiant est nouveau, les mots de passe nouveaux, applique les
+réglages du fichier) ou **Remplacer** (filtres, règles, mots de passe, modules et file d'attente remplacés par ceux du fichier ; les sections
+absentes du fichier ne sont jamais touchées). Les fichiers inconnus, tronqués, de version plus récente ou aux sections abîmées sont refusés
+avec un message clair. La file importée est ajoutée **en pause** (liens `http(s)` uniquement).
+
 ## Modules par site
 
 Un **module** (`SitePlugin`, dossier `engine/plugins/`) sait résoudre les liens d'un site précis. Dans le
@@ -212,6 +267,13 @@ ZIP chiffré (AES) avec essai de plusieurs mots de passe, signature RAR5, analys
 calcul CRC32/MD5/SHA‑1/SHA‑256, calcul de la prochaine exécution du planificateur (jours, minuit, changement d'heure), ordre de la
 file (priorité puis position), noms uniques `nom (1).ext` et migration Room v3 → v4.
 
+Tests de cette version : conditions des règles (hôte, nom/extensions, catégorie, taille et unités, regex d'URL, source, regex invalides,
+regex catastrophique), filtres (ET, premier gagnant, règles désactivées/vides/invalides), règles (ordre, surcharge champ par champ,
+variables, média ou fichier), **filtres avant règles**, application dans l'onglet Liens (déplacement de paquet, restauration), format JSON des règles,
+agrégation des statistiques (périodes, bascule de jour, hôtes principaux, moyenne), tampon circulaire et géométrie du graphique,
+sauvegarde (aller-retour complet, mots de passe exclus partout, entrées invalides, fusion/remplacement, file) et **migration Room v4 → v5**
+(SQL exécuté avec JDBC SQLite sur une base v4 remplie, schéma comparé colonne par colonne à celui que Room attend).
+
 ## Installer l'APK
 
 - **Depuis GitHub Actions** : le workflow `.github/workflows/android-jdownloader.yml` construit l'APK
@@ -233,7 +295,8 @@ file (priorité puis position), noms uniques `nom (1).ext` et migration Room v3 
   créer dans l'environnement de développement) ; ZIP et 7z sont testés avec des fichiers générés par les tests.
 - Planificateur : WorkManager n'est pas exact, et Android peut refuser de lancer le service de téléchargement depuis l'arrière-plan
   (le moteur reprend alors les téléchargements sans notification tant que le processus vit).
-- Les mots de passe d'archives (liste des Réglages, réglages de paquet) sont stockés en clair dans les préférences privées de l'application.
+- Les mots de passe d'archives (liste des Réglages, réglages de paquet, règles) sont stockés en clair dans les préférences privées de l'application, et en clair dans une sauvegarde si vous cochez l'option.
+- Règles/filtres : l'interface (éditeurs, statistiques, sauvegarde) n'a pas pu être essayée sur un appareil ; les pastilles « Règle » n'existent que dans l'onglet Liens ; `{page_title}` est vide pour un lien collé qui n'est pas une page.
 - Le téléchargement segmenté dépend du support de `Range` par le serveur (sinon : flux unique, sans reprise).
 - Authentification HTTP, cookies et proxies ne sont pas gérés (hors en-têtes fournis par un module).
 - SoundCloud : les liens de fichier original renvoyés par l'API sont signés et expirent ; un téléchargement
