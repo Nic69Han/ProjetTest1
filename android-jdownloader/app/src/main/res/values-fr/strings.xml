@@ -428,4 +428,45 @@
     <string name="stats_period">Période</string>
     <string name="stats_totals">Totaux</string>
     <string name="stats_since_note">Les statistiques démarrent à l\'installation de cette version.</string>
+
+    <!-- Backup -->
+    <string name="settings_backup">Sauvegarde</string>
+    <string name="backup_desc">Enregistrez vos réglages, filtres, règles et planificateur dans un fichier, ou restaurez-les depuis un fichier.</string>
+    <string name="backup_export">Exporter…</string>
+    <string name="backup_import">Importer…</string>
+    <string name="backup_export_title">Exporter une sauvegarde</string>
+    <string name="backup_export_contents">Le fichier contient vos réglages, filtres de liens, règles automatiques, planificateur et interrupteurs de modules.</string>
+    <string name="backup_include_passwords">Inclure les mots de passe d\'archives</string>
+    <string name="backup_passwords_warning">Les mots de passe sont enregistrés en clair dans le fichier. Gardez-le en lieu sûr.</string>
+    <string name="backup_include_queue">Inclure la file d\'attente</string>
+    <string name="backup_queue_desc">Les liens et paquets non terminés, pas les fichiers téléchargés.</string>
+    <string name="backup_export_go">Exporter</string>
+    <string name="backup_exported">Sauvegarde enregistrée</string>
+    <string name="backup_export_failed">Impossible d\'écrire la sauvegarde : %1$s</string>
+    <string name="backup_import_title">Importer une sauvegarde</string>
+    <string name="backup_import_created">Créée le %1$s</string>
+    <string name="backup_import_contains">Ce fichier contient :</string>
+    <string name="backup_import_mode">Mode d\'import</string>
+    <string name="backup_mode_merge">Fusionner</string>
+    <string name="backup_mode_replace">Remplacer</string>
+    <string name="backup_mode_merge_desc">Garde l\'existant et ajoute le nouveau : filtres et règles que vous n\'avez pas encore, nouveaux mots de passe, interrupteurs de modules du fichier. Les réglages du fichier remplacent les vôtres.</string>
+    <string name="backup_mode_replace_desc">Remplace vos filtres, règles, mots de passe, interrupteurs de modules et file d\'attente par ceux du fichier. Les sections absentes du fichier ne sont pas touchées.</string>
+    <string name="backup_import_go">Importer</string>
+    <string name="backup_imported">Sauvegarde importée</string>
+    <string name="backup_queue_added">%1$d lien(s) ajouté(s) aux Téléchargements, en pause</string>
+    <string name="backup_prev_settings">%1$d réglage(s)</string>
+    <string name="backup_prev_filters">%1$d filtre(s)</string>
+    <string name="backup_prev_rules">%1$d règle(s)</string>
+    <string name="backup_prev_scheduler">planificateur</string>
+    <string name="backup_prev_plugins">%1$d réglage(s) de modules</string>
+    <string name="backup_prev_passwords">%1$d mot(s) de passe</string>
+    <string name="backup_prev_queue">%1$d lien(s) en file dans %2$d paquet(s)</string>
+    <string name="backup_err_not_json">Ce fichier n\'est pas une sauvegarde valide : ce n\'est pas un fichier JSON.</string>
+    <string name="backup_err_wrong_format">Ce fichier n\'est pas une sauvegarde Grappin.</string>
+    <string name="backup_err_bad_version">La version de ce fichier de sauvegarde est absente ou invalide.</string>
+    <string name="backup_err_newer">Cette sauvegarde a été créée par une version plus récente de Grappin (format %1$s). Mettez l\'application à jour pour l\'importer.</string>
+    <string name="backup_err_section">La partie « %1$s » de cette sauvegarde est endommagée : rien n\'a été importé.</string>
+    <string name="backup_err_empty">Cette sauvegarde ne contient rien à importer.</string>
+    <string name="backup_err_too_large">Ce fichier est trop volumineux pour être une sauvegarde.</string>
+    <string name="backup_err_read">Le fichier n\'a pas pu être lu.</string>
 </resources>

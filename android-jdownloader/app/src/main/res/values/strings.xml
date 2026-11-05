@@ -428,4 +428,45 @@
     <string name="stats_period">Period</string>
     <string name="stats_totals">Totals</string>
     <string name="stats_since_note">Statistics start when this version is installed.</string>
+
+    <!-- Backup -->
+    <string name="settings_backup">Backup</string>
+    <string name="backup_desc">Save your settings, filters, rules and scheduler to a file, or restore them from one.</string>
+    <string name="backup_export">Export…</string>
+    <string name="backup_import">Import…</string>
+    <string name="backup_export_title">Export a backup</string>
+    <string name="backup_export_contents">The file contains your settings, link filters, automatic rules, scheduler and module switches.</string>
+    <string name="backup_include_passwords">Include archive passwords</string>
+    <string name="backup_passwords_warning">Passwords are stored in plain text in the file. Keep it somewhere safe.</string>
+    <string name="backup_include_queue">Include the pending queue</string>
+    <string name="backup_queue_desc">Links and packages that are not finished yet, not the downloaded files.</string>
+    <string name="backup_export_go">Export</string>
+    <string name="backup_exported">Backup saved</string>
+    <string name="backup_export_failed">Could not write the backup: %1$s</string>
+    <string name="backup_import_title">Import a backup</string>
+    <string name="backup_import_created">Made on %1$s</string>
+    <string name="backup_import_contains">This file contains:</string>
+    <string name="backup_import_mode">How to import</string>
+    <string name="backup_mode_merge">Merge</string>
+    <string name="backup_mode_replace">Replace</string>
+    <string name="backup_mode_merge_desc">Keeps what you have and adds what is new: filters and rules you do not have yet, new passwords, module switches from the file. Settings in the file overwrite yours.</string>
+    <string name="backup_mode_replace_desc">Replaces your filters, rules, passwords, module switches and pending queue with the ones in the file. Sections that are not in the file are left alone.</string>
+    <string name="backup_import_go">Import</string>
+    <string name="backup_imported">Backup imported</string>
+    <string name="backup_queue_added">%1$d link(s) added to Downloads, paused</string>
+    <string name="backup_prev_settings">%1$d setting(s)</string>
+    <string name="backup_prev_filters">%1$d filter(s)</string>
+    <string name="backup_prev_rules">%1$d rule(s)</string>
+    <string name="backup_prev_scheduler">scheduler</string>
+    <string name="backup_prev_plugins">%1$d module setting(s)</string>
+    <string name="backup_prev_passwords">%1$d password(s)</string>
+    <string name="backup_prev_queue">%1$d queued link(s) in %2$d package(s)</string>
+    <string name="backup_err_not_json">This file is not a valid backup: it is not a JSON file.</string>
+    <string name="backup_err_wrong_format">This file is not a Grappin backup.</string>
+    <string name="backup_err_bad_version">The version of this backup file is missing or invalid.</string>
+    <string name="backup_err_newer">This backup was made by a newer version of Grappin (format %1$s). Update the app to import it.</string>
+    <string name="backup_err_section">The “%1$s” part of this backup is damaged, so nothing was imported.</string>
+    <string name="backup_err_empty">This backup contains nothing to import.</string>
+    <string name="backup_err_too_large">This file is too large to be a backup.</string>
+    <string name="backup_err_read">The file could not be read.</string>
 </resources>
