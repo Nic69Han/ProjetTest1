@@ -23,6 +23,7 @@ import app.grappin.engine.media.YtDlpState
 import app.grappin.engine.plugins.PluginMedia
 import app.grappin.engine.FileCategory
 import app.grappin.rules.LinkSource
+import app.grappin.stats.DayStat
 import app.grappin.rules.RuleHit
 import app.grappin.engine.PageAnalyzer
 import app.grappin.engine.plugins.HeaderCodec
@@ -107,6 +108,7 @@ sealed interface Screen {
     data object Filters : Screen
     data class FilterEditor(val id: String?) : Screen
     data object Rules : Screen
+    data object Stats : Screen
     data class RuleEditor(val id: String?) : Screen
 }
 
@@ -131,6 +133,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         c.db.downloadDao().observePackages().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val conflict: StateFlow<ConflictRequest?> = c.engine.conflict
     val haptics = MutableSharedFlow<Haptic>(extraBufferCapacity = 8)
+    /** Live speed of the last 5 minutes (one sample per second) and the persisted daily statistics. */
+    val speedSamples: StateFlow<List<Long>> = c.stats.samples
+    val dayStats: StateFlow<List<DayStat>> = c.db.statsDao().observeAll()
+        .map { l -> l.map { DayStat(it.day, it.host, it.bytes, it.completed, it.failed, it.activeSeconds) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _packages = MutableStateFlow<List<GrabPackage>>(emptyList())
     val packages: StateFlow<List<GrabPackage>> = _packages.asStateFlow()

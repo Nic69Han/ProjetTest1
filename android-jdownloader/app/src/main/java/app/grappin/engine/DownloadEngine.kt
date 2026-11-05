@@ -100,6 +100,7 @@ class DownloadEngine(
     private val network: NetworkMonitor,
     private val ytdlp: YtDlpManager,
     private val post: PostProcessor,
+    private val stats: StatsRecorder,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val jobs = ConcurrentHashMap<Long, Job>()
@@ -397,6 +398,7 @@ class DownloadEngine(
         } catch (e: Exception) {
             withContext(NonCancellable) {
                 dao.setStatus(id, DownloadStatus.FAILED, e.message ?: e.javaClass.simpleName)
+                dao.get(id)?.let { stats.onFailed(it.url) }
             }
         } finally {
             _speeds.update { it - id }
@@ -424,8 +426,12 @@ class DownloadEngine(
         val lock = Any()
         val eta = java.util.concurrent.atomic.AtomicLong(-1L)
 
+        val statHost = app.grappin.stats.StatsAggregator.hostOf(item.url)
+        var countedBytes = 0L
         suspend fun publish() {
             val snap = synchronized(lock) { tracker.snapshot() }
+            // Bytes for the statistics: only forward movement counts (the tracker's total can drop when a new stream starts).
+            if (snap.doneBytes > countedBytes) { stats.addBytes(statHost, snap.doneBytes - countedBytes); countedBytes = snap.doneBytes }
             _speeds.update { it + (id to snap.speed) }
             _media.update { it + (id to MediaProgress(snap.fraction, eta.get(), snap.phase)) }
             dao.setMediaProgress(id, snap.doneBytes, snap.totalBytes)
@@ -503,6 +509,7 @@ class DownloadEngine(
             val extra = if (names.size > 1) context.getString(R.string.dl_media_extra_files, names.size - 1) else null
             val note = listOfNotNull(p.note, extra).joinToString(" · ").ifEmpty { null }
             dao.markCompleted(id, primarySize, p.location, note, p.name)
+            stats.onCompleted(item.url)
         }
     }
 
@@ -627,6 +634,7 @@ class DownloadEngine(
         channel: java.nio.channels.FileChannel,
     ) {
         val already = done.get(idx)
+        val statHost = app.grappin.stats.StatsAggregator.hostOf(item.url)
         val pos0 = range.start + already
         if (range.end >= 0 && pos0 > range.end) return
 
@@ -671,6 +679,7 @@ class DownloadEngine(
                             while (bb.hasRemaining()) written += channel.write(bb, pos + written)
                             pos += n
                             done.addAndGet(idx, n.toLong())
+                            stats.addBytes(statHost, n.toLong())
                         }
                     }
                     if (range.end >= 0 && pos <= range.end) throw IOException("Connection closed early")
@@ -700,6 +709,7 @@ class DownloadEngine(
             part.delete()
             if (checksum != item.checksum || integrity != null) dao.setChecksum(id, checksum, integrity)
             dao.markCompleted(id, size, saved.location, saved.note, saved.name)
+            stats.onCompleted(item.url)
         }
         // Checksum files and archives; a failure here never turns the finished download into a failed one.
         runCatching { post.onCompleted(id) }

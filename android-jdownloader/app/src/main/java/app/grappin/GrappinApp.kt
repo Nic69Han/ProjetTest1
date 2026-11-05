@@ -24,6 +24,7 @@ import app.grappin.engine.FileStore
 import app.grappin.engine.LinkResolver
 import app.grappin.engine.NetworkMonitor
 import app.grappin.engine.PageFetcher
+import app.grappin.engine.StatsRecorder
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -42,7 +43,8 @@ class AppContainer(app: Application) {
     val analyzer = PageFetcher(client).let { f -> DeepAnalyzer({ f.fetch(it) }) }
     val ytdlp = YtDlpManager(app, settings)
     val post = PostProcessor(app, db.downloadDao(), settings, fileStore)
-    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post)
+    val stats = StatsRecorder(db)
+    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats)
 }
 
 class GrappinApp : Application() {
@@ -53,6 +55,7 @@ class GrappinApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.engine.start()
+        container.stats.start(CoroutineScope(SupervisorJob() + Dispatchers.Default)) { container.engine.speeds.value.values.sum() }
         // Book (or cancel) the scheduled start / pause whenever the schedule settings change, and once at launch.
         container.settings.flow.map { it.schedule }.distinctUntilChanged()
             .onEach { runCatching { ScheduleManager.apply(this, it) } }

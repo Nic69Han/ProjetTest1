@@ -92,6 +92,35 @@ class MigrationV5SqlTest {
         assertEquals(expected, columns("downloads"))
     }
 
+    @Test fun dailyStatsTableExistsEmptyAndMatchesWhatRoomExpects() {
+        migrate()
+        assertEquals(
+            mapOf(
+                "day" to Col("TEXT", true, null, true), "host" to Col("TEXT", true, null, true), "bytes" to Col("INTEGER", true, "0", false),
+                "completed" to Col("INTEGER", true, "0", false), "failed" to Col("INTEGER", true, "0", false), "activeSeconds" to Col("INTEGER", true, "0", false),
+            ),
+            columns("daily_stats"),
+        )
+        c.createStatement().use { st ->
+            st.executeQuery("SELECT COUNT(*) FROM daily_stats").use { rs -> rs.next(); assertEquals(0, rs.getInt(1)) }
+            // The statements the DAO issues: ensure the row, then add to it; a second add accumulates.
+            repeat(2) {
+                st.execute("INSERT OR IGNORE INTO daily_stats (day, host) VALUES ('2026-11-05', 'a.com')")
+                st.execute("UPDATE daily_stats SET bytes = bytes + 100, completed = completed + 1, failed = failed + 0, activeSeconds = activeSeconds + 3 WHERE day = '2026-11-05' AND host = 'a.com'")
+            }
+            st.executeQuery("SELECT bytes, completed, failed, activeSeconds FROM daily_stats").use { rs ->
+                assertTrue(rs.next()); assertEquals(listOf(200L, 2L, 0L, 6L), (1..4).map { rs.getLong(it) }); assertTrue(!rs.next())
+            }
+        }
+    }
+
+    @Test fun migrationDoesNotTouchDownloadCountsOrPackages() {
+        val before = c.createStatement().use { st -> st.executeQuery("SELECT COUNT(*) FROM downloads").use { rs -> rs.next(); rs.getInt(1) } }
+        migrate()
+        val after = c.createStatement().use { st -> st.executeQuery("SELECT COUNT(*) FROM downloads").use { rs -> rs.next(); rs.getInt(1) } }
+        assertEquals(before, after); assertEquals(2, after)
+    }
+
     @Test fun packagesTableIsUnchanged() {
         migrate()
         assertEquals(

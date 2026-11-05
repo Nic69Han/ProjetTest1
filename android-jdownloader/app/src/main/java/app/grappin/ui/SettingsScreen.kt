@@ -161,6 +161,9 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         onClick = { vm.open(Screen.Rules) },
                     )
                     Hint(R.string.settings_rules_desc)
+                    HorizontalDivider(color = g.divider)
+                    NavRow(stringResource(R.string.stats_title), null, onClick = { vm.open(Screen.Stats) })
+                    Hint(R.string.stats_settings_desc)
                 }
             }
 

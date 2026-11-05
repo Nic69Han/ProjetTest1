@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
@@ -215,6 +216,11 @@ fun DownloadsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         stringResource(R.string.tab_downloads),
                         if (list.isEmpty()) stringResource(R.string.dl_subtitle_empty)
                         else stringResource(R.string.dl_subtitle, activeCount, Format.speed(aSpeed.toLong())),
+                        trailing = {
+                            IconButton(onClick = { vm.open(Screen.Stats) }) {
+                                Icon(Icons.Filled.BarChart, stringResource(R.string.stats_open), tint = g.muted)
+                            }
+                        },
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatTile(stringResource(R.string.stat_speed), spV, "$spU/s", Modifier.weight(1f))

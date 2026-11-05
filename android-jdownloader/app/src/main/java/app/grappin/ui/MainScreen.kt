@@ -95,6 +95,7 @@ fun MainScreen(vm: MainViewModel) {
                     Screen.Filters -> FiltersScreen(vm)
                     is Screen.FilterEditor -> FilterEditorScreen(vm, top.id)
                     Screen.Rules -> AutoRulesScreen(vm)
+                    Screen.Stats -> StatsScreen(vm)
                     is Screen.RuleEditor -> AutoRuleEditorScreen(vm, top.id)
                 }
             }

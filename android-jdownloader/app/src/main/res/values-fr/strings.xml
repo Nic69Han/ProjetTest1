@@ -407,4 +407,25 @@
     <string name="rule_chip_set">défini</string>
     <string name="rule_preview_result">Résultat sur les premiers liens :</string>
     <string name="example_rule_soundcloud">Audio de soundcloud.com → paquet « Music », MP3</string>
+
+    <!-- Statistics -->
+    <string name="stats_title">Statistiques</string>
+    <string name="stats_open">Statistiques</string>
+    <string name="stats_settings_desc">Vitesse en direct, totaux et principaux hôtes.</string>
+    <string name="stats_subtitle_now">%1$s en ce moment</string>
+    <string name="stats_live">5 dernières minutes</string>
+    <string name="stats_now">maintenant</string>
+    <string name="stats_5min">−5 min</string>
+    <string name="stats_today">Aujourd\'hui</string>
+    <string name="stats_7d">7 jours</string>
+    <string name="stats_30d">30 jours</string>
+    <string name="stats_all">Depuis le début</string>
+    <string name="stats_failed">%1$d échoué(s)</string>
+    <string name="stats_top_hosts">Principaux hôtes</string>
+    <string name="stats_no_data">Rien n\'a encore été téléchargé sur cette période.</string>
+    <string name="stats_avg_speed">Vitesse moyenne</string>
+    <string name="stats_avg_note">pendant les téléchargements, sur la période choisie</string>
+    <string name="stats_period">Période</string>
+    <string name="stats_totals">Totaux</string>
+    <string name="stats_since_note">Les statistiques démarrent à l\'installation de cette version.</string>
 </resources>

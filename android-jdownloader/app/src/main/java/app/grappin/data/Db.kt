@@ -79,6 +79,32 @@ data class PackageEntity(
     val comment: String? = null,
 )
 
+/**
+ * v5: daily download statistics, one row per day and host. The row with host "" only carries the seconds in which
+ * something was downloading (for the average speed). Counters are only ever incremented.
+ */
+@Entity(tableName = "daily_stats", primaryKeys = ["day", "host"])
+data class DayStatEntity(
+    val day: String,
+    val host: String,
+    @ColumnInfo(defaultValue = "0") val bytes: Long = 0,
+    @ColumnInfo(defaultValue = "0") val completed: Int = 0,
+    @ColumnInfo(defaultValue = "0") val failed: Int = 0,
+    @ColumnInfo(defaultValue = "0") val activeSeconds: Long = 0,
+)
+
+@Dao
+interface StatsDao {
+    @Query("SELECT * FROM daily_stats")
+    fun observeAll(): Flow<List<DayStatEntity>>
+
+    @Query("INSERT OR IGNORE INTO daily_stats (day, host) VALUES (:day, :host)")
+    suspend fun ensureRow(day: String, host: String)
+
+    @Query("UPDATE daily_stats SET bytes = bytes + :bytes, completed = completed + :completed, failed = failed + :failed, activeSeconds = activeSeconds + :seconds WHERE day = :day AND host = :host")
+    suspend fun addTo(day: String, host: String, bytes: Long, completed: Int, failed: Int, seconds: Long)
+}
+
 object Integrity {
     const val VERIFIED = "VERIFIED"
     const val MISMATCH = "MISMATCH"
@@ -198,10 +224,11 @@ interface DownloadDao {
     suspend fun moveStatuses(from: List<DownloadStatus>, to: DownloadStatus)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class], version = 5, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class], version = 5, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
+    abstract fun statsDao(): StatsDao
 }
 
 /** v1 -> v2: per-download extra request headers (nullable, existing rows keep working untouched). */
@@ -243,13 +270,15 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
 }
 
 /**
- * v4 -> v5: per-download values set by automatic rules (destination sub-folder, archive password, auto-extract).
- * Three nullable columns; no data is touched. Plain SQL so a JVM test can run it against a v4-shaped database.
+ * v4 -> v5: per-download values set by automatic rules (destination sub-folder, archive password, auto-extract: three
+ * nullable columns) and the new daily statistics table; no existing data is touched. Plain SQL so a JVM test can run it against a v4-shaped database.
  */
 val MIGRATION_4_5_SQL: List<String> = listOf(
     "ALTER TABLE downloads ADD COLUMN folder TEXT",
     "ALTER TABLE downloads ADD COLUMN archivePassword TEXT",
     "ALTER TABLE downloads ADD COLUMN autoExtract INTEGER",
+    // Daily statistics start empty: nothing is derived from existing rows.
+    "CREATE TABLE IF NOT EXISTS daily_stats (day TEXT NOT NULL, host TEXT NOT NULL, bytes INTEGER NOT NULL DEFAULT 0, completed INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0, activeSeconds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, host))",
 )
 
 val MIGRATION_4_5 = object : Migration(4, 5) {
