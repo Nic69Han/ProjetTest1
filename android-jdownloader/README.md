@@ -245,17 +245,17 @@ sdk.dir=/chemin/vers/android-sdk
 puis, depuis `android-jdownloader/` :
 
 ```bash
-./gradlew assembleDebug        # APK : app/build/outputs/apk/debug/app-<abi>-debug.apk (+ app-universal-debug.apk)
+./gradlew assembleDebug                 # APK arm64-v8a : app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+./gradlew assembleDebug -PallAbis=true  # + armeabi-v7a, x86, x86_64 et app-universal-debug.apk
 ./gradlew testDebugUnitTest    # tests unitaires
 ```
 
 ### APK par ABI (splits)
 
 Python, yt-dlp, FFmpeg et aria2c sont des bibliothèques natives volumineuses (plusieurs dizaines de Mo par architecture).
-Le build produit donc **un APK par ABI** (`armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`) **plus un APK universel**
-(`app-universal-debug.apk`, toutes architectures, environ quatre fois plus gros). Choisissez l'APK de votre appareil :
-`arm64-v8a` pour presque tous les téléphones récents, `armeabi-v7a` pour les anciens appareils 32 bits, `x86`/`x86_64`
-pour les émulateurs ; en cas de doute, l'APK universel fonctionne partout. Les bibliothèques natives sont extraites sur le disque à l'installation (`packaging.jniLibs.useLegacyPackaging = true`),
+Par défaut, le build ne produit que **l'APK `arm64-v8a`** (environ 80 Mo), qui convient à presque tous les téléphones
+récents. Avec `-PallAbis=true`, il produit aussi `armeabi-v7a` (anciens appareils 32 bits), `x86`/`x86_64` (émulateurs)
+et un APK universel (`app-universal-debug.apk`, toutes architectures, environ 230 Mo). Les bibliothèques natives sont extraites sur le disque à l'installation (`packaging.jniLibs.useLegacyPackaging = true`),
 comme l'exige youtubedl-android pour exécuter ses binaires.
 
 Les tests couvrent la construction des options yt-dlp (vidéo plafonnée, mp3, m4a, opus, format personnalisé, sous-titres,
@@ -277,9 +277,10 @@ sauvegarde (aller-retour complet, mots de passe exclus partout, entrées invalid
 ## Installer l'APK
 
 - **Depuis GitHub Actions** : le workflow `.github/workflows/android-jdownloader.yml` construit l'APK
-  de debug (un APK par ABI + un universel) à chaque push sur la branche `jdownloader`. Ouvrez l'exécution dans l'onglet *Actions*,
-  téléchargez l'artefact `grappin-debug-apks`, décompressez-le et installez l'APK correspondant à votre
-  architecture (voir « APK par ABI »), ou `app-universal-debug.apk` (autorisez les sources inconnues sur l'appareil).
+  de debug `arm64-v8a` à chaque push sur la branche `jdownloader`. Ouvrez l'exécution dans l'onglet *Actions*,
+  téléchargez l'artefact `grappin-arm64-apk` (un seul fichier d'environ 80 Mo), décompressez-le et installez
+  `app-arm64-v8a-debug.apk` (autorisez les sources inconnues sur l'appareil). Pour les autres architectures, lancez le
+  workflow à la main (*Run workflow*) en cochant « all_abis » : elles arrivent dans l'artefact `grappin-other-apks`.
 - **Depuis un poste de développement** avec un appareil/émulateur connecté en ADB :
   `./gradlew installDebug`.
 

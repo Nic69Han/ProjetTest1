@@ -1,9 +1,14 @@
-name: Android Grappin (debug APKs)
+name: Android Grappin (debug APK)
 
 on:
   push:
     branches: [jdownloader]
   workflow_dispatch:
+    inputs:
+      all_abis:
+        description: "Also build armeabi-v7a, x86, x86_64 and the universal APK"
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -11,6 +16,8 @@ jobs:
     defaults:
       run:
         working-directory: android-jdownloader
+    env:
+      ALL_ABIS: ${{ github.event_name == 'workflow_dispatch' && inputs.all_abis || false }}
     steps:
       - uses: actions/checkout@v4
 
@@ -27,15 +34,27 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
-      - name: Build debug APKs (one per ABI + universal)
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Build debug APK(s)
+        run: ./gradlew assembleDebug --no-daemon -PallAbis=$ALL_ABIS
 
-      # ABI splits: app-<abi>-debug.apk for armeabi-v7a, arm64-v8a, x86, x86_64 plus app-universal-debug.apk
       - name: List APKs
         run: ls -l app/build/outputs/apk/debug/*.apk
 
+      # The phone APK (arm64-v8a), uploaded on its own so the download is a single ~80 MB file.
       - uses: actions/upload-artifact@v4
         with:
-          name: grappin-debug-apks
-          path: android-jdownloader/app/build/outputs/apk/debug/*.apk
+          name: grappin-arm64-apk
+          path: android-jdownloader/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           if-no-files-found: error
+          compression-level: 0
+
+      # Only when the workflow is run by hand with "all_abis" ticked.
+      - uses: actions/upload-artifact@v4
+        if: env.ALL_ABIS == 'true'
+        with:
+          name: grappin-other-apks
+          path: |
+            android-jdownloader/app/build/outputs/apk/debug/*.apk
+            !android-jdownloader/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+          if-no-files-found: error
+          compression-level: 0

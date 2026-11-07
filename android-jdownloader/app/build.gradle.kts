@@ -39,12 +39,15 @@ android {
         jniLibs { useLegacyPackaging = true }
     }
     // One APK per ABI (the native yt-dlp/python/ffmpeg bundles are large) + a universal APK.
+    // By default only the arm64-v8a APK is built (almost every phone sold since ~2017).
+    // Pass -PallAbis=true to also build armeabi-v7a, x86, x86_64 and the universal APK.
+    val allAbis = (project.findProperty("allAbis") as String?)?.toBoolean() == true
     splits {
         abi {
             isEnable = true
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
-            isUniversalApk = true
+            if (allAbis) include("armeabi-v7a", "arm64-v8a", "x86", "x86_64") else include("arm64-v8a")
+            isUniversalApk = allAbis
         }
     }
     testOptions {
