@@ -3,6 +3,7 @@
 package app.grappin.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -135,6 +136,10 @@ fun GrappinTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> 
         outline = Color(0xFF8A90A2), outlineVariant = g.fieldBorder, error = g.error, onError = Color.White,
     )
     CompositionLocalProvider(LocalGrappin provides g) {
-        MaterialTheme(colorScheme = scheme, typography = grappinTypography(), content = content)
+        MaterialTheme(colorScheme = scheme, typography = grappinTypography()) {
+            // Screens paint their own ground with Modifier.background instead of a Surface, so nothing sets the
+            // content colour: Text without an explicit colour would fall back to black, invisible in dark mode.
+            CompositionLocalProvider(LocalContentColor provides g.ink, content = content)
+        }
     }
 }
