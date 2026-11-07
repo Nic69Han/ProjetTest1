@@ -1,0 +1,653 @@
+package app.grappin.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.grappin.GrappinApp
+import app.grappin.R
+import app.grappin.data.AppSettings
+import app.grappin.data.DownloadEntity
+import app.grappin.data.DownloadKind
+import app.grappin.data.PackageEntity
+import app.grappin.engine.ConflictChoice
+import app.grappin.engine.ConflictRequest
+import app.grappin.util.Priority
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import app.grappin.engine.media.MediaOptionsCodec
+import app.grappin.engine.media.MediaPreset
+import app.grappin.engine.media.YtDlpState
+import app.grappin.engine.plugins.PluginMedia
+import app.grappin.engine.FileCategory
+import app.grappin.backup.BackupApply
+import app.grappin.backup.BackupBuilder
+import app.grappin.backup.BackupCodec
+import app.grappin.backup.BackupData
+import app.grappin.backup.BackupError
+import app.grappin.backup.BackupItem
+import app.grappin.backup.BackupPackage
+import app.grappin.backup.BackupParse
+import app.grappin.backup.BackupQueue
+import app.grappin.backup.ExistingPending
+import app.grappin.backup.RestoreMode
+import app.grappin.data.DownloadStatus
+import app.grappin.rules.LinkSource
+import app.grappin.stats.DayStat
+import app.grappin.rules.RuleHit
+import app.grappin.engine.PageAnalyzer
+import app.grappin.engine.plugins.HeaderCodec
+import app.grappin.engine.plugins.PluginContext
+import app.grappin.engine.plugins.PluginRegistry
+import app.grappin.engine.plugins.PluginResult
+import app.grappin.engine.plugins.PluginStrings
+import app.grappin.engine.plugins.SitePlugin
+import app.grappin.util.UrlExtractor
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+data class GrabItem(
+    val id: Long,
+    val url: String,
+    val fileName: String,
+    val size: Long = -1,
+    val mimeType: String? = null,
+    val resolving: Boolean = true,
+    val online: Boolean = false,
+    val acceptRanges: Boolean = false,
+    val error: String? = null,
+    val category: FileCategory = FileCategory.OTHER,
+    val checked: Boolean = true,
+    /** True while the page behind this link is being analysed. */
+    val analyzing: Boolean = false,
+    val note: String? = null,
+    /** Extra request headers required by the source (site module). */
+    val headers: Map<String, String> = emptyMap(),
+    /** False for items a site module lists but that cannot be downloaded (always unchecked). */
+    val downloadable: Boolean = true,
+    /** Set for yt-dlp media items (downloaded by yt-dlp, not over plain HTTP). */
+    val media: PluginMedia? = null,
+    val preset: MediaPreset = MediaPreset.BEST_VIDEO,
+    /** yt-dlp format selector used when [preset] is CUSTOM. */
+    val customFormat: String = "",
+    /** Hash announced by the server / page, as "algo:hex". */
+    val checksum: String? = null,
+    /** Media format chosen in the add sheet for the media found behind this link. */
+    val presetOverride: MediaPreset? = null,
+    /** "Analyse pages" choice made in the add sheet (null = the global setting). */
+    val deepOverride: Boolean? = null,
+    /** Where the link came from (rules can depend on it). */
+    val source: LinkSource = LinkSource.PASTED,
+    /** Title of the page / playlist the link was found on. */
+    val pageTitle: String? = null,
+    /** True once the filters had their say on this item (they run when the item has been resolved). */
+    val evaluated: Boolean = false,
+    /** Hidden by a link filter; kept so the user can restore it. */
+    val filtered: Boolean = false,
+    /** Name of the filter that ignored it. */
+    val filteredBy: String? = null,
+    /** Restored by the user: the filters do not look at it again. */
+    val filterExempt: Boolean = false,
+    // ---- set by automatic rules (null = not touched)
+    val priority: Priority? = null,
+    val folder: String? = null,
+    val archivePassword: String? = null,
+    val autoExtract: Boolean? = null,
+    val autoStart: Boolean? = null,
+    /** The name the link had before a rename rule. */
+    val originalName: String? = null,
+    /** The rules whose values this item carries (drives the "rule" chip). */
+    val ruleHits: List<RuleHit> = emptyList(),
+)
+
+data class GrabPackage(val id: Long, val name: String, val items: List<GrabItem>, val userNamed: Boolean = false)
+
+/** State of the import dialog: a file was read and can be imported, or it was rejected with a message. */
+sealed interface ImportState {
+    data class Preview(val data: BackupData) : ImportState
+    data class Failed(val message: String) : ImportState
+}
+
+enum class Tab { GRABBER, DOWNLOADS, SETTINGS }
+
+/** A full-screen page opened above the tabs. Editors carry the id of the rule being edited (null = a new one). */
+sealed interface Screen {
+    data object Filters : Screen
+    data class FilterEditor(val id: String?) : Screen
+    data object Rules : Screen
+    data object Stats : Screen
+    data class RuleEditor(val id: String?) : Screen
+}
+
+/** Format choice of the add-links sheet. */
+enum class MediaMode { VIDEO, AUDIO, CUSTOM }
+
+/** Light haptic cues requested by the view model (the UI performs them). */
+enum class Haptic { ADD, START, DONE }
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val c = (app as GrappinApp).container
+
+    val downloads: StateFlow<List<DownloadEntity>> =
+        c.db.downloadDao().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val speeds = c.engine.speeds
+    val waitingNetwork = c.engine.waitingForNetwork
+    val settings: StateFlow<AppSettings> = c.settings.flow
+    val mediaProgress = c.engine.media
+    val ytdlpState = c.ytdlp.state
+    val ytdlpUpdate = c.ytdlp.update
+    val packageRows: StateFlow<List<PackageEntity>> =
+        c.db.downloadDao().observePackages().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val conflict: StateFlow<ConflictRequest?> = c.engine.conflict
+    val haptics = MutableSharedFlow<Haptic>(extraBufferCapacity = 8)
+    /** Live speed of the last 5 minutes (one sample per second) and the persisted daily statistics. */
+    val speedSamples: StateFlow<List<Long>> = c.stats.samples
+    val dayStats: StateFlow<List<DayStat>> = c.db.statsDao().observeAll()
+        .map { l -> l.map { DayStat(it.day, it.host, it.bytes, it.completed, it.failed, it.activeSeconds) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _packages = MutableStateFlow<List<GrabPackage>>(emptyList())
+    val packages: StateFlow<List<GrabPackage>> = _packages.asStateFlow()
+
+    private val _tab = MutableStateFlow(Tab.GRABBER)
+    val tab: StateFlow<Tab> = _tab.asStateFlow()
+
+    /** One-shot user messages (snackbar). */
+    val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    private val _analyzing = MutableStateFlow(0)
+    /** Number of pages currently being analysed (drives the progress indicator). */
+    val analyzing: StateFlow<Int> = _analyzing.asStateFlow()
+
+    private var idGen = 0L
+    private var pkgCounter = 0
+    private val gate = Semaphore(4)
+    private val mediaGate = Semaphore(2)
+
+    init {
+        // Surface an initialisation failure of yt-dlp once, as a message.
+        viewModelScope.launch {
+            val st = c.ytdlp.state.first { it !is YtDlpState.Initializing }
+            if (st is YtDlpState.Failed) messages.tryEmit(str(R.string.ytdlp_init_failed, st.message))
+        }
+        // "Start downloads as soon as links are analysed": once nothing is being checked any more, start what is ready.
+        viewModelScope.launch {
+            combine(_packages, _analyzing, c.settings.flow.map { it.autoStart }.distinctUntilChanged()) { pk, an, auto ->
+                val busy = an > 0 || pk.any { p -> p.items.any { it.resolving || it.analyzing } }
+                // An automatic rule can force "start" or "don't start" for a link, whatever the global setting says.
+                val ready = pk.any { p -> p.items.any { isReady(it) && (it.autoStart ?: auto) } }
+                !busy && ready
+            }.distinctUntilChanged().collectLatest { go ->
+                if (go) {
+                    delay(700) // let late results of the same paste settle
+                    start(null, switchTab = false, autoOnly = true)
+                }
+            }
+        }
+    }
+
+    fun selectTab(t: Tab) { _tab.value = t }
+
+    // ---- full-screen pages above the tabs (statistics, rule lists and editors)
+    private val _screens = MutableStateFlow<List<Screen>>(emptyList())
+    val screens: StateFlow<List<Screen>> = _screens.asStateFlow()
+    fun open(s: Screen) { _screens.update { it + s } }
+    fun back() { _screens.update { it.dropLast(1) } }
+
+    /** Changes the Links tab and then lets the filters look at the items that finished resolving. */
+    private fun mutate(f: (List<GrabPackage>) -> List<GrabPackage>) {
+        _packages.update { GrabberPipeline.reconcile(f(it), pipelineConfig()) { ++idGen } }
+    }
+
+    private fun pipelineConfig() = PipelineConfig(
+        filters = c.settings.current.filters,
+        rules = c.settings.current.autoRules,
+        date = java.time.LocalDate.now().toString(),
+        categoryLabel = { cat -> str(categoryLabel(cat)) },
+    )
+
+    /** Extracts URLs from [text] and adds the new ones as a package. Returns the number of links added. */
+    fun addText(text: String, packageName: String?, mediaMode: MediaMode? = null, deepAnalysis: Boolean? = null): Int {
+        val urls = UrlExtractor.extract(text)
+        val known = _packages.value.flatMap { p -> p.items.map { it.url } }.toSet()
+        val fresh = urls.filter { it !in known }
+        if (fresh.isEmpty()) {
+            messages.tryEmit(str(if (urls.isEmpty()) R.string.grabber_no_links else R.string.grabber_all_known))
+            return 0
+        }
+        val st = c.settings.current
+        val override = when (mediaMode) {
+            null -> null
+            MediaMode.VIDEO -> MediaPreset.forHeight(st.mediaMaxHeight)
+            MediaMode.AUDIO -> MediaPreset.AUDIO_MP3
+            MediaMode.CUSTOM -> MediaPreset.CUSTOM
+        }
+        val items = fresh.map { u ->
+            GrabItem(
+                id = ++idGen, url = u, fileName = app.grappin.util.FileNames.fromUrl(u),
+                presetOverride = override, deepOverride = deepAnalysis,
+            )
+        }
+        val custom = packageName?.trim().orEmpty()
+        val name = custom.ifBlank { str(R.string.grabber_package_default, ++pkgCounter) }
+        mutate { it + GrabPackage(++idGen, name, items, userNamed = custom.isNotEmpty()) }
+        messages.tryEmit(str(R.string.grabber_added, items.size))
+        haptics.tryEmit(Haptic.ADD)
+        items.forEach { resolve(it) }
+        return items.size
+    }
+
+    private sealed interface PluginOutcome {
+        data object Handled : PluginOutcome
+        data class Fallback(val note: String?) : PluginOutcome
+    }
+
+    /** Resolves [item]; when it turns out to be a web page and deep analysis is on, expands it (see [analyzePage]). */
+    private fun resolve(item: GrabItem, allowDeep: Boolean = true, allowPlugin: Boolean = true) {
+        viewModelScope.launch {
+            val settings = c.settings.current
+            val deepOn = item.deepOverride ?: settings.deepAnalysis
+            var pluginNote: String? = null
+            val plugin = if (allowPlugin) PluginRegistry.find(item.url, settings.disabledPlugins) else null
+            if (plugin != null) {
+                when (val out = runPlugin(item, plugin, settings)) {
+                    PluginOutcome.Handled -> return@launch // handled by the module
+                    is PluginOutcome.Fallback -> pluginNote = out.note
+                }
+            }
+            val r = gate.withPermit { c.resolver.resolve(item.url, item.headers) }
+            val pageLike = r.online && PageAnalyzer.isPageLike(r.mimeType, item.url)
+            // Not a direct file: let the media module (yt-dlp) have a go before the generic page analysis.
+            if (allowPlugin && plugin == null && pageLike && settings.ytdlpOtherSites && deepOn) {
+                val generic = PluginRegistry.genericPageModule(settings.disabledPlugins)
+                if (generic != null) {
+                    when (val out = runPlugin(item, generic, settings)) {
+                        PluginOutcome.Handled -> return@launch
+                        is PluginOutcome.Fallback -> if (out.note != null) pluginNote = out.note
+                    }
+                }
+            }
+            val deep = allowDeep && deepOn && pageLike
+            updateItem(item.id) {
+                it.copy(
+                    fileName = r.fileName, size = r.size, mimeType = r.mimeType, resolving = deep,
+                    online = r.online, acceptRanges = r.acceptRanges, error = r.error,
+                    analyzing = deep, note = pluginNote, checksum = r.checksum ?: it.checksum,
+                    category = if (it.category == FileCategory.OTHER) FileCategory.classify(r.fileName, r.mimeType) else it.category,
+                )
+            }
+            if (deep) analyzePage(item, settings.crawlDepth)
+        }
+    }
+
+    /**
+     * Runs a site module on [item]. Returns [PluginOutcome.Handled] when the module handled the link (items added,
+     * or the link marked not downloadable); otherwise [PluginOutcome.Fallback] with the note to show while falling
+     * back to the generic path.
+     */
+    private suspend fun runPlugin(item: GrabItem, plugin: SitePlugin, settings: AppSettings): PluginOutcome {
+        updateItem(item.id) { it.copy(resolving = true, analyzing = true, note = null, error = null) }
+        _analyzing.update { it + 1 }
+        val ctx = PluginContext(c.client, settings.optionsOf(plugin.id), PluginStrings { id, args -> str(id, *args) }, c.ytdlp)
+        val result = try {
+            if (plugin.id == app.grappin.engine.plugins.YtDlpPlugin.ID) mediaGate.withPermit { plugin.resolve(item.url, ctx) }
+            else plugin.resolve(item.url, ctx)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            PluginResult.Failed(e.message ?: e.javaClass.simpleName)
+        } finally {
+            _analyzing.update { it - 1 }
+        }
+        when (result) {
+            is PluginResult.Unsupported -> {
+                updateItem(item.id) {
+                    it.copy(resolving = false, analyzing = false, online = false, downloadable = false, checked = false, note = result.reason, error = null)
+                }
+                return PluginOutcome.Handled
+            }
+            PluginResult.NotHandled -> return PluginOutcome.Fallback(null)
+            is PluginResult.Failed -> return PluginOutcome.Fallback(str(R.string.plugin_failed_fallback, plugin.displayName, result.error))
+            is PluginResult.Found -> {
+                if (result.items.isEmpty()) return PluginOutcome.Fallback(str(R.string.plugin_failed_fallback, plugin.displayName, str(R.string.grabber_no_files_on_page)))
+                val defaults = item.presetOverride ?: settings.defaultPreset
+                val newItems = result.items.map { f ->
+                    val isMedia = f.media != null
+                    val probe = f.downloadable && f.size < 0 && !isMedia
+                    GrabItem(
+                        id = ++idGen, url = f.url, fileName = f.fileName, size = f.size, category = f.category,
+                        resolving = probe, online = f.downloadable && (f.size >= 0 || isMedia), error = f.error, note = f.note,
+                        headers = f.headers, downloadable = f.downloadable, checked = f.downloadable,
+                        media = f.media, preset = defaults,
+                        source = if (result.items.size > 1) LinkSource.PLAYLIST else item.source,
+                        pageTitle = result.title.ifBlank { null },
+                    )
+                }
+                val origin = _packages.value.firstOrNull { p -> p.items.any { it.id == item.id } }
+                val name = if (origin?.userNamed == true) origin.name else result.title.ifBlank { plugin.displayName }
+                mutate { l ->
+                    l.map { p -> p.copy(items = p.items.filter { it.id != item.id }) }.filter { it.items.isNotEmpty() } +
+                        GrabPackage(++idGen, name, newItems, userNamed = origin?.userNamed == true)
+                }
+                messages.tryEmit(str(R.string.grabber_added, newItems.size))
+                result.note?.let { messages.tryEmit(it) }
+                newItems.filter { it.resolving }.forEach { probeItem(it) }
+                return PluginOutcome.Handled
+            }
+        }
+    }
+
+    /** Size / online check of a module-provided item; keeps the module's file name. */
+    private fun probeItem(item: GrabItem) {
+        viewModelScope.launch {
+            val r = gate.withPermit { c.resolver.resolve(item.url, item.headers) }
+            updateItem(item.id) {
+                it.copy(
+                    size = r.size, mimeType = r.mimeType, resolving = false, online = r.online,
+                    acceptRanges = r.acceptRanges, error = r.error, checksum = r.checksum ?: it.checksum,
+                )
+            }
+        }
+    }
+
+    private suspend fun analyzePage(item: GrabItem, depth: Int) {
+        _analyzing.update { it + 1 }
+        val result = try {
+            c.analyzer.analyze(item.url, depth)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } finally {
+            _analyzing.update { it - 1 }
+        }
+        val known = _packages.value.flatMap { p -> p.items.map { it.url } }.toSet()
+        val fresh = result?.items?.filter { it.url !in known && it.url != item.url }.orEmpty()
+        if (result == null || fresh.isEmpty()) {
+            // Nothing usable: keep the page itself, as before, with a note.
+            updateItem(item.id) { it.copy(resolving = false, analyzing = false, note = str(R.string.grabber_no_files_on_page)) }
+            return
+        }
+        val imageCount = fresh.count { it.category == FileCategory.IMAGE }
+        val newItems = fresh.map { f ->
+            GrabItem(
+                id = ++idGen, url = f.url, fileName = app.grappin.util.FileNames.fromUrl(f.url),
+                category = f.category,
+                checked = !(f.category == FileCategory.IMAGE && imageCount > 20),
+                source = LinkSource.PAGE, pageTitle = result.title,
+            )
+        }
+        val origin = _packages.value.firstOrNull { p -> p.items.any { it.id == item.id } }
+        val host = runCatching { java.net.URL(item.url).host }.getOrDefault("").ifBlank { item.url }
+        val name = if (origin?.userNamed == true) origin.name else (result.title ?: host)
+        mutate { l ->
+            l.map { p -> p.copy(items = p.items.filter { it.id != item.id }) }.filter { it.items.isNotEmpty() } +
+                GrabPackage(++idGen, name, newItems, userNamed = origin?.userNamed == true)
+        }
+        messages.tryEmit(str(R.string.grabber_added, newItems.size))
+        newItems.forEach { resolve(it, allowDeep = false, allowPlugin = false) }
+    }
+
+    fun setChecked(itemId: Long, checked: Boolean) = updateItem(itemId) { it.copy(checked = checked && it.downloadable) }
+
+    /** Checks / unchecks every item of the package whose category is in [categories] (all when empty). */
+    fun setCheckedMany(packageId: Long, categories: Set<FileCategory>, checked: Boolean) {
+        mutate { l ->
+            l.map { p ->
+                if (p.id != packageId) p
+                else p.copy(items = p.items.map { if (!it.filtered && (categories.isEmpty() || it.category in categories)) it.copy(checked = checked && it.downloadable) else it })
+            }
+        }
+    }
+
+    private fun updateItem(id: Long, f: (GrabItem) -> GrabItem) {
+        mutate { pkgs -> pkgs.map { p -> p.copy(items = p.items.map { if (it.id == id) f(it) else it }) } }
+    }
+
+    fun renamePackage(id: Long, name: String) {
+        if (name.isBlank()) return
+        mutate { l -> l.map { if (it.id == id) it.copy(name = name.trim()) else it } }
+    }
+
+    fun removeItem(id: Long) {
+        mutate { l -> l.map { p -> p.copy(items = p.items.filter { it.id != id }) }.filter { it.items.isNotEmpty() } }
+    }
+
+    fun removePackage(id: Long) { mutate { l -> l.filter { it.id != id } } }
+
+    /** Brings an item hidden by a filter back (the filters then leave it alone). */
+    fun restoreFiltered(itemId: Long) = updateItem(itemId) { it.copy(filtered = false, filteredBy = null, filterExempt = true, evaluated = false) }
+
+    fun restoreAllFiltered(packageId: Long) {
+        mutate { l -> l.map { p -> if (p.id != packageId) p else p.copy(items = p.items.map { if (it.filtered) it.copy(filtered = false, filteredBy = null, filterExempt = true, evaluated = false) else it }) } }
+    }
+
+    fun clearGrabber() { _packages.value = emptyList() }
+
+    fun retryResolve(id: Long) {
+        val item = _packages.value.flatMap { it.items }.firstOrNull { it.id == id } ?: return
+        updateItem(id) { it.copy(resolving = true, error = null, evaluated = false) }
+        resolve(item)
+    }
+
+    /** Moves the online links of a package (or of every package when [packageId] is null) to the download list. */
+    fun start(packageId: Long?, switchTab: Boolean = true, autoOnly: Boolean = false) {
+        val globalAuto = c.settings.current.autoStart
+        val targets = _packages.value.filter { packageId == null || it.id == packageId }
+        val started = ArrayList<Long>()
+        val entities = targets.flatMap { p ->
+            p.items.filter { isReady(it) && (!autoOnly || (it.autoStart ?: globalAuto)) }.map {
+                started += it.id
+                val ruleValues = { e: DownloadEntity ->
+                    e.copy(priority = it.priority?.rank ?: e.priority, folder = it.folder, archivePassword = it.archivePassword, autoExtract = it.autoExtract)
+                }
+                ruleValues(
+                    if (it.media != null) mediaEntity(p.name, it)
+                    else DownloadEntity(
+                        packageName = p.name, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
+                        totalBytes = it.size, acceptRanges = it.acceptRanges, headers = HeaderCodec.encode(it.headers),
+                        checksum = it.checksum,
+                    )
+                )
+            }
+        }
+        if (entities.isEmpty()) { messages.tryEmit(str(R.string.grabber_nothing_to_start)); return }
+        val startedIds = started.toSet()
+        viewModelScope.launch {
+            val dao = c.db.downloadDao()
+            val base = dao.maxPosition()
+            val pbase = dao.maxPackagePosition()
+            dao.insertPackages(entities.map { it.packageName }.distinct().mapIndexed { i, n -> PackageEntity(n, position = pbase + 1 + i) })
+            dao.insertAll(entities.mapIndexed { i, e -> e.copy(position = base + 1 + i) })
+            c.engine.kick()
+        }
+        haptics.tryEmit(Haptic.START)
+        if (!switchTab) messages.tryEmit(str(R.string.grabber_auto_started, entities.size))
+        mutate { l ->
+            l.map { p -> if (targets.any { it.id == p.id }) p.copy(items = p.items.filter { it.id !in startedIds }) else p }
+                .filter { it.items.isNotEmpty() }
+        }
+        if (switchTab) _tab.value = Tab.DOWNLOADS
+    }
+
+    /** A link that can be started now. */
+    private fun isReady(it: GrabItem) = it.checked && it.downloadable && it.online && !it.resolving && !it.filtered
+
+    private fun mediaEntity(pkg: String, it: GrabItem): DownloadEntity {
+        val opts = c.settings.current.defaultMediaOptions().copy(preset = it.preset, customFormat = it.customFormat.trim())
+        return DownloadEntity(
+            packageName = pkg, url = it.url, fileName = it.media?.title ?: it.fileName,
+            kind = DownloadKind.MEDIA, ytdlpOptions = MediaOptionsCodec.toJson(opts), thumbnailUrl = it.media?.thumbnail,
+        )
+    }
+
+    // ---- media choices (grabber)
+    fun setPreset(itemId: Long, preset: MediaPreset) = updateItem(itemId) { it.copy(preset = preset) }
+    fun setCustomFormat(itemId: Long, format: String) = updateItem(itemId) { it.copy(customFormat = format) }
+    fun setPresetAll(packageId: Long, preset: MediaPreset) {
+        mutate { l -> l.map { p -> if (p.id != packageId) p else p.copy(items = p.items.map { if (it.media != null) it.copy(preset = preset) else it }) } }
+    }
+
+    // ---- backup & restore
+    private val _import = MutableStateFlow<ImportState?>(null)
+    val importState: StateFlow<ImportState?> = _import.asStateFlow()
+    fun dismissImport() { _import.value = null }
+
+    /** Writes a backup to [uri] (chosen with the system file picker). */
+    fun exportBackup(uri: android.net.Uri, includePasswords: Boolean, includeQueue: Boolean) {
+        viewModelScope.launch {
+            val msg = try {
+                val queue = if (includeQueue) pendingQueue() else null
+                val data = BackupBuilder.build(
+                    c.settings.current, PluginRegistry.plugins.map { it.id }, includePasswords, queue,
+                    java.time.Instant.now().toString(), app.grappin.BuildConfig.VERSION_NAME,
+                )
+                val text = BackupCodec.export(data)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                        ?: throw java.io.IOException("no output")
+                }
+                str(R.string.backup_exported)
+            } catch (e: Exception) {
+                str(R.string.backup_export_failed, e.message ?: e.javaClass.simpleName)
+            }
+            messages.tryEmit(msg)
+        }
+    }
+
+    private suspend fun pendingQueue(): BackupQueue {
+        val dao = c.db.downloadDao()
+        val items = dao.getAll().filter { it.status != DownloadStatus.COMPLETED }.sortedWith(compareBy({ it.position }, { it.id }))
+        val names = items.map { it.packageName }.distinct()
+        val rows = dao.getPackages().associateBy { it.name }
+        return BackupQueue(
+            names.map { n -> rows[n].let { BackupPackage(n, it?.priority ?: 2, it?.folder, it?.comment, it?.password) } },
+            items.map {
+                BackupItem(
+                    it.packageName, it.url, it.fileName, it.mimeType, it.totalBytes, it.acceptRanges, it.headers,
+                    if (it.isMedia) "MEDIA" else null, it.ytdlpOptions, it.thumbnailUrl, it.priority, it.checksum, it.folder, it.autoExtract, it.archivePassword,
+                )
+            },
+        )
+    }
+
+    /** Reads and validates the file at [uri]; the result shows up in [importState]. */
+    fun readBackup(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val text = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { ins ->
+                        // Read at most the limit + 1 byte: a larger file is not a backup.
+                        val out = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(16 * 1024)
+                        while (out.size() <= MAX_BACKUP_BYTES) {
+                            val n = ins.read(chunk)
+                            if (n < 0) break
+                            out.write(chunk, 0, n)
+                        }
+                        if (out.size() > MAX_BACKUP_BYTES) null else out.toString(Charsets.UTF_8.name())
+                    } ?: ""
+                }
+            } catch (e: Exception) {
+                _import.value = ImportState.Failed(str(R.string.backup_err_read)); return@launch
+            }
+            if (text == null) { _import.value = ImportState.Failed(str(R.string.backup_err_too_large)); return@launch }
+            _import.value = when (val r = BackupCodec.parse(text)) {
+                is BackupParse.Ok -> ImportState.Preview(r.data)
+                is BackupParse.Invalid -> ImportState.Failed(backupErrorText(r))
+            }
+        }
+    }
+
+    private fun backupErrorText(r: BackupParse.Invalid): String = when (r.error) {
+        BackupError.NOT_JSON -> str(R.string.backup_err_not_json)
+        BackupError.WRONG_FORMAT -> str(R.string.backup_err_wrong_format)
+        BackupError.BAD_VERSION -> str(R.string.backup_err_bad_version)
+        BackupError.NEWER_VERSION -> str(R.string.backup_err_newer, r.detail.orEmpty())
+        BackupError.BAD_SECTION -> str(R.string.backup_err_section, r.detail.orEmpty())
+        BackupError.EMPTY -> str(R.string.backup_err_empty)
+    }
+
+    /** Applies the file shown in the import dialog. Imported queue items are added paused. */
+    fun confirmImport(mode: RestoreMode) {
+        val data = (_import.value as? ImportState.Preview)?.data ?: return
+        _import.value = null
+        viewModelScope.launch {
+            c.settings.update { BackupApply.settings(it, data, mode) }
+            var added = 0
+            data.queue?.let { q ->
+                val dao = c.db.downloadDao()
+                val existing = dao.getAll().filter { it.status != DownloadStatus.COMPLETED }.map { ExistingPending(it.id, it.url) }
+                val plan = BackupApply.planQueue(existing, q, mode)
+                plan.removeIds.forEach { c.engine.delete(it, false) }
+                if (plan.add.isNotEmpty()) {
+                    val pbase = dao.maxPackagePosition()
+                    val base = dao.maxPosition()
+                    val byName = q.packages.associateBy { it.name }
+                    dao.insertPackages(plan.add.map { it.packageName }.distinct().mapIndexed { i, n ->
+                        val p = byName[n]
+                        PackageEntity(n, p?.priority ?: 2, pbase + 1 + i, p?.folder, p?.password, p?.comment)
+                    })
+                    dao.insertAll(plan.add.mapIndexed { i, it ->
+                        DownloadEntity(
+                            packageName = it.packageName, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
+                            totalBytes = it.totalBytes, acceptRanges = it.acceptRanges, status = DownloadStatus.PAUSED,
+                            headers = it.headers, kind = if (it.kind == "MEDIA") DownloadKind.MEDIA else null,
+                            ytdlpOptions = it.ytdlpOptions, thumbnailUrl = it.thumbnailUrl, priority = it.priority, position = base + 1 + i,
+                            checksum = it.checksum, folder = it.folder, autoExtract = it.autoExtract, archivePassword = it.archivePassword,
+                        )
+                    })
+                    added = plan.add.size
+                }
+            }
+            messages.tryEmit(str(R.string.backup_imported))
+            if (added > 0) messages.tryEmit(str(R.string.backup_queue_added, added))
+        }
+    }
+
+    // ---- yt-dlp
+    fun updateYtDlp() = c.ytdlp.updateNow()
+
+    // ---- downloads
+    fun pause(id: Long) = c.engine.pause(id)
+    fun resume(id: Long) = c.engine.resume(id)
+    fun cancel(id: Long) = c.engine.cancel(id)
+    fun retry(id: Long) = c.engine.retry(id)
+    fun delete(id: Long, deleteFile: Boolean) = c.engine.delete(id, deleteFile)
+    fun startAll() = c.engine.startAll()
+    fun stopAll() = c.engine.stopAll()
+    fun clearCompleted() = c.engine.clearCompleted()
+    fun setPriority(id: Long, p: Priority) = c.engine.setPriority(id, p)
+    fun setPackagePriority(name: String, p: Priority) = c.engine.setPackagePriority(name, p)
+    fun moveFile(id: Long, toTop: Boolean) = c.engine.moveFile(id, toTop)
+    fun movePackage(name: String, toTop: Boolean) = c.engine.movePackage(name, toTop)
+    fun reorderFiles(ids: List<Long>) = c.engine.reorderFiles(ids)
+    fun reorderPackages(names: List<String>) = c.engine.reorderPackages(names)
+    fun savePackageSettings(name: String, folder: String?, password: String?, comment: String?) =
+        c.engine.savePackageSettings(name, folder, password, comment)
+    fun setChecksum(id: Long, input: String): Boolean = c.engine.setChecksum(id, input)
+    fun answerConflict(choice: ConflictChoice) = c.engine.answerConflict(choice)
+
+    fun setPluginEnabled(id: String, enabled: Boolean) =
+        updateSettings { it.copy(disabledPlugins = if (enabled) it.disabledPlugins - id else it.disabledPlugins + id) }
+
+    fun setPluginOption(pluginId: String, key: String, value: String) =
+        updateSettings { it.copy(pluginOptions = it.pluginOptions + ("$pluginId.$key" to value.trim())) }
+
+    fun updateSettings(f: (AppSettings) -> AppSettings) = c.settings.update(f)
+
+    private companion object { const val MAX_BACKUP_BYTES = 8 * 1024 * 1024 }
+
+    private fun str(id: Int, vararg a: Any) = getApplication<Application>().getString(id, *a)
+}

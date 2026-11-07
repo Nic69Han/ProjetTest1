@@ -1,0 +1,9 @@
+{"id": "dQw4w9WgXcQ", "title": "Rick Astley - Never Gonna Give You Up (Official Music Video)", "fulltitle": "Rick Astley - Never Gonna Give You Up (Official Music Video)", "thumbnail": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/maxresdefault.webp", "thumbnails": [{"url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", "preference": -10, "id": "0"}, {"url": "https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/maxresdefault.webp", "preference": 0, "id": "1"}], "description": null, "uploader": "Rick Astley", "uploader_id": "@RickAstleyYT", "channel": "Rick Astley", "duration": 213, "view_count": 1500000000, "webpage_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "original_url": "https://youtu.be/dQw4w9WgXcQ", "extractor": "youtube", "extractor_key": "Youtube", "_type": "video",
+ "formats": [
+  {"format_id": "sb0", "format_note": "storyboard", "ext": "mhtml", "protocol": "mhtml", "width": 48, "height": 27, "vcodec": "none", "acodec": "none"},
+  {"format_id": "139", "format_note": "Low, m4a_dash", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.5", "abr": 48.8, "filesize": 1289431, "height": null, "width": null},
+  {"format_id": "251", "format_note": "medium, webm_dash", "ext": "webm", "vcodec": "none", "acodec": "opus", "abr": 130.5, "filesize_approx": 3500000},
+  {"format_id": "18", "format_note": "360p", "ext": "mp4", "vcodec": "avc1.42001E", "acodec": "mp4a.40.2", "width": 640, "height": 360, "fps": 25, "filesize": 9100000},
+  {"format_id": "247", "format_note": "720p", "ext": "webm", "vcodec": "vp9", "acodec": "none", "width": 1280, "height": 720, "fps": 25, "filesize": 5200000},
+  {"format_id": "313", "format_note": "2160p", "ext": "webm", "vcodec": "vp9", "acodec": "none", "width": 3840, "height": 2160, "fps": 25.0}
+ ]}

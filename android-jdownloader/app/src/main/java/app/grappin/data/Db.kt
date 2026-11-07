@@ -1,0 +1,288 @@
+package app.grappin.data
+
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.flow.Flow
+
+enum class DownloadStatus { QUEUED, DOWNLOADING, FINISHING, PAUSED, COMPLETED, FAILED, CANCELED }
+
+/** FILE = direct HTTP download (also stored as null for rows created before DB v3); MEDIA = yt-dlp download. */
+enum class DownloadKind { FILE, MEDIA }
+
+@Entity(tableName = "downloads")
+data class DownloadEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val packageName: String,
+    val url: String,
+    val fileName: String,
+    val mimeType: String? = null,
+    val totalBytes: Long = -1,
+    val downloadedBytes: Long = 0,
+    val acceptRanges: Boolean = false,
+    /** Number of chunks the current partial file is split in (0 = not started). */
+    val chunkCount: Int = 0,
+    /** Comma separated bytes already downloaded per chunk. */
+    val chunkProgress: String = "",
+    val status: DownloadStatus = DownloadStatus.QUEUED,
+    val error: String? = null,
+    val savedUri: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Extra request headers required by the source (site module), as "Name: value" lines. */
+    val headers: String? = null,
+    /** Null for rows created before v3 (= [DownloadKind.FILE]). */
+    val kind: DownloadKind? = null,
+    /** MEDIA only: persisted yt-dlp options as JSON (see MediaOptionsCodec). */
+    val ytdlpOptions: String? = null,
+    /** MEDIA only: cover image shown in the download list. */
+    val thumbnailUrl: String? = null,
+    /** v4: 0 = highest ... 3 = low (see util.Priority). */
+    @ColumnInfo(defaultValue = "2") val priority: Int = 2,
+    /** v4: manual queue order, lower first. */
+    @ColumnInfo(defaultValue = "0") val position: Long = 0,
+    /** v4: expected hash as "algo:hex" (user, page or checksum file). */
+    val checksum: String? = null,
+    /** v4: null = not checked, "VERIFIED" or "MISMATCH". */
+    val integrity: String? = null,
+    /** v4: when the download finished (epoch millis). */
+    val completedAt: Long? = null,
+    /** v5: destination sub-folder set by an automatic rule; overrides the package's folder. */
+    val folder: String? = null,
+    /** v5: archive password set by an automatic rule, tried before the package's. */
+    val archivePassword: String? = null,
+    /** v5: null = follow the global setting, true / false = forced by an automatic rule. */
+    val autoExtract: Boolean? = null,
+) {
+    val isMedia: Boolean get() = kind == DownloadKind.MEDIA
+}
+
+/** v4: per-package settings and order. A package is identified by its name (as in [DownloadEntity.packageName]). */
+@Entity(tableName = "packages")
+data class PackageEntity(
+    @PrimaryKey val name: String,
+    @ColumnInfo(defaultValue = "2") val priority: Int = 2,
+    @ColumnInfo(defaultValue = "0") val position: Long = 0,
+    /** Destination sub-folder under Downloads/Grappin; null = the package name. */
+    val folder: String? = null,
+    /** Archive password for this package. */
+    val password: String? = null,
+    val comment: String? = null,
+)
+
+/**
+ * v5: daily download statistics, one row per day and host. The row with host "" only carries the seconds in which
+ * something was downloading (for the average speed). Counters are only ever incremented.
+ */
+@Entity(tableName = "daily_stats", primaryKeys = ["day", "host"])
+data class DayStatEntity(
+    val day: String,
+    val host: String,
+    @ColumnInfo(defaultValue = "0") val bytes: Long = 0,
+    @ColumnInfo(defaultValue = "0") val completed: Int = 0,
+    @ColumnInfo(defaultValue = "0") val failed: Int = 0,
+    @ColumnInfo(defaultValue = "0") val activeSeconds: Long = 0,
+)
+
+@Dao
+interface StatsDao {
+    @Query("SELECT * FROM daily_stats")
+    fun observeAll(): Flow<List<DayStatEntity>>
+
+    @Query("INSERT OR IGNORE INTO daily_stats (day, host) VALUES (:day, :host)")
+    suspend fun ensureRow(day: String, host: String)
+
+    @Query("UPDATE daily_stats SET bytes = bytes + :bytes, completed = completed + :completed, failed = failed + :failed, activeSeconds = activeSeconds + :seconds WHERE day = :day AND host = :host")
+    suspend fun addTo(day: String, host: String, bytes: Long, completed: Int, failed: Int, seconds: Long)
+}
+
+object Integrity {
+    const val VERIFIED = "VERIFIED"
+    const val MISMATCH = "MISMATCH"
+}
+
+class Converters {
+    @TypeConverter fun fromStatus(s: DownloadStatus): String = s.name
+    @TypeConverter fun toStatus(s: String): DownloadStatus = DownloadStatus.valueOf(s)
+    @TypeConverter fun fromKind(k: DownloadKind?): String? = k?.name
+    @TypeConverter fun toKind(s: String?): DownloadKind? = s?.let { v -> DownloadKind.entries.firstOrNull { it.name == v } }
+}
+
+@Dao
+interface DownloadDao {
+    @Query("SELECT * FROM downloads ORDER BY id ASC")
+    fun observeAll(): Flow<List<DownloadEntity>>
+
+    @Query("SELECT * FROM downloads WHERE id = :id")
+    suspend fun get(id: Long): DownloadEntity?
+
+    @Query("SELECT * FROM downloads")
+    suspend fun getAll(): List<DownloadEntity>
+
+    @Query("SELECT * FROM downloads WHERE status = :status ORDER BY id ASC")
+    suspend fun byStatus(status: DownloadStatus): List<DownloadEntity>
+
+    @Insert
+    suspend fun insertAll(items: List<DownloadEntity>): List<Long>
+
+    @Query("DELETE FROM downloads WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM downloads WHERE status = 'COMPLETED'")
+    suspend fun deleteCompleted()
+
+    // ---- v4: packages, priority, order, integrity
+    @Query("SELECT * FROM packages ORDER BY position ASC, name ASC")
+    fun observePackages(): Flow<List<PackageEntity>>
+
+    @Query("SELECT * FROM packages")
+    suspend fun getPackages(): List<PackageEntity>
+
+    @Query("SELECT * FROM packages WHERE name = :name")
+    suspend fun getPackage(name: String): PackageEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPackages(list: List<PackageEntity>)
+
+    @Query("SELECT COALESCE(MAX(position), 0) FROM downloads")
+    suspend fun maxPosition(): Long
+
+    @Query("SELECT COALESCE(MAX(position), 0) FROM packages")
+    suspend fun maxPackagePosition(): Long
+
+    @Query("UPDATE packages SET folder = :folder, password = :password, comment = :comment WHERE name = :name")
+    suspend fun setPackageSettings(name: String, folder: String?, password: String?, comment: String?)
+
+    @Query("UPDATE packages SET priority = :priority WHERE name = :name")
+    suspend fun setPackagePriority(name: String, priority: Int)
+
+    @Query("UPDATE packages SET position = :position WHERE name = :name")
+    suspend fun setPackagePosition(name: String, position: Long)
+
+    @Query("DELETE FROM packages WHERE name NOT IN (SELECT DISTINCT packageName FROM downloads)")
+    suspend fun deleteOrphanPackages()
+
+    @Query("UPDATE downloads SET priority = :priority WHERE id = :id")
+    suspend fun setPriority(id: Long, priority: Int)
+
+    @Query("UPDATE downloads SET position = :position WHERE id = :id")
+    suspend fun setPosition(id: Long, position: Long)
+
+    @Query("UPDATE downloads SET checksum = :checksum, integrity = :integrity WHERE id = :id")
+    suspend fun setChecksum(id: Long, checksum: String?, integrity: String?)
+
+    @Query("UPDATE downloads SET integrity = :integrity WHERE id = :id")
+    suspend fun setIntegrity(id: Long, integrity: String?)
+
+    @Query("UPDATE downloads SET error = :note WHERE id = :id")
+    suspend fun setNote(id: Long, note: String?)
+
+    @Query("UPDATE downloads SET savedUri = NULL, error = :note WHERE id = :id")
+    suspend fun clearSaved(id: Long, note: String?)
+
+    @Query("SELECT * FROM downloads WHERE packageName = :pkg")
+    suspend fun byPackage(pkg: String): List<DownloadEntity>
+
+    @Query("UPDATE downloads SET status = :status, error = :error WHERE id = :id")
+    suspend fun setStatus(id: Long, status: DownloadStatus, error: String?)
+
+    @Query("UPDATE downloads SET downloadedBytes = :bytes, chunkProgress = :chunks WHERE id = :id")
+    suspend fun setProgress(id: Long, bytes: Long, chunks: String)
+
+    @Query("UPDATE downloads SET chunkCount = :count WHERE id = :id")
+    suspend fun setChunkCount(id: Long, count: Int)
+
+    @Query("UPDATE downloads SET totalBytes = :total WHERE id = :id")
+    suspend fun setTotal(id: Long, total: Long)
+
+    /** Called when the server turned out not to honour Range requests. */
+    @Query("UPDATE downloads SET acceptRanges = 0, downloadedBytes = 0, chunkProgress = '', chunkCount = 0 WHERE id = :id")
+    suspend fun disableRanges(id: Long)
+
+    @Query("UPDATE downloads SET downloadedBytes = 0, chunkProgress = '', chunkCount = 0 WHERE id = :id")
+    suspend fun resetProgress(id: Long)
+
+    @Query("UPDATE downloads SET status = 'COMPLETED', error = :note, downloadedBytes = :size, totalBytes = :size, savedUri = :uri, completedAt = :now, fileName = :name WHERE id = :id")
+    suspend fun markCompleted(id: Long, size: Long, uri: String, note: String?, name: String, now: Long = System.currentTimeMillis())
+
+    @Query("UPDATE downloads SET fileName = :name WHERE id = :id")
+    suspend fun setFileName(id: Long, name: String)
+
+    @Query("UPDATE downloads SET downloadedBytes = :bytes, totalBytes = :total WHERE id = :id")
+    suspend fun setMediaProgress(id: Long, bytes: Long, total: Long)
+
+    @Query("UPDATE downloads SET status = :to, error = NULL WHERE status IN (:from)")
+    suspend fun moveStatuses(from: List<DownloadStatus>, to: DownloadStatus)
+}
+
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class], version = 5, exportSchema = false)
+@TypeConverters(Converters::class)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun downloadDao(): DownloadDao
+    abstract fun statsDao(): StatsDao
+}
+
+/** v1 -> v2: per-download extra request headers (nullable, existing rows keep working untouched). */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE downloads ADD COLUMN headers TEXT")
+    }
+}
+
+/** v2 -> v3: yt-dlp media downloads. Three nullable columns; existing rows are untouched (kind NULL = FILE). */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE downloads ADD COLUMN kind TEXT")
+        db.execSQL("ALTER TABLE downloads ADD COLUMN ytdlpOptions TEXT")
+        db.execSQL("ALTER TABLE downloads ADD COLUMN thumbnailUrl TEXT")
+    }
+}
+
+/**
+ * v3 -> v4: priorities, manual order, per-package settings, integrity. Only adds columns / a table; no data is touched.
+ * Kept as plain SQL so a JVM test can run it against a v3-shaped database.
+ */
+val MIGRATION_3_4_SQL: List<String> = listOf(
+    "ALTER TABLE downloads ADD COLUMN priority INTEGER NOT NULL DEFAULT 2",
+    "ALTER TABLE downloads ADD COLUMN position INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE downloads ADD COLUMN checksum TEXT",
+    "ALTER TABLE downloads ADD COLUMN integrity TEXT",
+    "ALTER TABLE downloads ADD COLUMN completedAt INTEGER",
+    "CREATE TABLE IF NOT EXISTS packages (name TEXT NOT NULL, priority INTEGER NOT NULL DEFAULT 2, position INTEGER NOT NULL DEFAULT 0, folder TEXT, password TEXT, comment TEXT, PRIMARY KEY(name))",
+    // Keep the existing order: files by id, packages by their first file.
+    "UPDATE downloads SET position = id",
+    "INSERT OR IGNORE INTO packages (name, position) SELECT packageName, MIN(id) FROM downloads GROUP BY packageName",
+)
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_3_4_SQL.forEach { db.execSQL(it) }
+    }
+}
+
+/**
+ * v4 -> v5: per-download values set by automatic rules (destination sub-folder, archive password, auto-extract: three
+ * nullable columns) and the new daily statistics table; no existing data is touched. Plain SQL so a JVM test can run it against a v4-shaped database.
+ */
+val MIGRATION_4_5_SQL: List<String> = listOf(
+    "ALTER TABLE downloads ADD COLUMN folder TEXT",
+    "ALTER TABLE downloads ADD COLUMN archivePassword TEXT",
+    "ALTER TABLE downloads ADD COLUMN autoExtract INTEGER",
+    // Daily statistics start empty: nothing is derived from existing rows.
+    "CREATE TABLE IF NOT EXISTS daily_stats (day TEXT NOT NULL, host TEXT NOT NULL, bytes INTEGER NOT NULL DEFAULT 0, completed INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0, activeSeconds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, host))",
+)
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_4_5_SQL.forEach { db.execSQL(it) }
+    }
+}

@@ -1,0 +1,8 @@
+{"id": "PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG", "title": "Classic Hits", "_type": "playlist", "uploader": "Some Channel", "webpage_url": "https://www.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG", "extractor_key": "YoutubeTab",
+ "entries": [
+  {"_type": "url", "ie_key": "Youtube", "id": "aaaaaaaaaaa", "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa", "title": "First song", "duration": 185.0, "uploader": "Artist A", "thumbnails": [{"url": "https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg", "height": 188, "width": 336}, {"url": "https://i.ytimg.com/vi/aaaaaaaaaaa/hq720.jpg", "height": 404, "width": 720}]},
+  null,
+  {"_type": "url", "ie_key": "Youtube", "id": "bbbbbbbbbbb", "url": "https://www.youtube.com/watch?v=bbbbbbbbbbb", "title": "Second song", "duration": null, "uploader": null, "channel": "Artist B", "thumbnails": null},
+  {"_type": "url", "ie_key": "YoutubeTab", "id": "UCnested", "url": "https://www.youtube.com/channel/UCnested", "title": "A nested channel"},
+  {"_type": "url", "ie_key": "Youtube", "id": "ccc", "url": "ccc", "title": "relative url is dropped"}
+ ]}

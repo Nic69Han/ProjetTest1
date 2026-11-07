@@ -1,0 +1,472 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Grappin</string>
+    <string name="tab_grabber">Liens</string>
+    <string name="tab_downloads">Téléchargements</string>
+    <string name="tab_settings">Réglages</string>
+
+    <string name="grabber_hint">Collez des liens ou un texte contenant des liens</string>
+    <string name="grabber_package_name_hint">Nom du paquet (facultatif)</string>
+    <string name="grabber_add">Ajouter les liens</string>
+    <string name="grabber_paste_clipboard">Coller le presse-papiers</string>
+    <string name="grabber_clipboard_empty">Le presse-papiers est vide</string>
+    <string name="grabber_no_links">Aucun lien trouvé dans ce texte</string>
+    <string name="grabber_all_known">Ces liens sont déjà dans la liste</string>
+    <string name="grabber_added">%1$d lien(s) ajouté(s)</string>
+    <string name="grabber_empty">Aucun lien pour l\'instant. Touchez + pour ajouter des liens, copiez un lien et utilisez la bannière qui apparaît, ou partagez un lien vers cette application depuis votre navigateur.</string>
+    <string name="grabber_start_package">Démarrer le paquet</string>
+    <string name="grabber_start_all">Démarrer tous les paquets</string>
+    <string name="grabber_nothing_to_start">Aucun lien en ligne à démarrer</string>
+    <string name="grabber_clear">Vider la liste</string>
+    <string name="grabber_rename_package">Renommer le paquet</string>
+    <string name="grabber_package_default">Paquet %1$d</string>
+    <string name="grabber_package_summary">%1$d fichier(s) · %2$s</string>
+    <string name="grabber_resolving">Vérification du lien…</string>
+    <string name="grabber_offline">Hors ligne</string>
+    <string name="grabber_unknown_size">Taille inconnue</string>
+
+    <string name="dl_empty">Aucun téléchargement. Ajoutez des liens dans l\'onglet Liens puis démarrez-les.</string>
+    <string name="dl_start_all">Tout démarrer</string>
+    <string name="dl_stop_all">Tout arrêter</string>
+    <string name="dl_clear_completed">Effacer les terminés</string>
+    <string name="dl_summary">%1$d actif(s) · %2$d au total · %3$s</string>
+    <string name="dl_waiting_network">En attente d\'un réseau autorisé (Wi‑Fi uniquement)…</string>
+    <string name="dl_chunks">%1$d segments</string>
+    <string name="dl_delete_title">Retirer le téléchargement ?</string>
+    <string name="dl_delete_file">Supprimer aussi le fichier téléchargé</string>
+    <string name="dl_open_failed">Aucune application ne peut ouvrir ce fichier</string>
+
+    <string name="status_queued">En attente</string>
+    <string name="status_downloading">Téléchargement</string>
+    <string name="status_finishing">Enregistrement…</string>
+    <string name="status_paused">En pause</string>
+    <string name="status_completed">Terminé</string>
+    <string name="status_failed">Échec</string>
+    <string name="status_canceled">Annulé</string>
+
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Reprendre</string>
+    <string name="action_cancel">Annuler le téléchargement</string>
+    <string name="action_retry">Réessayer</string>
+    <string name="action_delete">Supprimer</string>
+    <string name="action_open">Ouvrir</string>
+    <string name="action_share">Partager</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Annuler</string>
+
+    <string name="settings_max_parallel">Téléchargements simultanés max : %1$d</string>
+    <string name="settings_chunks">Segments par téléchargement : %1$d</string>
+    <string name="settings_chunks_desc">Utilisé uniquement si le serveur accepte les requêtes par plage.</string>
+    <string name="settings_wifi_only">Wi‑Fi uniquement</string>
+    <string name="settings_wifi_only_desc">Met les téléchargements en attente hors Wi‑Fi ou Ethernet.</string>
+    <string name="settings_speed_limit">Limite de vitesse (Ko/s, 0 = illimitée)</string>
+    <string name="settings_auto_extract">Extraire automatiquement les archives</string>
+    <string name="settings_auto_extract_desc">Les fichiers ZIP, 7z et RAR sont extraits dans un dossier à côté de l\'archive une fois téléchargés. Les archives en plusieurs parties (.part1.rar, .r00, .7z.001, .zip.001) sont extraites quand toutes les parties sont terminées.</string>
+
+    <string name="notif_channel">Téléchargements</string>
+    <string name="notif_text">%1$d actif(s), %2$d en attente · %3$s</string>
+    <string name="notif_waiting">En attente du Wi‑Fi…</string>
+    <string name="notif_stop_all">Tout arrêter</string>
+
+    <string name="grabber_analyzing">Analyse de la page…</string>
+    <string name="grabber_no_files_on_page">Aucun fichier trouvé sur la page</string>
+    <string name="grabber_select_all">Tout</string>
+    <string name="grabber_select_none">Aucun</string>
+    <string name="grabber_selected_count">%1$d sélectionné(s)</string>
+    <string name="cat_video">Vidéo</string>
+    <string name="cat_audio">Audio</string>
+    <string name="cat_image">Images</string>
+    <string name="cat_archive">Archives</string>
+    <string name="cat_document">Documents</string>
+    <string name="cat_other">Autre</string>
+    <string name="settings_deep_analysis">Analyse approfondie des pages</string>
+    <string name="settings_deep_analysis_desc">Quand un lien pointe vers une page web, recherche les fichiers qu\'elle contient (vidéos, audio, images, archives, documents).</string>
+    <string name="settings_crawl_depth">Profondeur d\'exploration : %1$d</string>
+    <string name="settings_crawl_depth_desc">0 = uniquement la page collée. 1–2 = analyse aussi les pages liées du même site (50 pages max).</string>
+    <string name="settings_site_modules">Modules par site</string>
+    <string name="settings_site_modules_desc">Des modules propres à un site résolvent ses liens avant l\'analyse générique.</string>
+    <string name="grabber_not_downloadable">Non téléchargeable</string>
+    <string name="plugin_failed_fallback">Le module %1$s a échoué (%2$s) ; analyse générique utilisée.</string>
+    <string name="plugin_soundcloud_desc">Titres, sets et pages de titres. Uniquement les téléchargements activés par l\'artiste.</string>
+    <string name="plugin_soundcloud_client_id">Client ID SoundCloud (facultatif)</string>
+    <string name="plugin_soundcloud_client_id_hint">Laissez vide pour une détection automatique.</string>
+    <string name="plugin_soundcloud_not_downloadable">L\'artiste n\'a pas activé le téléchargement pour ce titre</string>
+    <string name="plugin_soundcloud_page_unsupported">Ce type de page SoundCloud n\'est pas pris en charge. Utilisez un lien de titre, de set ou de page de titres.</string>
+    <string name="plugin_soundcloud_no_client_id">Impossible de détecter un client ID SoundCloud. Vous pouvez en saisir un dans les réglages du module.</string>
+    <string name="plugin_soundcloud_client_rejected">SoundCloud a refusé le client ID saisi dans les réglages du module.</string>
+    <string name="plugin_soundcloud_http">SoundCloud a répondu HTTP %1$d</string>
+    <string name="plugin_soundcloud_download_failed">Lien de téléchargement indisponible (HTTP %1$d)</string>
+    <string name="plugin_soundcloud_empty">Aucun titre trouvé</string>
+    <string name="plugin_soundcloud_truncated">Seuls les %1$d premiers titres ont été chargés.</string>
+    <string name="plugin_soundcloud_token">Jeton OAuth SoundCloud (facultatif)</string>
+    <string name="plugin_soundcloud_token_hint">Le jeton de votre propre compte. SoundCloud exige en général un compte connecté pour récupérer le fichier original.</string>
+    <string name="plugin_soundcloud_login_required">SoundCloud exige un compte connecté pour télécharger ce titre. Renseignez votre jeton OAuth dans les réglages du module.</string>
+    <string name="plugin_soundcloud_token_rejected">SoundCloud a refusé le jeton OAuth (ou ce téléchargement est restreint).</string>
+
+    <!-- Médias -->
+    <string name="plugin_ytdlp_desc">YouTube, SoundCloud et de nombreux autres sites. Vous êtes responsable du respect des conditions de chaque site et du droit d\'auteur.</string>
+    <string name="ytdlp_unavailable">Les téléchargements de médias ne sont pas disponibles sur cet appareil</string>
+    <string name="ytdlp_empty_playlist">Aucun média trouvé dans cette playlist</string>
+    <string name="ytdlp_playlist_truncated">Seules les %1$d premières entrées de la playlist ont été chargées.</string>
+    <string name="ytdlp_init_failed">Impossible de préparer les téléchargements de médias : %1$s</string>
+    <string name="ytdlp_initializing">Préparation des téléchargements de médias (le premier démarrage peut prendre quelques secondes)…</string>
+    <string name="ytdlp_version">Version : %1$s</string>
+    <string name="ytdlp_version_unknown">inconnue</string>
+    <string name="ytdlp_update">Mettre à jour maintenant</string>
+    <string name="ytdlp_updating">Mise à jour…</string>
+    <string name="ytdlp_updated">Mis à jour : %1$s</string>
+    <string name="ytdlp_up_to_date">Déjà à jour</string>
+    <string name="ytdlp_update_failed">Échec de la mise à jour : %1$s</string>
+
+    <string name="preset_best_video">Meilleure vidéo+audio (mp4)</string>
+    <string name="preset_res">Vidéo jusqu\'à %1$dp (mp4)</string>
+    <string name="preset_mp3">Meilleur audio → mp3</string>
+    <string name="preset_m4a">Meilleur audio → m4a</string>
+    <string name="preset_original">Meilleur audio (original / opus)</string>
+    <string name="preset_custom">Format personnalisé</string>
+    <string name="media_format_for_all">Format pour tous :</string>
+    <string name="media_choose">Choisir…</string>
+    <string name="media_custom_hint">Code de format (-f)</string>
+    <string name="media_custom_desc">Par exemple : bv*[height&lt;=720]+ba/b. Vide = meilleure vidéo+audio.</string>
+    <string name="phase_preparing">Préparation…</string>
+    <string name="phase_merging">Fusion des flux…</string>
+    <string name="phase_converting">Conversion…</string>
+    <string name="phase_embedding">Intégration des métadonnées…</string>
+    <string name="phase_sponsorblock">Suppression des segments…</string>
+    <string name="dl_media_extra_files">+%1$d fichier(s) supplémentaire(s) (sous-titres)</string>
+
+    <string name="settings_media">Médias</string>
+    <string name="settings_media_desc">Valeurs par défaut des téléchargements de médias. Chaque élément peut utiliser un autre format dans l\'onglet Liens.</string>
+    <string name="settings_ytdlp_other">Chercher des médias sur les autres sites</string>
+    <string name="settings_ytdlp_other_desc">Quand un lien est une page web (et non un fichier direct), les vidéos et audios sont cherchés en premier ; s\'il n\'y en a pas, l\'analyse de page habituelle s\'exécute.</string>
+    <string name="settings_media_mode">Mode média par défaut</string>
+    <string name="settings_media_audio_format">Format audio par défaut</string>
+    <string name="settings_media_max_res">Résolution maximale</string>
+    <string name="settings_media_best">Maximale</string>
+    <string name="settings_media_embed">Intégrer métadonnées et miniature</string>
+    <string name="settings_media_embed_desc">Les tags (et la pochette pour mp4, mp3 et m4a) sont écrits dans le fichier.</string>
+    <string name="settings_media_subs">Télécharger les sous-titres</string>
+    <string name="settings_media_subs_desc">Intégrés aux fichiers vidéo ; enregistrés à part pour l\'audio.</string>
+    <string name="settings_media_sub_langs">Langues des sous-titres</string>
+    <string name="settings_media_sub_langs_hint">Codes séparés par des virgules, ex. en,fr</string>
+    <string name="settings_media_sponsorblock">SponsorBlock : supprimer des segments</string>
+    <string name="settings_media_sponsorblock_desc">Coupe les segments de sponsor, d\'autopromotion et de rappel d\'interaction (YouTube). Demande du temps de ré-encodage.</string>
+    <string name="settings_media_aria2c">Utiliser aria2c</string>
+    <string name="settings_media_aria2c_desc">Utilise plusieurs connexions par téléchargement de média. Expérimental.</string>
+    <string name="settings_ytdlp">Prise en charge des sites</string>
+    <string name="settings_ytdlp_auto">Mettre à jour automatiquement (1er lancement, puis quotidien)</string>
+    <string name="settings_ytdlp_auto_desc">Télécharge la dernière prise en charge des sites au premier lancement puis au plus une fois par jour (respecte « Wi‑Fi uniquement »). Les sites changent souvent ; la mise à jour corrige la plupart des erreurs.</string>
+    <string name="settings_about">À propos</string>
+    <string name="settings_about_desc">Grappin est un logiciel libre sous licence %1$s. Il embarque des composants GPL (youtubedl-android). L\'extraction des archives RAR utilise Junrar, distribué sous licence UnRAR : gratuite, limitée à l\'extraction (elle interdit de s\'en servir pour recréer le format de compression RAR). Cette licence n\'est pas une licence libre et n\'est pas compatible avec la GPL ; ce composant est donc mentionné à part ici.</string>
+    <string name="settings_legal_notice">Vous êtes responsable du respect des conditions des sites depuis lesquels vous téléchargez et du droit d\'auteur applicable.</string>
+    <string name="settings_licenses">Licences open source</string>
+    <string name="settings_licenses_intro">Grappin est distribué sous %1$s. Composants utilisés :</string>
+
+    <!-- Nouveau style / onglet Liens -->
+    <string name="links_subtitle">%1$d fichier(s) trouvé(s) · %2$d paquet(s)</string>
+    <string name="links_subtitle_empty">Rien pour l\'instant</string>
+    <string name="clip_title">Lien dans le presse-papiers</string>
+    <string name="clip_add">Ajouter</string>
+    <string name="clip_dismiss">Ignorer</string>
+    <string name="filter_all">Tout</string>
+    <string name="action_more">Plus d\'options</string>
+    <string name="save">Enregistrer</string>
+    <string name="add_title">Ajouter des liens</string>
+    <string name="add_links_label">Liens ou texte contenant des liens</string>
+    <string name="add_analyse">Analyser</string>
+    <string name="add_analyse_pages">Analyser les pages</string>
+    <string name="add_analyse_pages_desc">Cherche vidéos, audios et fichiers</string>
+    <string name="add_media_format">Format des médias</string>
+    <string name="add_audio_mp3">Audio MP3</string>
+    <string name="preset_custom_short">Personnalisé</string>
+    <string name="preset_short_best">MP4 · Meilleur</string>
+    <string name="preset_short_res">MP4 · %1$dp</string>
+    <string name="preset_short_mp3">MP3</string>
+    <string name="preset_short_m4a">M4A</string>
+    <string name="preset_short_original">Audio d\'origine</string>
+    <plurals name="add_links_detected">
+        <item quantity="one">%d lien détecté</item>
+        <item quantity="other">%d liens détectés</item>
+    </plurals>
+    <plurals name="add_media_detected">
+        <item quantity="one">%d vidéo ou musique</item>
+        <item quantity="other">%d vidéos ou musiques</item>
+    </plurals>
+    <plurals name="add_analyse_n">
+        <item quantity="one">Analyser %d lien</item>
+        <item quantity="other">Analyser %d liens</item>
+    </plurals>
+    <plurals name="download_n_files">
+        <item quantity="one">Télécharger %d fichier</item>
+        <item quantity="other">Télécharger %d fichiers</item>
+    </plurals>
+    <plurals name="files_count">
+        <item quantity="one">%d fichier</item>
+        <item quantity="other">%d fichiers</item>
+    </plurals>
+    <string name="grabber_auto_started">%1$d téléchargement(s) démarré(s)</string>
+
+    <!-- Onglet Téléchargements -->
+    <string name="dl_subtitle">%1$d en cours · %2$s</string>
+    <string name="dl_subtitle_empty">Aucun téléchargement en cours</string>
+    <string name="stat_speed">Vitesse</string>
+    <string name="stat_remaining">Restant</string>
+    <string name="stat_done_at">Fin vers</string>
+    <string name="dl_section_active">En cours</string>
+    <string name="dl_section_done">Terminé</string>
+    <string name="dl_of">%1$s sur %2$s</string>
+    <string name="pkg_menu">Options du paquet</string>
+    <string name="pkg_settings">Réglages du paquet</string>
+    <string name="move_top">Placer en premier</string>
+    <string name="move_bottom">Placer en dernier</string>
+    <string name="priority">Priorité</string>
+    <string name="prio_highest">La plus haute</string>
+    <string name="prio_high">Haute</string>
+    <string name="prio_normal">Normale</string>
+    <string name="prio_low">Basse</string>
+    <string name="pkg_folder">Sous-dossier de destination</string>
+    <string name="pkg_folder_hint">Dans Téléchargements/Grappin. Vide = le nom du paquet.</string>
+    <string name="pkg_password">Mot de passe des archives</string>
+    <string name="pkg_password_hint">Essayé en premier pour extraire les archives de ce paquet.</string>
+    <string name="pkg_comment">Commentaire</string>
+    <string name="pkg_show">Afficher</string>
+    <string name="pkg_hide">Masquer</string>
+    <string name="checksum_menu">Somme de contrôle…</string>
+    <string name="checksum_field">Somme de contrôle attendue</string>
+    <string name="checksum_hint">MD5, SHA-1, SHA-256 ou CRC32 en hexadécimal (préfixe possible, ex. sha256:…). Vide = supprimer.</string>
+    <string name="checksum_invalid">Ce n\'est pas une empreinte valide</string>
+    <string name="integrity_verified">Vérifié</string>
+    <string name="integrity_mismatch">Somme de contrôle incorrecte</string>
+
+    <!-- Fichier déjà présent -->
+    <string name="exists_title">Le fichier existe déjà</string>
+    <string name="exists_message">« %1$s » existe déjà dans le dossier de destination.</string>
+    <string name="exists_rename">Renommer</string>
+    <string name="exists_skip">Ignorer</string>
+    <string name="exists_overwrite">Écraser</string>
+    <string name="exists_ask">Demander</string>
+    <string name="exists_rename_auto">Renommer automatiquement</string>
+    <string name="dl_note_ask_background">L\'application était en arrière-plan : le fichier a été renommé.</string>
+    <string name="dl_note_skipped">Ignoré : un fichier de ce nom existe déjà.</string>
+    <string name="dl_note_overwrite_failed">Le fichier existant n\'a pas pu être remplacé : le nouveau fichier a été renommé.</string>
+
+    <!-- Archives -->
+    <string name="archive_extracting">Extraction…</string>
+    <string name="archive_extracted">%1$d fichier(s) extrait(s)</string>
+    <string name="archive_password_required">Mot de passe requis : saisissez-en un dans les réglages du paquet ou dans la liste de mots de passe.</string>
+    <string name="archive_wrong_password">Mot de passe incorrect : aucun des mots de passe connus ne fonctionne.</string>
+    <string name="archive_rar5">Les archives RAR5 ne sont pas encore prises en charge.</string>
+    <string name="archive_failed">Échec de l\'extraction : %1$s</string>
+    <string name="archive_deleted">archive supprimée</string>
+
+    <!-- Réglages -->
+    <string name="settings_subtitle">Préférences</string>
+    <string name="settings_appearance">Apparence</string>
+    <string name="theme_system">Système</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_dark">Sombre</string>
+    <string name="settings_downloads">Téléchargements</string>
+    <string name="settings_auto_start">Démarrer dès que les liens sont analysés</string>
+    <string name="settings_auto_start_desc">Évite de lancer le démarrage à la main dans l\'onglet Liens.</string>
+    <string name="settings_exists">Si le fichier existe déjà</string>
+    <string name="settings_exists_desc">S\'applique à l\'enregistrement dans Téléchargements. « Renommer » ajoute (1), (2)… au nom.</string>
+    <string name="settings_exists_ask_desc">Une boîte de dialogue vous interroge. Si l\'application est en arrière-plan, le fichier est renommé et une note est ajoutée.</string>
+    <string name="settings_archives">Archives</string>
+    <string name="settings_delete_archive">Supprimer l\'archive après une extraction réussie</string>
+    <string name="settings_delete_archive_desc">Supprime le ou les fichiers d\'archive de Téléchargements une fois tout extrait.</string>
+    <string name="settings_passwords">Mots de passe (un par ligne)</string>
+    <string name="settings_passwords_desc">Essayés dans cet ordre après le mot de passe du paquet.</string>
+    <string name="settings_rar5_note">Les archives RAR5 ne sont pas encore prises en charge. ZIP, 7z et RAR 1.x-4.x le sont.</string>
+    <string name="settings_pages">Analyse des pages</string>
+    <string name="settings_schedule">Planificateur</string>
+    <string name="settings_schedule_desc">Peut démarrer avec quelques minutes de retard : Android choisit l\'heure exacte pour économiser la batterie.</string>
+    <string name="settings_schedule_start">Tout démarrer à</string>
+    <string name="settings_schedule_stop">Tout mettre en pause à</string>
+    <string name="settings_schedule_limit">Limite de vitesse pendant cette période (Ko/s, 0 = aucune)</string>
+    <string name="settings_schedule_limit_desc">S\'applique entre l\'heure de démarrage et l\'heure de pause ; les deux doivent être activées.</string>
+    <string name="settings_ofl_full">Licence complète de la police (OFL)</string>
+
+    <!-- Rules: link filters -->
+    <string name="settings_filters_title">Filtres de liens</string>
+    <string name="settings_filters_desc">Ignorez ou acceptez des liens selon l\'hôte, le nom de fichier, le type, la taille ou la source.</string>
+    <string name="rules_summary">%1$d règle(s) · %2$d active(s)</string>
+    <string name="filters_intro">Les filtres s\'appliquent quand un lien arrive dans l\'onglet Liens, une fois sa taille connue. La première règle active qui correspond décide ; sans correspondance, le lien est conservé. Les liens ignorés ne sont pas supprimés : ils restent sous « filtrés » dans leur paquet, où vous pouvez les restaurer.</string>
+    <string name="filter_add">Ajouter un filtre</string>
+    <string name="filter_new">Nouveau filtre</string>
+    <string name="filter_edit">Modifier le filtre</string>
+    <string name="filters_empty">Aucun filtre pour l\'instant.</string>
+    <string name="filter_action_ignore">Ignorer</string>
+    <string name="filter_action_accept">Accepter</string>
+    <string name="filter_action_label">Quand il correspond</string>
+    <string name="rule_name_hint">Nom</string>
+    <string name="rule_default_name">Règle %1$d</string>
+    <string name="rule_conditions">Conditions</string>
+    <string name="rule_conditions_desc">Toutes les conditions doivent correspondre.</string>
+    <string name="rule_add_condition">Ajouter une condition</string>
+    <string name="rule_no_conditions">Ajoutez au moins une condition : une règle sans condition ne correspond jamais.</string>
+    <string name="rule_save">Enregistrer</string>
+    <string name="rule_delete">Supprimer</string>
+    <string name="rule_back">Retour</string>
+    <string name="rule_enabled">Activée</string>
+    <string name="rule_move_up">Monter</string>
+    <string name="rule_move_down">Descendre</string>
+    <string name="rule_remove_condition">Retirer la condition</string>
+    <string name="rule_inactive_invalid">Inactive : condition invalide</string>
+    <string name="rule_inactive_empty">Inactive : aucune condition</string>
+    <string name="rule_inactive_hint">Cette règle reste inactive tant que le problème n\'est pas corrigé.</string>
+    <string name="cond_host">Hôte</string>
+    <string name="cond_name">Nom de fichier</string>
+    <string name="cond_category">Catégorie</string>
+    <string name="cond_size">Taille</string>
+    <string name="cond_url">URL (regex)</string>
+    <string name="cond_source">Source</string>
+    <string name="match_contains">contient</string>
+    <string name="match_equals">égal à</string>
+    <string name="match_regex">regex</string>
+    <string name="name_extensions">extensions</string>
+    <string name="cond_host_hint">Hôte, p. ex. example.com</string>
+    <string name="cond_ext_hint">Extensions, p. ex. jpg, png, gif</string>
+    <string name="cond_name_hint">Nom de fichier</string>
+    <string name="cond_regex_hint">Expression régulière</string>
+    <string name="cond_size_min">Min</string>
+    <string name="cond_size_max">Max</string>
+    <string name="cond_size_note">S\'applique une fois la taille connue.</string>
+    <string name="source_pasted">Lien collé</string>
+    <string name="source_page">Trouvé sur une page</string>
+    <string name="source_playlist">Playlist média</string>
+    <string name="err_regex">Expression régulière invalide : %1$s</string>
+    <string name="err_empty">Renseignez cette condition</string>
+    <string name="err_selection">Choisissez au moins une option</string>
+    <string name="err_range">Le min est supérieur au max</string>
+    <string name="preview_title">Tester sur les liens actuels</string>
+    <string name="preview_count">%1$d lien(s) sur %2$d correspondent</string>
+    <string name="preview_none">Aucun lien dans l\'onglet Liens pour tester.</string>
+    <string name="preview_inactive">Corrigez les conditions pour voir les correspondances.</string>
+    <string name="sum_host_contains">L\'hôte contient %1$s</string>
+    <string name="sum_host_equals">L\'hôte est %1$s</string>
+    <string name="sum_host_regex">L\'hôte correspond à %1$s</string>
+    <string name="sum_ext">Extension : %1$s</string>
+    <string name="sum_name_contains">Le nom contient %1$s</string>
+    <string name="sum_name_equals">Le nom est %1$s</string>
+    <string name="sum_name_regex">Le nom correspond à %1$s</string>
+    <string name="sum_category">Catégorie : %1$s</string>
+    <string name="sum_size_min">Taille ≥ %1$s</string>
+    <string name="sum_size_max">Taille ≤ %1$s</string>
+    <string name="sum_size_range">Taille %1$s – %2$s</string>
+    <string name="sum_url_regex">L\'URL correspond à %1$s</string>
+    <string name="sum_source">Source : %1$s</string>
+    <string name="sum_no_conditions">Aucune condition</string>
+    <plurals name="filtered_row">
+        <item quantity="one">%d filtré</item>
+        <item quantity="other">%d filtrés</item>
+    </plurals>
+    <string name="filtered_restore">Restaurer</string>
+    <string name="filtered_restore_all">Tout restaurer</string>
+    <string name="filtered_by">par « %1$s »</string>
+    <string name="example_filter_small_images">Ignorer les images de moins de 50 Ko</string>
+    <string name="example_filter_text_files">Ignorer les fichiers .txt/.nfo</string>
+
+    <string name="settings_rules_section">Filtres et règles</string>
+
+    <!-- Rules: automatic rules -->
+    <string name="settings_rules_title">Règles automatiques</string>
+    <string name="settings_rules_desc">Renommez, classez et configurez les liens dès leur arrivée dans l\'onglet Liens.</string>
+    <string name="rules_intro">Les règles automatiques s\'appliquent à chaque lien une fois vérifié (sa taille et son type sont donc connus), après les filtres de liens. Elles sont appliquées dans l\'ordre ; quand plusieurs règles modifient le même champ, la dernière l\'emporte. Un paquet que vous avez nommé vous-même n\'est jamais renommé par une règle.</string>
+    <string name="rule_add">Ajouter une règle</string>
+    <string name="rule_new">Nouvelle règle</string>
+    <string name="rule_edit">Modifier la règle</string>
+    <string name="rules_empty">Aucune règle automatique pour l\'instant.</string>
+    <string name="rule_actions">Actions</string>
+    <string name="rule_actions_desc">Que faire des liens qui correspondent. Laissez un champ vide pour ne rien changer.</string>
+    <string name="rule_actions_none">Choisissez au moins une action : une règle sans action ne fait rien.</string>
+    <string name="act_package">Nom du paquet</string>
+    <string name="act_subfolder">Sous-dossier de destination</string>
+    <string name="act_rename">Renommer le fichier</string>
+    <string name="act_priority">Priorité</string>
+    <string name="act_password">Mot de passe d\'archive</string>
+    <string name="act_extract">Extraire les archives</string>
+    <string name="act_start">Démarrer automatiquement</string>
+    <string name="act_format">Format média</string>
+    <string name="act_keep">Inchangé</string>
+    <string name="act_on">Oui</string>
+    <string name="act_off">Non</string>
+    <string name="act_placeholders">Variables : {host} {page_title} {date} {ext} {category}</string>
+    <string name="act_rename_hint">Variables : {name} {ext} {n} ({n:3} = 001) et les précédentes. L\'extension d\'origine est conservée sauf si le motif contient {ext} ou un point. Sans effet sur les téléchargements média.</string>
+    <string name="act_format_hint">S\'applique uniquement aux vidéos et aux musiques.</string>
+    <string name="act_sum_package">Paquet : %1$s</string>
+    <string name="act_sum_folder">Dossier : %1$s</string>
+    <string name="act_sum_rename">Renommer : %1$s</string>
+    <string name="act_sum_priority">Priorité : %1$s</string>
+    <string name="act_sum_password">Mot de passe d\'archive</string>
+    <string name="act_sum_extract">Extraire : %1$s</string>
+    <string name="act_sum_start">Démarrer : %1$s</string>
+    <string name="act_sum_format">Format : %1$s</string>
+    <string name="act_sum_none">Aucune action</string>
+    <string name="rule_chip">Règle</string>
+    <string name="rule_chip_title">Modifié par des règles</string>
+    <string name="rule_chip_set">défini</string>
+    <string name="rule_preview_result">Résultat sur les premiers liens :</string>
+    <string name="example_rule_soundcloud">Audio de soundcloud.com → paquet « Music », MP3</string>
+
+    <!-- Statistics -->
+    <string name="stats_title">Statistiques</string>
+    <string name="stats_open">Statistiques</string>
+    <string name="stats_settings_desc">Vitesse en direct, totaux et principaux hôtes.</string>
+    <string name="stats_subtitle_now">%1$s en ce moment</string>
+    <string name="stats_live">5 dernières minutes</string>
+    <string name="stats_now">maintenant</string>
+    <string name="stats_5min">−5 min</string>
+    <string name="stats_today">Aujourd\'hui</string>
+    <string name="stats_7d">7 jours</string>
+    <string name="stats_30d">30 jours</string>
+    <string name="stats_all">Depuis le début</string>
+    <string name="stats_failed">%1$d échoué(s)</string>
+    <string name="stats_top_hosts">Principaux hôtes</string>
+    <string name="stats_no_data">Rien n\'a encore été téléchargé sur cette période.</string>
+    <string name="stats_avg_speed">Vitesse moyenne</string>
+    <string name="stats_avg_note">pendant les téléchargements, sur la période choisie</string>
+    <string name="stats_period">Période</string>
+    <string name="stats_totals">Totaux</string>
+    <string name="stats_since_note">Les statistiques démarrent à l\'installation de cette version.</string>
+
+    <!-- Backup -->
+    <string name="settings_backup">Sauvegarde</string>
+    <string name="backup_desc">Enregistrez vos réglages, filtres, règles et planificateur dans un fichier, ou restaurez-les depuis un fichier.</string>
+    <string name="backup_export">Exporter…</string>
+    <string name="backup_import">Importer…</string>
+    <string name="backup_export_title">Exporter une sauvegarde</string>
+    <string name="backup_export_contents">Le fichier contient vos réglages, filtres de liens, règles automatiques, planificateur et interrupteurs de modules.</string>
+    <string name="backup_include_passwords">Inclure les mots de passe d\'archives</string>
+    <string name="backup_passwords_warning">Les mots de passe sont enregistrés en clair dans le fichier. Gardez-le en lieu sûr.</string>
+    <string name="backup_include_queue">Inclure la file d\'attente</string>
+    <string name="backup_queue_desc">Les liens et paquets non terminés, pas les fichiers téléchargés.</string>
+    <string name="backup_export_go">Exporter</string>
+    <string name="backup_exported">Sauvegarde enregistrée</string>
+    <string name="backup_export_failed">Impossible d\'écrire la sauvegarde : %1$s</string>
+    <string name="backup_import_title">Importer une sauvegarde</string>
+    <string name="backup_import_created">Créée le %1$s</string>
+    <string name="backup_import_contains">Ce fichier contient :</string>
+    <string name="backup_import_mode">Mode d\'import</string>
+    <string name="backup_mode_merge">Fusionner</string>
+    <string name="backup_mode_replace">Remplacer</string>
+    <string name="backup_mode_merge_desc">Garde l\'existant et ajoute le nouveau : filtres et règles que vous n\'avez pas encore, nouveaux mots de passe, interrupteurs de modules du fichier. Les réglages du fichier remplacent les vôtres.</string>
+    <string name="backup_mode_replace_desc">Remplace vos filtres, règles, mots de passe, interrupteurs de modules et file d\'attente par ceux du fichier. Les sections absentes du fichier ne sont pas touchées.</string>
+    <string name="backup_import_go">Importer</string>
+    <string name="backup_imported">Sauvegarde importée</string>
+    <string name="backup_queue_added">%1$d lien(s) ajouté(s) aux Téléchargements, en pause</string>
+    <string name="backup_prev_settings">%1$d réglage(s)</string>
+    <string name="backup_prev_filters">%1$d filtre(s)</string>
+    <string name="backup_prev_rules">%1$d règle(s)</string>
+    <string name="backup_prev_scheduler">planificateur</string>
+    <string name="backup_prev_plugins">%1$d réglage(s) de modules</string>
+    <string name="backup_prev_passwords">%1$d mot(s) de passe</string>
+    <string name="backup_prev_queue">%1$d lien(s) en file dans %2$d paquet(s)</string>
+    <string name="backup_err_not_json">Ce fichier n\'est pas une sauvegarde valide : ce n\'est pas un fichier JSON.</string>
+    <string name="backup_err_wrong_format">Ce fichier n\'est pas une sauvegarde Grappin.</string>
+    <string name="backup_err_bad_version">La version de ce fichier de sauvegarde est absente ou invalide.</string>
+    <string name="backup_err_newer">Cette sauvegarde a été créée par une version plus récente de Grappin (format %1$s). Mettez l\'application à jour pour l\'importer.</string>
+    <string name="backup_err_section">La partie « %1$s » de cette sauvegarde est endommagée : rien n\'a été importé.</string>
+    <string name="backup_err_empty">Cette sauvegarde ne contient rien à importer.</string>
+    <string name="backup_err_too_large">Ce fichier est trop volumineux pour être une sauvegarde.</string>
+    <string name="backup_err_read">Le fichier n\'a pas pu être lu.</string>
+</resources>
