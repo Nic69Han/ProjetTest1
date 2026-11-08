@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun BoxScope.VideoGestureLayer(
-    vm: MainViewModel, seekMs: Long, fill: Boolean, onFill: (Boolean) -> Unit, onToggleControls: () -> Unit,
+    vm: PlayerHost, seekMs: Long, fill: Boolean, onFill: (Boolean) -> Unit, onToggleControls: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val activity = remember(ctx) { ctx.findActivity() }

@@ -1,0 +1,67 @@
+package app.grappin.screenshots
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.grappin.R
+import app.grappin.data.ThemeMode
+import app.grappin.ui.FloatingNavBar
+import app.grappin.ui.GrappinTheme
+import app.grappin.ui.LocalArtworkResolver
+import app.grappin.ui.NavBarBottomGap
+import app.grappin.ui.NavBarHeight
+import app.grappin.ui.NavEntry
+import app.grappin.ui.ProvideBottomInset
+import app.grappin.ui.grappin
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
+
+/** Height of the status bar and of the gesture area drawn by the device frame (the screens pad themselves by these insets). */
+val StatusBarHeight: Dp = 28.dp
+val GestureBarHeight: Dp = 16.dp
+
+/**
+ * Lays a screen out the way MainScreen does: the screen under a floating navigation bar ([selectedTab] 0..3, or null for a
+ * full-screen page / the full player, which cover the bar in the app), with code-drawn artwork instead of downloaded images.
+ */
+@Composable
+fun ShotFrame(dark: Boolean, selectedTab: Int?, downloadsBadge: Int = 0, content: @Composable () -> Unit) {
+    GrappinTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
+        CompositionLocalProvider(LocalArtworkResolver provides ExampleArtwork::resolve) {
+            Box(Modifier.fillMaxSize().background(grappin.ground)) {
+                if (selectedTab == null) {
+                    Box(Modifier.fillMaxSize().padding(top = StatusBarHeight, bottom = GestureBarHeight)) { content() }
+                } else {
+                    val hazeState = remember { HazeState() }
+                    val entries = listOf(
+                        NavEntry(stringResource(R.string.tab_player), Icons.Filled.Headphones),
+                        NavEntry(stringResource(R.string.tab_grabber), Icons.Filled.Link),
+                        NavEntry(stringResource(R.string.tab_downloads), Icons.Filled.CloudDownload, downloadsBadge),
+                        NavEntry(stringResource(R.string.tab_settings), Icons.Filled.Settings),
+                    )
+                    ProvideBottomInset(NavBarHeight + NavBarBottomGap + GestureBarHeight) {
+                        Box(Modifier.fillMaxSize().padding(top = StatusBarHeight).haze(hazeState)) { content() }
+                    }
+                    FloatingNavBar(
+                        entries, selectedTab, onSelect = {}, hazeState = hazeState,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = GestureBarHeight),
+                    )
+                }
+            }
+        }
+    }
+}

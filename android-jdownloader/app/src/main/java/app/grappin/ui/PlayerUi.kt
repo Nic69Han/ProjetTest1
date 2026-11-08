@@ -117,7 +117,6 @@ import app.grappin.player.SleepOption
 import app.grappin.player.SleepTimer
 import app.grappin.ui.settings.ChoiceOption
 import app.grappin.ui.settings.ChoiceSheet
-import coil.compose.AsyncImage
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.launch
@@ -145,7 +144,7 @@ internal fun PlayerArtwork(st: PlayerState, modifier: Modifier, iconSize: Dp) {
     Box(modifier.background(g.surface2), contentAlignment = Alignment.Center) {
         when {
             bitmap != null -> Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            st.thumbnailUrl != null -> AsyncImage(st.thumbnailUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            st.thumbnailUrl != null -> ArtImage(st.thumbnailUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else -> Icon(if (st.isVideo) Icons.Filled.Movie else Icons.Filled.MusicNote, null, Modifier.size(iconSize), tint = g.muted)
         }
     }
@@ -161,7 +160,7 @@ internal fun PlayerIconButton(icon: ImageVector, description: String, onClick: (
 
 /** The thin progress line of the mini-player (collects the position on its own to keep recompositions local). */
 @Composable
-private fun ProgressLine(vm: MainViewModel, modifier: Modifier) {
+private fun ProgressLine(vm: PlayerHost, modifier: Modifier) {
     val p by vm.playerProgress.collectAsStateWithLifecycle()
     val g = grappin
     Box(modifier.fillMaxWidth().height(3.dp).background(g.ink.copy(alpha = 0.08f))) {
@@ -171,7 +170,7 @@ private fun ProgressLine(vm: MainViewModel, modifier: Modifier) {
 
 /** Seek bar with elapsed and remaining time (tabular figures). [onDark] draws it white for use over a video. */
 @Composable
-private fun SeekBar(vm: MainViewModel, modifier: Modifier = Modifier, onDark: Boolean = false) {
+private fun SeekBar(vm: PlayerHost, modifier: Modifier = Modifier, onDark: Boolean = false) {
     val p by vm.playerProgress.collectAsStateWithLifecycle()
     val g = grappin
     var drag by remember { mutableStateOf<Float?>(null) }
@@ -202,7 +201,7 @@ private fun SeekBar(vm: MainViewModel, modifier: Modifier = Modifier, onDark: Bo
 }
 
 @Composable
-private fun TransportRow(vm: MainViewModel, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier) {
+private fun TransportRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier) {
     val g = grappin
     val skipMs = vm.playerPrefs.collectAsStateWithLifecycle().value.seekMs
     val haptic = rememberHaptic()
@@ -230,7 +229,7 @@ private fun TransportRow(vm: MainViewModel, st: PlayerState, onDark: Boolean = f
 
 /** Shuffle, speed, repeat and sleep timer. */
 @Composable
-private fun OptionsRow(vm: MainViewModel, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier) {
+private fun OptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier) {
     val g = grappin
     val sleep by vm.playerSleep.collectAsStateWithLifecycle()
     var speedSheet by remember { mutableStateOf(false) }
@@ -272,7 +271,7 @@ private fun OptionsRow(vm: MainViewModel, st: PlayerState, onDark: Boolean = fal
 }
 
 @Composable
-internal fun SleepSheet(vm: MainViewModel, onDismissed: () -> Unit) {
+internal fun SleepSheet(vm: PlayerHost, onDismissed: () -> Unit) {
     val sleep by vm.playerSleep.collectAsStateWithLifecycle()
     val g = grappin
     ChoiceSheet(
@@ -291,7 +290,7 @@ internal fun SleepSheet(vm: MainViewModel, onDismissed: () -> Unit) {
 
 /** Queue, continuous playback, subtitles, audio track, equalizer and picture-in-picture. */
 @Composable
-private fun ExtrasRow(vm: MainViewModel, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier) {
+private fun ExtrasRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier) {
     val g = grappin
     val ctx = LocalContext.current
     val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
@@ -349,7 +348,10 @@ private fun SleepLabel(sleep: SleepTimer, color: Color, long: Boolean = false, m
 
 /** Docked above the floating navigation bar, in the same frosted style. */
 @Composable
-fun MiniPlayer(vm: MainViewModel, hazeState: HazeState, modifier: Modifier = Modifier) {
+fun MiniPlayer(vm: MainViewModel, hazeState: HazeState, modifier: Modifier = Modifier) = MiniPlayer(remember(vm) { VmPlayerHost(vm) }, hazeState, modifier)
+
+@Composable
+fun MiniPlayer(vm: PlayerHost, hazeState: HazeState, modifier: Modifier = Modifier) {
     val st by vm.playerState.collectAsStateWithLifecycle()
     val g = grappin
     val haptic = rememberHaptic()
@@ -402,7 +404,10 @@ fun MiniPlayer(vm: MainViewModel, hazeState: HazeState, modifier: Modifier = Mod
 
 /** The video surface: Media3's PlayerView used only to draw frames; the controls are ours. */
 @Composable
-internal fun VideoSurface(vm: MainViewModel, modifier: Modifier = Modifier, fill: Boolean = false) {
+internal fun VideoSurface(vm: MainViewModel, modifier: Modifier = Modifier, fill: Boolean = false) = VideoSurface(remember(vm) { VmPlayerHost(vm) }, modifier, fill)
+
+@Composable
+internal fun VideoSurface(vm: PlayerHost, modifier: Modifier = Modifier, fill: Boolean = false) {
     val player by vm.playerSurface.collectAsStateWithLifecycle()
     AndroidView(
         factory = { ctx ->
@@ -420,7 +425,10 @@ internal fun VideoSurface(vm: MainViewModel, modifier: Modifier = Modifier, fill
 }
 
 @Composable
-fun FullPlayer(vm: MainViewModel, onCollapse: () -> Unit) {
+fun FullPlayer(vm: MainViewModel, onCollapse: () -> Unit) = FullPlayer(remember(vm) { VmPlayerHost(vm) }, onCollapse)
+
+@Composable
+fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
     val st by vm.playerState.collectAsStateWithLifecycle()
     val g = grappin
     val ctx = LocalContext.current
@@ -539,7 +547,7 @@ fun FullPlayer(vm: MainViewModel, onCollapse: () -> Unit) {
 /** Tap-to-show controls over the video; in fullscreen they are the complete set, in the page only play / pause and the fullscreen button. */
 @Composable
 private fun BoxScope.VideoOverlay(
-    vm: MainViewModel, st: PlayerState, visible: Boolean, onToggle: () -> Unit, fullscreen: Boolean, onFullscreen: () -> Unit,
+    vm: PlayerHost, st: PlayerState, visible: Boolean, onToggle: () -> Unit, fullscreen: Boolean, onFullscreen: () -> Unit,
     fill: Boolean, onFill: (Boolean) -> Unit,
 ) {
     val haptic = rememberHaptic()

@@ -43,6 +43,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.BuildConfig
 import app.grappin.R
 import app.grappin.engine.media.YtDlpState
+import app.grappin.data.AppSettings
+import app.grappin.player.PlayerPrefs
+import app.grappin.stats.DayStat
 import app.grappin.engine.plugins.PluginRegistry
 import app.grappin.ui.GCard
 import app.grappin.ui.Figtree
@@ -57,6 +60,15 @@ fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, sc
     val yt by vm.ytdlpState.collectAsStateWithLifecycle()
     val stats by vm.dayStats.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
+    SettingsHomeContent(s, pp, yt, stats, accounts.size, query, onQuery, scroll, onOpen = { page, highlight -> vm.openSettings(page, highlight) })
+}
+
+/** The Settings home page drawn from plain data; [onOpen] opens a sub-page (optionally flashing one setting). */
+@Composable
+fun SettingsHomeContent(
+    s: AppSettings, pp: PlayerPrefs, yt: YtDlpState, stats: List<DayStat>, accountCount: Int,
+    query: String, onQuery: (String) -> Unit, scroll: ScrollState, onOpen: (SettingsPage, String?) -> Unit,
+) {
     val res = androidx.compose.ui.platform.LocalContext.current.resources
     val language = app.grappin.i18n.AppLocale.current(androidx.compose.ui.platform.LocalContext.current)
 
@@ -66,13 +78,13 @@ fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, sc
     ) {
         SearchField(query, onQuery)
         if (query.isNotBlank()) {
-            SearchResults(query, vm)
+            SearchResults(query, onOpen)
             return@SettingsPageScaffold
         }
-        GrappinCard(yt) { vm.openSettings(SettingsPage.SITE_SUPPORT) }
+        GrappinCard(yt) { onOpen(SettingsPage.SITE_SUPPORT, null) }
 
         fun nav(page: SettingsPage, summary: Summary): @Composable () -> Unit = {
-            HomeRow(page, stringResource(page.titleRes), summary.text()) { vm.openSettings(page) }
+            HomeRow(page, stringResource(page.titleRes), summary.text()) { onOpen(page, null) }
         }
         val moduleIds = PluginRegistry.plugins.map { it.id }
         val statsSummary = SettingsSummaries.stats(stats, remember(stats) { LocalDate.now() })
@@ -90,7 +102,7 @@ fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, sc
             row(nav(SettingsPage.FILTERS, SettingsSummaries.filters(s)))
             row(nav(SettingsPage.RULES, SettingsSummaries.rules(s)))
             row(nav(SettingsPage.SITE_MODULES, SettingsSummaries.siteModules(s, moduleIds)))
-            row(nav(SettingsPage.ACCOUNTS, SettingsSummaries.accounts(accounts.size)))
+            row(nav(SettingsPage.ACCOUNTS, SettingsSummaries.accounts(accountCount)))
         }
         SettingsGroup(header = stringResource(R.string.st_group_media)) {
             row(nav(SettingsPage.FORMAT, SettingsSummaries.format(s)))
@@ -189,7 +201,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
 
 /** Matching settings as rows: tapping one opens its page and flashes that setting. */
 @Composable
-private fun SearchResults(query: String, vm: MainViewModel) {
+private fun SearchResults(query: String, onOpen: (SettingsPage, String?) -> Unit) {
     val g = grappin
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val hits = remember(query, ctx.resources.configuration) {
@@ -211,7 +223,7 @@ private fun SearchResults(query: String, vm: MainViewModel) {
         hits.forEach { e ->
             row {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { vm.openSettings(e.page, e.id) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { onOpen(e.page, e.id) }.padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PageTile(e.page)

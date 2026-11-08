@@ -417,3 +417,19 @@ fun listContentPadding(top: Dp = 0.dp, bottom: Dp) = PaddingValues(start = 20.dp
 fun ProvideBottomInset(inset: Dp, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalBottomBarInset provides inset, content = content)
 }
+
+/**
+ * Artwork from a URL. The app loads it with Coil; previews and screenshot tests can install [LocalArtworkResolver] to draw
+ * local images instead (it is null in the app).
+ */
+val LocalArtworkResolver = staticCompositionLocalOf<((Any?) -> androidx.compose.ui.graphics.painter.Painter?)?> { null }
+
+@Composable
+fun ArtImage(
+    model: Any?, contentDescription: String?, modifier: Modifier = Modifier,
+    contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Fit,
+) {
+    val painter = LocalArtworkResolver.current?.invoke(model)
+    if (painter != null) androidx.compose.foundation.Image(painter, contentDescription, modifier, contentScale = contentScale)
+    else coil.compose.AsyncImage(model, contentDescription, modifier, contentScale = contentScale)
+}

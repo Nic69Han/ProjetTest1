@@ -86,13 +86,15 @@ import app.grappin.player.PlayerFormat
 import app.grappin.player.ResumeRules
 import app.grappin.ui.settings.ChoiceOption
 import app.grappin.ui.settings.ChoiceSheet
-import coil.compose.AsyncImage
 
 private val Tnum = TextStyle(fontFeatureSettings = "tnum")
 
 /** The Player tab: now playing / resume, play all, playlists and the library. */
 @Composable
-fun PlayerScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
+fun PlayerScreen(vm: MainViewModel, modifier: Modifier = Modifier) = PlayerScreen(remember(vm) { VmPlayerHost(vm) }, modifier)
+
+@Composable
+fun PlayerScreen(vm: PlayerHost, modifier: Modifier = Modifier) {
     val g = grappin
     val haptic = rememberHaptic()
     val view by vm.libraryView.collectAsStateWithLifecycle()
@@ -158,7 +160,7 @@ fun PlayerScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     ) {
                         Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(g.surface2), contentAlignment = Alignment.Center) {
                             val art = p.items.firstNotNullOfOrNull { it?.thumbnailUrl }
-                            if (art != null) AsyncImage(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            if (art != null) ArtImage(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             else Icon(Icons.AutoMirrored.Filled.QueueMusic, null, tint = g.muted)
                         }
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -302,7 +304,7 @@ private fun LibrarySearchField(query: String, onQuery: (String) -> Unit, modifie
 }
 
 @Composable
-private fun NowPlayingCard(vm: MainViewModel) {
+private fun NowPlayingCard(vm: PlayerHost) {
     val g = grappin
     val st by vm.playerState.collectAsStateWithLifecycle()
     val p by vm.playerProgress.collectAsStateWithLifecycle()
@@ -334,7 +336,7 @@ private fun NowPlayingCard(vm: MainViewModel) {
 }
 
 @Composable
-private fun ResumeCard(vm: MainViewModel, item: LibraryItem, positionMs: Long, durationMs: Long) {
+private fun ResumeCard(vm: PlayerHost, item: LibraryItem, positionMs: Long, durationMs: Long) {
     val g = grappin
     val canResume = ResumeRules.isResumable(positionMs, durationMs)
     val finished = ResumeRules.isFinished(positionMs, durationMs)
@@ -366,13 +368,13 @@ private fun ResumeCard(vm: MainViewModel, item: LibraryItem, positionMs: Long, d
 private fun ItemArt(item: LibraryItem, modifier: Modifier, iconSize: Dp) {
     val g = grappin
     Box(modifier.background(g.surface2), contentAlignment = Alignment.Center) {
-        if (item.thumbnailUrl != null) AsyncImage(item.thumbnailUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (item.thumbnailUrl != null) ArtImage(item.thumbnailUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Icon(if (item.kind == MediaKind.VIDEO) Icons.Filled.Movie else Icons.Filled.MusicNote, null, Modifier.size(iconSize), tint = g.muted)
     }
 }
 
 @Composable
-private fun GroupHeader(grp: LibraryGroup, open: Boolean, vm: MainViewModel, onToggle: () -> Unit) {
+private fun GroupHeader(grp: LibraryGroup, open: Boolean, vm: PlayerHost, onToggle: () -> Unit) {
     val g = grappin
     GCard(Modifier.fillMaxWidth()) {
         Row(
@@ -380,7 +382,7 @@ private fun GroupHeader(grp: LibraryGroup, open: Boolean, vm: MainViewModel, onT
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(g.surface2), contentAlignment = Alignment.Center) {
-                if (grp.artwork != null) AsyncImage(grp.artwork, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (grp.artwork != null) ArtImage(grp.artwork, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else Icon(Icons.Filled.Folder, null, tint = g.muted)
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -396,7 +398,7 @@ private fun GroupHeader(grp: LibraryGroup, open: Boolean, vm: MainViewModel, onT
 
 @Composable
 private fun LibraryRow(
-    i: LibraryItem, vm: MainViewModel, currentId: Long?, playing: Boolean,
+    i: LibraryItem, vm: PlayerHost, currentId: Long?, playing: Boolean,
     saved: app.grappin.data.PlaybackStateEntity?, onPlaylist: (LibraryItem) -> Unit,
 ) {
     val g = grappin

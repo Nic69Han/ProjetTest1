@@ -1,0 +1,98 @@
+package app.grappin.ui
+
+import androidx.media3.common.Player
+import app.grappin.player.LibraryItem
+import app.grappin.player.PlayerPrefs
+import app.grappin.player.PlayerProgress
+import app.grappin.player.PlayerState
+import app.grappin.player.SleepOption
+import app.grappin.player.SleepTimer
+import app.grappin.player.TrackChoices
+import app.grappin.player.TrackOption
+import app.grappin.data.PlaybackStateEntity
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * What the Player tab, the mini-player and the full player need from the app: state to observe and actions to call.
+ * [VmPlayerHost] backs it with the [MainViewModel]; the screenshot tests back it with static data. Actions do nothing by default.
+ */
+interface PlayerHost {
+    val playerState: StateFlow<PlayerState>
+    val playerProgress: StateFlow<PlayerProgress>
+    val playerSleep: StateFlow<SleepTimer>
+    val playerTracks: StateFlow<TrackChoices>
+    val playerPrefs: StateFlow<PlayerPrefs>
+    val playerSurface: StateFlow<Player?>
+    val libraryView: StateFlow<LibraryView>
+    val librarySearch: StateFlow<String>
+    val resumeCard: StateFlow<ResumeInfo?>
+    val playlists: StateFlow<List<PlaylistView>>
+    val positions: StateFlow<Map<String, PlaybackStateEntity>>
+
+    fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) {}
+    fun playerToggle() {}
+    fun playerNext() {}
+    fun playerPrevious() {}
+    fun playerSeekTo(ms: Long) {}
+    fun playerSkip(deltaMs: Long) {}
+    fun playerSetSpeed(s: Float) {}
+    fun playerCycleRepeat() {}
+    fun playerToggleShuffle() {}
+    fun playerSetSleep(o: SleepOption) {}
+    fun playerStop() {}
+    fun selectSubtitle(o: TrackOption?) {}
+    fun selectAudioTrack(o: TrackOption) {}
+    fun openQueue() {}
+    fun expandPlayer() {}
+    fun open(s: Screen) {}
+    fun playLibraryItem(id: Long, startOver: Boolean = false) {}
+    fun playAll(shuffle: Boolean) {}
+    fun playItems(items: List<LibraryItem?>) {}
+    fun resumeLast(startOver: Boolean) {}
+    fun playNext(item: LibraryItem) {}
+    fun addToQueue(item: LibraryItem) {}
+    fun addToPlaylist(id: Long, locations: List<String>) {}
+    fun createPlaylist(name: String, first: List<String> = emptyList()) {}
+    fun setLibrarySearch(q: String) {}
+}
+
+/** The real thing: every call goes to the view model. */
+class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
+    override val playerState get() = vm.playerState
+    override val playerProgress get() = vm.playerProgress
+    override val playerSleep get() = vm.playerSleep
+    override val playerTracks get() = vm.playerTracks
+    override val playerPrefs get() = vm.playerPrefs
+    override val playerSurface get() = vm.playerSurface
+    override val libraryView get() = vm.libraryView
+    override val librarySearch get() = vm.librarySearch
+    override val resumeCard get() = vm.resumeCard
+    override val playlists get() = vm.playlists
+    override val positions get() = vm.positions
+
+    override fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) { vm.updatePlayerPrefs(f) }
+    override fun playerToggle() = vm.playerToggle()
+    override fun playerNext() = vm.playerNext()
+    override fun playerPrevious() = vm.playerPrevious()
+    override fun playerSeekTo(ms: Long) = vm.playerSeekTo(ms)
+    override fun playerSkip(deltaMs: Long) = vm.playerSkip(deltaMs)
+    override fun playerSetSpeed(s: Float) = vm.playerSetSpeed(s)
+    override fun playerCycleRepeat() = vm.playerCycleRepeat()
+    override fun playerToggleShuffle() = vm.playerToggleShuffle()
+    override fun playerSetSleep(o: SleepOption) = vm.playerSetSleep(o)
+    override fun playerStop() = vm.playerStop()
+    override fun selectSubtitle(o: TrackOption?) = vm.selectSubtitle(o)
+    override fun selectAudioTrack(o: TrackOption) = vm.selectAudioTrack(o)
+    override fun openQueue() = vm.openQueue()
+    override fun expandPlayer() = vm.expandPlayer()
+    override fun open(s: Screen) = vm.open(s)
+    override fun playLibraryItem(id: Long, startOver: Boolean) = vm.playLibraryItem(id, startOver)
+    override fun playAll(shuffle: Boolean) = vm.playAll(shuffle)
+    override fun playItems(items: List<LibraryItem?>) = vm.playItems(items)
+    override fun resumeLast(startOver: Boolean) = vm.resumeLast(startOver)
+    override fun playNext(item: LibraryItem) = vm.playNext(item)
+    override fun addToQueue(item: LibraryItem) = vm.addToQueue(item)
+    override fun addToPlaylist(id: Long, locations: List<String>) = vm.addToPlaylist(id, locations)
+    override fun createPlaylist(name: String, first: List<String>) = vm.createPlaylist(name, first)
+    override fun setLibrarySearch(q: String) = vm.setLibrarySearch(q)
+}

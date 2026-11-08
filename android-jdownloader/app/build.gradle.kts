@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+    id("app.cash.paparazzi")
 }
 
 android {
@@ -54,8 +55,35 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Paparazzi (screenshots) needs the merged resources on the test classpath
+        unitTests.isIncludeAndroidResources = true
     }
 }
+
+// ---- Marketing screenshots (Paparazzi): test-only, nothing of this reaches the APK.
+// The shots live in app.grappin.screenshots and only run for the Paparazzi tasks (recordPaparazziDebug / verifyPaparazziDebug);
+// the normal testDebugUnitTest skips them, and the record task runs nothing else.
+val paparazziRun = gradle.startParameter.taskNames.any { it.contains("Paparazzi", ignoreCase = true) }
+tasks.withType<Test>().configureEach {
+    if (paparazziRun) filter.includeTestsMatching("app.grappin.screenshots.*")
+    else filter.excludeTestsMatching("app.grappin.screenshots.*")
+    jvmArgs("-Duser.language=en", "-Duser.country=US")
+}
+// Copy the recorded PNGs to <repo>/marketing/screens as <shot>-<light|dark>.png
+val exportMarketingScreens by tasks.registering(Copy::class) {
+    from(layout.projectDirectory.dir("src/test/snapshots/images"))
+    include("app.grappin.screenshots_MarketingShots_*.png")
+    into(rootProject.layout.projectDirectory.dir("marketing/screens"))
+    rename { it.removePrefix("app.grappin.screenshots_MarketingShots_").replace("_light.png", "-light.png").replace("_dark.png", "-dark.png") }
+}
+val exportLogo by tasks.registering(Copy::class) {
+    from(layout.projectDirectory.dir("src/test/snapshots/images"))
+    include("app.grappin.screenshots_MarketingLogo_logo.png")
+    into(rootProject.layout.projectDirectory.dir("marketing"))
+    rename { "logo.png" }
+}
+tasks.matching { it.name == "recordPaparazziDebug" }.configureEach { finalizedBy(exportLogo) }
+tasks.matching { it.name == "recordPaparazziDebug" }.configureEach { finalizedBy(exportMarketingScreens) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")

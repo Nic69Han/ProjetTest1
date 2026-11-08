@@ -91,17 +91,61 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import app.grappin.R
+import app.grappin.data.AppSettings
 import app.grappin.engine.FileCategory
 import app.grappin.engine.media.MediaPreset
 import app.grappin.util.Format
 import app.grappin.util.UrlExtractor
 import coil.compose.AsyncImage
 
+/** What the Links tab does to the app: the view model's, or nothing at all in the screenshot tests. */
+interface GrabberActions {
+    fun clearGrabber() {}
+    fun start(packageId: Long?) {}
+    fun addText(text: String, packageName: String?, mediaMode: MediaMode?, deepAnalysis: Boolean?) {}
+    fun setChecked(itemId: Long, checked: Boolean) {}
+    fun setCheckedMany(packageId: Long, categories: Set<FileCategory>, checked: Boolean) {}
+    fun renamePackage(id: Long, name: String) {}
+    fun removeItem(id: Long) {}
+    fun removePackage(id: Long) {}
+    fun restoreFiltered(itemId: Long) {}
+    fun restoreAllFiltered(packageId: Long) {}
+    fun retryResolve(id: Long) {}
+    fun startSignIn(offer: app.grappin.accounts.SignInOffer) {}
+    fun setPreset(itemId: Long, preset: MediaPreset) {}
+    fun setCustomFormat(itemId: Long, format: String) {}
+    fun setPresetAll(packageId: Long, preset: MediaPreset) {}
+}
+
+class VmGrabberActions(private val vm: MainViewModel) : GrabberActions {
+    override fun clearGrabber() = vm.clearGrabber()
+    override fun start(packageId: Long?) = vm.start(packageId)
+    override fun addText(text: String, packageName: String?, mediaMode: MediaMode?, deepAnalysis: Boolean?) { vm.addText(text, packageName, mediaMode, deepAnalysis) }
+    override fun setChecked(itemId: Long, checked: Boolean) = vm.setChecked(itemId, checked)
+    override fun setCheckedMany(packageId: Long, categories: Set<FileCategory>, checked: Boolean) = vm.setCheckedMany(packageId, categories, checked)
+    override fun renamePackage(id: Long, name: String) = vm.renamePackage(id, name)
+    override fun removeItem(id: Long) = vm.removeItem(id)
+    override fun removePackage(id: Long) = vm.removePackage(id)
+    override fun restoreFiltered(itemId: Long) = vm.restoreFiltered(itemId)
+    override fun restoreAllFiltered(packageId: Long) = vm.restoreAllFiltered(packageId)
+    override fun retryResolve(id: Long) = vm.retryResolve(id)
+    override fun startSignIn(offer: app.grappin.accounts.SignInOffer) = vm.startSignIn(offer)
+    override fun setPreset(itemId: Long, preset: MediaPreset) = vm.setPreset(itemId, preset)
+    override fun setCustomFormat(itemId: Long, format: String) = vm.setCustomFormat(itemId, format)
+    override fun setPresetAll(packageId: Long, preset: MediaPreset) = vm.setPresetAll(packageId, preset)
+}
+
 @Composable
 fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val packages by vm.packages.collectAsStateWithLifecycle()
     val analyzing by vm.analyzing.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    GrabberContent(packages, analyzing, settings, remember(vm) { VmGrabberActions(vm) }, modifier)
+}
+
+/** The Links tab drawn from plain data. */
+@Composable
+fun GrabberContent(packages: List<GrabPackage>, analyzing: Int, settings: AppSettings, actions: GrabberActions, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val g = grappin
     val haptic = rememberHaptic()
@@ -147,7 +191,7 @@ fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (packages.isNotEmpty()) {
-                                IconButton(onClick = { vm.clearGrabber() }) { Icon(Icons.Filled.Delete, stringResource(R.string.grabber_clear), tint = g.muted) }
+                                IconButton(onClick = { actions.clearGrabber() }) { Icon(Icons.Filled.Delete, stringResource(R.string.grabber_clear), tint = g.muted) }
                             }
                             Box(
                                 Modifier.size(48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { sheetText = ""; showSheet = true },
@@ -188,7 +232,7 @@ fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 }
             }
             items(packages, key = { it.id }) { pkg ->
-                PackageCard(pkg, vm, onRename = { renaming = pkg }, modifier = Modifier.animateItem())
+                PackageCard(pkg, actions, onRename = { renaming = pkg }, modifier = Modifier.animateItem())
             }
         }
 
@@ -201,7 +245,7 @@ fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         ) {
             BigPillButton(
                 text = pluralStringResource(R.plurals.download_n_files, readyCount, readyCount),
-                onClick = { haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); vm.start(null) },
+                onClick = { haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); actions.start(null) },
                 amber = true, icon = Icons.Filled.Download,
             )
         }
@@ -211,7 +255,7 @@ fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         AddLinksSheet(
             settings = settings, initialText = sheetText,
             onDismiss = { showSheet = false },
-            onAnalyse = { text, name, mode, deep -> vm.addText(text, name, mode, deep) },
+            onAnalyse = { text, name, mode, deep -> actions.addText(text, name, mode, deep) },
         )
     }
 
@@ -224,7 +268,7 @@ fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
                     label = { Text(stringResource(R.string.grabber_package_name_hint)) })
             },
-            confirmButton = { TextButton(onClick = { vm.renamePackage(pkg.id, name); renaming = null }) { Text(stringResource(R.string.ok)) } },
+            confirmButton = { TextButton(onClick = { actions.renamePackage(pkg.id, name); renaming = null }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { renaming = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
@@ -261,7 +305,7 @@ private fun ClipboardBanner(url: String, onAdd: () -> Unit, onDismiss: () -> Uni
 private fun Modifier.heightIn48() = this.then(Modifier.height(48.dp))
 
 @Composable
-private fun PackageCard(pkg: GrabPackage, vm: MainViewModel, onRename: () -> Unit, modifier: Modifier = Modifier) {
+private fun PackageCard(pkg: GrabPackage, actions: GrabberActions, onRename: () -> Unit, modifier: Modifier = Modifier) {
     val g = grappin
     var filter by remember(pkg.id) { mutableStateOf(emptySet<FileCategory>()) }
     var menu by remember { mutableStateOf(false) }
@@ -286,11 +330,11 @@ private fun PackageCard(pkg: GrabPackage, vm: MainViewModel, onRename: () -> Uni
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more), tint = g.muted) }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.grabber_start_package)) }, leadingIcon = { Icon(Icons.Filled.PlayArrow, null) },
-                            enabled = shown.any { it.checked && it.online && !it.resolving }, onClick = { menu = false; vm.start(pkg.id) })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.grabber_select_all)) }, onClick = { menu = false; vm.setCheckedMany(pkg.id, filter, true) })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.grabber_select_none)) }, onClick = { menu = false; vm.setCheckedMany(pkg.id, filter, false) })
+                            enabled = shown.any { it.checked && it.online && !it.resolving }, onClick = { menu = false; actions.start(pkg.id) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grabber_select_all)) }, onClick = { menu = false; actions.setCheckedMany(pkg.id, filter, true) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.grabber_select_none)) }, onClick = { menu = false; actions.setCheckedMany(pkg.id, filter, false) })
                         DropdownMenuItem(text = { Text(stringResource(R.string.grabber_rename_package)) }, onClick = { menu = false; onRename() })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, leadingIcon = { Icon(Icons.Filled.Close, null) }, onClick = { menu = false; vm.removePackage(pkg.id) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, leadingIcon = { Icon(Icons.Filled.Close, null) }, onClick = { menu = false; actions.removePackage(pkg.id) })
                     }
                 }
             }
@@ -305,26 +349,26 @@ private fun PackageCard(pkg: GrabPackage, vm: MainViewModel, onRename: () -> Uni
             if (shown.count { it.media != null } > 1) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.media_format_for_all), color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 8.dp))
-                    PresetPicker(current = null, label = stringResource(R.string.media_choose), onPick = { vm.setPresetAll(pkg.id, it) })
+                    PresetPicker(current = null, label = stringResource(R.string.media_choose), onPick = { actions.setPresetAll(pkg.id, it) })
                 }
             }
             Column {
                 visible.forEachIndexed { i, item ->
-                    if (item.media != null) MediaCard(item, vm, pkg.name, Modifier.padding(vertical = 6.dp))
+                    if (item.media != null) MediaCard(item, actions, pkg.name, Modifier.padding(vertical = 6.dp))
                     else {
-                        GrabRow(item, vm, pkg.name)
+                        GrabRow(item, actions, pkg.name)
                         if (i < visible.lastIndex && visible[i + 1].media == null) Box(Modifier.fillMaxWidth().height(1.dp).background(g.divider))
                     }
                 }
             }
-            if (hidden.isNotEmpty()) FilteredSection(hidden, showHidden, { showHidden = !showHidden }, vm, pkg.id)
+            if (hidden.isNotEmpty()) FilteredSection(hidden, showHidden, { showHidden = !showHidden }, actions, pkg.id)
         }
     }
 }
 
 /** Collapsible "N filtered" row of a package: shows what the link filters ignored and lets the user restore it. */
 @Composable
-private fun FilteredSection(hidden: List<GrabItem>, expanded: Boolean, onToggle: () -> Unit, vm: MainViewModel, packageId: Long) {
+private fun FilteredSection(hidden: List<GrabItem>, expanded: Boolean, onToggle: () -> Unit, actions: GrabberActions, packageId: Long) {
     val g = grappin
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(g.surface2)) {
         Row(
@@ -350,11 +394,11 @@ private fun FilteredSection(hidden: List<GrabItem>, expanded: Boolean, onToggle:
                                 color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        TextButton(onClick = { vm.restoreFiltered(item.id) }) { Text(stringResource(R.string.filtered_restore)) }
+                        TextButton(onClick = { actions.restoreFiltered(item.id) }) { Text(stringResource(R.string.filtered_restore)) }
                     }
                 }
                 if (hidden.size > 1) {
-                    TextButton(onClick = { vm.restoreAllFiltered(packageId) }) { Text(stringResource(R.string.filtered_restore_all)) }
+                    TextButton(onClick = { actions.restoreAllFiltered(packageId) }) { Text(stringResource(R.string.filtered_restore_all)) }
                 }
             }
         }
@@ -394,11 +438,11 @@ fun categoryTile(c: FileCategory): Pair<Color, Color> {
 }
 
 @Composable
-private fun GrabRow(item: GrabItem, vm: MainViewModel, packageName: String) {
+private fun GrabRow(item: GrabItem, actions: GrabberActions, packageName: String) {
     val g = grappin
     val (tileBg, tileFg) = categoryTile(item.category)
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        RoundCheck(item.checked, { vm.setChecked(item.id, it) }, enabled = item.downloadable, description = item.fileName)
+        RoundCheck(item.checked, { actions.setChecked(item.id, it) }, enabled = item.downloadable, description = item.fileName)
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tileBg), contentAlignment = Alignment.Center) {
             when {
                 item.resolving -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = g.amber)
@@ -422,10 +466,10 @@ private fun GrabRow(item: GrabItem, vm: MainViewModel, packageName: String) {
             item.note?.let { Text(it, color = if (g.dark) g.amber else Color(0xFF8A5A00), fontSize = 12.sp, maxLines = 2) }
             item.signIn?.let { offer ->
                 Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { vm.startSignIn(offer) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextButton(onClick = { actions.startSignIn(offer) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.acc_offer_signin, offer.label), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
-                    TextButton(onClick = { vm.retryResolve(item.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextButton(onClick = { actions.retryResolve(item.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.action_retry), fontSize = 13.sp)
                     }
                 }
@@ -434,9 +478,9 @@ private fun GrabRow(item: GrabItem, vm: MainViewModel, packageName: String) {
             if (item.ruleHits.isNotEmpty()) RuleChip(item, packageName, Modifier.padding(top = 4.dp))
         }
         if (!item.resolving && !item.online && item.downloadable) {
-            IconButton(onClick = { vm.retryResolve(item.id) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.action_retry), tint = g.muted) }
+            IconButton(onClick = { actions.retryResolve(item.id) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.action_retry), tint = g.muted) }
         }
-        IconButton(onClick = { vm.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete), Modifier.size(20.dp), tint = g.muted) }
+        IconButton(onClick = { actions.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete), Modifier.size(20.dp), tint = g.muted) }
     }
 }
 
@@ -456,7 +500,7 @@ private fun DupBadge(dup: app.grappin.dupes.DupInfo?, modifier: Modifier = Modif
 
 /** Dark media card: thumbnail, kind label, title, channel · duration and the format pill. */
 @Composable
-private fun MediaCard(item: GrabItem, vm: MainViewModel, packageName: String, modifier: Modifier = Modifier) {
+private fun MediaCard(item: GrabItem, actions: GrabberActions, packageName: String, modifier: Modifier = Modifier) {
     val m = item.media ?: return
     val audio = item.category == FileCategory.AUDIO || item.preset.audioOnly
     Column(modifier) {
@@ -466,7 +510,7 @@ private fun MediaCard(item: GrabItem, vm: MainViewModel, packageName: String, mo
         ) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(96.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF3B4FB0)), contentAlignment = Alignment.Center) {
-                    AsyncImage(model = m.thumbnail, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    ArtImage(model = m.thumbnail, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     if (m.thumbnail == null) Icon(if (audio) Icons.Filled.MusicNote else Icons.Filled.PlayArrow, null, Modifier.size(34.dp), tint = Color.White)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -477,19 +521,19 @@ private fun MediaCard(item: GrabItem, vm: MainViewModel, packageName: String, mo
                     Text(m.title, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val meta = listOfNotNull(m.uploader, m.durationSec?.let { Format.duration(it) }, m.maxHeight?.let { "${it}p" }).joinToString(" · ")
                     if (meta.isNotEmpty()) Text(meta, color = Color(0xFFC8CEE6), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    PresetPill(item.preset, { vm.setPreset(item.id, it) })
+                    PresetPill(item.preset, { actions.setPreset(item.id, it) })
                     if (item.dup != null) DupBadge(item.dup, onDark = true)
                     if (item.ruleHits.isNotEmpty()) RuleChip(item, packageName)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    RoundCheck(item.checked, { vm.setChecked(item.id, it) }, description = m.title)
-                    IconButton(onClick = { vm.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete), Modifier.size(20.dp), tint = Color(0xFFC8CEE6)) }
+                    RoundCheck(item.checked, { actions.setChecked(item.id, it) }, description = m.title)
+                    IconButton(onClick = { actions.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete), Modifier.size(20.dp), tint = Color(0xFFC8CEE6)) }
                 }
             }
         }
         if (item.preset == MediaPreset.CUSTOM) {
             OutlinedTextField(
-                value = item.customFormat, onValueChange = { vm.setCustomFormat(item.id, it) },
+                value = item.customFormat, onValueChange = { actions.setCustomFormat(item.id, it) },
                 singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 label = { Text(stringResource(R.string.media_custom_hint)) },
                 supportingText = { Text(stringResource(R.string.media_custom_desc)) },

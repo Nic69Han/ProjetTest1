@@ -51,7 +51,10 @@ private fun presetLabel(name: String) = when (name) {
 
 /** Equalizer on the player's audio session: on/off, presets (built-in and the device's own) and one slider per band. */
 @Composable
-fun EqualizerSheet(vm: MainViewModel, onDismiss: () -> Unit) {
+fun EqualizerSheet(vm: MainViewModel, onDismiss: () -> Unit) = EqualizerSheet(remember(vm) { VmPlayerHost(vm) }, onDismiss)
+
+@Composable
+fun EqualizerSheet(vm: PlayerHost, onDismiss: () -> Unit) {
     val g = grappin
     val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
     val info by AudioFx.info.collectAsStateWithLifecycle()

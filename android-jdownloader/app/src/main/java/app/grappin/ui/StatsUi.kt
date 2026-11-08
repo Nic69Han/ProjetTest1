@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.R
 import app.grappin.stats.ChartMath
 import app.grappin.stats.DayStat
+import app.grappin.stats.SessionData
 import app.grappin.stats.StatsAggregator
 import app.grappin.stats.StatsRange
 import app.grappin.stats.Totals
@@ -59,6 +60,12 @@ fun StatsScreen(vm: MainViewModel) {
     val live by vm.liveSession.collectAsStateWithLifecycle()
     val saved by vm.sessions.collectAsStateWithLifecycle()
     val now by vm.speedNow.collectAsStateWithLifecycle()
+    StatsContent(rows, live, saved, now, onBack = { vm.back() })
+}
+
+/** The Statistics page drawn from plain data. */
+@Composable
+fun StatsContent(rows: List<DayStat>, live: SessionData?, saved: List<SessionData>, now: Long, onBack: () -> Unit) {
     val g = grappin
     var period by remember { mutableStateOf(StatsRange.WEEK) }
     var picked by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -70,7 +77,7 @@ fun StatsScreen(vm: MainViewModel) {
     ScreenFrame(
         stringResource(R.string.stats_title),
         if (now > 0) stringResource(R.string.stats_subtitle_now, Format.speed(now)) else null,
-        onBack = { vm.back() },
+        onBack = onBack,
     ) {
         item(key = "session") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
