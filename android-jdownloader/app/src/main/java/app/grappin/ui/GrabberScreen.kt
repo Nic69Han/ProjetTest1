@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -419,6 +420,16 @@ private fun GrabRow(item: GrabItem, vm: MainViewModel, packageName: String) {
             }
             Text(sub, color = if (!item.online && !item.resolving && item.downloadable) g.error else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             item.note?.let { Text(it, color = if (g.dark) g.amber else Color(0xFF8A5A00), fontSize = 12.sp, maxLines = 2) }
+            item.signIn?.let { offer ->
+                Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { vm.startSignIn(offer) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.acc_offer_signin, offer.label), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    TextButton(onClick = { vm.retryResolve(item.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.action_retry), fontSize = 13.sp)
+                    }
+                }
+            }
             if (item.dup != null) DupBadge(item.dup, Modifier.padding(top = 4.dp))
             if (item.ruleHits.isNotEmpty()) RuleChip(item, packageName, Modifier.padding(top = 4.dp))
         }

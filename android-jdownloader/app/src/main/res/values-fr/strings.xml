@@ -753,5 +753,65 @@
     <string name="media_err_not_found">Introuvable : le lien est peut-être faux ou supprimé, ou c\'est une playlist privée ou personnelle visible seulement une fois connecté (par exemple les mixes personnels SoundCloud).</string>
     <string name="media_err_forbidden">Le site a refusé l\'accès à ce contenu. Mettez à jour la prise en charge des sites ou réessayez plus tard.</string>
     <string name="media_err_login">Ce contenu demande un compte connecté (privé, réservé aux membres ou limité par l\'âge).</string>
+
+    <!-- Comptes (cookies des sites connectés) -->
+    <string name="settings_accounts">Comptes</string>
+    <string name="sum_accounts_none">Aucun</string>
+    <plurals name="sum_accounts_n">
+        <item quantity="one">%d site</item>
+        <item quantity="other">%d sites</item>
+    </plurals>
+    <plurals name="acc_cookie_count">
+        <item quantity="one">%d cookie</item>
+        <item quantity="other">%d cookies</item>
+    </plurals>
+    <string name="acc_privacy">Les cookies donnent accès à votre compte. Ils restent sur cet appareil, chiffrés, et ne sont envoyés qu’au site auquel ils appartiennent. Se déconnecter les supprime. Grappin ne voit ni ne conserve jamais votre mot de passe.</string>
+    <string name="acc_sec_signed_in">Sites connectés</string>
+    <string name="acc_none">Vous n’êtes connecté à aucun site. Ajoutez un compte pour accéder à vos contenus privés ou personnels (playlists privées, mixes personnels, vidéos réservées aux membres ou soumises à une limite d’âge).</string>
+    <string name="acc_signed_in">Connecté</string>
+    <string name="acc_last_used">Dernière utilisation : %1$s</string>
+    <string name="acc_never_used">pas encore utilisé</string>
+    <string name="acc_sign_out">Se déconnecter</string>
+    <string name="acc_sign_out_desc">Se déconnecter de %1$s</string>
+    <string name="acc_sign_out_all">Tout déconnecter</string>
+    <string name="acc_sign_out_confirm">Supprimer de cet appareil les cookies de %1$s ? Vous pourrez vous reconnecter à tout moment.</string>
+    <string name="acc_sign_out_all_confirm">Supprimer de cet appareil les cookies de tous les sites ?</string>
+    <string name="acc_add">Ajouter un compte</string>
+    <string name="acc_add_sub">Se connecter sur le site lui-même, dans un navigateur intégré</string>
+    <string name="acc_add_title">Ajouter un compte</string>
+    <string name="acc_add_other">Autre site</string>
+    <string name="acc_other_label">Adresse du site</string>
+    <string name="acc_other_hint">Par exemple exemple.com</string>
+    <string name="acc_other_invalid">Saisissez une adresse web valide, comme exemple.com.</string>
+    <string name="acc_continue">Continuer</string>
+    <string name="acc_import">Importer un cookies.txt</string>
+    <string name="acc_import_sub">Cookies exportés depuis un navigateur de bureau</string>
+    <string name="acc_youtube_note">YouTube et Google : Google bloque la connexion dans une application, utilisez donc Importer un cookies.txt. Sur un ordinateur, connectez-vous à YouTube dans votre navigateur, exportez vos cookies avec une extension « cookies.txt », copiez le fichier sur cet appareil et importez-le ici.</string>
+    <string name="acc_import_title">Importer des cookies</string>
+    <string name="acc_import_choose">Choisissez les sites à conserver. Seuls ces cookies sont enregistrés, les autres sont ignorés.</string>
+    <string name="acc_import_site">%1$s · %2$s</string>
+    <string name="acc_import_skipped">Ignorés : %1$d ligne(s) invalides ou expirées.</string>
+    <string name="acc_import_go">Importer</string>
+    <string name="acc_import_done">Cookies importés : %1$d (sites : %2$d).</string>
+    <string name="acc_import_err_read">Le fichier n’a pas pu être lu.</string>
+    <string name="acc_import_err_empty">Le fichier est vide.</string>
+    <string name="acc_import_err_large">Le fichier est trop gros pour être un fichier cookies.txt.</string>
+    <string name="acc_import_err_binary">Ce n’est pas un fichier texte.</string>
+    <string name="acc_import_err_format">Ce fichier ne ressemble pas à un cookies.txt (on dirait du JSON ou une page web). Exportez les cookies au format Netscape cookies.txt.</string>
+    <string name="acc_import_err_none">Aucun cookie dans ce fichier. Un fichier cookies.txt contient un cookie par ligne, avec sept champs séparés par des tabulations.</string>
+    <string name="acc_import_err_malformed">Aucune ligne n’est un cookie valide : le fichier n’est pas au format Netscape cookies.txt (sept champs séparés par des tabulations).</string>
+    <string name="acc_import_err_expired">Tous les cookies de ce fichier ont expiré. Reconnectez-vous dans votre navigateur et exportez un nouveau fichier.</string>
+    <string name="acc_signin_title">Connexion à %1$s</string>
+    <string name="acc_signin_hint">Connectez-vous comme d’habitude, puis touchez Terminé. Grappin ne voit jamais votre mot de passe : seuls les cookies du site sont conservés, chiffrés sur cet appareil.</string>
+    <string name="acc_signin_done">Terminé</string>
+    <string name="acc_signin_close">Fermer sans se connecter</string>
+    <string name="acc_signin_back">Retour</string>
+    <string name="acc_signin_url">Adresse de la page : %1$s</string>
+    <string name="acc_signin_saved">Connecté à %1$s (%2$d cookies)</string>
+    <string name="acc_signin_none">Aucun cookie de connexion trouvé. Connectez-vous d’abord, puis touchez Terminé.</string>
+    <string name="acc_save_failed">Les comptes n’ont pas pu être enregistrés.</string>
+    <string name="acc_signed_out">Déconnecté de %1$s</string>
+    <string name="acc_signed_out_all">Déconnecté de tous les sites</string>
+    <string name="acc_offer_signin">Se connecter à %1$s</string>
     <string name="plugin_soundcloud_not_found_signin">Introuvable. Il s’agit peut-être d’une playlist personnelle ou privée, visible uniquement une fois connecté.</string>
 </resources>

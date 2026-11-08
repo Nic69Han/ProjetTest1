@@ -35,6 +35,9 @@ object SettingsSummaries {
         ),
     )
 
+    /** "None" / "2 sites": the signed-in sites. */
+    fun accounts(sites: Int) = if (sites <= 0) Summary(res(R.string.sum_accounts_none)) else Summary(Part.Plural(R.plurals.sum_accounts_n, sites))
+
     fun appearance(s: AppSettings) = Summary(res(when (s.themeMode) {
         ThemeMode.SYSTEM -> R.string.theme_system
         ThemeMode.LIGHT -> R.string.theme_light

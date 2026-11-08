@@ -12,6 +12,7 @@ enum class SettingsPage(val titleRes: Int) {
     FILTERS(R.string.settings_filters_title),
     RULES(R.string.settings_rules_title),
     SITE_MODULES(R.string.settings_site_modules),
+    ACCOUNTS(R.string.settings_accounts),
     FORMAT(R.string.st_format_title),
     MEDIA_EXTRAS(R.string.st_extras_title),
     PLAYER(R.string.tab_player),
@@ -65,6 +66,9 @@ object SettingId {
     const val SUPPORT_AUTO = "support.autoUpdate"
     const val SUPPORT_CHANNEL = "support.channel"
     const val SUPPORT_OTHER_SITES = "support.otherSites"
+    const val ACCOUNTS_LIST = "accounts.list"
+    const val ACCOUNTS_ADD = "accounts.add"
+    const val ACCOUNTS_IMPORT = "accounts.import"
     const val BACKUP_EXPORT = "backup.export"
     const val BACKUP_IMPORT = "backup.import"
     const val STORAGE = "backup.storage"

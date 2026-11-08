@@ -114,6 +114,8 @@ data class GrabItem(
     /** True while the page behind this link is being analysed. */
     val analyzing: Boolean = false,
     val note: String? = null,
+    /** Set with a failure note on a site that has a sign-in: the row offers "Sign in to <site>" and "Retry". */
+    val signIn: app.grappin.accounts.SignInOffer? = null,
     /** Extra request headers required by the source (site module). */
     val headers: Map<String, String> = emptyMap(),
     /** False for items a site module lists but that cannot be downloaded (always unchecked). */
@@ -182,6 +184,17 @@ sealed interface Screen {
     data object Stats : Screen
     data class RuleEditor(val id: String?) : Screen
     data class Playlist(val id: Long) : Screen
+    /** The in-app browser used to sign in to a site; [label] is the name shown in the title. */
+    data class SignIn(val startUrl: String, val label: String) : Screen
+}
+
+/** One site found in a cookies.txt file, with the number of cookies it has. */
+data class ImportSite(val key: String, val label: String, val domains: List<String>, val count: Int)
+
+/** State of the cookies.txt import dialog. */
+sealed interface CookieImportState {
+    data class Preview(val sites: List<ImportSite>, val cookies: List<app.grappin.accounts.StoredCookie>, val skipped: Int) : CookieImportState
+    data class Failed(val message: String) : CookieImportState
 }
 
 /** Format choice of the add-links sheet. */
@@ -373,6 +386,113 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun settingsBack() { _settingsStack.update { it.dropLast(1) } }
 
+    // ---- Accounts (cookies of the signed-in sites)
+
+    /** The signed-in sites, for Settings > Accounts. */
+    val accounts: StateFlow<List<app.grappin.accounts.Sites.SiteSummary>> = c.cookies.sites
+
+    fun refreshAccounts() { viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { c.cookies.load() } } }
+
+    /** Opens the in-app browser on [startUrl] (the site's sign-in page, or the address the user typed). */
+    fun startSignIn(startUrl: String, label: String) = open(Screen.SignIn(startUrl, label))
+
+    /**
+     * The "Sign in to <site>" action of a failure note: the in-app browser, or for sites that block it (Google) the Accounts
+     * page where the cookies.txt import is.
+     */
+    fun startSignIn(offer: app.grappin.accounts.SignInOffer) {
+        if (offer.startUrl != null) { startSignIn(offer.startUrl, offer.label); return }
+        selectTab(Tab.SETTINGS)
+        openSettings(SettingsPage.ACCOUNTS)
+    }
+
+    /**
+     * Stores the cookies the in-app browser returned ([reads]: host to the "a=b; c=d" the cookie manager gave for it).
+     * Returns the number stored (0: nothing found, nobody signed in).
+     */
+    suspend fun saveSignIn(label: String, reads: List<Pair<String, String?>>): Int {
+        val cookies = app.grappin.accounts.Sites.cookiesFromReads(reads)
+        if (cookies.isEmpty()) { messages.tryEmit(str(R.string.acc_signin_none)); return 0 }
+        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { c.cookies.addAll(cookies) }.isSuccess }
+        messages.tryEmit(if (ok) str(R.string.acc_signin_saved, label, cookies.size) else str(R.string.acc_save_failed))
+        return if (ok) cookies.size else 0
+    }
+
+    fun signOut(key: String) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val ok = runCatching { c.cookies.removeSite(key) }.isSuccess
+            messages.tryEmit(if (ok) str(R.string.acc_signed_out, app.grappin.accounts.Sites.labelOf(key)) else str(R.string.acc_save_failed))
+        }
+    }
+
+    fun signOutAll() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val ok = runCatching { c.cookies.clear() }.isSuccess
+            messages.tryEmit(str(if (ok) R.string.acc_signed_out_all else R.string.acc_save_failed))
+        }
+    }
+
+    private val _cookieImport = MutableStateFlow<CookieImportState?>(null)
+    val cookieImport: StateFlow<CookieImportState?> = _cookieImport.asStateFlow()
+    fun dismissCookieImport() { _cookieImport.value = null }
+
+    /** Reads and validates the cookies.txt at [uri]; the result shows up in [cookieImport]. Nothing is stored yet. */
+    fun readCookiesFile(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val limit = app.grappin.accounts.NetscapeCookies.MAX_CHARS
+            var tooLarge = false
+            val text: String? = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { ins ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(16 * 1024)
+                        while (out.size() <= limit) {
+                            val n = ins.read(chunk)
+                            if (n < 0) break
+                            out.write(chunk, 0, n)
+                        }
+                        if (out.size() > limit) { tooLarge = true; "" } else out.toString(Charsets.UTF_8.name())
+                    }
+                }
+            } catch (e: Exception) { null }
+            if (text == null) { _cookieImport.value = CookieImportState.Failed(str(R.string.acc_import_err_read)); return@launch }
+            if (tooLarge) { _cookieImport.value = CookieImportState.Failed(str(R.string.acc_import_err_large)); return@launch }
+            _cookieImport.value = when (val r = app.grappin.accounts.NetscapeCookies.parse(text)) {
+                is app.grappin.accounts.NetscapeCookies.Parsed.Invalid -> CookieImportState.Failed(str(when (r.reason) {
+                    app.grappin.accounts.NetscapeCookies.Reason.EMPTY -> R.string.acc_import_err_empty
+                    app.grappin.accounts.NetscapeCookies.Reason.TOO_LARGE -> R.string.acc_import_err_large
+                    app.grappin.accounts.NetscapeCookies.Reason.NOT_TEXT -> R.string.acc_import_err_binary
+                    app.grappin.accounts.NetscapeCookies.Reason.NOT_COOKIES_TXT -> R.string.acc_import_err_format
+                    app.grappin.accounts.NetscapeCookies.Reason.NO_COOKIES -> R.string.acc_import_err_none
+                    app.grappin.accounts.NetscapeCookies.Reason.MALFORMED -> R.string.acc_import_err_malformed
+                }))
+                is app.grappin.accounts.NetscapeCookies.Parsed.Ok -> {
+                    val now = System.currentTimeMillis() / 1000
+                    val live = app.grappin.accounts.CookieRules.prune(r.cookies, now)
+                    if (live.isEmpty()) CookieImportState.Failed(str(R.string.acc_import_err_expired))
+                    else {
+                        val sites = live.groupBy { app.grappin.accounts.Sites.keyOf(it.domain) }.map { (k, l) ->
+                            ImportSite(k, app.grappin.accounts.Sites.labelOf(k), l.map { it.domain }.distinct().sorted(), l.size)
+                        }.sortedBy { it.label.lowercase() }
+                        CookieImportState.Preview(sites, live, r.skipped + (r.cookies.size - live.size))
+                    }
+                }
+            }
+        }
+    }
+
+    /** Stores the cookies of the sites chosen in the import dialog. */
+    fun confirmCookieImport(keys: Set<String>) {
+        val st = _cookieImport.value as? CookieImportState.Preview ?: return
+        _cookieImport.value = null
+        val chosen = st.cookies.filter { app.grappin.accounts.Sites.keyOf(it.domain) in keys }
+        if (chosen.isEmpty()) return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val ok = runCatching { c.cookies.addAll(chosen) }.isSuccess
+            messages.tryEmit(if (ok) str(R.string.acc_import_done, chosen.size, keys.size) else str(R.string.acc_save_failed))
+        }
+    }
+
     /** Changes the Links tab and then lets the filters look at the items that finished resolving. */
     private fun mutate(f: (List<GrabPackage>) -> List<GrabPackage>) {
         _packages.update { GrabberPipeline.reconcile(f(it), pipelineConfig()) { ++idGen } }
@@ -420,7 +540,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private sealed interface PluginOutcome {
         data object Handled : PluginOutcome
-        data class Fallback(val note: String?) : PluginOutcome
+        data class Fallback(val note: String?, val signIn: app.grappin.accounts.SignInOffer? = null) : PluginOutcome
     }
 
     /** Resolves [item]; when it turns out to be a web page and deep analysis is on, expands it (see [analyzePage]). */
@@ -429,11 +549,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val settings = c.settings.current
             val deepOn = item.deepOverride ?: settings.deepAnalysis
             var pluginNote: String? = null
+            var pluginSignIn: app.grappin.accounts.SignInOffer? = null
             val plugin = if (allowPlugin) PluginRegistry.find(item.url, settings.disabledPlugins) else null
             if (plugin != null) {
                 when (val out = runPlugin(item, plugin, settings)) {
                     PluginOutcome.Handled -> return@launch // handled by the module
-                    is PluginOutcome.Fallback -> pluginNote = out.note
+                    is PluginOutcome.Fallback -> { pluginNote = out.note; pluginSignIn = out.signIn }
                 }
             }
             val r = gate.withPermit { c.resolver.resolve(item.url, item.headers) }
@@ -444,7 +565,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (generic != null) {
                     when (val out = runPlugin(item, generic, settings)) {
                         PluginOutcome.Handled -> return@launch
-                        is PluginOutcome.Fallback -> if (out.note != null) pluginNote = out.note
+                        is PluginOutcome.Fallback -> if (out.note != null) { pluginNote = out.note; pluginSignIn = out.signIn }
                     }
                 }
             }
@@ -453,7 +574,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     fileName = r.fileName, size = r.size, mimeType = r.mimeType, resolving = deep,
                     online = r.online, acceptRanges = r.acceptRanges, error = r.error,
-                    analyzing = deep, note = pluginNote, checksum = r.checksum ?: it.checksum,
+                    analyzing = deep, note = pluginNote, signIn = pluginSignIn, checksum = r.checksum ?: it.checksum,
                     category = if (it.category == FileCategory.OTHER) FileCategory.classify(r.fileName, r.mimeType) else it.category,
                 )
             }
@@ -467,9 +588,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * back to the generic path.
      */
     private suspend fun runPlugin(item: GrabItem, plugin: SitePlugin, settings: AppSettings): PluginOutcome {
-        updateItem(item.id) { it.copy(resolving = true, analyzing = true, note = null, error = null) }
+        updateItem(item.id) { it.copy(resolving = true, analyzing = true, note = null, signIn = null, error = null) }
         _analyzing.update { it + 1 }
-        val ctx = PluginContext(c.client, settings.optionsOf(plugin.id), PluginStrings { id, args -> str(id, *args) }, c.ytdlp)
+        val ctx = PluginContext(c.client, settings.optionsOf(plugin.id), PluginStrings { id, args -> str(id, *args) }, c.ytdlp, c.cookies)
         val result = try {
             if (plugin.id == app.grappin.engine.plugins.YtDlpPlugin.ID) mediaGate.withPermit { plugin.resolve(item.url, ctx) }
             else plugin.resolve(item.url, ctx)
@@ -488,7 +609,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return PluginOutcome.Handled
             }
             PluginResult.NotHandled -> return PluginOutcome.Fallback(null)
-            is PluginResult.Failed -> return PluginOutcome.Fallback(str(R.string.plugin_failed_fallback, plugin.displayName, result.error))
+            is PluginResult.Failed -> return PluginOutcome.Fallback(str(R.string.plugin_failed_fallback, plugin.displayName, result.error), result.signIn)
             is PluginResult.Found -> {
                 if (result.items.isEmpty()) return PluginOutcome.Fallback(str(R.string.plugin_failed_fallback, plugin.displayName, str(R.string.grabber_no_files_on_page)))
                 val defaults = item.presetOverride ?: settings.defaultPreset

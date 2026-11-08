@@ -118,4 +118,9 @@ class SettingsSummariesTest {
         assertEquals(s(res(R.string.sum_backup_never)), SettingsSummaries.backup(AppSettings()))
         assertEquals(s(res(R.string.sum_backup_last, Part.Date(1_700_000_000_000))), SettingsSummaries.backup(AppSettings(lastBackupAt = 1_700_000_000_000)))
     }
+
+    @Test fun accountsSummary() {
+        assertEquals(Summary(Part.Res(R.string.sum_accounts_none)), SettingsSummaries.accounts(0))
+        assertEquals(Summary(Part.Plural(R.plurals.sum_accounts_n, 2)), SettingsSummaries.accounts(2))
+    }
 }

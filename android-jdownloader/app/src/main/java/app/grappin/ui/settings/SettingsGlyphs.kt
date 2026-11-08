@@ -47,6 +47,7 @@ object Glyphs {
     val Filters = Glyph(strokes = listOf("M4 5h16l-6 7v6l-4 2v-8z"))
     val Rules = Glyph(strokes = listOf("M5 19L15 9M14 4v3M18 8h3M17 5l2-2M19 11l1 1"))
     val Modules = Glyph(strokes = listOf("M9 4h6v3a2 2 0 1 0 4 0h1v6h-3a2 2 0 1 0 0 4h3v3H4V4h5z"))
+    val Accounts = Glyph(strokes = listOf(circle(12, 8, 4), "M4 20a8 8 0 0 1 16 0"), strokeWidth = 2.2f)
     val Format = Glyph(fills = listOf("M8 5.5v13l11-6.5z"))
     val Extras = Glyph(strokes = listOf("M6 5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z", "M7 13h4M13 13h4M7 16h6"))
     val Player = Glyph(strokes = listOf("M5 15v-3a7 7 0 0 1 14 0v3"), fills = listOf("M4 14h3.5v6H4z", "M16.5 14H20v6h-3.5z"))
@@ -57,7 +58,7 @@ object Glyphs {
     val Close = Glyph(strokes = listOf("M6 6l12 12M18 6L6 18"), strokeWidth = 2.4f)
 
     val all: List<Glyph> = listOf(
-        Chevron, ChevronLeft, Appearance, Downloads, Scheduler, Archives, Pages, Filters, Rules, Modules, Format, Extras, Player, Stats, Backup, About, Search, Close,
+        Chevron, ChevronLeft, Appearance, Downloads, Scheduler, Archives, Pages, Filters, Rules, Modules, Accounts, Format, Extras, Player, Stats, Backup, About, Search, Close,
     )
 }
 
@@ -91,6 +92,7 @@ fun tileStyle(page: SettingsPage): TileStyle {
         SettingsPage.FILTERS -> TileStyle(Glyphs.Filters, Color(0xFFEF6820))
         SettingsPage.RULES -> TileStyle(Glyphs.Rules, Color(0xFFDD2590))
         SettingsPage.SITE_MODULES -> TileStyle(Glyphs.Modules, Color(0xFF2E90FA))
+        SettingsPage.ACCOUNTS -> TileStyle(Glyphs.Accounts, Color(0xFF0BA5EC))
         SettingsPage.FORMAT -> TileStyle(Glyphs.Format, Color(0xFFF04438))
         SettingsPage.MEDIA_EXTRAS -> TileStyle(Glyphs.Extras, Color(0xFF6172F3))
         SettingsPage.PLAYER -> TileStyle(Glyphs.Player, Color(0xFF1D2B6B))

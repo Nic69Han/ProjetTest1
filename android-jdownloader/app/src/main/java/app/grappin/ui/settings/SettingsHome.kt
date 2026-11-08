@@ -56,6 +56,7 @@ fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, sc
     val pp by vm.playerPrefs.collectAsStateWithLifecycle()
     val yt by vm.ytdlpState.collectAsStateWithLifecycle()
     val stats by vm.dayStats.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
     val res = androidx.compose.ui.platform.LocalContext.current.resources
 
     SettingsPageScaffold(
@@ -87,6 +88,7 @@ fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, sc
             row(nav(SettingsPage.FILTERS, SettingsSummaries.filters(s)))
             row(nav(SettingsPage.RULES, SettingsSummaries.rules(s)))
             row(nav(SettingsPage.SITE_MODULES, SettingsSummaries.siteModules(s, moduleIds)))
+            row(nav(SettingsPage.ACCOUNTS, SettingsSummaries.accounts(accounts.size)))
         }
         SettingsGroup(header = stringResource(R.string.st_group_media)) {
             row(nav(SettingsPage.FORMAT, SettingsSummaries.format(s)))

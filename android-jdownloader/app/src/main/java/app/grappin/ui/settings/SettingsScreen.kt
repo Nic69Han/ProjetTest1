@@ -61,6 +61,7 @@ private fun SettingsSubPage(page: SettingsPage, vm: MainViewModel, onBack: () ->
         SettingsPage.ARCHIVES -> ArchivesPage(vm, onBack)
         SettingsPage.PAGES -> PageAnalysisPage(vm, onBack)
         SettingsPage.SITE_MODULES -> SiteModulesPage(vm, onBack)
+        SettingsPage.ACCOUNTS -> AccountsPage(vm, onBack)
         SettingsPage.FORMAT -> FormatPage(vm, onBack)
         SettingsPage.MEDIA_EXTRAS -> ExtrasPage(vm, onBack)
         SettingsPage.PLAYER -> PlayerPage(vm, onBack)

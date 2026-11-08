@@ -126,6 +126,7 @@ fun MainScreen(vm: MainViewModel) {
                     Screen.Stats -> StatsScreen(vm)
                     is Screen.RuleEditor -> AutoRuleEditorScreen(vm, top.id)
                     is Screen.Playlist -> PlaylistScreen(vm, top.id)
+                    is Screen.SignIn -> SignInScreen(vm, top.startUrl, top.label)
                 }
             }
         }

@@ -68,6 +68,10 @@ object SettingsSearch {
 
         SettingEntry(SettingId.MODULES, SettingsPage.SITE_MODULES, R.string.settings_site_modules, "site modules plugins hosts soundcloud media sites modules par site hebergeurs"),
 
+        SettingEntry(SettingId.ACCOUNTS_LIST, SettingsPage.ACCOUNTS, R.string.settings_accounts, "accounts account sign in login log in sign out logout cookies soundcloud youtube private personal members signed comptes compte connexion connecter deconnecter deconnexion prives personnels"),
+        SettingEntry(SettingId.ACCOUNTS_ADD, SettingsPage.ACCOUNTS, R.string.acc_add, "add account sign in login browser soundcloud site ajouter compte connexion connecter navigateur"),
+        SettingEntry(SettingId.ACCOUNTS_IMPORT, SettingsPage.ACCOUNTS, R.string.acc_import, "import cookies cookies.txt netscape file youtube google browser extension importer cookie fichier navigateur"),
+
         SettingEntry(SettingId.MEDIA_MODE, SettingsPage.FORMAT, R.string.st_media_mode, "default format video audio mode type format par defaut"),
         SettingEntry(SettingId.AUDIO_FORMAT, SettingsPage.FORMAT, R.string.settings_media_audio_format, "audio format mp3 m4a original music musique son"),
         SettingEntry(SettingId.MAX_RES, SettingsPage.FORMAT, R.string.settings_media_max_res, "resolution quality 4k 2160 1440 1080 720 480 hd video qualite resolution maximale"),

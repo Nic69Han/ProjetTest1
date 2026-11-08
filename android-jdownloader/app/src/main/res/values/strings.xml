@@ -755,5 +755,65 @@
     <string name="media_err_not_found">Not found: the link may be wrong or removed, or it is a private or personal playlist only visible when signed in (for example SoundCloud personal mixes).</string>
     <string name="media_err_forbidden">The site refused access to this content. Update site support or try again later.</string>
     <string name="media_err_login">This content needs a signed-in account (private, members-only or age-restricted).</string>
+
+    <!-- Accounts (cookies of signed-in sites) -->
+    <string name="settings_accounts">Accounts</string>
+    <string name="sum_accounts_none">None</string>
+    <plurals name="sum_accounts_n">
+        <item quantity="one">%d site</item>
+        <item quantity="other">%d sites</item>
+    </plurals>
+    <plurals name="acc_cookie_count">
+        <item quantity="one">%d cookie</item>
+        <item quantity="other">%d cookies</item>
+    </plurals>
+    <string name="acc_privacy">Cookies give access to your account. They stay on this device, encrypted, and are only sent to the site they belong to. Signing out deletes them. Grappin never sees or stores your password.</string>
+    <string name="acc_sec_signed_in">Signed-in sites</string>
+    <string name="acc_none">You are not signed in to any site. Add an account to reach your private or personal content (private playlists, personal mixes, members-only or age-restricted videos).</string>
+    <string name="acc_signed_in">Signed in</string>
+    <string name="acc_last_used">Last used %1$s</string>
+    <string name="acc_never_used">not used yet</string>
+    <string name="acc_sign_out">Sign out</string>
+    <string name="acc_sign_out_desc">Sign out of %1$s</string>
+    <string name="acc_sign_out_all">Sign out of all</string>
+    <string name="acc_sign_out_confirm">Delete the cookies of %1$s from this device? You can sign in again at any time.</string>
+    <string name="acc_sign_out_all_confirm">Delete the cookies of every site from this device?</string>
+    <string name="acc_add">Add an account</string>
+    <string name="acc_add_sub">Sign in on the site itself, in a built-in browser</string>
+    <string name="acc_add_title">Add an account</string>
+    <string name="acc_add_other">Other site</string>
+    <string name="acc_other_label">Site address</string>
+    <string name="acc_other_hint">For example example.com</string>
+    <string name="acc_other_invalid">Enter a valid web address, such as example.com.</string>
+    <string name="acc_continue">Continue</string>
+    <string name="acc_import">Import cookies.txt</string>
+    <string name="acc_import_sub">Cookies exported from a desktop browser</string>
+    <string name="acc_youtube_note">YouTube and Google: Google blocks signing in inside an app, so use Import cookies.txt instead. On a computer, sign in to YouTube in your browser, export your cookies with a \"cookies.txt\" extension, copy the file to this device and import it here.</string>
+    <string name="acc_import_title">Import cookies</string>
+    <string name="acc_import_choose">Choose the sites to keep. Only these cookies are stored; the others are discarded.</string>
+    <string name="acc_import_site">%1$s · %2$s</string>
+    <string name="acc_import_skipped">Ignored: %1$d line(s) that were not valid or had expired.</string>
+    <string name="acc_import_go">Import</string>
+    <string name="acc_import_done">Cookies imported: %1$d (sites: %2$d).</string>
+    <string name="acc_import_err_read">The file could not be read.</string>
+    <string name="acc_import_err_empty">The file is empty.</string>
+    <string name="acc_import_err_large">The file is too large to be a cookies.txt file.</string>
+    <string name="acc_import_err_binary">This is not a text file.</string>
+    <string name="acc_import_err_format">This does not look like a cookies.txt file (it looks like JSON or a web page). Export the cookies in the Netscape cookies.txt format.</string>
+    <string name="acc_import_err_none">No cookie found in this file. A cookies.txt file has one cookie per line, with seven fields separated by tabs.</string>
+    <string name="acc_import_err_malformed">None of the lines is a valid cookie: the file is not in the Netscape cookies.txt format (seven fields separated by tabs).</string>
+    <string name="acc_import_err_expired">All the cookies in this file have expired. Sign in again in your browser and export a new file.</string>
+    <string name="acc_signin_title">Sign in to %1$s</string>
+    <string name="acc_signin_hint">Sign in as usual, then tap Done. Grappin never sees your password: only the site\u2019s cookies are kept, encrypted on this device.</string>
+    <string name="acc_signin_done">Done</string>
+    <string name="acc_signin_close">Close without signing in</string>
+    <string name="acc_signin_back">Back</string>
+    <string name="acc_signin_url">Page address: %1$s</string>
+    <string name="acc_signin_saved">Signed in to %1$s (%2$d cookies)</string>
+    <string name="acc_signin_none">No sign-in cookie was found. Sign in first, then tap Done.</string>
+    <string name="acc_save_failed">The accounts could not be saved.</string>
+    <string name="acc_signed_out">Signed out of %1$s</string>
+    <string name="acc_signed_out_all">Signed out of all sites</string>
+    <string name="acc_offer_signin">Sign in to %1$s</string>
     <string name="plugin_soundcloud_not_found_signin">Not found. It may be a personal or private playlist that is only visible when you are signed in.</string>
 </resources>

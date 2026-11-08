@@ -269,4 +269,11 @@ class BackupTest {
         assertEquals(1, p.rules); assertEquals(2, p.filters); assertEquals(2, p.queueItems)
         assertFalse(p.isEmpty)
     }
+
+    @Test fun neverContainsCookiesOrAccounts() {
+        // The backup is built section by section from the settings: signed-in sites' cookies are not part of it, by design.
+        val o = org.json.JSONObject(export(passwords = true, queue = null))
+        assertTrue(o.keys().asSequence().none { it.contains("cookie", true) || it.contains("account", true) })
+        assertTrue(!export().contains("Cookie", ignoreCase = true) || !export().contains("oauth_token"))
+    }
 }
