@@ -316,6 +316,35 @@ réglages du fichier) ou **Remplacer** (filtres, règles, mots de passe, modules
 absentes du fichier ne sont jamais touchées). Les fichiers inconnus, tronqués, de version plus récente ou aux sections abîmées sont refusés
 avec un message clair. La file importée est ajoutée **en pause** (liens `http(s)` uniquement).
 
+### Longue durée : stockage et mémoire bornés
+
+Pour une application laissée ouverte des jours avec des milliers de téléchargements (`housekeeping/`, logique pure testée dans `RetentionTest`) :
+au démarrage puis **chaque jour**, `Housekeeper` supprime les dossiers de travail (`cache/ytdlp-dl/<id>`), les journaux (`cache/diag/<id>.log`) et les
+fichiers `.part` dont le téléchargement n'existe plus ou est terminé/annulé (un téléchargement en échec garde ses fichiers pour reprendre) ; vide
+`cache/extract` (au démarrage : tout, ensuite seulement ce qui date de plus de 30 min) ; limite les journaux à **2 Mo** au total (le plus ancien
+d'abord, 64 Ko par fichier) ; supprime les statistiques journalières de plus de **730 jours** ; supprime les positions de lecture des fichiers
+disparus (seulement si le scan du disque a trouvé des fichiers). Les playlists ne sont jamais purgées (une entrée dont le fichier a disparu s'affiche
+« Fichier indisponible »). Côté mémoire : tables du moteur vidées à la fin de chaque tâche, accumulateurs de statistiques des jours passés oubliés,
+mémoire des archives déjà extraites bornée (256), pauses/limites d'une session bornées (200), file du lecteur rognée en lecture continue
+(50 titres joués conservés), liste Liens limitée à 3000 liens, cache d'images Coil borné (12 % de mémoire, 64 Mo disque). Le lecteur se
+déconnecte du service à l'arrêt (`stop()`), le récepteur PiP est désenregistré à la destruction de l'activité. Les portées de coroutines du moteur,
+des statistiques et de `YtDlpManager` vivent volontairement autant que le processus (commentées dans le code). **Réglages › Données › Sauvegarde**
+affiche l'« Espace utilisé par Grappin » (dossier de cache) et un bouton **Vider le cache** (ne touche ni aux fichiers téléchargés ni aux
+téléchargements en attente, en cours ou en pause).
+
+### Doublons (Réglages › Téléchargements › Comportement › Doublons)
+
+Un lien est un doublon s'il correspond à un téléchargement en file, en cours, en pause ou terminé (dont le fichier existe encore) par : le même
+**lien normalisé** (schéma et hôte en minuscules, port par défaut, fragment, `/` final et paramètres `utm_*`, `fbclid`, `gclid`, `si`, `feature`
+retirés ; toutes les formes YouTube — watch, shorts, embed, live, youtu.be — deviennent un seul identifiant de vidéo), le même **média**
+(`extracteur:id` fourni par le moteur, Room v7 → v8 : colonne `mediaKey`) ou le même **fichier** (même nom et même taille dans le même dossier).
+Dans l'onglet Liens, la pastille « Déjà téléchargé » / « Déjà dans la file » s'affiche et le lien est décoché (sauf réglage « Garder les deux » ou
+« Écraser »). Réglage : **Demander** (défaut : boîte de dialogue Ignorer / Télécharger à nouveau (garder les deux) / Écraser l'ancien, avec « Appliquer à
+tous »), **Ignorer**, **Garder les deux**, **Écraser**. L'écrasement supprime l'ancien fichier et sa ligne **seulement après** la fin et la
+vérification du nouveau ; si Android n'autorise pas la suppression (fichier non créé par l'application), le nouveau fichier est renommé et une note
+l'indique. Le réglage « Si le fichier existe déjà » continue de s'appliquer aux conflits de nom qui ne sont pas des doublons détectés. Colonnes Room v8
+`mediaKey`, `dupAction`, `replacesIds` (migration sans perte, `MigrationV8SqlTest`). Logique pure testée : `UrlNormalizerTest`, `DuplicatesTest`.
+
 ## Modules par site
 
 Un **module** (`SitePlugin`, dossier `engine/plugins/`) sait résoudre les liens d'un site précis. Dans le
@@ -424,6 +453,7 @@ tous les mots requis, titres avant mots-clés), réinitialisation par section, f
 - Les mots de passe d'archives (liste des Réglages, réglages de paquet, règles) sont stockés en clair dans les préférences privées de l'application, et en clair dans une sauvegarde si vous cochez l'option.
 - Statistiques : sessions, courbe, marqueurs (points, bandes, limite), cartes et histogramme n'ont été vérifiés que par compilation et tests unitaires de la logique, pas sur un appareil ni un émulateur ; l'enregistreur de sessions (`StatsRecorder`, base Room) n'a pas de test automatisé ; une pause de plus de 30 s coupe la session (sauf attente du réseau), donc seules les pauses courtes ou le Wi‑Fi perdu apparaissent en bandes.
 - Règles/filtres : l'interface (éditeurs, statistiques, sauvegarde) n'a pas pu être essayée sur un appareil ; les pastilles « Règle » n'existent que dans l'onglet Liens ; `{page_title}` est vide pour un lien collé qui n'est pas une page.
+- Stockage/doublons : le nettoyage, le bouton « Vider le cache », le dialogue de doublons et l'écrasement n'ont été vérifiés que par compilation et tests unitaires de la logique, pas sur un appareil ; la bibliothèque du moteur média garde en interne la sortie complète d'un processus le temps de son exécution (non bornée par l'application) ; deux liens identiques dans un même lot ne sont pas comparés entre eux (seulement à la file et à l'historique).
 - Le téléchargement segmenté dépend du support de `Range` par le serveur (sinon : flux unique, sans reprise).
 - Authentification HTTP, cookies et proxies ne sont pas gérés (hors en-têtes fournis par un module).
 - SoundCloud : les liens de fichier original renvoyés par l'API sont signés et expirent ; un téléchargement
