@@ -1,0 +1,62 @@
+package app.grappin.ui.settings
+
+import app.grappin.R
+
+/** The pages of the Settings tab. [FILTERS], [RULES] and [STATS] are the existing full-screen pages. */
+enum class SettingsPage(val titleRes: Int) {
+    APPEARANCE(R.string.settings_appearance),
+    DOWNLOADS(R.string.settings_downloads),
+    SCHEDULER(R.string.settings_schedule),
+    ARCHIVES(R.string.settings_archives),
+    PAGES(R.string.settings_pages),
+    FILTERS(R.string.settings_filters_title),
+    RULES(R.string.settings_rules_title),
+    SITE_MODULES(R.string.settings_site_modules),
+    FORMAT(R.string.st_format_title),
+    MEDIA_EXTRAS(R.string.st_extras_title),
+    STATS(R.string.stats_title),
+    BACKUP(R.string.settings_backup),
+    ABOUT(R.string.settings_about),
+    SITE_SUPPORT(R.string.st_support_title);
+
+    /** Opened as a full-screen page above the tabs instead of inside the Settings tab. */
+    val isOverlay: Boolean get() = this == FILTERS || this == RULES || this == STATS
+}
+
+/** One level of the Settings tab's back stack; [highlight] is the setting to scroll to and flash on arrival. */
+data class SettingsRoute(val page: SettingsPage, val highlight: String? = null)
+
+/** Ids of individual settings: used by the search index and by the rows that can be highlighted. */
+object SettingId {
+    const val THEME = "appearance.theme"
+    const val PARALLEL = "downloads.parallel"
+    const val SPEED_LIMIT = "downloads.speedLimit"
+    const val WIFI_ONLY = "downloads.wifiOnly"
+    const val AUTO_START = "downloads.autoStart"
+    const val EXISTS = "downloads.exists"
+    const val CHUNKS = "downloads.chunks"
+    const val SCHED_START = "scheduler.start"
+    const val SCHED_STOP = "scheduler.stop"
+    const val SCHED_LIMIT = "scheduler.limit"
+    const val AUTO_EXTRACT = "archives.autoExtract"
+    const val DELETE_ARCHIVE = "archives.deleteAfter"
+    const val PASSWORDS = "archives.passwords"
+    const val DEEP_ANALYSIS = "pages.deepAnalysis"
+    const val CRAWL_DEPTH = "pages.crawlDepth"
+    const val MODULES = "modules.list"
+    const val MEDIA_MODE = "format.mode"
+    const val AUDIO_FORMAT = "format.audioFormat"
+    const val MAX_RES = "format.maxRes"
+    const val EMBED = "format.embed"
+    const val ARIA2C = "format.multiConnection"
+    const val SUBTITLES = "extras.subtitles"
+    const val SUB_LANGS = "extras.subLangs"
+    const val SPONSORBLOCK = "extras.sponsorBlock"
+    const val SUPPORT_VERSION = "support.version"
+    const val SUPPORT_AUTO = "support.autoUpdate"
+    const val SUPPORT_OTHER_SITES = "support.otherSites"
+    const val BACKUP_EXPORT = "backup.export"
+    const val BACKUP_IMPORT = "backup.import"
+    const val ABOUT_LICENSES = "about.licenses"
+    const val ABOUT_RAR = "about.rar"
+}

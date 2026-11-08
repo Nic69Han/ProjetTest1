@@ -21,6 +21,9 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** SoundCloud's own module is superseded by the media module: off until the user switches it on. */
+val DEFAULT_DISABLED_PLUGINS: Set<String> = setOf("soundcloud")
+
 /** What to do when a file with the same name already exists in the destination folder. */
 enum class ExistsPolicy { ASK, RENAME, OVERWRITE, SKIP }
 
@@ -63,6 +66,8 @@ data class AppSettings(
     val filters: List<FilterRule> = emptyList(),
     /** Ordered automatic rules ("packagizer"); for each field the last matching rule wins. */
     val autoRules: List<AutoRule> = emptyList(),
+    /** Epoch millis of the last backup export (0 = never). Not part of backups. */
+    val lastBackupAt: Long = 0L,
 ) {
     /** Preset a new media item starts with. */
     val defaultPreset: MediaPreset
@@ -130,8 +135,7 @@ class SettingsRepository(private val context: Context) {
         themeMode = ThemeMode.entries.firstOrNull { it.name == prefs.getString("themeMode", null) } ?: ThemeMode.SYSTEM,
         deepAnalysis = prefs.getBoolean("deepAnalysis", true),
         crawlDepth = prefs.getInt("crawlDepth", 0).coerceIn(0, 2),
-        // SoundCloud's own module is superseded by yt-dlp: off until the user switches it on.
-        disabledPlugins = prefs.getStringSet("disabledPlugins", setOf("soundcloud"))?.toSet().orEmpty(),
+        disabledPlugins = prefs.getStringSet("disabledPlugins", DEFAULT_DISABLED_PLUGINS)?.toSet().orEmpty(),
         pluginOptions = prefs.all.filterKeys { it.startsWith(OPT_PREFIX) }
             .mapNotNull { (k, v) -> (v as? String)?.let { k.removePrefix(OPT_PREFIX) to it } }.toMap(),
         ytdlpOtherSites = prefs.getBoolean("ytdlpOtherSites", true),
@@ -146,6 +150,7 @@ class SettingsRepository(private val context: Context) {
         ytdlpAutoUpdate = prefs.getBoolean("ytdlpAutoUpdate", true),
         filters = prefs.getString("linkFilters", null)?.let { RulesJson.filtersFromJson(RulesJson.parseArray(it)) } ?: exampleFilters(context),
         autoRules = prefs.getString("autoRules", null)?.let { RulesJson.rulesFromJson(RulesJson.parseArray(it)) } ?: exampleAutoRules(context),
+        lastBackupAt = prefs.getLong("lastBackupAt", 0L).coerceAtLeast(0L),
     )
 
     fun update(block: (AppSettings) -> AppSettings) {
@@ -185,6 +190,7 @@ class SettingsRepository(private val context: Context) {
             .putBoolean("ytdlpAutoUpdate", n.ytdlpAutoUpdate)
             .putString("linkFilters", RulesJson.filtersToJson(n.filters).toString())
             .putString("autoRules", RulesJson.rulesToJson(n.autoRules).toString())
+            .putLong("lastBackupAt", n.lastBackupAt.coerceAtLeast(0L))
         ed.apply()
         _flow.value = load()
     }
