@@ -43,6 +43,26 @@ avec ce projet.
 - **Réglages** : organisés comme ceux d'iOS (voir « Réglages » ci-dessous).
 - Interface **anglais (par défaut) et français** ; voir « Nouveau look » ci-dessous.
 
+## Lecteur intégré
+
+Les fichiers audio et vidéo terminés se lisent dans l'application, comme dans un lecteur de musique ou de vidéo.
+
+- **Depuis Téléchargements** : un bouton **Lire** remplace *Partager* sur les lignes audio/vidéo terminées (Partager et *Ouvrir avec…*
+  restent dans le menu « ⋮ ») ; toucher la ligne lit aussi. La **file** est formée des médias terminés du même paquet, dans l'ordre
+  du paquet (position manuelle, puis identifiant) ; si le paquet ne contient rien d'autre, tous les médias terminés sont mis en file,
+  pour que Suivant / Précédent fonctionnent toujours. Un fichier déplacé ou supprimé donne un message clair (et la lecture saute au suivant).
+- **Lecture en arrière-plan** : Media3 (ExoPlayer + MediaSession, `androidx.media3` 1.5.1) dans `PlaybackService`
+  (`MediaSessionService`, service de premier plan `mediaPlayback`) : notification média standard, commandes de l'écran verrouillé et du
+  Bluetooth (lecture, pause, suivant, précédent, avance/retour de 10 s, position).
+- **Mini‑lecteur** au‑dessus de la barre de navigation flottante (même verre dépoli) : pochette (celle intégrée au fichier, sinon la
+  miniature), titre, lecture/pause, suivant, fine barre de progression ; toucher ouvre le lecteur complet.
+- **Lecteur complet** : grande pochette (audio) ou surface vidéo (ratio respecté, toucher pour afficher les commandes, bouton plein
+  écran en paysage), titre et auteur, barre de position avec temps écoulé/restant (chiffres tabulaires), précédent / lecture‑pause /
+  suivant, ±10 s, vitesse (0,5×–2×), répétition (aucune / tout / un titre), lecture aléatoire, **minuteur d'arrêt** (15 / 30 / 60 min ou
+  fin du titre). Glisser vers le bas réduit en mini‑lecteur. Retour haptique sur lecture/pause.
+- Code dans `player/` (`PlayQueue` : file ; `PlayerLogic` : formats de temps, vitesses, minuteur ; `PlayerController` ; `PlaybackService`)
+  et `ui/PlayerUi.kt`. La logique pure (file, formats, minuteur) est testée unitairement (`PlayerLogicTest`).
+
 ## Réglages
 
 L'onglet Réglages est une hiérarchie : une page d'accueil (grand titre, version, **recherche**, carte Grappin, groupes de lignes
@@ -52,7 +72,7 @@ et `SettingsReset`.
 
 - **Recherche** : filtre un index statique de tous les réglages ; toucher un résultat ouvre la sous-page, fait défiler jusqu'au réglage
   (en ouvrant « Avancé » si besoin) et le met brièvement en surbrillance.
-- **Carte Grappin** → *Prise en charge des sites* (version, *Mettre à jour*, mise à jour automatique, état : prête / initialisation / échec).
+- **Carte Grappin** → *Prise en charge des sites* (version du moteur média en grand, **canal de mise à jour Stable / Nightly**, *Mettre à jour*, mise à jour automatique, état : prête / initialisation / échec).
 - **Général** : Apparence. **Téléchargements** : Téléchargements (simultanés en pas à pas, limite de vitesse via une feuille de choix
   Illimitée / 512 Ko/s / 1 / 2 / 5 / 10 Mo/s / Personnalisée, Wi‑Fi uniquement, démarrage automatique, « si le fichier existe déjà »,
   *Avancé* : segments par fichier), Planificateur (sélecteurs d'heure natifs, jours, limite), Archives. **Liens** : Analyse des pages
@@ -161,6 +181,20 @@ Grappin est écrit pour ce projet.
 > **Responsabilité** : vous êtes seul responsable du respect des conditions d'utilisation des sites et du droit d'auteur.
 > N'utilisez la fonction média que pour des contenus que vous avez le droit de télécharger (vos propres contenus, licences
 > libres, domaine public, autorisation du titulaire). Les auteurs de Grappin déclinent toute responsabilité en cas d'usage illicite.
+
+### Erreur « HTTP Error 403: Forbidden » (YouTube)
+
+YouTube bloque de plus en plus les téléchargements (jetons anti‑robot). Grappin n'implémente **aucun** contournement ni génération de
+jeton ; il fournit seulement des outils de diagnostic :
+
+- **Canal de mise à jour** (*Réglages › Médias › Prise en charge des sites*) : *Stable* (par défaut) ou *Nightly* (correctifs plus
+  tôt, parfois moins fiable). Utilisé par *Mettre à jour* et par la mise à jour automatique (`UpdateChannel.STABLE` / `NIGHTLY`).
+- **Note sur la ligne en échec** : pour un échec 403, un court texte explique que le site a refusé le téléchargement, avec l'action
+  *Mettre à jour maintenant*.
+- **Copier le rapport de diagnostic** (menu « ⋮ » d'un média en échec) : copie dans le presse‑papiers la version de l'application, du
+  moteur média et d'Android, l'**hôte** de l'URL (jamais l'URL complète), le format choisi et les 60 dernières lignes de sortie du moteur
+  (gardées dans un petit fichier du cache, `cacheDir/diag/<id>.log`, supprimé avec le téléchargement). Les requêtes d'URL, cookies,
+  en‑têtes d'autorisation et valeurs ressemblant à des jetons sont retirés (`Diagnostics`, testé unitairement).
 
 ## Filtres, règles automatiques, statistiques et sauvegarde
 
@@ -334,6 +368,9 @@ tous les mots requis, titres avant mots-clés), réinitialisation par section, f
   protégés par DRM, privés ou réservés aux abonnés (sans cookies, non gérés) ne fonctionnent pas ; les playlists sont limitées à
   200 entrées ; la barre de progression d'un téléchargement vidéo+audio ne recule jamais mais est approximative (deux flux) ;
   l'APK est nettement plus gros qu'avant (voir « APK par ABI »).
+- Lecteur intégré : l'APK grossit d'environ 5 Mo (Media3). Le comportement sur appareil n'a pas été validé (notification, écran
+  verrouillé, Bluetooth, plein écran paysage, surface vidéo) ; une vidéo ou un fichier supprimé du stockage n'est détecté qu'au moment
+  de la lecture.
 - Le build de debug est signé avec la clé de debug ; aucune configuration de release / signature n'est fournie.
 - Le projet a été compilé et testé unitairement, mais le comportement sur appareil réel n'a pas été
   validé automatiquement dans cet environnement (pas d'émulateur).
@@ -353,7 +390,7 @@ l'application dans son ensemble doit donc être distribuée sous une licence com
 | Python embarqué, QuickJS | PSF, MIT |
 | Jsoup | MIT |
 | Figtree (police) | SIL Open Font License 1.1 |
-| Apache Commons Compress, Zip4j, Haze, Compose Reorderable, OkHttp, Coil, Jackson, AndroidX / Compose / Room / WorkManager, coroutines Kotlin | Apache-2.0 |
+| Apache Commons Compress, Zip4j, Haze, Compose Reorderable, OkHttp, Coil, Jackson, AndroidX / Compose / Room / WorkManager / **Media3**, coroutines Kotlin | Apache-2.0 |
 | XZ for Java | Domaine public / 0BSD |
 | Junrar (extraction RAR) | Licence UnRAR (gratuite, extraction seule : interdit de recréer l'algorithme de compression RAR) |
 
