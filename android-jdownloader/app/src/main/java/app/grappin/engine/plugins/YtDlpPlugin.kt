@@ -25,8 +25,9 @@ class YtDlpPlugin : SitePlugin {
 
     override suspend fun resolve(url: String, ctx: PluginContext): PluginResult {
         val media = ctx.media ?: return PluginResult.Failed(ctx.strings.get(R.string.ytdlp_unavailable))
+        val target = expandShortLink(url, ctx)
         val info = try {
-            media.fetchInfo(url)
+            media.fetchInfo(target)
         } catch (e: CancellationException) {
             throw e
         } catch (e: MediaException) {
@@ -40,6 +41,27 @@ class YtDlpPlugin : SitePlugin {
         return toResult(info, url, ctx)
     }
 
+    /**
+     * SoundCloud share links (on.soundcloud.com/...) only redirect to the real page; the media engine does not recognise
+     * them and falls back to its generic page reader. Follow the redirect first so the SoundCloud reader (and the signed-in
+     * account's cookies) are used, and drop the share tracking query.
+     */
+    private suspend fun expandShortLink(url: String, ctx: PluginContext): String {
+        val u = url.toHttpUrlOrNull() ?: return url
+        if (u.host.lowercase() != "on.soundcloud.com") return url
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val req = okhttp3.Request.Builder().url(u).header("User-Agent", BROWSER_UA).head().build()
+                ctx.client.newCall(req).execute().use { r ->
+                    val final = r.request.url
+                    if (final.host.lowercase().endsWith("soundcloud.com") && final.host.lowercase() != "on.soundcloud.com")
+                        final.newBuilder().query(null).fragment(null).build().toString()
+                    else url
+                }
+            }.getOrDefault(url)
+        }
+    }
+
     /** Replaces the engine's terse errors ("[generic] id: Unable to download webpage: HTTP Error 404...") with plain words. */
     private fun friendlyError(message: String?, ctx: PluginContext): String = when (MediaErrorText.classify(message)) {
         MediaErrorText.Kind.NOT_FOUND -> ctx.strings.get(R.string.media_err_not_found)
@@ -50,6 +72,8 @@ class YtDlpPlugin : SitePlugin {
 
     companion object {
         const val ID = "ytdlp"
+        private const val BROWSER_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
         private val HOST_SUFFIXES = listOf("youtube.com", "youtu.be", "soundcloud.com")
 
         /** True when [url] is on a site the media module claims directly (YouTube, SoundCloud); false for other pages. */

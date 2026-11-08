@@ -181,8 +181,8 @@ class CookiesTest {
     }
 
     @Test fun domainsToReadForASite() {
-        assertEquals(listOf("soundcloud.com", "api-v2.soundcloud.com"), Sites.domainsToRead("https://soundcloud.com/"))
-        assertEquals(listOf("soundcloud.com", "api-v2.soundcloud.com"), Sites.domainsToRead("https://m.soundcloud.com/signin"))
+        assertEquals(listOf("soundcloud.com", "m.soundcloud.com", "secure.soundcloud.com", "api-v2.soundcloud.com", "api-auth.soundcloud.com"), Sites.domainsToRead("https://soundcloud.com/"))
+        assertEquals(listOf("soundcloud.com", "m.soundcloud.com", "secure.soundcloud.com", "api-v2.soundcloud.com", "api-auth.soundcloud.com"), Sites.domainsToRead("https://m.soundcloud.com/signin"))
         assertEquals(listOf("example.com", "login.example.com"), Sites.domainsToRead("https://login.example.com/x?y=1"))
         assertEquals(listOf("example.com"), Sites.domainsToRead("example.com"))
         assertEquals(listOf("example.co.uk", "www.example.co.uk"), Sites.domainsToRead("www.example.co.uk"))

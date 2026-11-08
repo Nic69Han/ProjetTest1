@@ -15,7 +15,7 @@ object Sites {
 
     const val SOUNDCLOUD = "soundcloud.com"
     const val YOUTUBE = "youtube.com"
-    private val SOUNDCLOUD_READ = listOf("soundcloud.com", "api-v2.soundcloud.com")
+    private val SOUNDCLOUD_READ = listOf("soundcloud.com", "m.soundcloud.com", "secure.soundcloud.com", "api-v2.soundcloud.com", "api-auth.soundcloud.com")
     private val SECOND_LEVEL = setOf("co", "com", "org", "net", "gov", "edu", "ac", "or", "ne", "go")
     private val IPV4 = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
 
@@ -107,4 +107,22 @@ object Sites {
         cookies.groupBy { keyOf(it.domain) }.map { (key, list) ->
             SiteSummary(key, labelOf(key), list.map { it.domain }.distinct().sorted(), list.size, lastUsed[key])
         }.sortedBy { it.label.lowercase() }
+
+    /**
+     * Name of the cookie that proves the user is signed in, for sites where it is known (SoundCloud: oauth_token). The
+     * sign-in browser saves and closes by itself once it appears, so the user does not depend on tapping Done.
+     */
+    fun authCookieName(startUrl: String): String? {
+        val host = hostOf(startUrl) ?: return null
+        return if (group(host)?.key == SOUNDCLOUD) "oauth_token" else null
+    }
+
+    /** True when one of the cookie-manager reads holds the [authName] cookie with a non-empty value. */
+    fun hasAuthCookie(reads: List<Pair<String, String?>>, authName: String): Boolean =
+        reads.any { (_, header) ->
+            header?.split(';')?.any { part ->
+                val p = part.trim(); val eq = p.indexOf('=')
+                eq > 0 && p.substring(0, eq).trim() == authName && p.substring(eq + 1).isNotBlank()
+            } == true
+        }
 }

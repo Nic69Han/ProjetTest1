@@ -418,6 +418,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return if (ok) cookies.size else 0
     }
 
+    /** Same as [saveSignIn], for when the sign-in screen is already closing. */
+    fun saveSignInInBackground(label: String, reads: List<Pair<String, String?>>) {
+        viewModelScope.launch { saveSignIn(label, reads) }
+    }
+
     fun signOut(key: String) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val ok = runCatching { c.cookies.removeSite(key) }.isSuccess
