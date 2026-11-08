@@ -11,6 +11,7 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.Upsert
 import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -104,6 +105,44 @@ interface StatsDao {
 
     @Query("UPDATE daily_stats SET bytes = bytes + :bytes, completed = completed + :completed, failed = failed + :failed, activeSeconds = activeSeconds + :seconds WHERE day = :day AND host = :host")
     suspend fun addTo(day: String, host: String, bytes: Long, completed: Int, failed: Int, seconds: Long)
+}
+
+/**
+ * v7: one download session (first download active until 30 s of nothing). [samples] is the downsampled speed curve and
+ * [markers] the finished files, pauses and speed limits, both as compact JSON (see SessionCodec). [endedAt] of a
+ * session still running is its last save.
+ */
+@Entity(tableName = "sessions")
+data class SessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val startedAt: Long,
+    val endedAt: Long,
+    val totalBytes: Long,
+    val filesCompleted: Int,
+    val filesFailed: Int,
+    val peakSpeed: Long,
+    val avgSpeed: Long,
+    val samples: String,
+    val markers: String,
+)
+
+/** Just what pruning needs. */
+data class SessionKey(val id: Long, val startedAt: Long)
+
+@Dao
+interface SessionDao {
+    @Query("SELECT * FROM sessions ORDER BY startedAt DESC, id DESC")
+    fun observeAll(): Flow<List<SessionEntity>>
+
+    /** Inserts (id 0) or replaces; returns the row id. */
+    @Upsert
+    suspend fun save(s: SessionEntity): Long
+
+    @Query("SELECT id, startedAt FROM sessions")
+    suspend fun keys(): List<SessionKey>
+
+    @Query("DELETE FROM sessions WHERE id IN (:ids)")
+    suspend fun deleteIds(ids: List<Long>)
 }
 
 object Integrity {
@@ -291,12 +330,13 @@ interface DownloadDao {
     suspend fun moveStatuses(from: List<DownloadStatus>, to: DownloadStatus)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class], version = 6, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class], version = 7, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
     abstract fun statsDao(): StatsDao
     abstract fun playerDao(): PlayerDao
+    abstract fun sessionDao(): SessionDao
 }
 
 /** v1 -> v2: per-download extra request headers (nullable, existing rows keep working untouched). */
@@ -365,5 +405,16 @@ val MIGRATION_5_6_SQL: List<String> = listOf(
 val MIGRATION_5_6 = object : Migration(5, 6) {
     override fun migrate(db: SupportSQLiteDatabase) {
         MIGRATION_5_6_SQL.forEach { db.execSQL(it) }
+    }
+}
+
+/** v6 -> v7: download sessions for the statistics screen: one new table, nothing existing is touched. */
+val MIGRATION_6_7_SQL: List<String> = listOf(
+    "CREATE TABLE IF NOT EXISTS sessions (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, startedAt INTEGER NOT NULL, endedAt INTEGER NOT NULL, totalBytes INTEGER NOT NULL, filesCompleted INTEGER NOT NULL, filesFailed INTEGER NOT NULL, peakSpeed INTEGER NOT NULL, avgSpeed INTEGER NOT NULL, samples TEXT NOT NULL, markers TEXT NOT NULL)",
+)
+
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_6_7_SQL.forEach { db.execSQL(it) }
     }
 }
