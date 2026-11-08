@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.R
 import app.grappin.data.DuplicatePolicy
+import app.grappin.data.FtpEncoding
 import app.grappin.data.ExistsPolicy
 import app.grappin.ui.MainViewModel
 import app.grappin.ui.grappin
@@ -113,12 +114,55 @@ fun DownloadsPage(vm: MainViewModel, onBack: () -> Unit) {
                 )
             }
         }
+        SettingsGroup(header = stringResource(R.string.ftp_section), footer = stringResource(R.string.ftp_section_note)) {
+            row {
+                SwitchRow(
+                    stringResource(R.string.ftp_active), s.ftpActive, { c -> vm.updateSettings { it.copy(ftpActive = c) } },
+                    sub = stringResource(R.string.ftp_active_sub), id = SettingId.FTP_ACTIVE,
+                )
+            }
+            row {
+                SegmentedRow(
+                    stringResource(R.string.ftp_timeout),
+                    FtpTimeouts.map { stringResource(R.string.ftp_seconds, it) }, FtpTimeouts.indexOfFirst { it >= s.ftpTimeoutSec }.let { if (it < 0) FtpTimeouts.lastIndex else it },
+                    { i -> vm.updateSettings { it.copy(ftpTimeoutSec = FtpTimeouts[i]) } }, id = SettingId.FTP_TIMEOUT,
+                )
+            }
+            row {
+                StepperRow(
+                    stringResource(R.string.ftp_segments), s.ftpSegments, 1..4, { v -> vm.updateSettings { it.copy(ftpSegments = v) } },
+                    sub = stringResource(R.string.ftp_segments_sub), id = SettingId.FTP_SEGMENTS,
+                )
+            }
+            row {
+                StepperRow(
+                    stringResource(R.string.ftp_max_server), s.ftpMaxPerServer, 1..8, { v -> vm.updateSettings { it.copy(ftpMaxPerServer = v) } },
+                    sub = stringResource(R.string.ftp_max_server_sub), id = SettingId.FTP_MAX_SERVER,
+                )
+            }
+            row {
+                SegmentedRow(
+                    stringResource(R.string.ftp_encoding),
+                    listOf(stringResource(R.string.ftp_encoding_auto), stringResource(R.string.ftp_encoding_utf8)),
+                    if (s.ftpEncoding == FtpEncoding.UTF8) 1 else 0,
+                    { i -> vm.updateSettings { it.copy(ftpEncoding = if (i == 1) FtpEncoding.UTF8 else FtpEncoding.AUTO) } }, id = SettingId.FTP_ENCODING,
+                )
+            }
+            row {
+                SwitchRow(
+                    stringResource(R.string.ftp_subfolders), s.ftpSubfolders, { c -> vm.updateSettings { it.copy(ftpSubfolders = c) } },
+                    sub = stringResource(R.string.ftp_subfolders_sub), id = SettingId.FTP_SUBFOLDERS,
+                )
+            }
+        }
         ResetSectionButton({ vm.updateSettings(SettingsReset::downloads) })
     }
     if (speedSheet) SpeedLimitSheet(s.speedLimitKb, { kb -> vm.updateSettings { it.copy(speedLimitKb = kb) } }, { speedSheet = false }, stringResource(R.string.st_speed_info))
     if (dupInfo) InfoSheet(stringResource(R.string.st_dup_title), stringResource(R.string.st_dup_info)) { dupInfo = false }
     if (existsInfo) InfoSheet(stringResource(R.string.settings_exists), stringResource(R.string.st_exists_info)) { existsInfo = false }
 }
+
+private val FtpTimeouts = listOf(10, 20, 30, 60)
 
 private val DupOrder = listOf(DuplicatePolicy.ASK, DuplicatePolicy.SKIP, DuplicatePolicy.KEEP_BOTH, DuplicatePolicy.OVERWRITE)
 

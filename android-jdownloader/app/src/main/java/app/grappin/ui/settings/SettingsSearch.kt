@@ -57,6 +57,13 @@ object SettingsSearch {
         SettingEntry(SettingId.DUPLICATES, SettingsPage.DOWNLOADS, R.string.st_dup_title, keywordsRes = R.string.kw_downloads_duplicates),
         SettingEntry(SettingId.CHUNKS, SettingsPage.DOWNLOADS, R.string.st_chunks, keywordsRes = R.string.kw_downloads_chunks),
 
+        SettingEntry(SettingId.FTP_ACTIVE, SettingsPage.DOWNLOADS, R.string.ftp_active, keywordsRes = R.string.kw_ftp_active),
+        SettingEntry(SettingId.FTP_TIMEOUT, SettingsPage.DOWNLOADS, R.string.ftp_timeout, keywordsRes = R.string.kw_ftp_timeout),
+        SettingEntry(SettingId.FTP_SEGMENTS, SettingsPage.DOWNLOADS, R.string.ftp_segments, keywordsRes = R.string.kw_ftp_segments),
+        SettingEntry(SettingId.FTP_MAX_SERVER, SettingsPage.DOWNLOADS, R.string.ftp_max_server, keywordsRes = R.string.kw_ftp_max_server),
+        SettingEntry(SettingId.FTP_ENCODING, SettingsPage.DOWNLOADS, R.string.ftp_encoding, keywordsRes = R.string.kw_ftp_encoding),
+        SettingEntry(SettingId.FTP_SUBFOLDERS, SettingsPage.DOWNLOADS, R.string.ftp_subfolders, keywordsRes = R.string.kw_ftp_subfolders),
+
         SettingEntry(SettingId.SCHED_START, SettingsPage.SCHEDULER, R.string.st_sched_start, keywordsRes = R.string.kw_scheduler_start),
         SettingEntry(SettingId.SCHED_STOP, SettingsPage.SCHEDULER, R.string.st_sched_stop, keywordsRes = R.string.kw_scheduler_stop),
         SettingEntry(SettingId.SCHED_LIMIT, SettingsPage.SCHEDULER, R.string.st_sched_limit, keywordsRes = R.string.kw_scheduler_limit),
@@ -76,6 +83,7 @@ object SettingsSearch {
         SettingEntry(SettingId.ACCOUNTS_LIST, SettingsPage.ACCOUNTS, R.string.settings_accounts, keywordsRes = R.string.kw_accounts_list),
         SettingEntry(SettingId.ACCOUNTS_ADD, SettingsPage.ACCOUNTS, R.string.acc_add, keywordsRes = R.string.kw_accounts_add),
         SettingEntry(SettingId.ACCOUNTS_IMPORT, SettingsPage.ACCOUNTS, R.string.acc_import, keywordsRes = R.string.kw_accounts_import),
+        SettingEntry(SettingId.ACCOUNTS_SERVERS, SettingsPage.ACCOUNTS, R.string.srv_section, keywordsRes = R.string.kw_accounts_servers),
 
         SettingEntry(SettingId.MEDIA_MODE, SettingsPage.FORMAT, R.string.st_media_mode, keywordsRes = R.string.kw_format_mode),
         SettingEntry(SettingId.AUDIO_FORMAT, SettingsPage.FORMAT, R.string.settings_media_audio_format, keywordsRes = R.string.kw_format_audioformat),

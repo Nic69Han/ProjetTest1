@@ -28,6 +28,9 @@ val DEFAULT_DISABLED_PLUGINS: Set<String> = setOf("soundcloud")
 /** What to do when a file with the same name already exists in the destination folder. */
 enum class ExistsPolicy { ASK, RENAME, OVERWRITE, SKIP }
 
+/** How FTP file names are read: always UTF-8, or UTF-8 when the server announces it (otherwise Latin-1). */
+enum class FtpEncoding { AUTO, UTF8 }
+
 /** What to do with a link that is already pending, being downloaded or downloaded (see the dupes package). */
 enum class DuplicatePolicy { ASK, SKIP, KEEP_BOTH, OVERWRITE }
 
@@ -72,6 +75,17 @@ data class AppSettings(
     val filters: List<FilterRule> = emptyList(),
     /** Ordered automatic rules ("packagizer"); for each field the last matching rule wins. */
     val autoRules: List<AutoRule> = emptyList(),
+    // ---- FTP / FTPS / SFTP
+    /** Active mode instead of passive (rarely needed: the server connects back to the phone). */
+    val ftpActive: Boolean = false,
+    val ftpTimeoutSec: Int = 20,
+    /** Parallel connections per file (each segment has its own connection); 1 = a single connection. */
+    val ftpSegments: Int = 1,
+    /** Simultaneous connections to one server, over all downloads. */
+    val ftpMaxPerServer: Int = 2,
+    val ftpEncoding: FtpEncoding = FtpEncoding.AUTO,
+    /** A link to a folder also lists its sub-folders (5 levels, 2000 files at most). */
+    val ftpSubfolders: Boolean = false,
     /** Epoch millis of the last backup export (0 = never). Not part of backups. */
     val lastBackupAt: Long = 0L,
 ) {
@@ -159,6 +173,12 @@ class SettingsRepository(private val context: Context) {
         filters = prefs.getString("linkFilters", null)?.let { RulesJson.filtersFromJson(RulesJson.parseArray(it)) } ?: exampleFilters(context),
         autoRules = prefs.getString("autoRules", null)?.let { RulesJson.rulesFromJson(RulesJson.parseArray(it)) } ?: exampleAutoRules(context),
         lastBackupAt = prefs.getLong("lastBackupAt", 0L).coerceAtLeast(0L),
+        ftpActive = prefs.getBoolean("ftpActive", false),
+        ftpTimeoutSec = prefs.getInt("ftpTimeoutSec", 20).coerceIn(5, 120),
+        ftpSegments = prefs.getInt("ftpSegments", 1).coerceIn(1, 4),
+        ftpMaxPerServer = prefs.getInt("ftpMaxPerServer", 2).coerceIn(1, 8),
+        ftpEncoding = FtpEncoding.entries.firstOrNull { it.name == prefs.getString("ftpEncoding", null) } ?: FtpEncoding.AUTO,
+        ftpSubfolders = prefs.getBoolean("ftpSubfolders", false),
     )
 
     fun update(block: (AppSettings) -> AppSettings) {
@@ -201,6 +221,12 @@ class SettingsRepository(private val context: Context) {
             .putString("linkFilters", RulesJson.filtersToJson(n.filters).toString())
             .putString("autoRules", RulesJson.rulesToJson(n.autoRules).toString())
             .putLong("lastBackupAt", n.lastBackupAt.coerceAtLeast(0L))
+            .putBoolean("ftpActive", n.ftpActive)
+            .putInt("ftpTimeoutSec", n.ftpTimeoutSec.coerceIn(5, 120))
+            .putInt("ftpSegments", n.ftpSegments.coerceIn(1, 4))
+            .putInt("ftpMaxPerServer", n.ftpMaxPerServer.coerceIn(1, 8))
+            .putString("ftpEncoding", n.ftpEncoding.name)
+            .putBoolean("ftpSubfolders", n.ftpSubfolders)
         ed.apply()
         _flow.value = load()
     }
