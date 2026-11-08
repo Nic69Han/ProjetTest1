@@ -18,6 +18,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import app.grappin.engine.media.DiagnosticBuffer
+import app.grappin.engine.media.DiagnosticStore
 import app.grappin.engine.media.MediaFiles
 import app.grappin.engine.media.MediaOptionsCodec
 import app.grappin.engine.media.MediaPhase
@@ -120,6 +122,9 @@ class DownloadEngine(
         limitCache = r to now
         return r
     }
+
+    /** Engine output of failed media downloads (small files in the cache), for "Copy diagnostic report". */
+    val diagnostics = DiagnosticStore(File(context.cacheDir, "diag"))
 
     private val conflictLock = Mutex()
     private val _conflict = MutableStateFlow<ConflictRequest?>(null)
@@ -247,6 +252,7 @@ class DownloadEngine(
             dao.deleteOrphanPackages()
             partFile(id).delete()
             mediaDir(id).deleteRecursively()
+            diagnostics.delete(id)
             if (deleteFile) item?.savedUri?.let { fileStore.delete(it) }
             _speeds.update { it - id }
         }
@@ -425,6 +431,9 @@ class DownloadEngine(
         val tracker = MediaProgressTracker()
         val lock = Any()
         val eta = java.util.concurrent.atomic.AtomicLong(-1L)
+        // Last lines of the engine's output; written to a small cache file when the run fails (see Diagnostics).
+        val diag = DiagnosticBuffer()
+        diag.add("start: ${opts.preset.name.lowercase()}")
 
         val statHost = app.grappin.stats.StatsAggregator.hostOf(item.url)
         var countedBytes = 0L
@@ -448,12 +457,16 @@ class DownloadEngine(
                             ytdlp.killOnCancel("$processId-$attempt") { pid ->
                                 YoutubeDL.getInstance().execute(request, pid) { _, etaSec, line ->
                                     synchronized(lock) { tracker.onLine(line) }
+                                    diag.add(line)
                                     if (YtDlpProgress.parse(line).percent != null) eta.set(etaSec)
                                 }
                             }
                             break
                         } catch (e: YoutubeDLException) {
                             currentCoroutineContext().ensureActive()
+                            // The exception message carries the engine's stderr: keep it for the diagnostic report.
+                            e.message?.let { diag.add(it) }
+                            diagnostics.write(id, diag.snapshot())
                             // HTTP 403 on the media data almost always means the site changed and yt-dlp is
                             // outdated: update it once, then retry (yt-dlp resumes thanks to --continue).
                             if (attempt == 0 && YtDlpErrors.isForbidden(e.message) && ytdlp.updateAndWait()) {
@@ -509,6 +522,7 @@ class DownloadEngine(
             val extra = if (names.size > 1) context.getString(R.string.dl_media_extra_files, names.size - 1) else null
             val note = listOfNotNull(p.note, extra).joinToString(" · ").ifEmpty { null }
             dao.markCompleted(id, primarySize, p.location, note, p.name)
+            diagnostics.delete(id)
             stats.onCompleted(item.url)
         }
     }

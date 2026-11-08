@@ -123,6 +123,7 @@ class YtDlpManager(private val app: Context, private val settings: SettingsRepos
 
     fun updateNow() {
         if (_update.value == UpdateState.Running) return
+        _update.value = UpdateState.Running // synchronously, so that callers can await the end of this run
         scope.launch { updateAndWait() }
     }
 

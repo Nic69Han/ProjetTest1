@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
@@ -70,6 +72,7 @@ import app.grappin.data.Integrity
 import app.grappin.data.PackageEntity
 import app.grappin.engine.MediaProgress
 import app.grappin.engine.media.MediaPhase
+import app.grappin.engine.media.YtDlpErrors
 import app.grappin.util.Format
 import app.grappin.util.Priority
 import coil.compose.AsyncImage
@@ -404,6 +407,7 @@ private fun DownloadRow(
     }
     val determinate = if (d.isMedia) mp != null && mp.fraction > 0f else d.totalBytes > 0
     val prio = Priority.fromRank(d.priority)
+    val failedMedia = d.isMedia && d.status == DownloadStatus.FAILED
 
     val toggle = SwipeAction(
         stringResource(if (running || d.status == DownloadStatus.QUEUED) R.string.action_pause else if (d.status == DownloadStatus.PAUSED) R.string.action_resume else R.string.action_retry),
@@ -453,6 +457,13 @@ private fun DownloadRow(
                 d.error?.let {
                     Text(it, color = if (done) g.muted else g.error, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+                if (failedMedia && YtDlpErrors.isForbidden(d.error)) {
+                    Text(stringResource(R.string.dl_forbidden_note), color = g.muted, fontSize = 12.sp)
+                    Text(
+                        stringResource(R.string.ytdlp_update), color = g.amber, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.heightIn(min = 48.dp).clickableRole { vm.updateEngineWithFeedback() }.padding(vertical = 14.dp),
+                    )
+                }
             }
             if (done) {
                 d.savedUri?.let { uri ->
@@ -486,6 +497,9 @@ private fun DownloadRow(
                     if (done) d.savedUri?.let { uri ->
                         DropdownMenuItem(text = { Text(stringResource(R.string.action_open)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) }, onClick = { menu = false; FileActions.open(ctx, uri, d.fileName) })
                         DropdownMenuItem(text = { Text(stringResource(R.string.action_share)) }, leadingIcon = { Icon(Icons.Filled.Share, null) }, onClick = { menu = false; FileActions.share(ctx, uri, d.fileName) })
+                    }
+                    if (failedMedia) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.diag_copy)) }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null) }, onClick = { menu = false; vm.copyDiagnostic(d) })
                     }
                     if (!done && d.status != DownloadStatus.CANCELED && d.status != DownloadStatus.FAILED) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.action_cancel)) }, onClick = { menu = false; vm.cancel(d.id) })

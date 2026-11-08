@@ -537,6 +537,9 @@
     <string name="st_support_auto">Update automatically</string>
     <string name="st_support_auto_sub">At launch, then once a day</string>
     <string name="st_support_auto_info">Downloads the latest site support at first launch and then at most once a day (it respects Wi‑Fi only). Sites change often; updating fixes most errors.</string>
+    <string name="diag_copy">Copy diagnostic report</string>
+    <string name="diag_copied">Diagnostic report copied</string>
+    <string name="dl_forbidden_note">The site refused the download. Update site support or try again later.</string>
     <string name="st_engine">Media engine</string>
     <string name="st_channel">Update channel</string>
     <string name="st_channel_stable">Stable</string>

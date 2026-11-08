@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import app.grappin.engine.media.DiagnosticInfo
+import app.grappin.engine.media.Diagnostics
+import app.grappin.engine.media.UpdateState
 import app.grappin.engine.media.MediaOptionsCodec
 import app.grappin.engine.media.MediaPreset
 import app.grappin.engine.media.YtDlpState
@@ -640,6 +643,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- yt-dlp
     fun updateYtDlp() = c.ytdlp.updateNow()
+
+    /** "Update now" from a failed row: starts the update and reports its outcome in a message. */
+    fun updateEngineWithFeedback() {
+        if (c.ytdlp.update.value == UpdateState.Running) return
+        messages.tryEmit(str(R.string.ytdlp_updating))
+        c.ytdlp.updateNow()
+        viewModelScope.launch {
+            val msg = when (val u = c.ytdlp.update.first { it !is UpdateState.Running }) {
+                is UpdateState.Done -> if (u.changed) str(R.string.ytdlp_updated, u.version ?: "?") else str(R.string.ytdlp_up_to_date)
+                is UpdateState.Error -> str(R.string.ytdlp_update_failed, u.message)
+                else -> return@launch
+            }
+            messages.tryEmit(msg)
+        }
+    }
+
+    /** Copies the diagnostic report of a (failed) media download to the clipboard. */
+    fun copyDiagnostic(d: DownloadEntity) {
+        viewModelScope.launch {
+            val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val opts = MediaOptionsCodec.fromJson(d.ytdlpOptions)
+                val info = DiagnosticInfo(
+                    appVersion = app.grappin.BuildConfig.VERSION_NAME,
+                    engineVersion = (c.ytdlp.state.value as? YtDlpState.Ready)?.version,
+                    androidVersion = "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
+                    host = Diagnostics.hostOf(d.url),
+                    format = Diagnostics.format(opts.preset, opts.customFormat),
+                    error = d.error,
+                )
+                Diagnostics.report(info, c.engine.diagnostics.read(d.id))
+            }
+            val cm = getApplication<Application>().getSystemService(android.content.ClipboardManager::class.java)
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("Grappin diagnostic", text))
+            messages.tryEmit(str(R.string.diag_copied))
+        }
+    }
 
     // ---- downloads
     fun pause(id: Long) = c.engine.pause(id)

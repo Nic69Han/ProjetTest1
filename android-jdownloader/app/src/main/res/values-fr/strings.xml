@@ -537,6 +537,9 @@
     <string name="st_support_auto">Mettre à jour automatiquement</string>
     <string name="st_support_auto_sub">Au lancement, puis une fois par jour</string>
     <string name="st_support_auto_info">Télécharge la dernière prise en charge des sites au premier lancement, puis au plus une fois par jour (en respectant « Wi‑Fi uniquement »). Les sites changent souvent ; mettre à jour corrige la plupart des erreurs.</string>
+    <string name="diag_copy">Copier le rapport de diagnostic</string>
+    <string name="diag_copied">Rapport de diagnostic copié</string>
+    <string name="dl_forbidden_note">Le site a refusé le téléchargement. Mettez à jour la prise en charge des sites ou réessayez plus tard.</string>
     <string name="st_engine">Moteur média</string>
     <string name="st_channel">Canal de mise à jour</string>
     <string name="st_channel_stable">Stable</string>
