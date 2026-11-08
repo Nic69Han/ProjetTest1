@@ -31,6 +31,17 @@ jobs:
       - name: Make wrapper executable
         run: chmod +x ./gradlew
 
+      # The Gradle distribution host sometimes answers 5xx or drops the connection; retry the wrapper download
+      # a few times so a transient outage does not fail the build before any code is compiled.
+      - name: Download Gradle (with retries)
+        run: |
+          for i in 1 2 3 4 5; do
+            ./gradlew --version --no-daemon && exit 0
+            echo "Gradle download failed (attempt $i), retrying in $((i * 20)) s"
+            sleep $((i * 20))
+          done
+          exit 1
+
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
