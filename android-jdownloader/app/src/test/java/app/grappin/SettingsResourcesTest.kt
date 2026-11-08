@@ -1,6 +1,7 @@
 package app.grappin
 
 import androidx.compose.ui.graphics.vector.PathParser
+import app.grappin.i18n.AppLanguage
 import app.grappin.ui.settings.Glyphs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -128,6 +129,20 @@ class SettingsResourcesTest {
         val listed = (0 until nodes.length).map { (nodes.item(it) as Element).getAttribute("android:name") }
         val shipped = listOf("en") + localeDirs.map { dir -> dir.removePrefix("values-").replace("-r", "-") }
         assertEquals(shipped.sorted(), listed.sorted())
+    }
+
+    @Test fun theLanguagePickerOffersExactlyTheShippedLocales() {
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(resDir(), "xml/locales_config.xml"))
+        val nodes = doc.getElementsByTagName("locale")
+        val listed = (0 until nodes.length).map { (nodes.item(it) as Element).getAttribute("android:name") }
+        assertEquals(listed.sorted(), AppLanguage.shippedTags.sorted())
+        assertEquals(listOf("values-es", "values-fr", "values-pt", "values-pt-rBR", "values-zh-rCN"), localeDirs)
+    }
+
+    @Test fun theLanguageNamesAreNotTranslatedStrings() {
+        // Endonyms live in code (AppLanguage), so they cannot drift between translations.
+        val en = load("values")
+        for (l in AppLanguage.options) if (l.endonym.isNotEmpty()) assertTrue(en.values.none { it == l.endonym })
     }
 
     @Test fun everyGlyphPathParses() {

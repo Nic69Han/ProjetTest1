@@ -161,22 +161,27 @@
     <plurals name="add_links_detected">
         <item quantity="one">%d lien détecté</item>
         <item quantity="other">%d liens détectés</item>
+        <item quantity="many">%d de liens détectés</item>
     </plurals>
     <plurals name="add_media_detected">
         <item quantity="one">%d vidéo ou musique</item>
         <item quantity="other">%d vidéos ou musiques</item>
+        <item quantity="many">%d de vidéos ou musiques</item>
     </plurals>
     <plurals name="add_analyse_n">
         <item quantity="one">Analyser %d lien</item>
         <item quantity="other">Analyser %d liens</item>
+        <item quantity="many">Analyser %d de liens</item>
     </plurals>
     <plurals name="download_n_files">
         <item quantity="one">Télécharger %d fichier</item>
         <item quantity="other">Télécharger %d fichiers</item>
+        <item quantity="many">Télécharger %d de fichiers</item>
     </plurals>
     <plurals name="files_count">
         <item quantity="one">%d fichier</item>
         <item quantity="other">%d fichiers</item>
+        <item quantity="many">%d de fichiers</item>
     </plurals>
     <string name="grabber_auto_started">%1$d téléchargement(s) démarré(s)</string>
 
@@ -315,6 +320,7 @@
     <plurals name="filtered_row">
         <item quantity="one">%d filtré</item>
         <item quantity="other">%d filtrés</item>
+        <item quantity="many">%d de filtrés</item>
     </plurals>
     <string name="filtered_restore">Restaurer</string>
     <string name="filtered_restore_all">Tout restaurer</string>
@@ -404,6 +410,7 @@
     <plurals name="stats_pauses_count">
         <item quantity="one">%d pause</item>
         <item quantity="other">%d pauses</item>
+        <item quantity="many">%d de pauses</item>
     </plurals>
     <string name="stats_since_note">Les statistiques démarrent à l\'installation de cette version.</string>
 
@@ -609,14 +616,17 @@
     <plurals name="sum_passwords">
         <item quantity="one">%1$d mot de passe</item>
         <item quantity="other">%1$d mots de passe</item>
+        <item quantity="many">%1$d de mots de passe</item>
     </plurals>
     <plurals name="sum_filters_active">
         <item quantity="one">%1$d actif</item>
         <item quantity="other">%1$d actifs</item>
+        <item quantity="many">%1$d d’actifs</item>
     </plurals>
     <plurals name="sum_rules_active">
         <item quantity="one">%1$d active</item>
         <item quantity="other">%1$d actives</item>
+        <item quantity="many">%1$d d’actives</item>
     </plurals>
     <string name="lib_nothing_to_play">Rien à lire pour le moment</string>
     <string name="queue_added_next">« %1$s » sera lu ensuite</string>
@@ -647,6 +657,7 @@
     <plurals name="lib_items">
         <item quantity="one">%1$d élément</item>
         <item quantity="other">%1$d éléments</item>
+        <item quantity="many">%1$d d’éléments</item>
     </plurals>
     <string name="menu_play">Lire</string>
     <string name="menu_play_next">Lire ensuite</string>
@@ -736,6 +747,7 @@
     <plurals name="dup_skipped">
         <item quantity="one">%d doublon ignoré</item>
         <item quantity="other">%d doublons ignorés</item>
+        <item quantity="many">%d de doublons ignorés</item>
     </plurals>
     <string name="st_dup_title">Doublons</string>
     <string name="st_dup_ask">Demander</string>
@@ -761,10 +773,12 @@
     <plurals name="sum_accounts_n">
         <item quantity="one">%d site</item>
         <item quantity="other">%d sites</item>
+        <item quantity="many">%d de sites</item>
     </plurals>
     <plurals name="acc_cookie_count">
         <item quantity="one">%d cookie</item>
         <item quantity="other">%d cookies</item>
+        <item quantity="many">%d de cookies</item>
     </plurals>
     <string name="acc_privacy">Les cookies donnent accès à votre compte. Ils restent sur cet appareil, chiffrés, et ne sont envoyés qu’au site auquel ils appartiennent. Se déconnecter les supprime. Grappin ne voit ni ne conserve jamais votre mot de passe.</string>
     <string name="acc_sec_signed_in">Sites connectés</string>

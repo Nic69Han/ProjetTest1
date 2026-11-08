@@ -41,7 +41,7 @@ avec ce projet.
   MediaStore (Android 10+) ; sur Android 8/9 ils vont dans le dossier externe propre à l'application.
   Boutons **Ouvrir** et **Partager** sur les fichiers terminés (URI `content://` / FileProvider).
 - **Réglages** : organisés comme ceux d'iOS (voir « Réglages » ci-dessous).
-- Interface **anglais (par défaut) et français** ; voir « Nouveau look » ci-dessous.
+- Interface en **6 langues** : anglais (par défaut), français, espagnol, portugais (Brésil), portugais (Portugal) et chinois simplifié ; voir « Langues » ci-dessous.
 
 ## Lecteur intégré
 
@@ -63,9 +63,9 @@ Les fichiers audio et vidéo terminés se lisent dans l'application, comme dans 
 - Code dans `player/` (`PlayQueue` : file ; `PlayerLogic` : formats de temps, vitesses, minuteur ; `PlayerController` ; `PlaybackService`)
   et `ui/PlayerUi.kt`. La logique pure (file, formats, minuteur) est testée unitairement (`PlayerLogicTest`).
 
-## Onglet Player
+## Onglet Player (« Lecteur »)
 
-L'onglet **Player** (premier de la barre : Player · Liens · Téléchargements · Réglages ; le libellé « Player » n'est pas traduit) réunit
+L'onglet **Player** (premier de la barre : Player · Liens · Téléchargements · Réglages ; libellé traduit : « Lecteur » en français et en portugais du Portugal, « 播放器 » en chinois, « Player » ailleurs) réunit
 tout ce qui se lit :
 
 - **En cours de lecture** (pochette, titre, progression, lecture/pause ; toucher ouvre le lecteur complet) ou, au repos, une carte
@@ -103,7 +103,7 @@ qui coupait le son sur certains téléphones (conflit avec les effets audio du s
 tourner l'appareil en portrait quitte aussi le plein écran ; fermer le lecteur restaure aussi. Si la rotation automatique du système est
 verrouillée, le portrait est d'abord forcé puis rendu au système.
 
-**Réglages › Player** : lecture continue, garder le son en arrière-plan, reprise, vitesse par défaut, égaliseur, PiP, durée du double
+**Réglages › Lecteur** (« Player » en anglais) : lecture continue, garder le son en arrière-plan, reprise, vitesse par défaut, égaliseur, PiP, durée du double
 appui ; indexés dans la recherche des réglages. Ces préférences sont dans un fichier à part (`player`) et ne font pas partie de la
 sauvegarde JSON.
 
@@ -116,13 +116,13 @@ migration `MigrationV6SqlTest`.
 
 L'onglet Réglages est une hiérarchie : une page d'accueil (grand titre, version, **recherche**, carte Grappin, groupes de lignes
 avec un résumé en direct) et une sous-page par ligne. Code dans `ui/settings/` (accueil, composants, pages), logique pure testée
-unitairement dans `SettingsSummaries` (résumés des lignes), `SettingsSearch` (index de recherche, sans accents ni casse, mots-clés FR + EN)
+unitairement dans `SettingsSummaries` (résumés des lignes), `SettingsSearch` (index de recherche, sans accents ni casse, mots-clés dans chaque langue + anglais)
 et `SettingsReset`.
 
 - **Recherche** : filtre un index statique de tous les réglages ; toucher un résultat ouvre la sous-page, fait défiler jusqu'au réglage
   (en ouvrant « Avancé » si besoin) et le met brièvement en surbrillance.
 - **Carte Grappin** → *Prise en charge des sites* (version du moteur média en grand, **canal de mise à jour Stable / Nightly**, *Mettre à jour*, mise à jour automatique, état : prête / initialisation / échec).
-- **Général** : Apparence. **Téléchargements** : Téléchargements (simultanés en pas à pas, limite de vitesse via une feuille de choix
+- **Général** : Langue, Apparence. **Téléchargements** : Téléchargements (simultanés en pas à pas, limite de vitesse via une feuille de choix
   Illimitée / 512 Ko/s / 1 / 2 / 5 / 10 Mo/s / Personnalisée, Wi‑Fi uniquement, démarrage automatique, « si le fichier existe déjà »,
   *Avancé* : segments par fichier), Planificateur (sélecteurs d'heure natifs, jours, limite), Archives. **Liens** : Analyse des pages
   (*Avancé* : profondeur d'exploration), Filtres, Règles automatiques, Modules par site, Comptes (cookies des sites connectés). **Médias** : Format par défaut (*Avancé* :
@@ -133,6 +133,26 @@ et `SettingsReset`.
   seuls les réglages de la page reviennent aux valeurs par défaut).
 - Retour : bouton « ‹ Réglages » en haut ou retour système ; toucher à nouveau l'onglet Réglages revient à l'accueil. Les filtres, règles et
   statistiques restent des pages plein écran.
+
+## Langues
+
+Langues livrées : anglais (`values/`, par défaut), français (`values-fr`), espagnol neutre Espagne + Amérique latine (`values-es`),
+portugais du Brésil (`values-pt-rBR`), portugais du Portugal (`values-pt`) et chinois simplifié (`values-zh-rCN`).
+
+- **Sélecteur** : Réglages › Général › **Langue** : « Langue du système » (⚙️) puis 🇫🇷 Français, 🇬🇧 English, 🇪🇸 Español,
+  🇧🇷 Português (Brasil), 🇵🇹 Português (Portugal), 🇨🇳 中文（简体）, chacune écrite dans sa propre langue, avec une coche sur le choix
+  actif ; la ligne d'accueil affiche le choix courant avec son drapeau. La page est dans l'index de recherche (mots-clés dans chaque langue).
+- **Mécanisme** : langues par application (`AppCompatDelegate.setApplicationLocales`, AppCompat 1.7 ; `MainActivity` hérite donc d'`AppCompatActivity`,
+  thème parent `Theme.AppCompat.*`). Android 13+ : `LocaleManager` via AppCompat, appliqué aussi aux services et notifications, et la langue
+  apparaît dans les réglages système « Langues des applications » (`res/xml/locales_config.xml`). Android 8–12 : AppCompat la mémorise
+  (`AppLocalesMetadataHolderService`) et l'application aux activités ; l'`Application` et les services (notifications) l'appliquent via
+  `AppLocale.wrap`. Le changement est immédiat (l'activité est recréée) et persiste.
+- **Chinois** : Figtree n'a pas de glyphes CJK ; Android bascule sur la police système pour les caractères manquants.
+- **Ajouter une langue** : créer `values-xx/strings.xml` (mêmes clés que l'anglais, pluriels adaptés à la langue), ajouter la langue à `AppLanguage`
+  et à `locales_config.xml` ; `SettingsResourcesTest` vérifie clés, marqueurs (`%1$s`, `%d`…), quantités de pluriels, apostrophes échappées,
+  absence de « yt-dlp » et la cohérence de `locales_config.xml`.
+- **Important** : les traductions (espagnol, portugais, chinois) ont été **rédigées par une IA** et n'ont **pas été relues par
+  des locuteurs natifs** : à faire relire avant toute publication. Non vérifié sur appareil : rendu des drapeaux (emoji), repli CJK, recréation de l'activité.
 
 ## Nouveau look
 
