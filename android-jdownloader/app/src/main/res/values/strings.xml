@@ -621,8 +621,7 @@
     <string name="queue_added_next">“%1$s” will play next</string>
     <string name="queue_added">“%1$s” added to the queue</string>
     <string name="pl_added">Added to the playlist</string>
-    <!-- Player tab: the label is the product term in every language (not translated) -->
-    <string name="tab_player" translatable="false">Player</string>
+    <string name="tab_player">Player</string>
     <string name="lib_resume">Resume</string>
     <string name="lib_resume_at">Resume at %1$s</string>
     <string name="lib_start_over">Start over</string>
@@ -816,4 +815,54 @@
     <string name="acc_signed_out_all">Signed out of all sites</string>
     <string name="acc_offer_signin">Sign in to %1$s</string>
     <string name="plugin_soundcloud_not_found_signin">Not found. It may be a personal or private playlist that is only visible when you are signed in.</string>
+
+    <!-- Settings search keywords (not shown): synonyms people may type -->
+    <string name="kw_appearance_theme">theme dark light mode system night color</string>
+    <string name="kw_downloads_parallel">simultaneous parallel concurrent at once max number</string>
+    <string name="kw_downloads_speedlimit">speed bandwidth throttle limit kb mb unlimited</string>
+    <string name="kw_downloads_wifionly">wifi wi-fi wireless network mobile data cellular</string>
+    <string name="kw_downloads_autostart">automatic start begin queue</string>
+    <string name="kw_downloads_exists">exists duplicate overwrite rename replace skip ask conflict</string>
+    <string name="kw_downloads_duplicates">duplicates duplicate same link twice again already downloaded skip overwrite keep both ask</string>
+    <string name="kw_downloads_chunks">chunks segments parts connections split advanced</string>
+    <string name="kw_scheduler_start">schedule timer night time begin</string>
+    <string name="kw_scheduler_stop">schedule timer end pause</string>
+    <string name="kw_scheduler_limit">schedule speed limit period</string>
+    <string name="kw_archives_autoextract">extract unzip zip 7z rar unpack archive</string>
+    <string name="kw_archives_deleteafter">delete remove archive after extraction cleanup</string>
+    <string name="kw_archives_passwords">password passwords protected rar5</string>
+    <string name="kw_pages_deepanalysis">page analysis web html scan files links find</string>
+    <string name="kw_pages_crawldepth">crawl depth levels explore follow links advanced</string>
+    <string name="kw_page_filters">filters ignore accept block hide links host size type</string>
+    <string name="kw_page_rules">automatic rules packagizer rename sort folder package</string>
+    <string name="kw_modules_list">site modules plugins hosts soundcloud media sites</string>
+    <string name="kw_accounts_list">accounts account sign in login log in sign out logout cookies soundcloud youtube private personal members signed</string>
+    <string name="kw_accounts_add">add account sign in login browser soundcloud site</string>
+    <string name="kw_accounts_import">import cookies cookies.txt netscape file youtube google browser extension</string>
+    <string name="kw_format_mode">default format video audio mode type</string>
+    <string name="kw_format_audioformat">audio format mp3 m4a original music</string>
+    <string name="kw_format_maxres">resolution quality 4k 2160 1440 1080 720 480 hd video</string>
+    <string name="kw_format_embed">metadata tags cover art thumbnail embed</string>
+    <string name="kw_format_multiconnection">aria2c aria2 multi connection faster speed advanced experimental</string>
+    <string name="kw_extras_subtitles">subtitles captions cc srt</string>
+    <string name="kw_extras_sublangs">subtitle languages language codes en fr</string>
+    <string name="kw_extras_sponsorblock">sponsorblock sponsor skip ads segments youtube</string>
+    <string name="kw_player_continuous">continuous playback autoplay next library queue end</string>
+    <string name="kw_player_backgroundaudio">background audio video pause screen off</string>
+    <string name="kw_player_resume">resume position continue where left off</string>
+    <string name="kw_player_defaultspeed">speed playback rate tempo default</string>
+    <string name="kw_player_equalizer">equalizer eq bass treble sound audio effects</string>
+    <string name="kw_player_pip">picture in picture pip floating window mini</string>
+    <string name="kw_player_seekstep">double tap skip seek forward back seconds gesture</string>
+    <string name="kw_page_stats">statistics stats chart graph volume history top hosts speed</string>
+    <string name="kw_backup_export">backup export save settings file json</string>
+    <string name="kw_backup_import">backup import restore load settings file json</string>
+    <string name="kw_support_version">update upgrade site support media version refresh</string>
+    <string name="kw_support_autoupdate">automatic update daily site support media</string>
+    <string name="kw_support_channel">update channel stable nightly beta faster fixes site support</string>
+    <string name="kw_support_othersites">other sites web pages videos audio detect find media</string>
+    <string name="kw_backup_storage">storage space disk size cache temporary files used memory</string>
+    <string name="kw_backup_clearcache">clear cache empty clean free space temporary files</string>
+    <string name="kw_about_licenses">licenses licences open source credits gpl font figtree ofl notices</string>
+    <string name="kw_about_rar">rar unrar junrar licence license extraction legal notice</string>
 </resources>

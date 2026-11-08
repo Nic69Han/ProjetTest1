@@ -3,6 +3,7 @@
     <string name="app_name">Grappin</string>
     <string name="tab_grabber">Liens</string>
     <string name="tab_downloads">Téléchargements</string>
+    <string name="tab_player">Lecteur</string>
     <string name="tab_settings">Réglages</string>
 
     <string name="grabber_hint">Collez des liens ou un texte contenant des liens</string>
@@ -664,7 +665,7 @@
     <string name="pl_remove">Retirer de la playlist</string>
     <string name="pl_drag">Glisser pour réordonner</string>
     <string name="pl_pick">Ajouter à une playlist</string>
-    <string name="pl_back">Retour au Player</string>
+    <string name="pl_back">Retour au Lecteur</string>
     <string name="queue_title">File d’attente</string>
     <string name="queue_clear">Vider la file d’attente</string>
     <string name="queue_empty">La file d’attente est vide</string>
@@ -814,4 +815,54 @@
     <string name="acc_signed_out_all">Déconnecté de tous les sites</string>
     <string name="acc_offer_signin">Se connecter à %1$s</string>
     <string name="plugin_soundcloud_not_found_signin">Introuvable. Il s’agit peut-être d’une playlist personnelle ou privée, visible uniquement une fois connecté.</string>
+
+    <!-- Settings search keywords (not shown): synonyms people may type -->
+    <string name="kw_appearance_theme">sombre clair nuit couleur thème mode système</string>
+    <string name="kw_downloads_parallel">simultanés parallèle nombre téléchargements</string>
+    <string name="kw_downloads_speedlimit">vitesse débit bande passante limite illimitée</string>
+    <string name="kw_downloads_wifionly">réseau données mobiles uniquement</string>
+    <string name="kw_downloads_autostart">démarrage automatique lancer file</string>
+    <string name="kw_downloads_exists">existe déjà doublon écraser renommer remplacer ignorer demander</string>
+    <string name="kw_downloads_duplicates">doublons doublon même lien déjà téléchargé ignorer écraser garder les deux demander</string>
+    <string name="kw_downloads_chunks">morceaux connexions avancé</string>
+    <string name="kw_scheduler_start">planning planificateur heure nuit début programmer</string>
+    <string name="kw_scheduler_stop">planning planificateur heure fin arrêt programmer</string>
+    <string name="kw_scheduler_limit">planning planificateur vitesse limite période</string>
+    <string name="kw_archives_autoextract">extraire décompresser automatique</string>
+    <string name="kw_archives_deleteafter">supprimer effacer après extraction nettoyer</string>
+    <string name="kw_archives_passwords">mot de passe mots de passe protégés</string>
+    <string name="kw_pages_deepanalysis">analyse pages fichiers liens trouver</string>
+    <string name="kw_pages_crawldepth">profondeur exploration niveaux suivre avancé</string>
+    <string name="kw_page_filters">filtres ignorer accepter bloquer</string>
+    <string name="kw_page_rules">règles automatiques renommer trier dossier paquet</string>
+    <string name="kw_modules_list">modules par site hébergeurs</string>
+    <string name="kw_accounts_list">comptes compte connexion connecter déconnecter déconnexion privés personnels</string>
+    <string name="kw_accounts_add">ajouter compte connexion connecter navigateur</string>
+    <string name="kw_accounts_import">importer cookie fichier navigateur</string>
+    <string name="kw_format_mode">format par défaut</string>
+    <string name="kw_format_audioformat">musique son</string>
+    <string name="kw_format_maxres">qualité résolution maximale</string>
+    <string name="kw_format_embed">métadonnées pochette miniature intégrer</string>
+    <string name="kw_format_multiconnection">multiconnexion rapide avancé expérimental</string>
+    <string name="kw_extras_subtitles">sous-titres sous titres</string>
+    <string name="kw_extras_sublangs">sous-titres langues</string>
+    <string name="kw_extras_sponsorblock">publicités sauter</string>
+    <string name="kw_player_continuous">lecture continue enchaîner suivant bibliothèque file attente</string>
+    <string name="kw_player_backgroundaudio">arrière plan son vidéo écran</string>
+    <string name="kw_player_resume">reprendre position mémoriser</string>
+    <string name="kw_player_defaultspeed">vitesse lecture par défaut</string>
+    <string name="kw_player_equalizer">égaliseur basses aigus son</string>
+    <string name="kw_player_pip">fenêtre flottante vidéo image dans l\'image</string>
+    <string name="kw_player_seekstep">double appui saut avancer reculer secondes</string>
+    <string name="kw_page_stats">statistiques graphique historique vitesse</string>
+    <string name="kw_backup_export">sauvegarde exporter enregistrer réglages fichier</string>
+    <string name="kw_backup_import">sauvegarde importer restaurer charger réglages fichier</string>
+    <string name="kw_support_version">mise à jour prise en charge sites actualiser</string>
+    <string name="kw_support_autoupdate">mise à jour automatique quotidienne prise en charge</string>
+    <string name="kw_support_channel">canal de mise à jour stable nocturne correctifs prise en charge</string>
+    <string name="kw_support_othersites">autres sites pages détecter</string>
+    <string name="kw_backup_storage">stockage espace disque taille cache fichiers temporaires utilisé</string>
+    <string name="kw_backup_clearcache">vider cache nettoyer libérer espace fichiers temporaires</string>
+    <string name="kw_about_licenses">mentions légales</string>
+    <string name="kw_about_rar">mentions légales</string>
 </resources>

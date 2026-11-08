@@ -59,10 +59,4 @@ class SettingsResourcesTest {
     @Test fun everyGlyphPathParses() {
         for (g in Glyphs.all) for (d in g.strokes + g.fills) assertTrue("empty path $d", PathParser().parsePathString(d).toNodes().isNotEmpty())
     }
-
-    @Test fun playerTabLabelIsTheSameInEveryLanguage() {
-        val text = resFile("values").readText()
-        assertTrue(text.contains("""<string name="tab_player" translatable="false">Player</string>"""))
-        assertTrue(!resFile("values-fr").readText().contains("tab_player"))
-    }
 }

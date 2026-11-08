@@ -191,7 +191,12 @@ private fun SearchResults(query: String, vm: MainViewModel) {
     val g = grappin
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val hits = remember(query, ctx.resources.configuration) {
-        SettingsSearch.search(query, SettingsSearch.index, { ctx.getString(it.titleRes) }, { p -> ctx.getString(p.titleRes) })
+        // Keywords of the current language plus the English ones (people often type English terms).
+        val english = ctx.createConfigurationContext(android.content.res.Configuration(ctx.resources.configuration).apply { setLocale(java.util.Locale.ENGLISH) })
+        SettingsSearch.search(
+            query, SettingsSearch.index, { ctx.getString(it.titleRes) }, { p -> ctx.getString(p.titleRes) },
+            { e -> if (e.keywordsRes == 0) "" else ctx.getString(e.keywordsRes) + " " + english.getString(e.keywordsRes) },
+        )
     }
     if (hits.isEmpty()) {
         Text(
