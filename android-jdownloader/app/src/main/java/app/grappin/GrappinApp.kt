@@ -8,6 +8,7 @@ import app.grappin.accounts.CookieStore
 import app.grappin.accounts.KeystoreKey
 import app.grappin.accounts.MediaCookieFiles
 import app.grappin.data.AppDatabase
+import app.grappin.data.FtpEncoding
 import app.grappin.data.MIGRATION_1_2
 import app.grappin.data.MIGRATION_2_3
 import app.grappin.data.MIGRATION_3_4
@@ -15,7 +16,16 @@ import app.grappin.data.MIGRATION_4_5
 import app.grappin.data.MIGRATION_5_6
 import app.grappin.data.MIGRATION_6_7
 import app.grappin.data.MIGRATION_7_8
+import app.grappin.engine.AppForeground
 import app.grappin.engine.PostProcessor
+import app.grappin.remote.DefaultRemoteConnector
+import app.grappin.remote.FtpConnector
+import app.grappin.remote.HostKeyAsker
+import app.grappin.remote.RemoteOptions
+import app.grappin.remote.RemoteService
+import app.grappin.remote.ServerStore
+import app.grappin.remote.SftpConnector
+import kotlinx.coroutines.flow.first
 import app.grappin.housekeeping.Housekeeper
 import app.grappin.engine.ScheduleManager
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +63,19 @@ class AppContainer(app: Application) {
         File(app.noBackupFilesDir, "accounts/cookies.bin"),
         AesGcmCipher(KeystoreKey.provider()),
     )
+    /** Saved FTP / FTPS / SFTP servers and trusted SFTP host keys: their own encrypted file, also in a folder Android never backs up. */
+    val serverStore = ServerStore(
+        File(app.noBackupFilesDir, "servers/servers.bin"),
+        AesGcmCipher.forServers(KeystoreKey.provider()),
+    )
+    /** The "trust this SFTP server?" question; nobody can answer while the app is not on screen. */
+    val hostKeyAsker = HostKeyAsker({ AppForeground.resumed.value }, { AppForeground.resumed.first { !it } })
+    val remote = RemoteService(
+        DefaultRemoteConnector(FtpConnector(), SftpConnector(serverStore, hostKeyAsker)),
+        serverStore,
+        options = { settings.current.let { RemoteOptions(it.ftpActive, it.ftpTimeoutSec * 1000, it.ftpEncoding == FtpEncoding.UTF8) } },
+        maxPerServer = { settings.current.ftpMaxPerServer },
+    )
     val cookieFiles = MediaCookieFiles(File(app.noBackupFilesDir, "cookie-tmp"), cookies)
     val client: OkHttpClient = OkHttpClient.Builder()
         // Cookie header only for hosts of stored sites, hop by hop (see CookieInterceptor).
@@ -71,7 +94,7 @@ class AppContainer(app: Application) {
     val stats = StatsRecorder(db)
     val playerPrefs = PlayerPrefsRepository(app)
     val player = PlayerController(app, playerPrefs, db.playerDao())
-    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats)
+    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats, remote)
     val housekeeper = Housekeeper(app, db, fileStore, engine.diagnostics, cookieFiles)
 }
 
@@ -105,7 +128,7 @@ class GrappinApp : Application(), ImageLoaderFactory {
         // Orphaned working files, oversized logs and old rows are removed now and then every day.
         container.housekeeper.start(appScope)
         // Decrypts the stored accounts off the main thread so that the first request and the Accounts page do not wait for it.
-        appScope.launch(Dispatchers.IO) { runCatching { container.cookies.load() } }
+        appScope.launch(Dispatchers.IO) { runCatching { container.cookies.load() }; runCatching { container.serverStore.load() } }
         // Extracts python / yt-dlp / ffmpeg on first run: off the main thread; failures are reported to the UI.
         container.ytdlp.initAsync(onReady = {
             container.ytdlp.maybeAutoUpdate { container.network.isAllowed(container.settings.current.wifiOnly) }

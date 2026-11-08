@@ -143,6 +143,20 @@ fun MainScreen(vm: MainViewModel) {
     val dupPrompt by vm.dupPrompt.collectAsStateWithLifecycle()
     dupPrompt?.let { q -> DuplicateDialog(q, vm) }
 
+    // SFTP: first connection to a server (trust its key?) or a key that changed.
+    val hostKey by vm.hostKeyQuestion.collectAsStateWithLifecycle()
+    hostKey?.let { p -> app.grappin.ui.settings.HostKeyDialog(p.question) { vm.answerHostKey(it) } }
+    // Plain FTP with a password: one warning, once.
+    val plainFtp by vm.plainFtpWarning.collectAsStateWithLifecycle()
+    if (plainFtp) {
+        AlertDialog(
+            onDismissRequest = { vm.dismissPlainFtpWarning() },
+            title = { Text(stringResource(R.string.plain_ftp_title)) },
+            text = { Text(stringResource(R.string.plain_ftp_message)) },
+            confirmButton = { TextButton(onClick = { vm.dismissPlainFtpWarning() }) { Text(stringResource(R.string.ok)) } },
+        )
+    }
+
     conflict?.let { req ->
         AlertDialog(
             onDismissRequest = { vm.answerConflict(ConflictChoice.RENAME) },

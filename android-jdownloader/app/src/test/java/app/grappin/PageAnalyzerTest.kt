@@ -128,8 +128,17 @@ class PageAnalyzerTest {
     @Test fun ignoresUnsupportedSchemesAndFragments() {
         val html = """<a href="javascript:void(0)">x</a><a href="mailto:a@b.c">m</a><a href="#top">t</a>
             <a href="data:application/zip;base64,AAAA">d</a><img src="data:image/png;base64,iVBOR">
-            <video src="blob:https://example.com/uuid"></video><a href="tel:123">t</a><a href="ftp://x.org/f.zip">f</a>"""
+            <video src="blob:https://example.com/uuid"></video><a href="tel:123">t</a>"""
         assertTrue(urls(html).isEmpty())
+    }
+
+    @Test fun keepsFtpFtpsAndSftpLinksAsFiles() {
+        val html = """<a href="ftp://x.org/f.zip">f</a><a href="sftp://u:p%40w@host:2222/data/">dir</a>
+            <a href="ftps://secure.example/pub/readme">r</a><a href="ftp://">broken</a><a href="ftp://h:99999/x">badport</a>"""
+        val found = PageAnalyzer.analyze(html, "https://example.com/").items
+        assertEquals(listOf("ftp://x.org/f.zip", "sftp://u:p%40w@host:2222/data/", "ftps://secure.example/pub/readme"), found.map { it.url })
+        assertEquals(FileCategory.ARCHIVE, found[0].category)
+        assertEquals(FileCategory.OTHER, found[1].category)
     }
 
     @Test fun skipsTrackingPixels() {

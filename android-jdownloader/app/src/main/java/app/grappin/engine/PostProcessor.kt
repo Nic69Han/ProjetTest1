@@ -33,7 +33,7 @@ class PostProcessor(
     /** Destination folder under Downloads/Grappin: the file's own sub-folder (automatic rule), else the package's, else its name. */
     suspend fun packageDir(packageName: String, itemFolder: String? = null): String {
         val own = itemFolder?.trim().orEmpty()
-        if (own.isNotEmpty()) return FileNames.sanitize(own)
+        if (own.isNotEmpty()) return FileNames.sanitizePath(own)
         val folder = dao.getPackage(packageName)?.folder?.trim().orEmpty()
         return FileNames.sanitize(folder.ifEmpty { packageName })
     }

@@ -45,7 +45,7 @@ data class DupInfo(val matches: List<DupMatch>) {
 object DupDestination {
     fun dir(itemFolder: String?, packageFolder: String?, packageName: String, sanitize: (String) -> String): String {
         val own = itemFolder?.trim().orEmpty()
-        if (own.isNotEmpty()) return sanitize(own)
+        if (own.isNotEmpty()) return own.split('/').filter { it.isNotBlank() }.joinToString("/") { sanitize(it) }.ifEmpty { sanitize(own) }
         val folder = packageFolder?.trim().orEmpty()
         return sanitize(folder.ifEmpty { packageName })
     }

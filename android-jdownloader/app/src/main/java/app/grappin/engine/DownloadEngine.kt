@@ -106,6 +106,7 @@ class DownloadEngine(
     private val ytdlp: YtDlpManager,
     private val post: PostProcessor,
     private val stats: StatsRecorder,
+    private val remote: app.grappin.remote.RemoteService,
 ) {
     // Application-lifetime scope, on purpose: the engine lives as long as the process. Every per-download job it
     // launches is removed from [jobs] when it ends, and its entries in the maps below are dropped with it.
@@ -408,7 +409,7 @@ class DownloadEngine(
                     currentCoroutineContext().ensureActive()
                     attempt++
                     if (attempt > MAX_RETRIES) throw e
-                    dao.setStatus(id, DownloadStatus.DOWNLOADING, "Retry $attempt/$MAX_RETRIES: ${e.message ?: e.javaClass.simpleName}")
+                    dao.setStatus(id, DownloadStatus.DOWNLOADING, app.grappin.remote.RemoteUrls.scrub("Retry $attempt/$MAX_RETRIES: ${e.message ?: e.javaClass.simpleName}"))
                     _speeds.update { it + (id to 0L) }
                     delay(2000L shl (attempt - 1))
                 }
@@ -424,7 +425,7 @@ class DownloadEngine(
             throw e
         } catch (e: Exception) {
             withContext(NonCancellable) {
-                dao.setStatus(id, DownloadStatus.FAILED, e.message ?: e.javaClass.simpleName)
+                dao.setStatus(id, DownloadStatus.FAILED, app.grappin.remote.RemoteUrls.scrub(e.message ?: e.javaClass.simpleName))
                 dao.get(id)?.let { stats.onFailed(it.url) }
             }
         } finally {
@@ -639,7 +640,7 @@ class DownloadEngine(
         val rangeOk = item.acceptRanges && total > 0
 
         val ranges: List<ChunkRange> = if (rangeOk) {
-            val n = if (item.chunkCount > 0) item.chunkCount else settings.current.chunks
+            val n = if (item.chunkCount > 0) item.chunkCount else if (app.grappin.remote.RemoteUrls.isRemote(item.url)) settings.current.ftpSegments else settings.current.chunks
             ChunkPlanner.plan(total, n)
         } else listOf(ChunkRange(0, 0, -1))
         if (item.chunkCount != ranges.size) dao.setChunkCount(id, ranges.size)
@@ -705,6 +706,7 @@ class DownloadEngine(
         val statHost = app.grappin.stats.StatsAggregator.hostOf(item.url)
         val pos0 = range.start + already
         if (range.end >= 0 && pos0 > range.end) return
+        if (app.grappin.remote.RemoteUrls.isRemote(item.url)) { runRemoteSegment(item, range, idx, done, channel, statHost); return }
 
         val rb = Request.Builder().url(item.url).header("User-Agent", USER_AGENT)
         app.grappin.engine.plugins.HeaderCodec.decode(item.headers).forEach { (k, v) -> rb.header(k, v) }
@@ -755,6 +757,68 @@ class DownloadEngine(
             } finally {
                 watcher.cancel()
             }
+        }
+    }
+
+    /**
+     * One segment of an FTP / FTPS / SFTP file: its own connection (counted against the server's limit), started at the
+     * restart offset of what the segment already has. Same bookkeeping as an HTTP chunk: limiter, byte statistics, progress.
+     */
+    private suspend fun runRemoteSegment(
+        item: DownloadEntity, range: ChunkRange, idx: Int, done: AtomicLongArray, channel: java.nio.channels.FileChannel, statHost: String,
+    ) {
+        val url = app.grappin.remote.RemoteUrls.parse(item.url) ?: throw FatalDownloadException("Not a valid link")
+        val path = url.path.ifEmpty { "/" }
+        val target = remote.targetFor(url)
+        if (target.protocol == app.grappin.remote.RemoteProtocol.SFTP && target.user.isNullOrEmpty()) {
+            throw FatalDownloadException(context.getString(R.string.ftp_err_login))
+        }
+        val pos0 = range.start + done.get(idx)
+        try {
+            remote.withSession(target) { session ->
+                coroutineScope {
+                    val watcher = launch { try { awaitCancellation() } finally { runCatching { session.close() } } }
+                    try {
+                        withContext(Dispatchers.IO) {
+                            session.open(path, pos0).use { input ->
+                                val buf = ByteArray(32 * 1024)
+                                var pos = pos0
+                                while (true) {
+                                    ensureActive()
+                                    val want = if (range.end >= 0) minOf(buf.size.toLong(), range.end - pos + 1).toInt() else buf.size
+                                    if (want <= 0) break
+                                    val n = input.read(buf, 0, want)
+                                    if (n < 0) break
+                                    limiter.acquire(n)
+                                    var written = 0
+                                    val bb = ByteBuffer.wrap(buf, 0, n)
+                                    while (bb.hasRemaining()) written += channel.write(bb, pos + written)
+                                    pos += n
+                                    done.addAndGet(idx, n.toLong())
+                                    stats.addBytes(statHost, n.toLong())
+                                }
+                                if (range.end >= 0 && pos <= range.end) throw IOException("Connection closed early")
+                            }
+                        }
+                    } finally {
+                        watcher.cancel()
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: app.grappin.remote.HostKeyRejectedException) {
+            throw FatalDownloadException(context.getString(if (e.changed) R.string.ftp_err_host_changed else R.string.ftp_err_host_new))
+        } catch (e: app.grappin.remote.RemoteFatalException) {
+            val f = app.grappin.remote.failureOf(e)
+            throw FatalDownloadException(when (f.failure) {
+                app.grappin.remote.RemoteFailure.LOGIN -> context.getString(R.string.ftp_err_login)
+                app.grappin.remote.RemoteFailure.NOT_FOUND -> context.getString(R.string.ftp_err_not_found)
+                else -> f.message
+            })
+        } catch (e: IOException) {
+            // A transient problem (timeout, dropped connection, "too many connections"): the retry loop tries again with backoff.
+            throw IOException(app.grappin.remote.RemoteUrls.scrub(e.message ?: e.javaClass.simpleName), e)
         }
     }
 

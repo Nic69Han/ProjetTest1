@@ -1,5 +1,6 @@
 package app.grappin.engine
 
+import app.grappin.remote.RemoteUrls
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.MalformedURLException
@@ -110,6 +111,8 @@ object PageAnalyzer {
             val cat = FileCategory.fromExtension(FileCategory.extensionOf(url))
             when {
                 cat != null -> add(url, cat, "a")
+                // A link to an FTP / SFTP server is a file or a folder: resolved later, never a page to crawl.
+                RemoteUrls.isRemote(url) -> add(url, FileCategory.OTHER, "a")
                 a.hasAttr("download") -> add(url, FileCategory.OTHER, "a")
                 FileCategory.looksLikePage(url) && host != null && hostOf(url) == host -> pageLinks.add(url)
             }
@@ -173,7 +176,7 @@ object PageAnalyzer {
     }
 
     private val SCRIPT_URL = Regex(
-        """https?://[^\s"'<>\\]+?\.(?:${FileCategory.SCRIPT_EXTENSIONS})(?:\?[^\s"'<>\\]*)?(?![A-Za-z0-9_.])""",
+        """(?:https?|ftps?|sftp)://[^\s"'<>\\]+?\.(?:${FileCategory.SCRIPT_EXTENSIONS})(?:\?[^\s"'<>\\]*)?(?![A-Za-z0-9_.])""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -215,13 +218,15 @@ object PageAnalyzer {
         return tiny("width") || tiny("height")
     }
 
-    private val BAD_SCHEMES = listOf("data:", "blob:", "javascript:", "mailto:", "tel:", "about:", "file:", "ftp:", "sms:")
+    private val BAD_SCHEMES = listOf("data:", "blob:", "javascript:", "mailto:", "tel:", "about:", "file:", "sms:")
 
     /** Resolves [ref] against [base]; returns an absolute http(s) URL without fragment, or null. */
     internal fun resolve(base: String, ref: String): String? {
         val r = ref.trim()
         if (r.isEmpty() || r.startsWith("#")) return null
         val lower = r.lowercase()
+        // ftp:// ftps:// sftp:// links are kept as they are (java.net.URL would not understand sftp).
+        if (RemoteUrls.isRemote(r)) return r.substringBefore('#').takeIf { RemoteUrls.parse(it) != null }
         if (BAD_SCHEMES.any { lower.startsWith(it) }) return null
         val abs = try {
             URL(URL(base), r).toString()

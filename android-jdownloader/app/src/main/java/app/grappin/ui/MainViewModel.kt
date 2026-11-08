@@ -37,9 +37,19 @@ import app.grappin.dupes.DuplicateFinder
 import app.grappin.dupes.KnownDownload
 import app.grappin.dupes.UrlNormalizer
 import app.grappin.housekeeping.Retention
+import app.grappin.remote.PendingHostKey
+import app.grappin.remote.RemoteFailure
+import app.grappin.remote.RemotePackager
+import app.grappin.remote.RemoteProtocol
+import app.grappin.remote.RemoteResolution
+import app.grappin.remote.RemoteUrls
+import app.grappin.remote.ServerAccount
+import app.grappin.remote.ServerSummary
 import app.grappin.engine.ConflictChoice
 import app.grappin.engine.ConflictRequest
+import app.grappin.util.FileNames
 import app.grappin.util.Priority
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -157,6 +167,8 @@ data class GrabItem(
     val dup: DupInfo? = null,
     /** True once the duplicate check had its say on this item (it may uncheck the item the first time only). */
     val dupChecked: Boolean = false,
+    /** FTP / SFTP folder links: the file's folder below the linked folder ("sub/dir"), kept as sub-folders of the package. */
+    val relDir: String? = null,
 )
 
 /** The question shown while a batch with duplicates waits to be started (one duplicate at a time). */
@@ -391,7 +403,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The signed-in sites, for Settings > Accounts. */
     val accounts: StateFlow<List<app.grappin.accounts.Sites.SiteSummary>> = c.cookies.sites
 
-    fun refreshAccounts() { viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { c.cookies.load() } } }
+    fun refreshAccounts() { viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { c.cookies.load() }; runCatching { c.serverStore.load() } } }
 
     /** Opens the in-app browser on [startUrl] (the site's sign-in page, or the address the user typed). */
     fun startSignIn(startUrl: String, label: String) = open(Screen.SignIn(startUrl, label))
@@ -550,6 +562,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Resolves [item]; when it turns out to be a web page and deep analysis is on, expands it (see [analyzePage]). */
     private fun resolve(item: GrabItem, allowDeep: Boolean = true, allowPlugin: Boolean = true) {
+        if (RemoteUrls.isRemote(item.url)) { viewModelScope.launch { resolveRemote(item) }; return }
         viewModelScope.launch {
             val settings = c.settings.current
             val deepOn = item.deepOverride ?: settings.deepAnalysis
@@ -585,6 +598,88 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (deep) analyzePage(item, settings.crawlDepth)
         }
+    }
+
+    /**
+     * An ftp:// ftps:// sftp:// link: size, name and online check on the server; a link to a folder lists it and becomes a
+     * package (sub-folders only when the setting is on).
+     */
+    private suspend fun resolveRemote(item: GrabItem) {
+        val st = c.settings.current
+        if (c.remote.sendsPlainPassword(item.url)) warnPlainFtp()
+        when (val r = gate.withPermit { c.remote.resolve(item.url, st.ftpSubfolders) }) {
+            is RemoteResolution.File -> updateItem(item.id) {
+                val name = FileNames.sanitize(r.name)
+                it.copy(
+                    fileName = name, size = r.size, mimeType = null, resolving = false, online = true, error = null,
+                    acceptRanges = r.resumable && r.size > 0, category = FileCategory.classify(name),
+                )
+            }
+            is RemoteResolution.Failed -> updateItem(item.id) { it.copy(resolving = false, online = false, error = remoteErrorText(r)) }
+            is RemoteResolution.Directory -> {
+                val files = r.tree.files.take(Retention.grabberRoom(_packages.value.sumOf { it.items.size }).coerceAtLeast(1))
+                if (files.isEmpty()) {
+                    updateItem(item.id) { it.copy(resolving = false, online = false, error = str(R.string.ftp_empty_folder)) }
+                    return
+                }
+                val newItems = files.map { f ->
+                    val name = FileNames.sanitize(f.name)
+                    GrabItem(
+                        id = ++idGen, url = r.url.format(path = f.remotePath), fileName = name, size = f.size,
+                        category = FileCategory.classify(name), resolving = false, online = true,
+                        acceptRanges = r.resumable && f.size > 0, relDir = f.relativeDir.ifEmpty { null },
+                        source = LinkSource.PAGE, pageTitle = r.name,
+                    )
+                }
+                val origin = _packages.value.firstOrNull { p -> p.items.any { it.id == item.id } }
+                val name = if (origin?.userNamed == true) origin.name else FileNames.sanitize(r.name)
+                mutate { l ->
+                    l.map { p -> p.copy(items = p.items.filter { it.id != item.id }) }.filter { it.items.isNotEmpty() } +
+                        GrabPackage(++idGen, name, newItems, userNamed = origin?.userNamed == true)
+                }
+                messages.tryEmit(str(R.string.grabber_added, newItems.size))
+                if (r.tree.truncated) messages.tryEmit(str(R.string.ftp_truncated, RemotePackager.MAX_ENTRIES))
+                else if (r.tree.depthLimited) messages.tryEmit(str(R.string.ftp_depth_limited, RemotePackager.MAX_DEPTH))
+            }
+        }
+    }
+
+    private fun remoteErrorText(f: RemoteResolution.Failed): String = when (f.failure) {
+        RemoteFailure.NOT_FOUND -> str(R.string.ftp_err_not_found)
+        RemoteFailure.LOGIN -> str(R.string.ftp_err_login)
+        RemoteFailure.HOST_KEY_NEW -> str(R.string.ftp_err_host_new)
+        RemoteFailure.HOST_KEY_CHANGED -> str(R.string.ftp_err_host_changed)
+        RemoteFailure.OTHER -> f.message
+    }
+
+    // ---- FTP / SFTP servers, host keys, clear-text warning
+    val servers: StateFlow<List<ServerSummary>> = c.serverStore.servers
+    /** The "trust this SFTP server?" question waiting for the user. */
+    val hostKeyQuestion: StateFlow<PendingHostKey?> = c.hostKeyAsker.pending
+    fun answerHostKey(trust: Boolean) = c.hostKeyAsker.answer(trust)
+
+    private val remotePrefs = app.getSharedPreferences("remote", android.content.Context.MODE_PRIVATE)
+    private val _plainFtpWarning = MutableStateFlow(false)
+    /** True while the one-time "FTP sends your password unencrypted" warning is to be shown. */
+    val plainFtpWarning: StateFlow<Boolean> = _plainFtpWarning.asStateFlow()
+    private fun warnPlainFtp() { if (!remotePrefs.getBoolean("plainFtpWarned", false)) _plainFtpWarning.value = true }
+    fun dismissPlainFtpWarning() { remotePrefs.edit().putBoolean("plainFtpWarned", true).apply(); _plainFtpWarning.value = false }
+
+    fun saveServer(a: ServerAccount) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val ok = runCatching { c.serverStore.save(a) }.isSuccess
+            if (!ok) messages.tryEmit(str(R.string.acc_save_failed))
+            else if (a.protocol == RemoteProtocol.FTP && !a.password.isNullOrEmpty()) warnPlainFtp()
+        }
+    }
+
+    fun deleteServer(id: String) { viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { c.serverStore.delete(id) } } }
+
+    /** Reads an SSH private key (PEM) chosen in the file picker; null when the file is not one. */
+    suspend fun readPrivateKey(uri: android.net.Uri): String? = withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes().take(64 * 1024).toByteArray().toString(Charsets.UTF_8) }
+        }.getOrNull()?.takeIf { it.contains("PRIVATE KEY") }
     }
 
     /**
@@ -793,7 +888,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 checksum = it.checksum,
             )
             base.copy(
-                priority = it.priority?.rank ?: base.priority, folder = it.folder, archivePassword = it.archivePassword, autoExtract = it.autoExtract,
+                priority = it.priority?.rank ?: base.priority, folder = remoteFolder(p, it), archivePassword = it.archivePassword, autoExtract = it.autoExtract,
                 dupAction = when (d?.choice) { DupChoice.KEEP_BOTH -> DupAction.KEEP; DupChoice.OVERWRITE -> DupAction.REPLACE; else -> null },
                 replacesIds = d?.let { DupDecisions.encodeIds(it.replaceIds) },
             )
@@ -865,6 +960,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 })
             }
         }
+    }
+
+    /** Destination folder of an item: its own (rule) or the package's, plus the FTP / SFTP sub-folder it was found in. */
+    private fun remoteFolder(p: GrabPackage, it: GrabItem): String? {
+        val rel = it.relDir?.takeIf { r -> r.isNotBlank() } ?: return it.folder
+        return (it.folder?.takeIf { f -> f.isNotBlank() } ?: p.name) + "/" + rel
     }
 
     /** A link that can be started now. */

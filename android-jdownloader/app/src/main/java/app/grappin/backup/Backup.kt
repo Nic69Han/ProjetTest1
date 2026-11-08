@@ -188,7 +188,7 @@ object BackupCodec {
         })
         .put("items", JSONArray().also { a ->
             q.items.forEach { i ->
-                a.put(JSONObject().put("package", i.packageName).put("url", i.url).put("fileName", i.fileName)
+                a.put(JSONObject().put("package", i.packageName).put("url", app.grappin.remote.RemoteUrls.scrub(i.url)).put("fileName", i.fileName)
                     .put("totalBytes", i.totalBytes).put("acceptRanges", i.acceptRanges).put("priority", i.priority).apply {
                         i.mimeType?.let { put("mimeType", it) }; i.headers?.let { put("headers", it) }; i.kind?.let { put("kind", it) }
                         i.ytdlpOptions?.let { put("ytdlpOptions", it) }; i.thumbnailUrl?.let { put("thumbnailUrl", it) }
@@ -212,7 +212,7 @@ object BackupCodec {
         o.optJSONArray("items")?.let { a ->
             for (n in 0 until a.length()) {
                 val i = a.optJSONObject(n) ?: continue
-                val url = i.str("url")?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: continue // only web links come back
+                val url = i.str("url")?.takeIf { it.startsWith("http://") || it.startsWith("https://") || app.grappin.remote.RemoteUrls.isRemote(it) } ?: continue // web and FTP / SFTP links come back (without any password)
                 val pkg = i.str("package")?.takeIf { it.isNotBlank() } ?: continue
                 items += BackupItem(
                     packageName = pkg, url = url, fileName = i.str("fileName")?.takeIf { it.isNotBlank() } ?: url.substringAfterLast('/').ifBlank { "download" },

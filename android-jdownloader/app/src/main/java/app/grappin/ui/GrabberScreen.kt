@@ -173,7 +173,7 @@ fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             if (clip != null && clip != dismissedClip) {
                 item(key = "clipboard") {
                     ClipboardBanner(
-                        url = UrlExtractor.extract(clip).first().substringAfter("://").removePrefix("www."),
+                        url = app.grappin.remote.RemoteUrls.scrub(UrlExtractor.extract(clip).first()).substringAfter("://").removePrefix("www."),
                         onAdd = { dismissedClip = clip; sheetText = clip; showSheet = true },
                         onDismiss = { dismissedClip = clip },
                     )
