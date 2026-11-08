@@ -83,6 +83,7 @@ fun MainScreen(vm: MainViewModel) {
             Box(Modifier.fillMaxSize().haze(hazeState)) {
                 Crossfade(tab, label = "tab") { t ->
                     when (t) {
+                        Tab.PLAYER -> Box(Modifier.fillMaxSize())
                         Tab.GRABBER -> GrabberScreen(vm, Modifier.fillMaxSize())
                         Tab.DOWNLOADS -> DownloadsScreen(vm, Modifier.fillMaxSize())
                         Tab.SETTINGS -> SettingsScreen(vm, Modifier.fillMaxSize())
@@ -93,7 +94,7 @@ fun MainScreen(vm: MainViewModel) {
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + miniExtra + 4.dp))
         FloatingNavBar(
             entries = entries,
-            selected = when (tab) { Tab.GRABBER -> 0; Tab.DOWNLOADS -> 1; Tab.SETTINGS -> 2 },
+            selected = when (tab) { Tab.PLAYER -> 0; Tab.GRABBER -> 0; Tab.DOWNLOADS -> 1; Tab.SETTINGS -> 2 },
             onSelect = { vm.selectTab(listOf(Tab.GRABBER, Tab.DOWNLOADS, Tab.SETTINGS)[it]) },
             hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter),

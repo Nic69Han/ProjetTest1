@@ -4,6 +4,20 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.grappin.GrappinApp
+import app.grappin.data.PlaybackStateEntity
+import app.grappin.data.PlaylistEntity
+import app.grappin.player.ContinuousPlayback
+import app.grappin.player.DiskScan
+import app.grappin.player.Library
+import app.grappin.player.LibraryItem
+import app.grappin.player.MediaKind
+import app.grappin.player.MediaScanner
+import app.grappin.player.PlayQueue
+import app.grappin.player.PlayerPrefs
+import app.grappin.player.PlaylistOps
+import app.grappin.player.ResumeRules
+import app.grappin.player.SubtitleMatcher
+import app.grappin.player.TrackOption
 import app.grappin.R
 import app.grappin.data.AppSettings
 import app.grappin.data.DownloadEntity
@@ -17,6 +31,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flowOn
 import app.grappin.engine.media.DiagnosticInfo
 import app.grappin.player.PlaybackFiles
 import app.grappin.player.QueueBuilder
@@ -127,7 +143,11 @@ sealed interface ImportState {
     data class Failed(val message: String) : ImportState
 }
 
-enum class Tab { GRABBER, DOWNLOADS, SETTINGS }
+data class LibraryView(val items: List<app.grappin.player.LibraryItem> = emptyList(), val groups: List<app.grappin.player.LibraryGroup> = emptyList(), val total: Int = 0)
+data class ResumeInfo(val item: app.grappin.player.LibraryItem, val positionMs: Long, val durationMs: Long)
+data class PlaylistView(val id: Long, val name: String, val locations: List<String>, val items: List<app.grappin.player.LibraryItem?>)
+
+enum class Tab { PLAYER, GRABBER, DOWNLOADS, SETTINGS }
 
 /** A full-screen page opened above the tabs. Editors carry the id of the rule being edited (null = a new one). */
 sealed interface Screen {
@@ -159,6 +179,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val playerProgress = c.player.progress
     val playerSleep = c.player.sleep
     val playerSurface = c.player.player
+    val playerQueue = c.player.queue
+    val playerTracks = c.player.tracks
+    val playerPrefs: StateFlow<PlayerPrefs> = c.playerPrefs.flow
+    /** True while the activity is in picture-in-picture mode (the app chrome is hidden). */
+    val inPip = MutableStateFlow(false)
     private val _playerExpanded = MutableStateFlow(false)
     val playerExpanded: StateFlow<Boolean> = _playerExpanded.asStateFlow()
     val ytdlpUpdate = c.ytdlp.update
@@ -174,6 +199,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _packages = MutableStateFlow<List<GrabPackage>>(emptyList())
     val packages: StateFlow<List<GrabPackage>> = _packages.asStateFlow()
+
+    // ---- library, playlists, positions
+    private val scanner = MediaScanner(app)
+    private val _scan = MutableStateFlow(DiskScan())
+    private val librarySearchFlow = MutableStateFlow("")
+    val librarySearch: StateFlow<String> = librarySearchFlow.asStateFlow()
+    private val completedDownloads = downloads.map { l -> l.filter { it.status == DownloadStatus.COMPLETED } }.distinctUntilChanged()
+
+    /** Every playable file: completed downloads (with availability) plus media files still on disk. Unfiltered. */
+    val library: StateFlow<List<LibraryItem>> = combine(completedDownloads, _scan) { done, scan ->
+        val here = scan.locations
+        val fromDb = Library.fromDownloads(done, scan.durations) { l -> l in here || PlaybackFiles.exists(app, l) }
+        Library.merge(fromDb, Library.fromDisk(scan.media, fromDb.map { it.location }.toSet()))
+    }.flowOn(kotlinx.coroutines.Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** What the Player tab shows: filtered, searched and sorted (and grouped when the toggle is on). */
+    val libraryView: StateFlow<LibraryView> = combine(library, c.playerPrefs.flow, librarySearchFlow) { all, p, q ->
+        val shown = Library.apply(all, p.libraryQuery(q))
+        LibraryView(shown, if (p.groupByPackage) Library.group(shown) else emptyList(), all.count { it.available })
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LibraryView())
+
+    val positions: StateFlow<Map<String, PlaybackStateEntity>> = c.db.playerDao().observeStates()
+        .map { l -> l.associateBy { it.location } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    /** The last played item (when nothing plays): offered as "Resume". */
+    val resumeCard: StateFlow<ResumeInfo?> = combine(library, positions) { lib, pos ->
+        val last = pos.values.filter { it.playedAt > 0 }.sortedByDescending { it.playedAt }
+        val byLoc = lib.filter { it.available }.associateBy { it.location }
+        last.firstNotNullOfOrNull { s -> byLoc[s.location]?.let { ResumeInfo(it, s.positionMs, s.durationMs.takeIf { d -> d > 0 } ?: it.durationMs) } }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val playlists: StateFlow<List<PlaylistView>> = combine(
+        c.db.playerDao().observePlaylists(), c.db.playerDao().observePlaylistItems(), library,
+    ) { pls, items, lib ->
+        val byLoc = lib.associateBy { it.location }
+        val byList = items.groupBy { it.playlistId }
+        pls.map { p ->
+            val locs = byList[p.id].orEmpty().sortedBy { it.position }.map { it.location }
+            PlaylistView(p.id, p.name, locs, locs.map { byLoc[it] })
+        }
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _tab = MutableStateFlow(Tab.GRABBER)
     val tab: StateFlow<Tab> = _tab.asStateFlow()
@@ -191,6 +257,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val mediaGate = Semaphore(2)
 
     init {
+        c.player.libraryOrder = { Library.playOrder(library.value, c.playerPrefs.current.libraryQuery()) }
+        c.player.decorate = { q ->
+            if (q.kind != MediaKind.VIDEO) q else {
+                val name = library.value.firstOrNull { it.id == q.id }?.fileName
+                if (name == null) q else q.copy(subtitles = SubtitleMatcher.match(name, _scan.value.subtitles))
+            }
+        }
+        refreshLibrary()
+        // A finished download may add a file: look at the disk again.
+        viewModelScope.launch { completedDownloads.map { it.size }.distinctUntilChanged().drop(1).collect { refreshLibrary() } }
         // Items that cannot be played (file moved or deleted): tell the user, the player skips to the next one.
         viewModelScope.launch { c.player.errors.collect { t -> messages.tryEmit(str(R.string.player_file_missing, t.ifBlank { "?" })) } }
         // Surface an initialisation failure of yt-dlp once, as a message.
@@ -214,7 +290,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Looks at Downloads/Grappin again (durations, files without a download row, deleted files). */
+    fun refreshLibrary() { viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { _scan.value = scanner.scan() } }
+
     fun selectTab(t: Tab) {
+        if (t == Tab.PLAYER) refreshLibrary()
         // Tapping the Settings tab again goes back to the Settings home, like in iOS.
         if (t == Tab.SETTINGS && _tab.value == Tab.SETTINGS) _settingsStack.value = emptyList()
         _tab.value = t
@@ -705,12 +785,108 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val start = queue.start ?: return@launch
             val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PlaybackFiles.exists(getApplication(), start.location) }
             if (!ok) { messages.tryEmit(str(R.string.player_file_missing, start.title)); return@launch }
-            try { c.player.play(queue) } catch (e: Exception) {
+            val st = positions.value[start.location]
+            val at = if (st == null) 0L else ResumeRules.startPosition(st.positionMs, st.durationMs, c.playerPrefs.current.resume)
+            try { c.player.play(queue, at) } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 messages.tryEmit(str(R.string.player_unavailable))
             }
         }
     }
+    // ---- library playback
+    fun setLibrarySearch(q: String) { librarySearchFlow.value = q }
+    fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) = c.playerPrefs.update(f)
+
+    private suspend fun startQueue(queue: PlayQueue?, startOver: Boolean = false) {
+        val q = queue ?: run { messages.tryEmit(str(R.string.lib_nothing_to_play)); return }
+        val start = q.start ?: return
+        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PlaybackFiles.exists(getApplication(), start.location) }
+        if (!ok) { messages.tryEmit(str(R.string.player_file_missing, start.title)); refreshLibrary(); return }
+        val st = positions.value[start.location]
+        val at = if (startOver || st == null) 0L else ResumeRules.startPosition(st.positionMs, st.durationMs, c.playerPrefs.current.resume)
+        try { c.player.play(q, at) } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            messages.tryEmit(str(R.string.player_unavailable))
+        }
+    }
+
+    /** A library row: the queue is the whole library (filter and sort respected) starting at that item. */
+    fun playLibraryItem(id: Long, startOver: Boolean = false) {
+        val cur = c.player.state.value
+        if (!startOver && cur.loaded && cur.mediaId == id) { c.player.toggle(); return }
+        viewModelScope.launch {
+            val order = Library.playOrder(library.value, c.playerPrefs.current.libraryQuery())
+            startQueue(ContinuousPlayback.fromLibrary(order, id, c.playerPrefs.current.shuffle), startOver)
+        }
+    }
+
+    /** "Play all" / "Shuffle all": shuffle also becomes the persisted shuffle state. */
+    fun playAll(shuffle: Boolean) {
+        c.playerPrefs.update { it.copy(shuffle = shuffle) }
+        viewModelScope.launch {
+            val order = Library.playOrder(library.value, c.playerPrefs.current.libraryQuery())
+            startQueue(ContinuousPlayback.all(order, shuffle), startOver = true)
+        }
+    }
+
+    /** Plays a group (package) of the library, or a playlist's items, as the queue. */
+    fun playItems(items: List<LibraryItem?>, shuffle: Boolean = c.playerPrefs.current.shuffle, startId: Long? = null) {
+        viewModelScope.launch {
+            val usable = items.filterNotNull().filter { it.available }
+            val q = if (startId != null) {
+                val at = usable.indexOfFirst { it.id == startId }
+                if (at < 0) null else PlayQueue(usable.map { it.toQueueItem() }, at)
+            } else ContinuousPlayback.all(usable, shuffle)
+            startQueue(q, startOver = startId == null)
+        }
+    }
+
+    fun resumeLast(startOver: Boolean) {
+        val r = resumeCard.value ?: return
+        playLibraryItem(r.item.id, startOver)
+    }
+
+    fun playNext(item: LibraryItem) { viewModelScope.launch { c.player.playNext(item.toQueueItem()); messages.tryEmit(str(R.string.queue_added_next, item.title)) } }
+    fun addToQueue(item: LibraryItem) { viewModelScope.launch { c.player.addToQueue(item.toQueueItem()); messages.tryEmit(str(R.string.queue_added, item.title)) } }
+    fun moveQueueItem(from: Int, to: Int) = c.player.moveQueueItem(from, to)
+    fun removeQueueItem(index: Int) = c.player.removeQueueItem(index)
+    fun clearQueue() = c.player.clearQueue()
+    fun jumpToQueueItem(index: Int) = c.player.jumpTo(index)
+    fun selectSubtitle(o: TrackOption?) = c.player.selectText(o)
+    fun selectAudioTrack(o: TrackOption) = c.player.selectAudio(o)
+
+    /** The app went to the background: pause a video unless "keep playing audio" is on or the picture-in-picture window is up. */
+    fun onAppBackground() { if (!c.playerPrefs.current.backgroundVideoAudio && !inPip.value) c.player.pauseIfVideo() }
+
+    // ---- playlists
+    private fun playlistLocations(id: Long) = playlists.value.firstOrNull { it.id == id }?.locations.orEmpty()
+    fun createPlaylist(name: String, first: List<String> = emptyList()) {
+        val clean = PlaylistOps.cleanName(name) ?: return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val unique = PlaylistOps.uniqueName(clean, playlists.value.map { it.name })
+            val id = c.db.playerDao().insertPlaylist(PlaylistEntity(name = unique))
+            if (first.isNotEmpty()) c.db.playerDao().replaceItems(id, PlaylistOps.add(emptyList(), first))
+        }
+    }
+    fun renamePlaylist(id: Long, name: String) {
+        val clean = PlaylistOps.cleanName(name) ?: return
+        val old = playlists.value.firstOrNull { it.id == id }?.name
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            c.db.playerDao().renamePlaylist(id, PlaylistOps.uniqueName(clean, playlists.value.map { it.name }, except = old))
+        }
+    }
+    fun deletePlaylist(id: Long) { viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().deletePlaylist(id) } }
+    fun addToPlaylist(id: Long, locations: List<String>) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().replaceItems(id, PlaylistOps.add(playlistLocations(id), locations)) }
+        messages.tryEmit(str(R.string.pl_added))
+    }
+    fun removeFromPlaylist(id: Long, index: Int) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().replaceItems(id, PlaylistOps.remove(playlistLocations(id), index)) }
+    }
+    fun movePlaylistItem(id: Long, from: Int, to: Int) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().replaceItems(id, PlaylistOps.move(playlistLocations(id), from, to)) }
+    }
+
     fun playerToggle() = c.player.toggle()
     fun playerNext() = c.player.next()
     fun playerPrevious() = c.player.previous()

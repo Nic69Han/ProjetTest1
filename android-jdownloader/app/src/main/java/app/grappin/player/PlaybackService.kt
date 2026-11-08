@@ -14,6 +14,9 @@ import androidx.media3.session.SessionResult
 import app.grappin.MainActivity
 import app.grappin.R
 import com.google.common.util.concurrent.Futures
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import com.google.common.util.concurrent.ListenableFuture
 
 /**
@@ -22,6 +25,7 @@ import com.google.common.util.concurrent.ListenableFuture
  */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var eqJob: kotlinx.coroutines.CoroutineScope? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -36,6 +40,14 @@ class PlaybackService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        player.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) { AudioFx.attach(audioSessionId) }
+        })
+        AudioFx.attach(player.audioSessionId)
+        val container = (application as app.grappin.GrappinApp).container
+        eqJob = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate).also { sc ->
+            sc.launch { container.playerPrefs.flow.map { it.eq }.distinctUntilChanged().collect { AudioFx.apply(it) } }
+        }
         session = MediaSession.Builder(this, player).setSessionActivity(open).setCallback(Callback()).build()
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_stat_media) })
     }
@@ -49,6 +61,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        (eqJob as? kotlinx.coroutines.CoroutineScope)?.coroutineContext?.get(kotlinx.coroutines.Job)?.cancel(); eqJob = null
+        AudioFx.release()
         session?.run {
             player.release()
             release()

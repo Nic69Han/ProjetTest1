@@ -26,6 +26,7 @@ import app.grappin.engine.LinkResolver
 import app.grappin.engine.NetworkMonitor
 import app.grappin.engine.PageFetcher
 import app.grappin.player.PlayerController
+import app.grappin.player.PlayerPrefsRepository
 import app.grappin.engine.StatsRecorder
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -46,7 +47,8 @@ class AppContainer(app: Application) {
     val ytdlp = YtDlpManager(app, settings)
     val post = PostProcessor(app, db.downloadDao(), settings, fileStore)
     val stats = StatsRecorder(db)
-    val player = PlayerController(app)
+    val playerPrefs = PlayerPrefsRepository(app)
+    val player = PlayerController(app, playerPrefs, db.playerDao())
     val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats)
 }
 

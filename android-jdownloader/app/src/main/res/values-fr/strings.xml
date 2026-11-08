@@ -591,4 +591,8 @@
         <item quantity="one">%1$d active</item>
         <item quantity="other">%1$d actives</item>
     </plurals>
+    <string name="lib_nothing_to_play">Rien à lire pour le moment</string>
+    <string name="queue_added_next">« %1$s » sera lu ensuite</string>
+    <string name="queue_added">« %1$s » ajouté à la file d’attente</string>
+    <string name="pl_added">Ajouté à la playlist</string>
 </resources>

@@ -40,6 +40,8 @@ data class QueueItem(
     val subtitle: String,
     val kind: MediaKind,
     val thumbnailUrl: String?,
+    /** Side-car subtitle files next to a video. */
+    val subtitles: List<SideCar> = emptyList(),
 )
 
 data class PlayQueue(val items: List<QueueItem>, val startIndex: Int) {
