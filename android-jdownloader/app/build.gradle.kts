@@ -84,6 +84,12 @@ dependencies {
     implementation("io.github.junkfood02.youtubedl-android:aria2c:$ytdlAndroid")
     implementation("io.coil-kt:coil-compose:2.7.0")
 
+    // Built-in player: background playback with the system media notification, lock-screen and Bluetooth controls
+    val media3 = "1.5.1"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-session:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
+
     // Archives: 7z (+ xz codec), RAR (RAR 1.x-4.x only), password-protected ZIP
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")

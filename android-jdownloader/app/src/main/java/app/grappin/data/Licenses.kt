@@ -25,6 +25,7 @@ object Licenses {
         LicenseEntry("Zip4j", "Apache-2.0", "https://github.com/srikanth-lingala/zip4j"),
         LicenseEntry("Haze (frosted-glass blur)", "Apache-2.0", "https://github.com/chrisbanes/haze"),
         LicenseEntry("Compose Reorderable", "Apache-2.0", "https://github.com/Calvin-LL/Reorderable"),
+        LicenseEntry("AndroidX Media3 (ExoPlayer, MediaSession, UI)", "Apache-2.0", "https://developer.android.com/media/media3"),
         LicenseEntry("AndroidX WorkManager", "Apache-2.0", "https://developer.android.com/jetpack/androidx/releases/work"),
         LicenseEntry("Kotlin coroutines", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
     )
