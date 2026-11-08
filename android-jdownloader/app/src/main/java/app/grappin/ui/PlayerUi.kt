@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.graphics.BitmapFactory
+import android.provider.Settings
+import android.view.OrientationEventListener
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -97,6 +99,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import app.grappin.R
+import app.grappin.player.FullscreenOrientation
 import app.grappin.player.PlaybackSpeeds
 import app.grappin.player.PlayerFormat
 import app.grappin.player.PlayerState
@@ -351,25 +354,46 @@ fun FullPlayer(vm: MainViewModel, onCollapse: () -> Unit) {
     var controls by remember { mutableStateOf(false) }
     val offset = remember { Animatable(0f) }
 
-    // Fullscreen = landscape + hidden system bars; always undone when leaving.
+    // Fullscreen = landscape + hidden system bars. Leaving (button, back, rotating to portrait, a non-video item,
+    // or the player closing) always restores auto-rotate and the system bars.
     DisposableEffect(fullscreen) {
+        if (!fullscreen) return@DisposableEffect onDispose { }
         val activity = ctx.findActivity()
         val win = activity?.window
-        var controller: WindowInsetsControllerCompat? = null
-        if (fullscreen && activity != null && win != null) {
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            controller = WindowCompat.getInsetsController(win, win.decorView).apply {
-                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                hide(WindowInsetsCompat.Type.systemBars())
+        if (activity == null || win == null) return@DisposableEffect onDispose { }
+        val enteredInPortrait = activity.resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val insets = WindowCompat.getInsetsController(win, win.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+        var armed = false
+        val listener = object : OrientationEventListener(activity) {
+            override fun onOrientationChanged(degrees: Int) {
+                val pose = FullscreenOrientation.pose(degrees)
+                if (pose == FullscreenOrientation.Pose.LANDSCAPE) armed = true
+                if (FullscreenOrientation.shouldExit(pose, armed)) fullscreen = false
             }
         }
+        if (listener.canDetectOrientation()) listener.enable()
         onDispose {
-            if (fullscreen && activity != null) {
+            listener.disable()
+            insets.show(WindowInsetsCompat.Type.systemBars())
+            val autoRotate = runCatching {
+                Settings.System.getInt(activity.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 1) == 1
+            }.getOrDefault(true)
+            if (FullscreenOrientation.mustForcePortraitFirst(autoRotate, enteredInPortrait)) {
+                // The system rotation lock would keep the landscape: go back to portrait explicitly, then hand over to the system.
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                win.decorView.postDelayed({ activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }, 700)
+            } else {
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                controller?.show(WindowInsetsCompat.Type.systemBars())
             }
         }
     }
+    // The controls (with the exit button) are visible when fullscreen starts; fullscreen makes no sense without a video.
+    LaunchedEffect(fullscreen) { if (fullscreen) controls = true }
+    LaunchedEffect(st.isVideo) { if (!st.isVideo) fullscreen = false }
     // Controls over the video hide by themselves while playing.
     LaunchedEffect(controls, st.isPlaying) {
         if (controls && st.isPlaying) { kotlinx.coroutines.delay(3500); controls = false }
