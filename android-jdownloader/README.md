@@ -280,12 +280,28 @@ unités de taille, variables, ordre/priorité des règles, filtres puis règles)
 
 ### Statistiques (icône graphique de l'en-tête de Téléchargements, ou Réglages)
 
-Courbe de vitesse **des 5 dernières minutes** (un échantillon par seconde, tampon circulaire de 300 valeurs, aire lissée ambre sur fond marine,
-dessinée avec le `Canvas` de Compose, sans bibliothèque de graphiques), totaux **aujourd'hui / 7 jours / 30 jours / depuis le début**
-(octets, fichiers terminés, échoués), vitesse moyenne (octets ÷ secondes où un téléchargement était actif) et **principaux hôtes** par
-volume, pour la période choisie. Le moteur compte les octets réellement lus (par hôte) ; les agrégats **journaliers** sont écrits dans Room toutes les
-5 secondes (table `daily_stats`, une ligne par jour et par hôte). Les statistiques démarrent à l'installation de cette version
-(rien n'est déduit de l'historique existant).
+L'écran est organisé autour des **sessions de téléchargement**. Une session commence quand le premier téléchargement devient actif et se
+termine après **30 s sans rien d'actif** (les courtes pauses ne la coupent pas ; si le moteur attend le réseau avec du travail en file,
+elle reste ouverte au plus 10 min). Pendant la session, un échantillon de vitesse par seconde est enregistré depuis t = 0 et la courbe
+montre **toute la session** : l'axe du temps se **comprime automatiquement** (au plus ~3600 points gardés ; au-delà, les plus anciens sont
+regroupés en intervalles plus gros, en conservant exactement le total d'octets et le pic ; le dessin est ré-échantillonné à la largeur).
+Au repos, l'écran affiche la **dernière session** en entier avec son résumé (« 14:02 → 14:18 · 2,3 Go · moy. 8 Mo/s · pic 21 Mo/s · 12 fichiers »)
+puis des **cartes** des sessions passées (date, durée, volume, mini-courbe ; défilement horizontal) : un appui affiche la courbe et le résumé.
+
+Sur la courbe : un **point** par fichier terminé (appui : nom et taille), des **bandes grisées** pour les pauses (Wi‑Fi perdu, pause du
+planificateur, arrêt manuel ; appui : cause et durée) et une **ligne pointillée** à la limite de vitesse en vigueur (globale ou du
+planificateur). Les sessions sont écrites dans Room (table `sessions`, **migration v6 → v7 sans perte**) au démarrage, toutes les 30 s et
+à la fin ; les 50 dernières sont conservées, les sessions vides ne le sont pas. La courbe stockée est ramenée à 900 points, les marqueurs
+(300 fichiers au plus : les plus gros) sont en JSON compact.
+
+**Historique** : histogramme du volume téléchargé **par jour sur 7 ou 30 jours** (commutateur), dessiné avec le `Canvas` de Compose (sans
+bibliothèque de graphiques), axe gradué en valeurs réelles, appui sur une barre pour le jour et le volume ; chiffres tabulaires, thèmes
+clair et sombre. En dessous : totaux **aujourd'hui / 7 jours / 30 jours / depuis le début** (octets, fichiers terminés, échoués), vitesse
+moyenne (octets ÷ secondes où un téléchargement était actif) et **principaux hôtes**. Le moteur compte les octets réellement lus (par hôte) ;
+les agrégats **journaliers** sont écrits dans Room toutes les 5 secondes (table `daily_stats`). Les statistiques démarrent à l'installation
+de cette version (rien n'est déduit de l'historique existant). Les graphiques ont une description d'accessibilité (« Session 14:02 à 14:18,
+moyenne 8 Mo/s, pic 21 Mo/s… »). La logique (début/fin avec délai de grâce, regroupement, placement des marqueurs, fusion des bandes de
+pause, barres par jour, élagage à 50) est du Kotlin pur dans `stats/Sessions.kt`, testé.
 
 ### Sauvegarde et restauration (Réglages › Données › Sauvegarde)
 
@@ -373,7 +389,7 @@ file (priorité puis position), noms uniques `nom (1).ext` et migration Room v3 
 Tests de cette version : conditions des règles (hôte, nom/extensions, catégorie, taille et unités, regex d'URL, source, regex invalides,
 regex catastrophique), filtres (ET, premier gagnant, règles désactivées/vides/invalides), règles (ordre, surcharge champ par champ,
 variables, média ou fichier), **filtres avant règles**, application dans l'onglet Liens (déplacement de paquet, restauration), format JSON des règles,
-agrégation des statistiques (périodes, bascule de jour, hôtes principaux, moyenne), tampon circulaire et géométrie du graphique,
+agrégation des statistiques (périodes, bascule de jour, hôtes principaux, moyenne), sessions (`SessionsTest` : délai de grâce, regroupement qui conserve octets et pic, marqueurs, bandes de pause, barres par jour, élagage à 50, format de stockage) et **migration Room v6 → v7** (`MigrationV7SqlTest`),
 sauvegarde (aller-retour complet, mots de passe exclus partout, entrées invalides, fusion/remplacement, file) et **migration Room v4 → v5**
 (SQL exécuté avec JDBC SQLite sur une base v4 remplie, schéma comparé colonne par colonne à celui que Room attend).
 
@@ -406,6 +422,7 @@ tous les mots requis, titres avant mots-clés), réinitialisation par section, f
 - Planificateur : WorkManager n'est pas exact, et Android peut refuser de lancer le service de téléchargement depuis l'arrière-plan
   (le moteur reprend alors les téléchargements sans notification tant que le processus vit).
 - Les mots de passe d'archives (liste des Réglages, réglages de paquet, règles) sont stockés en clair dans les préférences privées de l'application, et en clair dans une sauvegarde si vous cochez l'option.
+- Statistiques : sessions, courbe, marqueurs (points, bandes, limite), cartes et histogramme n'ont été vérifiés que par compilation et tests unitaires de la logique, pas sur un appareil ni un émulateur ; l'enregistreur de sessions (`StatsRecorder`, base Room) n'a pas de test automatisé ; une pause de plus de 30 s coupe la session (sauf attente du réseau), donc seules les pauses courtes ou le Wi‑Fi perdu apparaissent en bandes.
 - Règles/filtres : l'interface (éditeurs, statistiques, sauvegarde) n'a pas pu être essayée sur un appareil ; les pastilles « Règle » n'existent que dans l'onglet Liens ; `{page_title}` est vide pour un lien collé qui n'est pas une page.
 - Le téléchargement segmenté dépend du support de `Range` par le serveur (sinon : flux unique, sans reprise).
 - Authentification HTTP, cookies et proxies ne sont pas gérés (hors en-têtes fournis par un module).
