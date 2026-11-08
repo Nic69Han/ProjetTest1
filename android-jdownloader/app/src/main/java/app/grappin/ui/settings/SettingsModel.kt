@@ -4,6 +4,7 @@ import app.grappin.R
 
 /** The pages of the Settings tab. [FILTERS], [RULES] and [STATS] are the existing full-screen pages. */
 enum class SettingsPage(val titleRes: Int) {
+    LANGUAGE(R.string.settings_language),
     APPEARANCE(R.string.settings_appearance),
     DOWNLOADS(R.string.settings_downloads),
     SCHEDULER(R.string.settings_schedule),
@@ -30,6 +31,7 @@ data class SettingsRoute(val page: SettingsPage, val highlight: String? = null)
 
 /** Ids of individual settings: used by the search index and by the rows that can be highlighted. */
 object SettingId {
+    const val LANGUAGE = "general.language"
     const val THEME = "appearance.theme"
     const val PARALLEL = "downloads.parallel"
     const val SPEED_LIMIT = "downloads.speedLimit"

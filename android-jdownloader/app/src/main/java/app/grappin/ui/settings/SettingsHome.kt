@@ -58,6 +58,7 @@ fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, sc
     val stats by vm.dayStats.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val res = androidx.compose.ui.platform.LocalContext.current.resources
+    val language = app.grappin.i18n.AppLocale.current(androidx.compose.ui.platform.LocalContext.current)
 
     SettingsPageScaffold(
         title = stringResource(R.string.tab_settings), onBack = null, scroll = scroll,
@@ -76,6 +77,7 @@ fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, sc
         val moduleIds = PluginRegistry.plugins.map { it.id }
         val statsSummary = SettingsSummaries.stats(stats, remember(stats) { LocalDate.now() })
         SettingsGroup(header = stringResource(R.string.st_group_general)) {
+            row(nav(SettingsPage.LANGUAGE, SettingsSummaries.language(language)))
             row(nav(SettingsPage.APPEARANCE, SettingsSummaries.appearance(s)))
         }
         SettingsGroup(header = stringResource(R.string.st_group_downloads)) {
@@ -115,7 +117,7 @@ fun HomeRow(page: SettingsPage, title: String, summary: String, onClick: () -> U
     ) {
         PageTile(page)
         Text(title, color = g.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(horizontal = 14.dp))
-        Text(summary, color = g.muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp).widthIn(max = 150.dp))
+        Text(summary, color = g.muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp).widthIn(max = 180.dp))
         GlyphIcon(Glyphs.Chevron, g.muted.copy(alpha = 0.6f), 12.dp, Modifier.padding(start = 8.dp))
     }
 }

@@ -38,6 +38,10 @@ object SettingsSummaries {
     /** "None" / "2 sites": the signed-in sites. */
     fun accounts(sites: Int) = if (sites <= 0) Summary(res(R.string.sum_accounts_none)) else Summary(Part.Plural(R.plurals.sum_accounts_n, sites))
 
+    /** "🇫🇷 Français", or "⚙️ System language" while the system language is followed. */
+    fun language(l: app.grappin.i18n.AppLanguage): Summary =
+        l.label?.let { Summary(Part.Lit(it)) } ?: Summary(listOf(Part.Lit(l.flag), res(R.string.lang_system)), separator = " ")
+
     fun appearance(s: AppSettings) = Summary(res(when (s.themeMode) {
         ThemeMode.SYSTEM -> R.string.theme_system
         ThemeMode.LIGHT -> R.string.theme_light

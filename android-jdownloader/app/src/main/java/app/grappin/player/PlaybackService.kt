@@ -25,6 +25,9 @@ import com.google.common.util.concurrent.ListenableFuture
  * notification and the lock-screen / Bluetooth controls (play, pause, next, previous, seek).
  */
 class PlaybackService : MediaSessionService() {
+    /** Notification texts follow the in-app language on Android 12 and older (Android 13+ applies it to services itself). */
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(app.grappin.i18n.AppLocale.wrap(newBase))
+
     private var session: MediaSession? = null
     private var scope: kotlinx.coroutines.CoroutineScope? = null
 

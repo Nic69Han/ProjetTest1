@@ -55,6 +55,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun SettingsSubPage(page: SettingsPage, vm: MainViewModel, onBack: () -> Unit) {
     when (page) {
+        SettingsPage.LANGUAGE -> LanguagePage(onBack)
         SettingsPage.APPEARANCE -> AppearancePage(vm, onBack)
         SettingsPage.DOWNLOADS -> DownloadsPage(vm, onBack)
         SettingsPage.SCHEDULER -> SchedulerPage(vm, onBack)

@@ -46,6 +46,7 @@ object SettingsSearch {
 
     /** Every setting of the app. Page-level entries (filters, rules, statistics...) have an id no row uses: nothing flashes. */
     val index: List<SettingEntry> = listOf(
+        SettingEntry(SettingId.LANGUAGE, SettingsPage.LANGUAGE, R.string.settings_language, keywordsRes = R.string.kw_general_language),
         SettingEntry(SettingId.THEME, SettingsPage.APPEARANCE, R.string.settings_appearance, keywordsRes = R.string.kw_appearance_theme),
 
         SettingEntry(SettingId.PARALLEL, SettingsPage.DOWNLOADS, R.string.st_parallel, keywordsRes = R.string.kw_downloads_parallel),

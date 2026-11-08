@@ -865,4 +865,9 @@
     <string name="kw_backup_clearcache">vider cache nettoyer libérer espace fichiers temporaires</string>
     <string name="kw_about_licenses">mentions légales</string>
     <string name="kw_about_rar">mentions légales</string>
+    <!-- Language -->
+    <string name="settings_language">Langue</string>
+    <string name="lang_system">Langue du système</string>
+    <string name="st_language_footer">La langue de l’application. « Langue du système » suit les réglages de votre téléphone.</string>
+    <string name="kw_general_language">langue langues traduction anglais français espagnol portugais chinois drapeau</string>
 </resources>

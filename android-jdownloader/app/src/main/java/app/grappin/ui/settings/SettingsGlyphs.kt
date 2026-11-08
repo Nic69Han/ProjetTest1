@@ -40,6 +40,7 @@ object Glyphs {
     val ChevronLeft = Glyph(strokes = listOf("M15 5l-7 7 7 7"), strokeWidth = 2.8f)
 
     val Appearance = Glyph(strokes = listOf(circle(12, 12, 8)), fills = listOf("M12 4a8 8 0 0 1 0 16z"))
+    val Language = Glyph(strokes = listOf(circle(12, 12, 8), "M4 12h16", "M12 4c2.4 2.3 3.6 5 3.6 8s-1.2 5.7-3.6 8c-2.4-2.3-3.6-5-3.6-8S9.6 6.3 12 4z"), strokeWidth = 2f)
     val Downloads = Glyph(strokes = listOf("M12 4v11M7 10l5 5 5-5M5 20h14"), strokeWidth = 2.4f)
     val Scheduler = Glyph(strokes = listOf(circle(12, 12, 8), "M12 8v4l3 2"))
     val Archives = Glyph(strokes = listOf("M4 8l8-4 8 4v8l-8 4-8-4z", "M4 8l8 4 8-4M12 12v8"))
@@ -58,7 +59,7 @@ object Glyphs {
     val Close = Glyph(strokes = listOf("M6 6l12 12M18 6L6 18"), strokeWidth = 2.4f)
 
     val all: List<Glyph> = listOf(
-        Chevron, ChevronLeft, Appearance, Downloads, Scheduler, Archives, Pages, Filters, Rules, Modules, Accounts, Format, Extras, Player, Stats, Backup, About, Search, Close,
+        Chevron, ChevronLeft, Language, Appearance, Downloads, Scheduler, Archives, Pages, Filters, Rules, Modules, Accounts, Format, Extras, Player, Stats, Backup, About, Search, Close,
     )
 }
 
@@ -84,6 +85,7 @@ class TileStyle(val glyph: Glyph, val color: Color, val glyphColor: Color = Colo
 fun tileStyle(page: SettingsPage): TileStyle {
     val dark = grappin.dark
     return when (page) {
+        SettingsPage.LANGUAGE -> TileStyle(Glyphs.Language, Color(0xFF1570EF))
         SettingsPage.APPEARANCE -> TileStyle(Glyphs.Appearance, Color(0xFF5B6B8C))
         SettingsPage.DOWNLOADS -> TileStyle(Glyphs.Downloads, Color(0xFF1D2B6B))
         SettingsPage.SCHEDULER -> TileStyle(Glyphs.Scheduler, Color(0xFF7A5AF8))

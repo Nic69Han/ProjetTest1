@@ -27,6 +27,9 @@ import kotlinx.coroutines.launch
 
 /** Foreground service that keeps the process alive while downloads are active. */
 class DownloadService : Service() {
+    /** Notification texts follow the in-app language on Android 12 and older (Android 13+ applies it to services itself). */
+    override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(app.grappin.i18n.AppLocale.wrap(newBase))
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var collector: Job? = null
 

@@ -865,4 +865,9 @@
     <string name="kw_backup_clearcache">clear cache empty clean free space temporary files</string>
     <string name="kw_about_licenses">licenses licences open source credits gpl font figtree ofl notices</string>
     <string name="kw_about_rar">rar unrar junrar licence license extraction legal notice</string>
+    <!-- Language -->
+    <string name="settings_language">Language</string>
+    <string name="lang_system">System language</string>
+    <string name="st_language_footer">The language of the app. “System language” follows your phone settings.</string>
+    <string name="kw_general_language">language languages locale translation english french spanish portuguese chinese flag</string>
 </resources>

@@ -5,19 +5,31 @@ import app.grappin.ui.settings.Glyphs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Element
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
+/** Every language folder must be a complete, well-formed translation of the English strings. */
 class SettingsResourcesTest {
-    private fun resFile(dir: String): File {
+    private fun resDir(): File {
         // Gradle runs unit tests from the module directory; fall back to the repository layout for IDE runs.
-        val a = File("src/main/res/$dir/strings.xml")
-        return if (a.exists()) a else File("app/src/main/res/$dir/strings.xml")
+        val a = File("src/main/res")
+        return if (a.exists()) a else File("app/src/main/res")
     }
 
-    /** name -> raw text of every <string> and <plurals> item, from one language file. */
+    private fun resFile(dir: String) = File(resDir(), "$dir/strings.xml")
+
+    /** Folders with translations: values-fr, values-es, values-pt, values-pt-rBR, values-zh-rCN... (not values-night). */
+    private val localeDirs: List<String> =
+        resDir().listFiles().orEmpty().map { it.name }
+            .filter { it.startsWith("values-") && Regex("values-[a-z]{2,3}(-r[A-Z]{2})?").matches(it) && File(resDir(), "$it/strings.xml").exists() }
+            .sorted()
+
+    private fun parse(dir: String) = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(resFile(dir))
+
+    /** name -> raw text of every <string> and "plurals:name#quantity" -> text of every plural item, from one language file. */
     private fun load(dir: String): Map<String, String> {
-        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(resFile(dir))
+        val doc = parse(dir)
         val out = linkedMapOf<String, String>()
         val strings = doc.getElementsByTagName("string")
         for (i in 0 until strings.length) {
@@ -27,33 +39,95 @@ class SettingsResourcesTest {
             out[a.getNamedItem("name").nodeValue] = strings.item(i).textContent
         }
         val plurals = doc.getElementsByTagName("plurals")
-        for (i in 0 until plurals.length) out["plurals:" + plurals.item(i).attributes.getNamedItem("name").nodeValue] = plurals.item(i).textContent
+        for (i in 0 until plurals.length) {
+            val p = plurals.item(i) as Element
+            val items = p.getElementsByTagName("item")
+            for (j in 0 until items.length) out["plurals:" + p.getAttribute("name") + "#" + (items.item(j) as Element).getAttribute("quantity")] = items.item(j).textContent
+        }
         return out
     }
 
-    private val placeholder = Regex("%\\d+\\$[sd]")
+    /** The plural names of a file with the quantities it defines. */
+    private fun plurals(dir: String): Map<String, Set<String>> =
+        load(dir).keys.filter { it.startsWith("plurals:") }.groupBy({ it.substringAfter(':').substringBefore('#') }, { it.substringAfter('#') }).mapValues { it.value.toSet() }
 
-    @Test fun frenchHasTheSameStringsAsEnglish() {
-        val en = load("values")
-        val fr = load("values-fr")
-        assertEquals(en.keys.sorted(), fr.keys.sorted())
+    private val specifier = Regex("%(\\d+\\$)?[sd]|%%")
+    private fun specs(text: String) = specifier.findAll(text).map { it.value }.sorted().toList()
+
+    /** Plural quantities a language needs (CLDR categories that Android uses) and may define. */
+    private fun requiredQuantities(dir: String): Set<String> = when {
+        dir.startsWith("values-zh") -> setOf("other")
+        dir.startsWith("values-es") || dir.startsWith("values-pt") -> setOf("one", "many", "other")
+        else -> setOf("one", "other")
+    }
+
+    private fun allowedQuantities(dir: String): Set<String> = when {
+        dir.startsWith("values-zh") -> setOf("other")
+        dir.startsWith("values-es") || dir.startsWith("values-pt") || dir.startsWith("values-fr") -> setOf("one", "many", "other")
+        else -> setOf("one", "other")
+    }
+
+    @Test fun everyLanguageHasTheSameStringsAsEnglish() {
+        val en = load("values").keys.filter { !it.startsWith("plurals:") }.sorted()
+        for (dir in localeDirs) assertEquals("string names of $dir", en, load(dir).keys.filter { !it.startsWith("plurals:") }.sorted())
+    }
+
+    @Test fun everyLanguageHasTheSamePluralsAsEnglish() {
+        val en = plurals("values").keys
+        for (dir in localeDirs) assertEquals("plural names of $dir", en, plurals(dir).keys)
+    }
+
+    @Test fun pluralQuantitiesSuitTheLanguage() {
+        for (dir in localeDirs) for ((name, qs) in plurals(dir)) {
+            assertTrue("$dir/$name misses ${requiredQuantities(dir) - qs}", qs.containsAll(requiredQuantities(dir)))
+            assertTrue("$dir/$name has unsupported quantities ${qs - allowedQuantities(dir)}", allowedQuantities(dir).containsAll(qs))
+        }
     }
 
     @Test fun placeholdersMatchBetweenLanguages() {
         val en = load("values")
-        val fr = load("values-fr")
-        for ((k, v) in en) {
-            val a = placeholder.findAll(v).map { it.value }.toSet()
-            val b = placeholder.findAll(fr.getValue(k)).map { it.value }.toSet()
-            assertEquals("placeholders of $k", a, b)
+        for (dir in localeDirs) {
+            val tr = load(dir)
+            for ((k, v) in en) {
+                if (k.startsWith("plurals:")) continue
+                assertEquals("placeholders of $dir/$k", specs(v), specs(tr.getValue(k)))
+            }
+            // Every quantity of a plural keeps the placeholder of the English "other" item.
+            for ((k, v) in tr) if (k.startsWith("plurals:")) {
+                val name = k.substringBefore('#')
+                assertEquals("placeholders of $dir/$k", specs(en.getValue("$name#other")), specs(v))
+            }
         }
     }
 
-    @Test fun theInterfaceNeverMentionsYtDlpOutsideAbout() {
+    @Test fun noStringIsEmpty() {
+        for (dir in listOf("values") + localeDirs) for ((k, v) in load(dir)) assertTrue("$dir/$k is empty", v.isNotBlank())
+    }
+
+    @Test fun theInterfaceNeverMentionsYtDlp() {
         // Only the open-source licence list (Licenses.kt) may name it; no string may.
-        for (dir in listOf("values", "values-fr")) for ((k, v) in load(dir)) {
+        for (dir in listOf("values") + localeDirs) for ((k, v) in load(dir)) {
             assertTrue("$dir/$k mentions yt-dlp", !v.contains("yt-dlp", ignoreCase = true) && !v.contains("ytdlp", ignoreCase = true))
         }
+    }
+
+    @Test fun apostrophesAndQuotesAreEscaped() {
+        // aapt2 fails on a bare ' or " inside a string unless the whole string is wrapped in double quotes.
+        val item = Regex("<(string|item)\\b[^>]*>(.*?)</\\1>", RegexOption.DOT_MATCHES_ALL)
+        for (dir in listOf("values") + localeDirs) for (m in item.findAll(resFile(dir).readText())) {
+            val body = m.groupValues[2]
+            if (body.startsWith("\"") && body.endsWith("\"") && body.length > 1) continue
+            assertTrue("unescaped ' in $dir: $body", !Regex("(?<!\\\\)'").containsMatchIn(body))
+            assertTrue("unescaped \" in $dir: $body", !Regex("(?<!\\\\)\"").containsMatchIn(body))
+        }
+    }
+
+    @Test fun localesConfigListsExactlyTheShippedLocales() {
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(resDir(), "xml/locales_config.xml"))
+        val nodes = doc.getElementsByTagName("locale")
+        val listed = (0 until nodes.length).map { (nodes.item(it) as Element).getAttribute("android:name") }
+        val shipped = listOf("en") + localeDirs.map { dir -> dir.removePrefix("values-").replace("-r", "-") }
+        assertEquals(shipped.sorted(), listed.sorted())
     }
 
     @Test fun everyGlyphPathParses() {
