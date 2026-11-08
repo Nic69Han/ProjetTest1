@@ -48,6 +48,7 @@ interface MediaBackend {
  * binaries on first run) and the yt-dlp update flow.
  */
 class YtDlpManager(private val app: Context, private val settings: SettingsRepository) : MediaBackend {
+    // Application-lifetime on purpose (initialisation and update checks of a process-wide singleton); each launch ends by itself.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs = app.getSharedPreferences("ytdlp", Context.MODE_PRIVATE)
     private val pid = AtomicLong()

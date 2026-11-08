@@ -146,7 +146,12 @@ object Buckets {
 }
 
 /** Builds a [SessionData] from the 1 Hz samples and the engine's events. Single-threaded: the recorder's tick owns it. */
-class SessionBuilder(val startMs: Long, private val maxPoints: Int = Buckets.MAX_LIVE_POINTS, private val maxFileMarkers: Int = MAX_FILE_MARKERS) {
+class SessionBuilder(
+    val startMs: Long,
+    private val maxPoints: Int = Buckets.MAX_LIVE_POINTS,
+    private val maxFileMarkers: Int = MAX_FILE_MARKERS,
+    private val maxSpans: Int = MAX_SPANS,
+) {
     private val buckets = ArrayList<Bucket>()
     private val files = ArrayList<FileMarker>()
     private val pauses = ArrayList<PauseSpan>()
@@ -183,7 +188,11 @@ class SessionBuilder(val startMs: Long, private val maxPoints: Int = Buckets.MAX
 
     fun pauseEnd(reason: PauseReason, tSec: Long) {
         val s = openPauses.remove(reason) ?: return
-        if (tSec > s) pauses += PauseSpan(s, tSec, reason)
+        if (tSec > s) {
+            pauses += PauseSpan(s, tSec, reason)
+            // A session can last for days with a flapping connection: keep the most recent spans only.
+            while (pauses.size > maxSpans) pauses.removeAt(0)
+        }
     }
 
     /** Records the limit when it differs from the last one (0 = none). */
@@ -191,6 +200,7 @@ class SessionBuilder(val startMs: Long, private val maxPoints: Int = Buckets.MAX
         val v = bps.coerceAtLeast(0L)
         if (limits.lastOrNull()?.bps == v) return
         limits += LimitChange(tSec.coerceAtLeast(0), v)
+        while (limits.size > maxSpans) limits.removeAt(0)
     }
 
     /** Removes the idle tail after the real end of the session. */
@@ -214,7 +224,11 @@ class SessionBuilder(val startMs: Long, private val maxPoints: Int = Buckets.MAX
         )
     }
 
-    companion object { const val MAX_FILE_MARKERS = 300 }
+    companion object {
+        const val MAX_FILE_MARKERS = 300
+        /** Most pause bands and speed-limit changes one session keeps. */
+        const val MAX_SPANS = 200
+    }
 }
 
 object SessionRules {

@@ -714,4 +714,14 @@
     <string name="st_sec_video">Vidéo</string>
     <string name="st_sec_audio">Audio</string>
     <string name="sum_continuous">Continue</string>
+
+    <string name="grabber_full">La liste des liens est pleine (%1$d liens au maximum)</string>
+    <!-- storage -->
+    <string name="st_storage_header">Stockage</string>
+    <string name="st_storage_title">Espace utilisé par Grappin</string>
+    <string name="st_storage_footer">Fichiers temporaires uniquement (miniatures, fichiers partiels et journaux). Vos fichiers téléchargés ne sont pas comptés et ne sont jamais supprimés ici.</string>
+    <string name="st_cache_clear">Vider le cache</string>
+    <string name="st_cache_clear_sub">Ne supprime pas les fichiers téléchargés</string>
+    <string name="st_cache_clear_confirm">Les miniatures, journaux et fichiers temporaires inutiles seront supprimés. Les fichiers téléchargés et les téléchargements en attente, en cours ou en pause sont conservés.</string>
+    <string name="st_cache_cleared">Cache vidé : %1$s libérés</string>
 </resources>

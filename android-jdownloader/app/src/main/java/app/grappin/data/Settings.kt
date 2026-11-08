@@ -28,6 +28,9 @@ val DEFAULT_DISABLED_PLUGINS: Set<String> = setOf("soundcloud")
 /** What to do when a file with the same name already exists in the destination folder. */
 enum class ExistsPolicy { ASK, RENAME, OVERWRITE, SKIP }
 
+/** What to do with a link that is already pending, being downloaded or downloaded (see the dupes package). */
+enum class DuplicatePolicy { ASK, SKIP, KEEP_BOTH, OVERWRITE }
+
 data class AppSettings(
     val maxParallel: Int = 3,
     val chunks: Int = 2,
@@ -39,6 +42,7 @@ data class AppSettings(
     val archivePasswords: String = "",
     val deleteArchiveAfterExtract: Boolean = false,
     val existsPolicy: ExistsPolicy = ExistsPolicy.RENAME,
+    val duplicatePolicy: DuplicatePolicy = DuplicatePolicy.ASK,
     val autoStart: Boolean = false,
     val schedule: ScheduleSettings = ScheduleSettings(),
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -124,6 +128,7 @@ class SettingsRepository(private val context: Context) {
         archivePasswords = prefs.getString("archivePasswords", "") ?: "",
         deleteArchiveAfterExtract = prefs.getBoolean("deleteArchiveAfterExtract", false),
         existsPolicy = ExistsPolicy.entries.firstOrNull { it.name == prefs.getString("existsPolicy", null) } ?: ExistsPolicy.RENAME,
+        duplicatePolicy = DuplicatePolicy.entries.firstOrNull { it.name == prefs.getString("duplicatePolicy", null) } ?: DuplicatePolicy.ASK,
         autoStart = prefs.getBoolean("autoStart", false),
         schedule = ScheduleSettings(
             startEnabled = prefs.getBoolean("schedStartOn", false),
@@ -170,6 +175,7 @@ class SettingsRepository(private val context: Context) {
             .putString("archivePasswords", n.archivePasswords)
             .putBoolean("deleteArchiveAfterExtract", n.deleteArchiveAfterExtract)
             .putString("existsPolicy", n.existsPolicy.name)
+            .putString("duplicatePolicy", n.duplicatePolicy.name)
             .putBoolean("autoStart", n.autoStart)
             .putBoolean("schedStartOn", n.schedule.startEnabled)
             .putInt("schedStartMin", n.schedule.startMinute)

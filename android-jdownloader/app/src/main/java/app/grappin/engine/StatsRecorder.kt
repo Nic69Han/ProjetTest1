@@ -2,6 +2,7 @@ package app.grappin.engine
 
 import app.grappin.data.AppDatabase
 import app.grappin.data.SessionEntity
+import app.grappin.housekeeping.Retention
 import app.grappin.stats.Buckets
 import app.grappin.stats.PauseReason
 import app.grappin.stats.SessionBuilder
@@ -182,6 +183,8 @@ class StatsRecorder(private val db: AppDatabase) {
     }.getOrNull()
 
     suspend fun flush() {
+        // Counters of past days that were flushed are empty: forget them, or the map would grow by hosts x days forever.
+        Retention.finishedPendingKeys(pending.keys, today).forEach { k -> pending[k]?.takeIf { it.isEmpty() }?.let { pending.remove(k, it) } }
         val drained = pending.entries.mapNotNull { (key, a) ->
             if (a.isEmpty()) null
             else Triple(key, a.bytes.getAndSet(0) to a.seconds.getAndSet(0), a.completed.getAndSet(0) to a.failed.getAndSet(0))

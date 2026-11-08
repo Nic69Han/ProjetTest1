@@ -64,6 +64,12 @@ data class DownloadEntity(
     val archivePassword: String? = null,
     /** v5: null = follow the global setting, true / false = forced by an automatic rule. */
     val autoExtract: Boolean? = null,
+    /** v8: media downloads only: "<extractor>:<id>" of the media (lower case), to recognise the same media behind another URL. */
+    val mediaKey: String? = null,
+    /** v8: what to do when this download turns out to be a duplicate: null = nothing special, "KEEP" = keep both files, "REPLACE" = replace [replacesIds]. */
+    val dupAction: String? = null,
+    /** v8: comma separated ids of the completed downloads this one replaces once it has finished. */
+    val replacesIds: String? = null,
 ) {
     val isMedia: Boolean get() = kind == DownloadKind.MEDIA
 }
@@ -99,6 +105,10 @@ data class DayStatEntity(
 interface StatsDao {
     @Query("SELECT * FROM daily_stats")
     fun observeAll(): Flow<List<DayStatEntity>>
+
+    /** Retention: rows of days before [day] ("yyyy-MM-dd", sorts like the date). */
+    @Query(PruneSql.STATS_BEFORE)
+    suspend fun deleteBefore(day: String): Int
 
     @Query("INSERT OR IGNORE INTO daily_stats (day, host) VALUES (:day, :host)")
     suspend fun ensureRow(day: String, host: String)
@@ -144,6 +154,15 @@ interface SessionDao {
     @Query("DELETE FROM sessions WHERE id IN (:ids)")
     suspend fun deleteIds(ids: List<Long>)
 }
+
+/** The retention statements, as constants so the JVM tests run exactly what Room runs. */
+object PruneSql {
+    const val STATS_BEFORE = "DELETE FROM daily_stats WHERE day < :day"
+    const val PLAYBACK_IN = "DELETE FROM playback_state WHERE location IN (:locations)"
+}
+
+/** Id and status of a download row: all the sweep of working files needs. */
+data class IdStatus(val id: Long, val status: DownloadStatus)
 
 object Integrity {
     const val VERIFIED = "VERIFIED"
@@ -216,6 +235,12 @@ abstract class PlayerDao {
         insertItems(locations.mapIndexed { i, l -> PlaylistItemEntity(playlistId = id, location = l, position = i) })
     }
 
+    @Query("SELECT location FROM playback_state")
+    abstract suspend fun playbackLocations(): List<String>
+
+    @Query(PruneSql.PLAYBACK_IN)
+    abstract suspend fun deletePlaybackStates(locations: List<String>)
+
     @Query("SELECT * FROM playback_state")
     abstract fun observeStates(): Flow<List<PlaybackStateEntity>>
 
@@ -234,6 +259,9 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads")
     suspend fun getAll(): List<DownloadEntity>
 
+    @Query("SELECT id, status FROM downloads")
+    suspend fun idStatuses(): List<IdStatus>
+
     @Query("SELECT * FROM downloads WHERE status = :status ORDER BY id ASC")
     suspend fun byStatus(status: DownloadStatus): List<DownloadEntity>
 
@@ -242,6 +270,9 @@ interface DownloadDao {
 
     @Query("DELETE FROM downloads WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM downloads WHERE id IN (:ids)")
+    suspend fun deleteIds(ids: List<Long>)
 
     @Query("DELETE FROM downloads WHERE status = 'COMPLETED'")
     suspend fun deleteCompleted()
@@ -330,7 +361,7 @@ interface DownloadDao {
     suspend fun moveStatuses(from: List<DownloadStatus>, to: DownloadStatus)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class], version = 7, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class], version = 8, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -416,5 +447,18 @@ val MIGRATION_6_7_SQL: List<String> = listOf(
 val MIGRATION_6_7 = object : Migration(6, 7) {
     override fun migrate(db: SupportSQLiteDatabase) {
         MIGRATION_6_7_SQL.forEach { db.execSQL(it) }
+    }
+}
+
+/** v7 -> v8: duplicate handling (media key, what to do with a duplicate, which old downloads it replaces): three nullable columns. */
+val MIGRATION_7_8_SQL: List<String> = listOf(
+    "ALTER TABLE downloads ADD COLUMN mediaKey TEXT",
+    "ALTER TABLE downloads ADD COLUMN dupAction TEXT",
+    "ALTER TABLE downloads ADD COLUMN replacesIds TEXT",
+)
+
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_7_8_SQL.forEach { db.execSQL(it) }
     }
 }

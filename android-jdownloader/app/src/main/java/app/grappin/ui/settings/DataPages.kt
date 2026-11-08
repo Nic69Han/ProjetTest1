@@ -76,7 +76,15 @@ fun BackupPage(vm: MainViewModel, onBack: () -> Unit) {
         if (uri != null) vm.readBackup(uri)
     }
 
+    val cacheBytes by vm.cacheBytes.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshCacheSize() }
+    var confirmClear by remember { mutableStateOf(false) }
+
     SettingsPageScaffold(stringResource(R.string.settings_backup), onBack) {
+        SettingsGroup(header = stringResource(R.string.st_storage_header), footer = stringResource(R.string.st_storage_footer), id = SettingId.STORAGE) {
+            row { ValueRow(stringResource(R.string.st_storage_title), cacheBytes?.let { app.grappin.util.Format.size(it) } ?: "…", null) }
+            row { ActionRow(stringResource(R.string.st_cache_clear), { confirmClear = true }, id = SettingId.CLEAR_CACHE, sub = stringResource(R.string.st_cache_clear_sub)) }
+        }
         SettingsGroup(footer = stringResource(R.string.backup_desc)) {
             row {
                 ActionRow(stringResource(R.string.backup_export), { includePasswords = false; includeQueue = false; exportDialog = true }, id = SettingId.BACKUP_EXPORT)
@@ -88,6 +96,16 @@ fun BackupPage(vm: MainViewModel, onBack: () -> Unit) {
                     null,
                 ) }
         }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(stringResource(R.string.st_cache_clear)) },
+            text = { Text(stringResource(R.string.st_cache_clear_confirm)) },
+            confirmButton = { TextButton(onClick = { confirmClear = false; vm.clearCache() }) { Text(stringResource(R.string.st_cache_clear)) } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 
     if (exportDialog) {

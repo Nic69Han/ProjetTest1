@@ -88,7 +88,7 @@ class BackupTest {
 
     @Test fun settingsEntriesCountMatchesThePreview() {
         val p = ok(export()).preview()
-        assertEquals(22, p.settings)
+        assertEquals(23, p.settings)
         assertEquals(2, p.filters); assertEquals(1, p.rules); assertTrue(p.hasSchedule); assertEquals(2, p.passwords)
         assertEquals(4, p.pluginToggles) // soundcloud off, ytdlp + other on, one module option
     }

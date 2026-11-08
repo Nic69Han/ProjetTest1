@@ -10,6 +10,8 @@ class NetworkMonitor(context: Context) {
 
     @Volatile var onChange: (() -> Unit)? = null
 
+    // The callback is registered once for the life of the process (the monitor is an application singleton, and the
+    // engine needs the events as long as the process runs), so there is nothing to unregister.
     init {
         runCatching {
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {

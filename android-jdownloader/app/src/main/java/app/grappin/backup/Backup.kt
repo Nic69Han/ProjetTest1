@@ -1,6 +1,7 @@
 package app.grappin.backup
 
 import app.grappin.data.AppSettings
+import app.grappin.data.DuplicatePolicy
 import app.grappin.data.ExistsPolicy
 import app.grappin.data.ThemeMode
 import app.grappin.engine.media.DefaultAudioFormat
@@ -234,7 +235,7 @@ object SettingsJson {
     private val ints = mapOf("maxParallel" to (1..10), "chunks" to (1..4), "speedLimitKb" to (0..Int.MAX_VALUE),
         "crawlDepth" to (0..2), "mediaMaxHeight" to (0..Int.MAX_VALUE))
     private val enums: Map<String, List<String>> = mapOf(
-        "existsPolicy" to ExistsPolicy.entries.map { it.name }, "themeMode" to ThemeMode.entries.map { it.name },
+        "existsPolicy" to ExistsPolicy.entries.map { it.name }, "duplicatePolicy" to DuplicatePolicy.entries.map { it.name }, "themeMode" to ThemeMode.entries.map { it.name },
         "mediaAudioFormat" to DefaultAudioFormat.entries.map { it.name },
         "ytdlpChannel" to EngineChannel.entries.map { it.name },
     )
@@ -242,7 +243,7 @@ object SettingsJson {
 
     fun toEntries(s: AppSettings): Map<String, Any> = linkedMapOf<String, Any>(
         "maxParallel" to s.maxParallel, "chunks" to s.chunks, "wifiOnly" to s.wifiOnly, "speedLimitKb" to s.speedLimitKb,
-        "autoExtract" to s.autoExtract, "deleteArchiveAfterExtract" to s.deleteArchiveAfterExtract, "existsPolicy" to s.existsPolicy.name,
+        "autoExtract" to s.autoExtract, "deleteArchiveAfterExtract" to s.deleteArchiveAfterExtract, "existsPolicy" to s.existsPolicy.name, "duplicatePolicy" to s.duplicatePolicy.name,
         "autoStart" to s.autoStart, "themeMode" to s.themeMode.name, "deepAnalysis" to s.deepAnalysis, "crawlDepth" to s.crawlDepth,
         "ytdlpOtherSites" to s.ytdlpOtherSites, "mediaAudioDefault" to s.mediaAudioDefault, "mediaAudioFormat" to s.mediaAudioFormat.name,
         "mediaMaxHeight" to s.mediaMaxHeight, "mediaEmbedMetadata" to s.mediaEmbedMetadata, "mediaSubtitles" to s.mediaSubtitles,
@@ -287,6 +288,7 @@ object SettingsJson {
         i("crawlDepth")?.let { s = s.copy(crawlDepth = it) }
         i("mediaMaxHeight")?.let { s = s.copy(mediaMaxHeight = it) }
         (e["existsPolicy"] as? String)?.let { n -> ExistsPolicy.entries.firstOrNull { it.name == n }?.let { p -> s = s.copy(existsPolicy = p) } }
+        (e["duplicatePolicy"] as? String)?.let { n -> DuplicatePolicy.entries.firstOrNull { it.name == n }?.let { p -> s = s.copy(duplicatePolicy = p) } }
         (e["themeMode"] as? String)?.let { n -> ThemeMode.entries.firstOrNull { it.name == n }?.let { p -> s = s.copy(themeMode = p) } }
         (e["mediaAudioFormat"] as? String)?.let { n -> DefaultAudioFormat.entries.firstOrNull { it.name == n }?.let { p -> s = s.copy(mediaAudioFormat = p) } }
         (e["ytdlpChannel"] as? String)?.let { n -> EngineChannel.entries.firstOrNull { it.name == n }?.let { p -> s = s.copy(ytdlpChannel = p) } }

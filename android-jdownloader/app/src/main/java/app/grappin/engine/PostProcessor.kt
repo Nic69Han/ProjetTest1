@@ -17,7 +17,8 @@ import app.grappin.util.SetState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
+import app.grappin.housekeeping.BoundedSet
+import app.grappin.housekeeping.Retention
 
 /** What happens after a file is saved: checksum verification, checksum files, archive extraction. */
 class PostProcessor(
@@ -26,7 +27,8 @@ class PostProcessor(
     private val settings: SettingsRepository,
     private val fileStore: FileStore,
 ) {
-    private val extracting = ConcurrentHashMap.newKeySet<String>()
+    // Archive sets already handled; bounded (oldest forgotten first) so thousands of archives do not accumulate here.
+    private val extracting = BoundedSet<String>(Retention.EXTRACTED_MEMORY)
 
     /** Destination folder under Downloads/Grappin: the file's own sub-folder (automatic rule), else the package's, else its name. */
     suspend fun packageDir(packageName: String, itemFolder: String? = null): String {

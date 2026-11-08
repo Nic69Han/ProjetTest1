@@ -23,6 +23,7 @@ import app.grappin.data.AppSettings
 import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadKind
 import app.grappin.data.PackageEntity
+import app.grappin.housekeeping.Retention
 import app.grappin.engine.ConflictChoice
 import app.grappin.engine.ConflictRequest
 import app.grappin.util.Priority
@@ -351,9 +352,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addText(text: String, packageName: String?, mediaMode: MediaMode? = null, deepAnalysis: Boolean? = null): Int {
         val urls = UrlExtractor.extract(text)
         val known = _packages.value.flatMap { p -> p.items.map { it.url } }.toSet()
-        val fresh = urls.filter { it !in known }
+        val room = Retention.grabberRoom(known.size)
+        val fresh = urls.filter { it !in known }.take(room)
         if (fresh.isEmpty()) {
-            messages.tryEmit(str(if (urls.isEmpty()) R.string.grabber_no_links else R.string.grabber_all_known))
+            messages.tryEmit(str(if (urls.isEmpty()) R.string.grabber_no_links else if (room == 0) R.string.grabber_full else R.string.grabber_all_known, Retention.GRABBER_MAX_ITEMS))
             return 0
         }
         val st = c.settings.current
@@ -504,6 +506,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val known = _packages.value.flatMap { p -> p.items.map { it.url } }.toSet()
         val fresh = result?.items?.filter { it.url !in known && it.url != item.url }.orEmpty()
+            .take(Retention.grabberRoom(known.size).coerceAtLeast(1))
         if (result == null || fresh.isEmpty()) {
             // Nothing usable: keep the page itself, as before, with a note.
             updateItem(item.id) { it.copy(resolving = false, analyzing = false, note = str(R.string.grabber_no_files_on_page)) }
@@ -744,6 +747,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             messages.tryEmit(str(R.string.backup_imported))
             if (added > 0) messages.tryEmit(str(R.string.backup_queue_added, added))
+        }
+    }
+
+    // ---- storage used by the app's cache (Settings > Backup)
+    private val _cacheBytes = MutableStateFlow<Long?>(null)
+    val cacheBytes: StateFlow<Long?> = _cacheBytes.asStateFlow()
+    fun refreshCacheSize() { viewModelScope.launch { _cacheBytes.value = c.housekeeper.cacheSize() } }
+
+    /** Empties the cache; downloaded files and partial downloads that will resume are not touched. */
+    fun clearCache() {
+        viewModelScope.launch {
+            val freed = c.housekeeper.clearCache()
+            _cacheBytes.value = c.housekeeper.cacheSize()
+            messages.tryEmit(str(R.string.st_cache_cleared, app.grappin.util.Format.size(freed)))
         }
     }
 

@@ -716,4 +716,14 @@
     <string name="st_sec_video">Video</string>
     <string name="st_sec_audio">Audio</string>
     <string name="sum_continuous">Continuous</string>
+
+    <string name="grabber_full">The Links list is full (%1$d links at most)</string>
+    <!-- storage -->
+    <string name="st_storage_header">Storage</string>
+    <string name="st_storage_title">Storage used by Grappin</string>
+    <string name="st_storage_footer">Temporary files only (thumbnails, partial and log files). Your downloaded files are not counted and never deleted here.</string>
+    <string name="st_cache_clear">Clear cache</string>
+    <string name="st_cache_clear_sub">Does not delete downloaded files</string>
+    <string name="st_cache_clear_confirm">Thumbnails, logs and leftover temporary files will be deleted. Downloaded files and downloads that are waiting, running or paused are kept.</string>
+    <string name="st_cache_cleared">Cache cleared: %1$s freed</string>
 </resources>

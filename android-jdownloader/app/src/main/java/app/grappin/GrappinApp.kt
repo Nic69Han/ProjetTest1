@@ -9,7 +9,9 @@ import app.grappin.data.MIGRATION_3_4
 import app.grappin.data.MIGRATION_4_5
 import app.grappin.data.MIGRATION_5_6
 import app.grappin.data.MIGRATION_6_7
+import app.grappin.data.MIGRATION_7_8
 import app.grappin.engine.PostProcessor
+import app.grappin.housekeeping.Housekeeper
 import app.grappin.engine.ScheduleManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,12 +31,16 @@ import app.grappin.engine.PageFetcher
 import app.grappin.player.PlayerController
 import app.grappin.player.PlayerPrefsRepository
 import app.grappin.engine.StatsRecorder
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 class AppContainer(app: Application) {
     val settings = SettingsRepository(app)
-    val db: AppDatabase = Room.databaseBuilder(app, AppDatabase::class.java, "grappin.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
+    val db: AppDatabase = Room.databaseBuilder(app, AppDatabase::class.java, "grappin.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build()
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -51,18 +57,25 @@ class AppContainer(app: Application) {
     val playerPrefs = PlayerPrefsRepository(app)
     val player = PlayerController(app, playerPrefs, db.playerDao())
     val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats)
+    val housekeeper = Housekeeper(app, db, fileStore, engine.diagnostics)
 }
 
-class GrappinApp : Application() {
+class GrappinApp : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
+
+    /**
+     * Scope of the work that lives exactly as long as the process (statistics tick, schedule observer, housekeeping).
+     * Intentionally never cancelled: an Application is never destroyed while its process runs.
+     */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
         container.engine.start()
         container.stats.start(
-            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            appScope,
             totalSpeed = { container.engine.speeds.value.values.sum() },
             running = { container.engine.isRunning() },
             limitBps = { container.engine.speedLimitBps() },
@@ -70,10 +83,22 @@ class GrappinApp : Application() {
         // Book (or cancel) the scheduled start / pause whenever the schedule settings change, and once at launch.
         container.settings.flow.map { it.schedule }.distinctUntilChanged()
             .onEach { runCatching { ScheduleManager.apply(this, it) } }
-            .launchIn(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+            .launchIn(appScope)
+        // Orphaned working files, oversized logs and old rows are removed now and then every day.
+        container.housekeeper.start(appScope)
         // Extracts python / yt-dlp / ffmpeg on first run: off the main thread; failures are reported to the UI.
         container.ytdlp.initAsync(onReady = {
             container.ytdlp.maybeAutoUpdate { container.network.isAllowed(container.settings.current.wifiOnly) }
         })
+    }
+
+    /** Thumbnails: an explicit memory budget and a disk cache of bounded size (Coil's defaults depend on free space). */
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.12).build() }
+        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(IMAGE_DISK_BYTES).build() }
+        .build()
+
+    private companion object {
+        const val IMAGE_DISK_BYTES = 64L * 1024 * 1024
     }
 }

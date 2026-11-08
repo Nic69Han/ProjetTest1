@@ -95,6 +95,8 @@ object SettingsSearch {
         SettingEntry(SettingId.SUPPORT_CHANNEL, SettingsPage.SITE_SUPPORT, R.string.st_channel, "update channel stable nightly beta faster fixes site support canal de mise a jour stable nocturne correctifs prise en charge"),
         SettingEntry(SettingId.SUPPORT_OTHER_SITES, SettingsPage.SITE_SUPPORT, R.string.settings_ytdlp_other, "other sites web pages videos audio detect find media autres sites pages detecter"),
 
+        SettingEntry(SettingId.STORAGE, SettingsPage.BACKUP, R.string.st_storage_title, "storage space disk size cache temporary files used memory stockage espace disque taille cache fichiers temporaires utilise"),
+        SettingEntry(SettingId.CLEAR_CACHE, SettingsPage.BACKUP, R.string.st_cache_clear, "clear cache empty clean free space temporary files vider cache nettoyer liberer espace fichiers temporaires"),
         SettingEntry(SettingId.ABOUT_LICENSES, SettingsPage.ABOUT, R.string.settings_licenses, "licenses licences open source credits gpl font figtree ofl notices mentions legales"),
         SettingEntry(SettingId.ABOUT_RAR, SettingsPage.ABOUT, R.string.st_rar_licence_title, "rar unrar junrar licence license extraction legal notice mentions legales"),
     )

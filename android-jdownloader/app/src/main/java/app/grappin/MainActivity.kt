@@ -140,6 +140,12 @@ class MainActivity : ComponentActivity() {
         const val PIP_PREVIOUS = "app.grappin.pip.PREVIOUS"
     }
 
+    override fun onDestroy() {
+        // Destroyed while in picture-in-picture: the receiver would leak the activity.
+        if (pipReceiverOn) { runCatching { unregisterReceiver(pipReceiver) }; pipReceiverOn = false }
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

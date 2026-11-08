@@ -66,6 +66,8 @@ object SettingId {
     const val SUPPORT_OTHER_SITES = "support.otherSites"
     const val BACKUP_EXPORT = "backup.export"
     const val BACKUP_IMPORT = "backup.import"
+    const val STORAGE = "backup.storage"
+    const val CLEAR_CACHE = "backup.clearCache"
     const val ABOUT_LICENSES = "about.licenses"
     const val ABOUT_RAR = "about.rar"
 }

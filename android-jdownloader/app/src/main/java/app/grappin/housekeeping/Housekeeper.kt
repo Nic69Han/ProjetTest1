@@ -1,0 +1,119 @@
+package app.grappin.housekeeping
+
+import android.content.Context
+import app.grappin.data.AppDatabase
+import app.grappin.data.DownloadStatus
+import app.grappin.engine.FileStore
+import app.grappin.engine.media.DiagnosticStore
+import app.grappin.player.MediaScanner
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** What a sweep removed (for the log and the tests of the Android side). */
+data class SweepReport(val tempEntries: Int = 0, val statsRows: Int = 0, val playbackRows: Int = 0)
+
+/**
+ * Keeps the app's storage bounded for an app that stays installed for months: working files of downloads that no
+ * longer exist, engine logs, extraction leftovers, old daily statistics and saved positions of deleted files. Runs at
+ * startup and then every day; the decisions are the pure rules of [Retention].
+ */
+class Housekeeper(
+    private val context: Context,
+    private val db: AppDatabase,
+    private val fileStore: FileStore,
+    private val diagnostics: DiagnosticStore,
+) {
+    private val ytdlpRoot get() = File(context.cacheDir, "ytdlp-dl")
+    private val extractRoot get() = File(context.cacheDir, "extract")
+
+    /** Runs a sweep now, then once a day for as long as [scope] lives (the application scope). */
+    fun start(scope: CoroutineScope) {
+        scope.launch(Dispatchers.IO) {
+            runCatching { sweep(startup = true) }
+            while (true) {
+                delay(DAY_MS)
+                runCatching { sweep(startup = false) }
+            }
+        }
+    }
+
+    /**
+     * [startup]: nothing runs yet, so every extraction folder is a leftover; later only the ones untouched for a while are
+     * (an archive may be extracting).
+     */
+    suspend fun sweep(startup: Boolean): SweepReport = withContext(Dispatchers.IO) {
+        val rows = db.downloadDao().idStatuses()
+        val kept = Retention.keptIds(rows.map { it.id to it.status })
+        var removed = deleteOrphans(ytdlpRoot, kept, extension = null, deleteUnknown = true)
+        removed += deleteOrphans(fileStore.partDir(), kept, extension = "part", deleteUnknown = false)
+        removed += diagnostics.sweep(kept)
+        diagnostics.trim()
+        removed += sweepExtract(if (startup) 0L else EXTRACT_GRACE_MS)
+        val stats = runCatching { db.statsDao().deleteBefore(Retention.statsCutoffDay(LocalDate.now(ZoneId.systemDefault()))) }.getOrDefault(0)
+        val playback = runCatching { purgePlaybackStates() }.getOrDefault(0)
+        SweepReport(removed, stats, playback)
+    }
+
+    private fun deleteOrphans(root: File, kept: Set<Long>, extension: String?, deleteUnknown: Boolean): Int {
+        val names = root.list()?.toList().orEmpty()
+        return Retention.orphans(names, kept, extension, deleteUnknown).count { File(root, it).deleteRecursively() }
+    }
+
+    private fun sweepExtract(graceMs: Long): Int {
+        val now = System.currentTimeMillis()
+        return extractRoot.listFiles().orEmpty().count { f -> now - f.lastModified() >= graceMs && f.deleteRecursively() }
+    }
+
+    /** Saved positions of files that are gone. The disk scan must have found something, or nothing is purged. */
+    private suspend fun purgePlaybackStates(): Int {
+        val dao = db.playerDao()
+        val stored = dao.playbackLocations()
+        if (stored.isEmpty()) return 0
+        val scan = MediaScanner(context).scan()
+        val completed = db.downloadDao().getAll().filter { it.status == DownloadStatus.COMPLETED && !it.savedUri.isNullOrBlank() }
+        val present = scan.locations.toHashSet()
+        for (d in completed) { val u = d.savedUri!!; if (u !in present && fileStore.exists(u)) present += u }
+        val stale = Retention.stalePlaybackLocations(stored, present, scanLooksValid = scan.media.isNotEmpty() || completed.isEmpty())
+        // SQLite allows 999 variables per statement.
+        stale.chunked(500).forEach { dao.deletePlaybackStates(it) }
+        return stale.size
+    }
+
+    // ---------------------------------------------------------------- the user's view of the cache
+
+    /** Size of the app's cache folder (what "Clear cache" can free). */
+    suspend fun cacheSize(): Long = withContext(Dispatchers.IO) { sizeOf(context.cacheDir) }
+
+    /**
+     * "Clear cache": engine logs, extraction leftovers, image cache and the partial files of downloads that are not
+     * going to resume by themselves. Downloaded files are never touched; partial files of queued, running and
+     * paused downloads are kept. Returns the bytes freed.
+     */
+    suspend fun clearCache(): Long = withContext(Dispatchers.IO) {
+        val before = sizeOf(context.cacheDir)
+        val kept = Retention.keptIds(db.downloadDao().idStatuses().map { it.id to it.status }, forClear = true)
+        deleteOrphans(ytdlpRoot, kept, extension = null, deleteUnknown = true)
+        diagnostics.clear()
+        sweepExtract(EXTRACT_GRACE_MS)
+        runCatching {
+            val loader = coil.Coil.imageLoader(context)
+            loader.memoryCache?.clear()
+            loader.diskCache?.clear()
+        }
+        (before - sizeOf(context.cacheDir)).coerceAtLeast(0L)
+    }
+
+    private fun sizeOf(f: File): Long = if (f.isFile) f.length() else f.listFiles().orEmpty().sumOf { sizeOf(it) }
+
+    private companion object {
+        const val DAY_MS = 24L * 3600 * 1000
+        /** An extraction folder this old (or older) is a leftover even while the app runs. */
+        const val EXTRACT_GRACE_MS = 30L * 60 * 1000
+    }
+}

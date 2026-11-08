@@ -14,6 +14,7 @@ import androidx.media3.session.SessionResult
 import app.grappin.MainActivity
 import app.grappin.R
 import com.google.common.util.concurrent.Futures
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -25,7 +26,7 @@ import com.google.common.util.concurrent.ListenableFuture
  */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
-    private var eqJob: kotlinx.coroutines.CoroutineScope? = null
+    private var scope: kotlinx.coroutines.CoroutineScope? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -56,7 +57,7 @@ class PlaybackService : MediaSessionService() {
         )
         AudioFx.attach(eq)
         val container = (application as app.grappin.GrappinApp).container
-        eqJob = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate).also { sc ->
+        scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate).also { sc ->
             sc.launch { container.playerPrefs.flow.map { it.eq }.distinctUntilChanged().collect { AudioFx.apply(it) } }
         }
         session = MediaSession.Builder(this, player).setSessionActivity(open).setCallback(Callback()).build()
@@ -72,7 +73,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        (eqJob as? kotlinx.coroutines.CoroutineScope)?.coroutineContext?.get(kotlinx.coroutines.Job)?.cancel(); eqJob = null
+        scope?.cancel(); scope = null // the equalizer collector
         AudioFx.release()
         session?.run {
             player.release()

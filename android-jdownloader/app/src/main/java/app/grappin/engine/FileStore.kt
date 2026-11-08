@@ -162,10 +162,22 @@ class FileStore(private val context: Context) {
         return f
     }
 
-    fun delete(location: String) {
-        runCatching {
-            if (location.startsWith("content://")) context.contentResolver.delete(Uri.parse(location), null, null)
-            else File(location).delete()
+    fun delete(location: String) { deleteChecked(location) }
+
+    /** True when the file is gone after the call: deleted by us, or it did not exist. False when the app is not allowed to delete it. */
+    fun deleteChecked(location: String): Boolean = runCatching {
+        if (location.startsWith("content://")) {
+            val n = context.contentResolver.delete(Uri.parse(location), null, null)
+            n > 0 || !exists(location)
+        } else {
+            val f = File(location.removePrefix("file://"))
+            !f.exists() || f.delete()
         }
-    }
+    }.getOrDefault(false)
+
+    /** True when [location] can still be opened. */
+    fun exists(location: String): Boolean = runCatching {
+        if (location.startsWith("content://")) context.contentResolver.openAssetFileDescriptor(Uri.parse(location), "r")?.use { true } ?: false
+        else File(location.removePrefix("file://")).exists()
+    }.getOrDefault(false)
 }

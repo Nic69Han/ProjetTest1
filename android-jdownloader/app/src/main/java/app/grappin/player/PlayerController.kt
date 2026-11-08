@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import app.grappin.housekeeping.Retention
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -113,6 +114,7 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
             refresh()
             if (events.contains(Player.EVENT_TIMELINE_CHANGED)) publishQueue()
             if (events.contains(Player.EVENT_TRACKS_CHANGED) || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) publishTracks()
+            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) trimPlayed()
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !player.isPlaying) saveProgress(force = true)
             maybeContinue()
         }
@@ -247,6 +249,30 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
         }
         val text = options(C.TRACK_TYPE_TEXT)
         _tracks.value = TrackChoices(text, options(C.TRACK_TYPE_AUDIO), textEnabled = text.any { it.selected } && !c.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT))
+    }
+
+    /**
+     * Continuous playback keeps appending to the queue; after days of listening the played part would grow without
+     * bound. Once more than [Retention.QUEUE_TRIM_AT] items are behind the current one, all but the last
+     * [Retention.QUEUE_KEEP_BEHIND] are dropped from the front.
+     */
+    private fun trimPlayed() {
+        val c = controller ?: return
+        val n = Retention.queueTrimCount(c.currentMediaItemIndex)
+        if (n > 0) c.removeMediaItems(0, n)
+    }
+
+    /** Disconnects from the playback service (listener removed, ticker stopped); the next [play] reconnects. */
+    private fun releaseController() {
+        ticker?.cancel(); ticker = null
+        controller?.let { c -> c.removeListener(listener); c.release() }
+        controller = null
+        _player.value = null
+        _state.value = PlayerState()
+        _progress.value = PlayerProgress()
+        _queue.value = emptyList()
+        _tracks.value = TrackChoices()
+        lastSavedFor = null; lastSavedPos = null; continuationKey = null
     }
 
     // ---------------------------------------------------------------- positions and continuous playback
@@ -401,6 +427,8 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
         clearSleep()
         controller?.run { stop(); clearMediaItems() }
         refresh()
+        // Nothing is playing any more: let go of the service connection so that it (and its notification) can end.
+        releaseController()
     }
 
     // ---------------------------------------------------------------- sleep timer
@@ -434,6 +462,7 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
     }
 
     init {
+        // Application-lifetime scope (see above): this collector lives as long as the controller, i.e. the process.
         scope.launch { prefs.flow.collect { refresh(); continuationKey = null; maybeContinue() } }
     }
 

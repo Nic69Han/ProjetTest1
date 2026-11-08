@@ -1,5 +1,7 @@
 package app.grappin.engine.media
 
+import app.grappin.housekeeping.Retention
+import app.grappin.housekeeping.TempEntry
 import java.io.File
 
 /** Everything the "Copy diagnostic report" action puts in front of the user, apart from the engine's own log lines. */
@@ -98,7 +100,11 @@ class DiagnosticBuffer(private val capacity: Int = Diagnostics.MAX_LINES * 2) {
     @Synchronized fun snapshot(): List<String> = lines.toList()
 }
 
-/** Small per-download log files in the cache directory (survive a process restart, cleared with the cache). */
+/**
+ * Small per-download log files in the cache directory (survive a process restart, cleared with the cache).
+ * Bounded: one file is at most [Retention.DIAG_MAX_FILE_BYTES] and the folder [Retention.DIAG_MAX_BYTES] in total
+ * (oldest files go first), and files of downloads that no longer exist are swept at startup.
+ */
 class DiagnosticStore(private val dir: File) {
     private fun file(id: Long) = File(dir, "$id.log")
 
@@ -106,10 +112,30 @@ class DiagnosticStore(private val dir: File) {
         runCatching {
             dir.mkdirs()
             file(id).writeText(Diagnostics.lastLines(lines).joinToString("\n"))
+            trim()
         }
     }
 
     fun read(id: Long): List<String> = runCatching { file(id).takeIf { it.exists() }?.readLines().orEmpty() }.getOrDefault(emptyList())
 
     fun delete(id: Long) { runCatching { file(id).delete() } }
+
+    private fun entries(): List<TempEntry> =
+        dir.listFiles().orEmpty().filter { it.isFile }.map { TempEntry(it.name, it.length(), it.lastModified()) }
+
+    /** Deletes the oldest logs until the folder fits its budget. */
+    fun trim() {
+        runCatching {
+            Retention.overBudget(entries(), Retention.DIAG_MAX_BYTES, Retention.DIAG_MAX_FILE_BYTES).forEach { File(dir, it).delete() }
+        }
+    }
+
+    /** Deletes the logs of downloads that are not in [kept] (and any stray file). Returns the number deleted. */
+    fun sweep(kept: Set<Long>): Int = runCatching {
+        Retention.orphans(entries().map { it.name }, kept, extension = "log").count { File(dir, it).delete() }
+    }.getOrDefault(0)
+
+    fun clear() { runCatching { dir.listFiles()?.forEach { it.delete() } } }
+
+    fun sizeBytes(): Long = runCatching { entries().sumOf { it.sizeBytes } }.getOrDefault(0L)
 }

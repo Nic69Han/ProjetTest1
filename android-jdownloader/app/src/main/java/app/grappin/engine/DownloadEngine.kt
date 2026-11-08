@@ -105,6 +105,8 @@ class DownloadEngine(
     private val post: PostProcessor,
     private val stats: StatsRecorder,
 ) {
+    // Application-lifetime scope, on purpose: the engine lives as long as the process. Every per-download job it
+    // launches is removed from [jobs] when it ends, and its entries in the maps below are dropped with it.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val stopReason = ConcurrentHashMap<Long, DownloadStatus>()
@@ -212,7 +214,8 @@ class DownloadEngine(
         jobs[id] = job
         _running.value = jobs.size
         job.invokeOnCompletion {
-            jobs.remove(id, job)
+            // Whatever way the job ended, nothing may linger in the per-download maps (a long session runs thousands of jobs).
+            if (jobs.remove(id, job)) stopReason.remove(id)
             _running.value = jobs.size
             kick()
         }
@@ -266,6 +269,7 @@ class DownloadEngine(
             diagnostics.delete(id)
             if (deleteFile) item?.savedUri?.let { fileStore.delete(it) }
             _speeds.update { it - id }
+            _media.update { it - id }
         }
     }
 
@@ -371,6 +375,7 @@ class DownloadEngine(
     private suspend fun cleanupPartial(id: Long) {
         partFile(id).delete()
         mediaDir(id).deleteRecursively() // yt-dlp partial files (.part, .ytdl, fragments)
+        diagnostics.delete(id)
         dao.resetProgress(id)
     }
 
