@@ -63,6 +63,53 @@ Les fichiers audio et vidéo terminés se lisent dans l'application, comme dans 
 - Code dans `player/` (`PlayQueue` : file ; `PlayerLogic` : formats de temps, vitesses, minuteur ; `PlayerController` ; `PlaybackService`)
   et `ui/PlayerUi.kt`. La logique pure (file, formats, minuteur) est testée unitairement (`PlayerLogicTest`).
 
+## Onglet Player
+
+L'onglet **Player** (premier de la barre : Player · Liens · Téléchargements · Réglages ; le libellé « Player » n'est pas traduit) réunit
+tout ce qui se lit :
+
+- **En cours de lecture** (pochette, titre, progression, lecture/pause ; toucher ouvre le lecteur complet) ou, au repos, une carte
+  **Reprendre** pour le dernier élément lu (« Reprendre à 12:30 » / « Depuis le début »).
+- **Bibliothèque** : tous les audios/vidéos terminés (base de données **et** fichiers encore présents dans Downloads/Grappin, trouvés via
+  MediaStore ou le dossier de l'app avant Android 10). Filtre Tout / Vidéos / Musique, recherche (sans accents ni casse), tri (date
+  d'ajout, titre, durée, paquet), **regroupement par paquet** (comme des albums : pochette, nombre d'éléments, durée). Les fichiers
+  supprimés ou déplacés sont masqués. **Tout lire** / **Lecture aléatoire**.
+- **Playlists** (Room, migration v5 → v6 sans perte) : créer, renommer, supprimer, ajouter depuis le menu « ⋮ » d'une ligne,
+  réordonner par glisser-déposer, retirer par balayage, lire. Les éléments sont identifiés par l'emplacement du fichier : une playlist
+  survit à « Effacer les terminés ».
+- **File d'attente** (depuis le lecteur complet et le menu du mini-lecteur) : glisser pour réordonner, balayer pour retirer, « Lire
+  ensuite » / « Ajouter à la file » depuis chaque ligne, « Vider la file ».
+- Le **minuteur d'arrêt** est accessible depuis l'onglet.
+
+**Lecture continue** (activée par défaut ; bouton dans le lecteur complet et réglage) : lancer un élément de la bibliothèque construit la
+file avec **toute la bibliothèque** à partir de cet élément (filtre, tri et regroupement respectés) ; quand la file se termine (et que la
+répétition est désactivée), la suite de la bibliothèque est ajoutée automatiquement (dans l'ordre courant, ou aléatoire si la lecture
+aléatoire est active), en sautant les fichiers indisponibles. Aléatoire et répétition (aucune / tout / un) sont mémorisés ; la lecture
+aléatoire est celle de l'app (elle réordonne la suite de la file), pas celle d'ExoPlayer.
+
+**Reprise** : la position est enregistrée (toutes les 5 s, en pause, au changement de titre) ; elle est reprise si > 5 s et < 95 %.
+
+**Vidéo** : double appui gauche/droite = −/+ N s (5/10/15/30, avec indicateur), glissement vertical moitié gauche = luminosité (attribut
+de la fenêtre, rien n'est modifié dans le système), moitié droite = volume (musique), pincer = remplir/ajuster, valeurs affichées en
+bulle. **Picture-in-picture** (`supportsPictureInPicture`, entrée automatique à Android 12+, actions précédent/lecture-pause/suivant,
+interface masquée en PiP). Réglage « Garder le son en arrière-plan » : désactivé, la vidéo se met en pause quand l'app passe en arrière-plan
+(hors PiP). **Pistes** : sous-titres (intégrés ou fichiers `.srt`/`.vtt` à côté de la vidéo, nom `<vidéo>[.<langue>].srt`) et piste audio
+quand il y en a plusieurs. **Égaliseur** (`android.media.audiofx.Equalizer` sur la session audio du lecteur) : préréglages Neutre / Basses /
+Voix / Aigus + préréglages de l'appareil, curseurs par bande, mémorisé.
+
+**Plein écran** : « Quitter le plein écran » et Retour restaurent l'orientation automatique (`UNSPECIFIED`) et les barres système ;
+tourner l'appareil en portrait quitte aussi le plein écran ; fermer le lecteur restaure aussi. Si la rotation automatique du système est
+verrouillée, le portrait est d'abord forcé puis rendu au système.
+
+**Réglages › Player** : lecture continue, garder le son en arrière-plan, reprise, vitesse par défaut, égaliseur, PiP, durée du double
+appui ; indexés dans la recherche des réglages. Ces préférences sont dans un fichier à part (`player`) et ne font pas partie de la
+sauvegarde JSON.
+
+Code : `player/` (`Library`, `ContinuousPlayback`, `ResumeRules`, `ListOps` = playlists et file, `PlayerExtras` = égaliseur, gestes,
+sous-titres, `PlayerPrefs`, `MediaScanner`, `AudioFx`), `ui/PlayerTab.kt`, `ui/QueueUi.kt`, `ui/VideoGestureLayer.kt`,
+`ui/EqualizerUi.kt`, `ui/settings/PlayerPage.kt`. Logique pure testée : `LibraryLogicTest`, `PlayerExtrasTest`, `FullscreenOrientationTest`,
+migration `MigrationV6SqlTest`.
+
 ## Réglages
 
 L'onglet Réglages est une hiérarchie : une page d'accueil (grand titre, version, **recherche**, carte Grappin, groupes de lignes
@@ -370,7 +417,8 @@ tous les mots requis, titres avant mots-clés), réinitialisation par section, f
   l'APK est nettement plus gros qu'avant (voir « APK par ABI »).
 - Lecteur intégré : l'APK grossit d'environ 5 Mo (Media3). Le comportement sur appareil n'a pas été validé (notification, écran
   verrouillé, Bluetooth, plein écran paysage, surface vidéo) ; une vidéo ou un fichier supprimé du stockage n'est détecté qu'au moment
-  de la lecture.
+  de la lecture ou au rafraîchissement de la bibliothèque. Non validés sur appareil non plus : l'onglet Player, les gestes vidéo, le PiP,
+  l'égaliseur, les sous-titres externes, la rotation en plein écran. Pas de boutons aléatoire/répétition dans la notification média.
 - Le build de debug est signé avec la clé de debug ; aucune configuration de release / signature n'est fournie.
 - Le projet a été compilé et testé unitairement, mais le comportement sur appareil réel n'a pas été
   validé automatiquement dans cet environnement (pas d'émulateur).
