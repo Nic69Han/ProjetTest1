@@ -40,10 +40,30 @@ avec ce projet.
 - **Stockage** : les fichiers terminés sont copiés dans `Téléchargements/Grappin/<paquet>/` via
   MediaStore (Android 10+) ; sur Android 8/9 ils vont dans le dossier externe propre à l'application.
   Boutons **Ouvrir** et **Partager** sur les fichiers terminés (URI `content://` / FileProvider).
-- **Réglages** : thème (Système / Clair / Sombre), téléchargements simultanés, segments par téléchargement, Wi‑Fi uniquement,
-  limite de vitesse (Ko/s, 0 = illimitée), « si le fichier existe déjà », démarrage automatique, planificateur, archives
-  (extraction, mots de passe), analyse approfondie des pages et profondeur d'exploration.
+- **Réglages** : organisés comme ceux d'iOS (voir « Réglages » ci-dessous).
 - Interface **anglais (par défaut) et français** ; voir « Nouveau look » ci-dessous.
+
+## Réglages
+
+L'onglet Réglages est une hiérarchie : une page d'accueil (grand titre, version, **recherche**, carte Grappin, groupes de lignes
+avec un résumé en direct) et une sous-page par ligne. Code dans `ui/settings/` (accueil, composants, pages), logique pure testée
+unitairement dans `SettingsSummaries` (résumés des lignes), `SettingsSearch` (index de recherche, sans accents ni casse, mots-clés FR + EN)
+et `SettingsReset`.
+
+- **Recherche** : filtre un index statique de tous les réglages ; toucher un résultat ouvre la sous-page, fait défiler jusqu'au réglage
+  (en ouvrant « Avancé » si besoin) et le met brièvement en surbrillance.
+- **Carte Grappin** → *Prise en charge des sites* (version, *Mettre à jour*, mise à jour automatique, état : prête / initialisation / échec).
+- **Général** : Apparence. **Téléchargements** : Téléchargements (simultanés en pas à pas, limite de vitesse via une feuille de choix
+  Illimitée / 512 Ko/s / 1 / 2 / 5 / 10 Mo/s / Personnalisée, Wi‑Fi uniquement, démarrage automatique, « si le fichier existe déjà »,
+  *Avancé* : segments par fichier), Planificateur (sélecteurs d'heure natifs, jours, limite), Archives. **Liens** : Analyse des pages
+  (*Avancé* : profondeur d'exploration), Filtres, Règles automatiques, Modules par site. **Médias** : Format par défaut (*Avancé* :
+  téléchargement multi-connexion), Sous-titres et SponsorBlock. **Données** : Statistiques, Sauvegarde (date de la dernière exportation
+  mémorisée). **À propos** : licences, mentions, licence de l'extraction RAR.
+- Chaque description tient sur une ligne ; les explications longues sont derrière un bouton ⓘ (feuille). Les sections *Avancé* sont repliées
+  par défaut. Chaque page qui a des valeurs réinitialisables se termine par « Réinitialiser cette section » (confirmation dans l'application ;
+  seuls les réglages de la page reviennent aux valeurs par défaut).
+- Retour : bouton « ‹ Réglages » en haut ou retour système ; toucher à nouveau l'onglet Réglages revient à l'accueil. Les filtres, règles et
+  statistiques restent des pages plein écran.
 
 ## Nouveau look
 
@@ -54,7 +74,7 @@ Interface reprise de maquettes « à la Apple » (sans aucune ressource Apple), 
   erreur `#E5484D`. Suit le mode sombre du système, avec un choix **Système / Clair / Sombre** dans les Réglages
   (les couleurs dynamiques Material You ne sont plus utilisées : la palette de la marque est fixe).
 - **Police Figtree** (SIL OFL 1.1, `res/font/figtree.ttf`, police variable 400–800 ; notice et licence complète dans
-  *Réglages → Licences open source*), chiffres tabulaires (`tnum`) pour les vitesses, tailles et durées.
+  *Réglages → À propos → Licences open source*), chiffres tabulaires (`tnum`) pour les vitesses, tailles et durées.
 - **Grand titre** par onglet (34 sp, graisse 800) avec petit sous-titre grisé (« 24 fichiers trouvés · 2 paquets »,
   « 3 en cours · 12,4 Mo/s ») qui se réduit dans la barre du haut au défilement.
 - **Barre de navigation flottante** (coins 32 dp) en verre dépoli grâce à [Haze](https://github.com/chrisbanes/haze) 1.1.1 :
@@ -114,7 +134,7 @@ Grappin est écrit pour ce projet.
 
 - **Initialisation** : `YoutubeDL`, `FFmpeg` et `Aria2c` sont initialisés une seule fois, hors du thread principal, dans
   `GrappinApp` (`YtDlpManager`). Le premier démarrage décompresse Python/yt-dlp (quelques secondes) ; en cas d'échec,
-  le message d'erreur est affiché (message + section yt-dlp des Réglages) et les liens retombent sur le chemin générique.
+  le message d'erreur est affiché (message + page *Prise en charge des sites* des Réglages) et les liens retombent sur le chemin générique.
 - **Quand yt-dlp est utilisé** : liens `youtube.com` / `youtu.be` / `music.youtube.com` / `soundcloud.com` directement ;
   pour tout autre lien, **seulement si** le contrôle « fichier direct » aboutit à une page HTML et que le réglage
   *Utiliser yt-dlp pour les autres sites* est activé (par défaut). Si yt-dlp répond « Unsupported URL », l'analyse
@@ -125,7 +145,7 @@ Grappin est écrit pour ce projet.
 - **Choix de format par élément** (menu dans l'onglet Liens, et « Format pour tous » pour un paquet) : meilleure vidéo+audio (mp4),
   plafonds 2160/1440/1080/720/480 (`-S res:N`), meilleur audio → mp3 ou m4a (`-x --audio-format`), audio original (opus, sans
   conversion), ou **format personnalisé** (`-f <expression>`, passé comme un seul argument, jamais via un shell).
-- **Réglages → Médias (yt-dlp)** : mode par défaut (vidéo/audio), format audio par défaut, résolution maximale, intégration des
+- **Réglages → Médias** (*Format par défaut*, *Sous-titres et SponsorBlock*) : mode par défaut (vidéo/audio), format audio par défaut, résolution maximale, intégration des
   métadonnées et de la miniature, sous-titres (+ langues), SponsorBlock (retrait des segments sponsor/autopromo/interaction,
   **désactivé par défaut**), aria2c (expérimental, désactivé par défaut). Section **yt-dlp** : version embarquée, bouton
   *Mettre à jour yt-dlp* (canal stable) et option *Mise à jour automatique au démarrage (hebdomadaire)* (désactivée par défaut,
@@ -144,7 +164,7 @@ Grappin est écrit pour ce projet.
 
 ## Filtres, règles automatiques, statistiques et sauvegarde
 
-### Filtres de liens (Réglages › Filtres et règles › Filtres de liens)
+### Filtres de liens (Réglages › Liens › Filtres)
 
 Liste **ordonnée** de règles *Accepter* / *Ignorer*, chacune avec un nom, un interrupteur et des **conditions combinées par ET** :
 hôte (contient / égal / regex), nom de fichier (liste d'extensions, contient, égal, regex), catégorie (vidéo, audio, image, archive,
@@ -155,7 +175,7 @@ jamais à un lien dont la taille est inconnue. Un lien ignoré n'est **pas suppr
 « N filtrés » qui le montre, indique quelle règle l'a ignoré et permet de le **restaurer** (un lien restauré n'est plus filtré).
 Deux exemples sont livrés **désactivés** : « Ignorer les images de moins de 50 Ko » et « Ignorer les fichiers .txt/.nfo ».
 
-### Règles automatiques (Réglages › Filtres et règles › Règles automatiques)
+### Règles automatiques (Réglages › Liens › Règles automatiques)
 
 Règles ordonnées avec les mêmes conditions et des **actions** : nom du paquet, sous-dossier de destination, nouveau nom de fichier,
 priorité, mot de passe d'archive, extraction automatique oui/non, démarrage automatique oui/non, format média (meilleure vidéo, 1080/720/480p,
@@ -184,7 +204,7 @@ volume, pour la période choisie. Le moteur compte les octets réellement lus (p
 5 secondes (table `daily_stats`, une ligne par jour et par hôte). Les statistiques démarrent à l'installation de cette version
 (rien n'est déduit de l'historique existant).
 
-### Sauvegarde et restauration (Réglages › Sauvegarde)
+### Sauvegarde et restauration (Réglages › Données › Sauvegarde)
 
 **Export** (Storage Access Framework, `CreateDocument`) vers un fichier JSON `{"format": "grappin-backup", "version": 1, ...}` contenant
 les réglages, les filtres, les règles, le planificateur et les interrupteurs/options de modules. La case **« Inclure les mots de passe
@@ -274,6 +294,11 @@ agrégation des statistiques (périodes, bascule de jour, hôtes principaux, moy
 sauvegarde (aller-retour complet, mots de passe exclus partout, entrées invalides, fusion/remplacement, file) et **migration Room v4 → v5**
 (SQL exécuté avec JDBC SQLite sur une base v4 remplie, schéma comparé colonne par colonne à celui que Room attend).
 
+Tests de la refonte des Réglages : résumés des lignes d'accueil (téléchargements, planificateur, archives, filtres/règles actifs, modules,
+format, sous-titres/SponsorBlock, volume du mois, dernière sauvegarde), recherche (sans accents ni casse, mots-clés français et anglais,
+tous les mots requis, titres avant mots-clés), réinitialisation par section, formats des limites de vitesse, parité des chaînes FR/EN
+(clés et paramètres) et absence de « yt-dlp » dans les textes de l'interface.
+
 ## Installer l'APK
 
 - **Depuis GitHub Actions** : le workflow `.github/workflows/android-jdownloader.yml` construit l'APK
@@ -316,7 +341,7 @@ sauvegarde (aller-retour complet, mots de passe exclus partout, entrées invalid
 
 Grappin est distribué sous **GNU GPL v3** (voir [`LICENSE`](LICENSE)) : il embarque youtubedl-android (GPL-3.0), et
 l'application dans son ensemble doit donc être distribuée sous une licence compatible. Composants tiers (aussi listés dans
-*Réglages → Licences open source*) :
+*Réglages → À propos → Licences open source*) :
 
 | Composant | Licence |
 |---|---|
