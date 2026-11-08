@@ -304,7 +304,8 @@ tous les mots requis, titres avant mots-clés), réinitialisation par section, f
 - **Depuis GitHub Actions** : le workflow `.github/workflows/android-jdownloader.yml` construit l'APK
   de debug `arm64-v8a` à chaque push sur la branche `jdownloader`. Ouvrez l'exécution dans l'onglet *Actions*,
   téléchargez l'artefact `grappin-arm64-apk` (un seul fichier d'environ 80 Mo), décompressez-le et installez
-  `app-arm64-v8a-debug.apk` (autorisez les sources inconnues sur l'appareil). Pour les autres architectures, lancez le
+  `app-arm64-v8a-debug.apk` (autorisez les sources inconnues sur l'appareil). Seuls les **3 derniers** artefacts
+  `grappin-arm64-apk` sont conservés : le workflow supprime les plus anciens avant d'envoyer le nouveau. Pour les autres architectures, lancez le
   workflow à la main (*Run workflow*) en cochant « all_abis » : elles arrivent dans l'artefact `grappin-other-apks`.
 - **Depuis un poste de développement** avec un appareil/émulateur connecté en ADB :
   `./gradlew installDebug`.

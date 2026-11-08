@@ -13,6 +13,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write   # to delete old debug APK artifacts
     defaults:
       run:
         working-directory: android-jdownloader
@@ -50,6 +53,20 @@ jobs:
 
       - name: List APKs
         run: ls -l app/build/outputs/apk/debug/*.apk
+
+      # Keep only the 3 most recent debug APKs: delete all but the 2 newest existing ones before uploading this one.
+      - name: Delete older debug APK artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$REPO/actions/artifacts?name=grappin-arm64-apk&per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | "\(.created_at) \(.id)"' \
+            | sort -r | tail -n +3 | cut -d' ' -f2 \
+            | while read -r id; do
+                echo "Deleting artifact $id"
+                gh api -X DELETE "repos/$REPO/actions/artifacts/$id"
+              done
 
       # The phone APK (arm64-v8a), uploaded on its own so the download is a single ~80 MB file.
       - uses: actions/upload-artifact@v4
