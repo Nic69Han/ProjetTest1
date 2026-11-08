@@ -36,6 +36,8 @@ import app.grappin.backup.RestoreMode
 import app.grappin.data.DownloadStatus
 import app.grappin.rules.LinkSource
 import app.grappin.stats.DayStat
+import app.grappin.ui.settings.SettingsPage
+import app.grappin.ui.settings.SettingsRoute
 import app.grappin.rules.RuleHit
 import app.grappin.engine.PageAnalyzer
 import app.grappin.engine.plugins.HeaderCodec
@@ -197,13 +199,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun selectTab(t: Tab) { _tab.value = t }
+    fun selectTab(t: Tab) {
+        // Tapping the Settings tab again goes back to the Settings home, like in iOS.
+        if (t == Tab.SETTINGS && _tab.value == Tab.SETTINGS) _settingsStack.value = emptyList()
+        _tab.value = t
+    }
 
     // ---- full-screen pages above the tabs (statistics, rule lists and editors)
     private val _screens = MutableStateFlow<List<Screen>>(emptyList())
     val screens: StateFlow<List<Screen>> = _screens.asStateFlow()
     fun open(s: Screen) { _screens.update { it + s } }
     fun back() { _screens.update { it.dropLast(1) } }
+
+    // ---- Settings tab: back stack of sub-pages (the rule lists and statistics stay full-screen pages, see [Screen])
+    private val _settingsStack = MutableStateFlow<List<SettingsRoute>>(emptyList())
+    val settingsStack: StateFlow<List<SettingsRoute>> = _settingsStack.asStateFlow()
+
+    /** Opens a Settings page; [highlight] is the id of the setting to scroll to and flash (from the search). */
+    fun openSettings(page: SettingsPage, highlight: String? = null) {
+        when (page) {
+            SettingsPage.FILTERS -> open(Screen.Filters)
+            SettingsPage.RULES -> open(Screen.Rules)
+            SettingsPage.STATS -> open(Screen.Stats)
+            else -> _settingsStack.update { it + SettingsRoute(page, highlight) }
+        }
+    }
+    fun settingsBack() { _settingsStack.update { it.dropLast(1) } }
 
     /** Changes the Links tab and then lets the filters look at the items that finished resolving. */
     private fun mutate(f: (List<GrabPackage>) -> List<GrabPackage>) {
@@ -518,6 +539,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                         ?: throw java.io.IOException("no output")
                 }
+                c.settings.update { it.copy(lastBackupAt = System.currentTimeMillis()) }
                 str(R.string.backup_exported)
             } catch (e: Exception) {
                 str(R.string.backup_export_failed, e.message ?: e.javaClass.simpleName)

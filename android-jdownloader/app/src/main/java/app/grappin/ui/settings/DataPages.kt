@@ -1,0 +1,217 @@
+package app.grappin.ui.settings
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.grappin.BuildConfig
+import app.grappin.R
+import app.grappin.backup.RestoreMode
+import app.grappin.backup.preview
+import app.grappin.data.FIGTREE_NOTICE
+import app.grappin.data.Licenses
+import app.grappin.data.ThemeMode
+import app.grappin.ui.ImportState
+import app.grappin.ui.MainViewModel
+import app.grappin.ui.SegmentedControl
+import app.grappin.ui.grappin
+
+@Composable
+fun AppearancePage(vm: MainViewModel, onBack: () -> Unit) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val labels = mapOf(
+        ThemeMode.SYSTEM to R.string.theme_system, ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark,
+    )
+    SettingsPageScaffold(stringResource(R.string.settings_appearance), onBack) {
+        SettingsGroup(id = SettingId.THEME) {
+            ThemeMode.entries.forEach { m ->
+                row { CheckmarkRow(stringResource(labels.getValue(m)), s.themeMode == m, { vm.updateSettings { it.copy(themeMode = m) } }) }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ backup
+
+@Composable
+fun BackupPage(vm: MainViewModel, onBack: () -> Unit) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val importState by vm.importState.collectAsStateWithLifecycle()
+    val g = grappin
+    var exportDialog by remember { mutableStateOf(false) }
+    var includePasswords by remember { mutableStateOf(false) }
+    var includeQueue by remember { mutableStateOf(false) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) vm.exportBackup(uri, includePasswords, includeQueue)
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.readBackup(uri)
+    }
+
+    SettingsPageScaffold(stringResource(R.string.settings_backup), onBack) {
+        SettingsGroup(footer = stringResource(R.string.backup_desc)) {
+            row {
+                ActionRow(stringResource(R.string.backup_export), { includePasswords = false; includeQueue = false; exportDialog = true }, id = SettingId.BACKUP_EXPORT)
+            }
+            row { ActionRow(stringResource(R.string.backup_import), { importLauncher.launch(arrayOf("*/*")) }, id = SettingId.BACKUP_IMPORT) }
+            row { ValueRow(
+                    stringResource(R.string.st_backup_last),
+                    if (s.lastBackupAt <= 0) stringResource(R.string.st_never) else Part.Date(s.lastBackupAt).resolve(LocalContext.current.resources),
+                    null,
+                ) }
+        }
+    }
+
+    if (exportDialog) {
+        AlertDialog(
+            onDismissRequest = { exportDialog = false },
+            title = { Text(stringResource(R.string.backup_export_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.backup_export_contents), style = MaterialTheme.typography.bodyMedium)
+                    CheckRow(stringResource(R.string.backup_include_passwords), null, includePasswords) { includePasswords = it }
+                    if (includePasswords) Text(stringResource(R.string.backup_passwords_warning), color = g.error, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    CheckRow(stringResource(R.string.backup_include_queue), stringResource(R.string.backup_queue_desc), includeQueue) { includeQueue = it }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    exportDialog = false
+                    exportLauncher.launch("grappin-backup-${java.time.LocalDate.now()}.json")
+                }) { Text(stringResource(R.string.backup_export_go)) }
+            },
+            dismissButton = { TextButton(onClick = { exportDialog = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    when (val st = importState) {
+        is ImportState.Failed -> AlertDialog(
+            onDismissRequest = { vm.dismissImport() },
+            title = { Text(stringResource(R.string.backup_import_title)) },
+            text = { Text(st.message) },
+            confirmButton = { TextButton(onClick = { vm.dismissImport() }) { Text(stringResource(R.string.ok)) } },
+        )
+        is ImportState.Preview -> {
+            var mode by remember(st) { mutableStateOf(RestoreMode.MERGE) }
+            val p = remember(st) { st.data.preview() }
+            val lines = buildList {
+                if (p.settings > 0) add(stringResource(R.string.backup_prev_settings, p.settings))
+                if (p.filters > 0) add(stringResource(R.string.backup_prev_filters, p.filters))
+                if (p.rules > 0) add(stringResource(R.string.backup_prev_rules, p.rules))
+                if (p.hasSchedule) add(stringResource(R.string.backup_prev_scheduler))
+                if (p.pluginToggles > 0) add(stringResource(R.string.backup_prev_plugins, p.pluginToggles))
+                if (p.passwords > 0) add(stringResource(R.string.backup_prev_passwords, p.passwords))
+                if (p.queueItems > 0) add(stringResource(R.string.backup_prev_queue, p.queueItems, p.queuePackages))
+            }
+            AlertDialog(
+                onDismissRequest = { vm.dismissImport() },
+                title = { Text(stringResource(R.string.backup_import_title)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (st.data.createdAt.isNotEmpty()) Text(stringResource(R.string.backup_import_created, st.data.createdAt.substringBefore('T')), color = g.muted, fontSize = 13.sp)
+                        Text(stringResource(R.string.backup_import_contains), fontWeight = FontWeight.Bold)
+                        Text(lines.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.backup_import_mode), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                        SegmentedControl(
+                            listOf(stringResource(R.string.backup_mode_merge), stringResource(R.string.backup_mode_replace)),
+                            mode.ordinal, { mode = RestoreMode.entries[it] },
+                        )
+                        Text(
+                            stringResource(if (mode == RestoreMode.MERGE) R.string.backup_mode_merge_desc else R.string.backup_mode_replace_desc),
+                            color = g.muted, fontSize = 13.sp,
+                        )
+                    }
+                },
+                confirmButton = { TextButton(onClick = { vm.confirmImport(mode) }) { Text(stringResource(R.string.backup_import_go)) } },
+                dismissButton = { TextButton(onClick = { vm.dismissImport() }) { Text(stringResource(R.string.cancel)) } },
+            )
+        }
+        null -> {}
+    }
+}
+
+@Composable
+private fun CheckRow(title: String, desc: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = checked, role = Role.Checkbox, onClick = { onChange(!checked) }),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (desc != null) Text(desc, style = MaterialTheme.typography.bodySmall, color = grappin.muted)
+        }
+    }
+}
+
+// ------------------------------------------------------------------ about
+
+@Composable
+fun AboutPage(onBack: () -> Unit) {
+    var showLicenses by remember { mutableStateOf(false) }
+    var showRar by remember { mutableStateOf(false) }
+    SettingsPageScaffold(stringResource(R.string.settings_about), onBack) {
+        SettingsGroup(footer = stringResource(R.string.settings_legal_notice)) {
+            row { ValueRow(stringResource(R.string.st_app_version), BuildConfig.VERSION_NAME, null) }
+            row { NoteRow(stringResource(R.string.st_about_free, Licenses.APP_LICENSE)) }
+            row { ActionRow(stringResource(R.string.settings_licenses), { showLicenses = true }, id = SettingId.ABOUT_LICENSES) }
+            row { ActionRow(stringResource(R.string.st_rar_licence_title), { showRar = true }, id = SettingId.ABOUT_RAR) }
+        }
+    }
+    if (showLicenses) LicensesDialog { showLicenses = false }
+    if (showRar) InfoSheet(stringResource(R.string.st_rar_licence_title), stringResource(R.string.st_rar_licence_text)) { showRar = false }
+}
+
+@Composable
+private fun LicensesDialog(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var showOfl by remember { mutableStateOf(false) }
+    val ofl = remember(showOfl) { if (showOfl) runCatching { ctx.assets.open("licenses/OFL-Figtree.txt").bufferedReader().readText() }.getOrNull() else null }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.settings_licenses)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.settings_licenses_intro, Licenses.APP_LICENSE), style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                Licenses.all.forEach { l ->
+                    Text(l.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                    Text(l.license, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(l.url, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                }
+                Text(FIGTREE_NOTICE, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
+                TextButton(onClick = { showOfl = !showOfl }) { Text(stringResource(R.string.settings_ofl_full)) }
+                if (ofl != null) Text(ofl, style = MaterialTheme.typography.labelSmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.ok)) } },
+    )
+}

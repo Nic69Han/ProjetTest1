@@ -54,14 +54,7 @@
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
 
-    <string name="settings_max_parallel">Max parallel downloads: %1$d</string>
-    <string name="settings_chunks">Chunks per download: %1$d</string>
-    <string name="settings_chunks_desc">Used only when the server supports range requests.</string>
     <string name="settings_wifi_only">Wi‑Fi only</string>
-    <string name="settings_wifi_only_desc">Pause downloads when not connected to Wi‑Fi or Ethernet.</string>
-    <string name="settings_speed_limit">Speed limit (KB/s, 0 = unlimited)</string>
-    <string name="settings_auto_extract">Auto-extract archives</string>
-    <string name="settings_auto_extract_desc">ZIP, 7z and RAR files are extracted into a folder next to the archive once downloaded. Multi-part sets (.part1.rar, .r00, .7z.001, .zip.001) are extracted when all parts are done.</string>
 
     <string name="notif_channel">Downloads</string>
     <string name="notif_text">%1$d active, %2$d queued · %3$s</string>
@@ -79,15 +72,10 @@
     <string name="cat_archive">Archives</string>
     <string name="cat_document">Documents</string>
     <string name="cat_other">Other</string>
-    <string name="settings_deep_analysis">Deep page analysis</string>
-    <string name="settings_deep_analysis_desc">When a link points to a web page, look for the files it contains (videos, audio, images, archives, documents).</string>
-    <string name="settings_crawl_depth">Crawl depth: %1$d</string>
-    <string name="settings_crawl_depth_desc">0 = only the pasted page. 1–2 = also analyze pages linked from the same site (50 pages max).</string>
     <string name="settings_site_modules">Site modules</string>
-    <string name="settings_site_modules_desc">Per-site modules resolve links of a specific website before the generic analysis.</string>
     <string name="grabber_not_downloadable">Not downloadable</string>
     <string name="plugin_failed_fallback">%1$s module failed (%2$s); using generic analysis.</string>
-    <string name="plugin_soundcloud_desc">Tracks, sets and track pages. Only downloads the artist has enabled.</string>
+    <string name="plugin_soundcloud_desc">Tracks, sets and track pages the artist allows to download</string>
     <string name="plugin_soundcloud_client_id">SoundCloud client ID (optional)</string>
     <string name="plugin_soundcloud_client_id_hint">Leave empty to detect it automatically.</string>
     <string name="plugin_soundcloud_not_downloadable">The artist has not enabled downloads for this track</string>
@@ -99,12 +87,12 @@
     <string name="plugin_soundcloud_empty">No tracks found</string>
     <string name="plugin_soundcloud_truncated">Only the first %1$d tracks were loaded.</string>
     <string name="plugin_soundcloud_token">SoundCloud OAuth token (optional)</string>
-    <string name="plugin_soundcloud_token_hint">Your own account token. SoundCloud usually requires a signed-in account to fetch the original file.</string>
+    <string name="plugin_soundcloud_token_hint">Your own account token, if SoundCloud asks you to sign in.</string>
     <string name="plugin_soundcloud_login_required">SoundCloud requires a signed-in account to download this track. Set your OAuth token in the module settings.</string>
     <string name="plugin_soundcloud_token_rejected">SoundCloud rejected the OAuth token (or this download is restricted).</string>
 
     <!-- Media -->
-    <string name="plugin_ytdlp_desc">YouTube, SoundCloud and many other sites. You are responsible for respecting each site\'s terms and copyright law.</string>
+    <string name="plugin_ytdlp_desc">YouTube, SoundCloud and many other sites</string>
     <string name="ytdlp_unavailable">Media downloads are not available on this device</string>
     <string name="ytdlp_empty_playlist">No media found in this playlist</string>
     <string name="ytdlp_playlist_truncated">Only the first %1$d entries of the playlist were loaded.</string>
@@ -136,28 +124,13 @@
     <string name="dl_media_extra_files">+%1$d extra file(s) (subtitles)</string>
 
     <string name="settings_media">Media</string>
-    <string name="settings_media_desc">Defaults for media downloads. Each item can use another format in the Links tab.</string>
     <string name="settings_ytdlp_other">Look for media on other sites</string>
-    <string name="settings_ytdlp_other_desc">When a link is a web page (not a direct file), look for videos and audio first; if none are found, the normal page analysis runs.</string>
-    <string name="settings_media_mode">Default media mode</string>
     <string name="settings_media_audio_format">Default audio format</string>
     <string name="settings_media_max_res">Maximum resolution</string>
     <string name="settings_media_best">Best</string>
-    <string name="settings_media_embed">Embed metadata and thumbnail</string>
-    <string name="settings_media_embed_desc">Tags (and cover art for mp4, mp3 and m4a) are written into the file.</string>
-    <string name="settings_media_subs">Download subtitles</string>
-    <string name="settings_media_subs_desc">Embedded in video files; saved as separate files for audio.</string>
     <string name="settings_media_sub_langs">Subtitle languages</string>
-    <string name="settings_media_sub_langs_hint">Comma separated codes, e.g. en,fr</string>
-    <string name="settings_media_sponsorblock">SponsorBlock: remove segments</string>
-    <string name="settings_media_sponsorblock_desc">Cuts sponsor, self-promotion and interaction reminder segments (YouTube). Needs re-encoding time.</string>
-    <string name="settings_media_aria2c">Use aria2c</string>
-    <string name="settings_media_aria2c_desc">Uses several connections per media download. Experimental.</string>
     <string name="settings_ytdlp">Media support</string>
-    <string name="settings_ytdlp_auto">Update media support automatically (first launch, then daily)</string>
-    <string name="settings_ytdlp_auto_desc">Downloads the latest site support at first launch and then at most once a day (respects Wi‑Fi only). Sites change often; updating fixes most errors.</string>
     <string name="settings_about">About</string>
-    <string name="settings_about_desc">Grappin is free software under the %1$s licence. It bundles GPL components (youtubedl-android). RAR extraction uses Junrar, which is distributed under the UnRAR licence: free to use, extraction only (it may not be used to recreate the RAR compression format). That licence is not a free-software licence and is not GPL-compatible; this component is credited separately here.</string>
     <string name="settings_legal_notice">You are responsible for respecting the terms of the sites you download from and applicable copyright law.</string>
     <string name="settings_licenses">Open-source licenses</string>
     <string name="settings_licenses_intro">Grappin is distributed under %1$s. Components it uses:</string>
@@ -244,8 +217,6 @@
     <string name="exists_rename">Rename</string>
     <string name="exists_skip">Skip</string>
     <string name="exists_overwrite">Overwrite</string>
-    <string name="exists_ask">Ask</string>
-    <string name="exists_rename_auto">Rename automatically</string>
     <string name="dl_note_ask_background">The app was in the background: the file was renamed.</string>
     <string name="dl_note_skipped">Skipped: a file with this name already exists.</string>
     <string name="dl_note_overwrite_failed">The existing file could not be replaced: the new file was renamed.</string>
@@ -260,35 +231,19 @@
     <string name="archive_deleted">archive deleted</string>
 
     <!-- Settings -->
-    <string name="settings_subtitle">Preferences</string>
     <string name="settings_appearance">Appearance</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="settings_downloads">Downloads</string>
-    <string name="settings_auto_start">Start downloads as soon as links are analysed</string>
-    <string name="settings_auto_start_desc">Skips the manual start in the Links tab.</string>
     <string name="settings_exists">If the file already exists</string>
-    <string name="settings_exists_desc">Applies when saving to Downloads. \"Rename\" adds (1), (2)… to the name.</string>
-    <string name="settings_exists_ask_desc">A dialog asks you. If the app is in the background, the file is renamed and a note is added.</string>
     <string name="settings_archives">Archives</string>
-    <string name="settings_delete_archive">Delete archive after successful extraction</string>
-    <string name="settings_delete_archive_desc">Removes the archive file(s) from Downloads once everything was extracted.</string>
-    <string name="settings_passwords">Passwords (one per line)</string>
-    <string name="settings_passwords_desc">Tried in this order after the package password.</string>
-    <string name="settings_rar5_note">RAR5 archives are not supported yet. ZIP, 7z and RAR 1.x-4.x are.</string>
     <string name="settings_pages">Page analysis</string>
     <string name="settings_schedule">Scheduler</string>
-    <string name="settings_schedule_desc">Can start a few minutes late: Android decides the exact time to save battery.</string>
-    <string name="settings_schedule_start">Start all downloads at</string>
-    <string name="settings_schedule_stop">Pause all downloads at</string>
-    <string name="settings_schedule_limit">Speed limit during this period (KB/s, 0 = none)</string>
-    <string name="settings_schedule_limit_desc">Applies between the start time and the pause time; both must be switched on.</string>
     <string name="settings_ofl_full">Full font licence (OFL)</string>
 
     <!-- Rules: link filters -->
     <string name="settings_filters_title">Link filters</string>
-    <string name="settings_filters_desc">Ignore or accept links by host, file name, type, size or source.</string>
     <string name="rules_summary">%1$d rule(s) · %2$d on</string>
     <string name="filters_intro">Filters run when a link enters the Links tab, once its size is known. The first enabled rule that matches decides; with no match the link is kept. Ignored links are not deleted: they stay under “filtered” in their package, where you can restore them.</string>
     <string name="filter_add">Add a filter</string>
@@ -366,11 +321,8 @@
     <string name="example_filter_small_images">Ignore images under 50 KB</string>
     <string name="example_filter_text_files">Ignore .txt/.nfo files</string>
 
-    <string name="settings_rules_section">Filters and rules</string>
-
     <!-- Rules: automatic rules -->
     <string name="settings_rules_title">Automatic rules</string>
-    <string name="settings_rules_desc">Rename, sort and configure links as they arrive in the Links tab.</string>
     <string name="rules_intro">Automatic rules run on each link once it has been checked (so its size and type are known), after the link filters. They are applied in order; when several rules set the same field, the last one wins. A package you named yourself is never renamed by a rule.</string>
     <string name="rule_add">Add a rule</string>
     <string name="rule_new">New rule</string>
@@ -411,7 +363,6 @@
     <!-- Statistics -->
     <string name="stats_title">Statistics</string>
     <string name="stats_open">Statistics</string>
-    <string name="stats_settings_desc">Live speed, totals and top hosts.</string>
     <string name="stats_subtitle_now">%1$s now</string>
     <string name="stats_live">Last 5 minutes</string>
     <string name="stats_now">now</string>
@@ -540,7 +491,6 @@
     <string name="st_sched_start">Start downloads</string>
     <string name="st_sched_stop">Pause downloads</string>
     <string name="st_sched_at">At</string>
-    <string name="st_sched_days">Days</string>
     <string name="st_sched_limit">Speed limit</string>
     <string name="st_sched_limit_sub">Between the start and pause times</string>
     <string name="st_sched_info">Android decides the exact moment to save battery, so a download can start a few minutes late.\n\nThe speed limit applies between the start time and the pause time; both must be switched on.</string>
@@ -558,7 +508,6 @@
     <string name="st_deep_analysis_sub">Finds the files a link\'s page contains</string>
     <string name="st_deep_analysis_info">When a link points to a web page, Grappin looks for the files it contains: videos, audio, images, archives and documents.</string>
     <string name="st_crawl_depth">Crawl depth</string>
-    <string name="st_crawl_depth_sub">Also follow links to the same site</string>
     <string name="st_crawl_depth_info">0 analyses only the pasted page. 1 or 2 also analyses the pages of the same site that it links to (50 pages at most).</string>
     <string name="st_crawl_warning">Depth 1 and 2 can analyse up to 50 pages: this takes longer and uses more data.</string>
     <string name="st_sec_modules">Modules</string>
@@ -573,7 +522,6 @@
     <string name="st_multi_connection">Multi-connection download</string>
     <string name="st_multi_connection_sub">Experimental</string>
     <string name="st_multi_connection_info">Uses several connections for each media download, which can be faster. It is experimental: if a download fails, switch it off.</string>
-    <string name="st_pick_resolution">Choose a resolution</string>
     <string name="st_extras_title">Subtitles &amp; SponsorBlock</string>
     <string name="st_sec_subtitles">Subtitles</string>
     <string name="st_subtitles">Subtitles</string>
@@ -591,6 +539,7 @@
     <string name="st_support_auto_info">Downloads the latest site support at first launch and then at most once a day (it respects Wi‑Fi only). Sites change often; updating fixes most errors.</string>
     <string name="st_other_sites_sub">On web pages that are not direct files</string>
     <string name="st_other_sites_info">When a link is a web page (not a direct file), Grappin looks for videos and audio first; if none are found, the normal page analysis runs.</string>
+    <string name="st_never">Never</string>
     <string name="st_backup_last">Last backup</string>
     <string name="st_about_free">Grappin is free software under the %1$s licence. It bundles GPL components.</string>
     <string name="st_rar_licence_title">RAR extraction licence</string>
