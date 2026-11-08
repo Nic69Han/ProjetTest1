@@ -61,7 +61,12 @@ class GrappinApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.engine.start()
-        container.stats.start(CoroutineScope(SupervisorJob() + Dispatchers.Default)) { container.engine.speeds.value.values.sum() }
+        container.stats.start(
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            totalSpeed = { container.engine.speeds.value.values.sum() },
+            running = { container.engine.isRunning() },
+            limitBps = { container.engine.speedLimitBps() },
+        )
         // Book (or cancel) the scheduled start / pause whenever the schedule settings change, and once at launch.
         container.settings.flow.map { it.schedule }.distinctUntilChanged()
             .onEach { runCatching { ScheduleManager.apply(this, it) } }

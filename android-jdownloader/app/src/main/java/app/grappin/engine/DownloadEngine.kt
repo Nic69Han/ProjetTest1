@@ -8,6 +8,7 @@ import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadStatus
 import app.grappin.data.ExistsPolicy
 import app.grappin.R
+import app.grappin.stats.PauseReason
 import app.grappin.util.Checksum
 import app.grappin.util.PackageOrder
 import app.grappin.util.Priority
@@ -112,6 +113,12 @@ class DownloadEngine(
 
     @Volatile private var limitCache: Pair<Int, Long> = 0 to 0L
 
+    /** The speed limit in force in bytes per second (global or scheduler, whichever is tighter; 0 = none). */
+    /** True while at least one download job is running. */
+    fun isRunning(): Boolean = jobs.isNotEmpty()
+
+    fun speedLimitBps(): Long = effectiveLimitKb() * 1024L
+
     /** Global speed limit combined with the scheduler's limit for the current period (0 = unlimited). */
     private fun effectiveLimitKb(): Int {
         val now = System.currentTimeMillis()
@@ -177,10 +184,12 @@ class DownloadEngine(
         val queued = orderedQueue()
         if (!allowed) {
             _waiting.value = queued.isNotEmpty() || jobs.isNotEmpty()
+            if (_waiting.value) stats.onPause(PauseReason.WIFI) else stats.onResume(PauseReason.WIFI)
             jobs.keys.forEach { id -> stopReason[id] = DownloadStatus.QUEUED; jobs[id]?.cancel() }
             return
         }
         _waiting.value = false
+        stats.onResume(PauseReason.WIFI)
         var slots = s.maxParallel - jobs.size
         for (item in queued) {
             if (slots <= 0) break
@@ -207,6 +216,7 @@ class DownloadEngine(
             _running.value = jobs.size
             kick()
         }
+        stats.onActivity()
         ensureService()
         job.start()
     }
@@ -232,6 +242,7 @@ class DownloadEngine(
             val item = dao.get(id) ?: return@launch
             if (item.status == DownloadStatus.COMPLETED || jobs.containsKey(id)) return@launch
             dao.setStatus(id, DownloadStatus.QUEUED, null)
+            stats.onResume(PauseReason.MANUAL)
             kick()
         }
     }
@@ -259,13 +270,16 @@ class DownloadEngine(
     }
 
     fun startAll() {
+        stats.onResume(PauseReason.MANUAL); stats.onResume(PauseReason.SCHEDULER)
         scope.launch {
             dao.moveStatuses(listOf(DownloadStatus.PAUSED, DownloadStatus.FAILED), DownloadStatus.QUEUED)
             kick()
         }
     }
 
-    fun stopAll() {
+    /** Pauses everything; [bySchedule] tells the statistics that the scheduler did it rather than the user. */
+    fun stopAll(bySchedule: Boolean = false) {
+        stats.onPause(if (bySchedule) PauseReason.SCHEDULER else PauseReason.MANUAL)
         scope.launch {
             jobs.keys.toList().forEach { stopReason[it] = DownloadStatus.PAUSED; jobs[it]?.cancel() }
             jobs.values.toList().forEach { it.join() }
@@ -523,7 +537,7 @@ class DownloadEngine(
             val note = listOfNotNull(p.note, extra).joinToString(" · ").ifEmpty { null }
             dao.markCompleted(id, primarySize, p.location, note, p.name)
             diagnostics.delete(id)
-            stats.onCompleted(item.url)
+            stats.onCompleted(item.url, p.name, primarySize)
         }
     }
 
@@ -723,7 +737,7 @@ class DownloadEngine(
             part.delete()
             if (checksum != item.checksum || integrity != null) dao.setChecksum(id, checksum, integrity)
             dao.markCompleted(id, size, saved.location, saved.note, saved.name)
-            stats.onCompleted(item.url)
+            stats.onCompleted(item.url, saved.name, size)
         }
         // Checksum files and archives; a failure here never turns the finished download into a failed one.
         runCatching { post.onCompleted(id) }

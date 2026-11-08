@@ -23,7 +23,7 @@ class ScheduleWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         val engine = app.container.engine
         when (inputData.getString(KIND)) {
             START -> engine.startAll()
-            STOP -> engine.stopAll()
+            STOP -> engine.stopAll(bySchedule = true)
         }
         ScheduleManager.apply(applicationContext, app.container.settings.current.schedule)
         return Result.success()
