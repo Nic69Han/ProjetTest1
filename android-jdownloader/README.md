@@ -125,7 +125,7 @@ et `SettingsReset`.
 - **Général** : Apparence. **Téléchargements** : Téléchargements (simultanés en pas à pas, limite de vitesse via une feuille de choix
   Illimitée / 512 Ko/s / 1 / 2 / 5 / 10 Mo/s / Personnalisée, Wi‑Fi uniquement, démarrage automatique, « si le fichier existe déjà »,
   *Avancé* : segments par fichier), Planificateur (sélecteurs d'heure natifs, jours, limite), Archives. **Liens** : Analyse des pages
-  (*Avancé* : profondeur d'exploration), Filtres, Règles automatiques, Modules par site. **Médias** : Format par défaut (*Avancé* :
+  (*Avancé* : profondeur d'exploration), Filtres, Règles automatiques, Modules par site, Comptes (cookies des sites connectés). **Médias** : Format par défaut (*Avancé* :
   téléchargement multi-connexion), Sous-titres et SponsorBlock. **Données** : Statistiques, Sauvegarde (date de la dernière exportation
   mémorisée). **À propos** : licences, mentions, licence de l'extraction RAR.
 - Chaque description tient sur une ligne ; les explications longues sont derrière un bouton ⓘ (feuille). Les sections *Avancé* sont repliées
@@ -244,6 +244,38 @@ jeton ; il fournit seulement des outils de diagnostic :
   moteur média et d'Android, l'**hôte** de l'URL (jamais l'URL complète), le format choisi et les 60 dernières lignes de sortie du moteur
   (gardées dans un petit fichier du cache, `cacheDir/diag/<id>.log`, supprimé avec le téléchargement). Les requêtes d'URL, cookies,
   en‑têtes d'autorisation et valeurs ressemblant à des jetons sont retirés (`Diagnostics`, testé unitairement).
+
+### Comptes et cookies (Réglages › Liens › Comptes)
+
+Pour accéder à **vos propres** contenus privés ou personnels (mixes personnels SoundCloud, titres likés, playlists privées, vidéos
+réservées aux membres ou soumises à une limite d'âge), vous pouvez vous connecter à un site. Grappin ne garde que les **cookies**
+de la session, jamais votre mot de passe.
+
+- **Se connecter dans le navigateur intégré** (*Ajouter un compte* : SoundCloud ou *Autre site* avec une adresse) : un navigateur plein
+  écran (JavaScript activé, cookies tiers désactivés, User‑Agent de Chrome mobile, aucun script injecté, adresse en lecture seule,
+  boutons retour et fermer). Vous vous connectez normalement puis touchez *Terminé* : Grappin lit alors les cookies du site dans le
+  `CookieManager` (SoundCloud : `soundcloud.com` et `api-v2.soundcloud.com` ; autre site : l'hôte saisi et son domaine parent), les
+  enregistre, puis **efface** cookies et stockage du navigateur. Le gestionnaire de cookies d'Android ne fournit que *nom=valeur* :
+  les attributs (domaine exact, chemin, expiration) ne sont pas disponibles ; ces cookies sont donc gardés comme cookies de session
+  du domaine lu, jusqu'à la déconnexion.
+- **Importer un cookies.txt** (format Netscape, celui des extensions de navigateur) : aperçu des sites trouvés, choix de ceux à garder,
+  refus clair d'un fichier mal formé (JSON, page web, lignes invalides, trop gros, expiré). **YouTube / Google** : Google bloque la
+  connexion dans une WebView d'application ; pour YouTube, l'import est la seule voie : sur un ordinateur, connectez‑vous à YouTube,
+  exportez vos cookies avec une extension « cookies.txt », copiez le fichier sur l'appareil et importez‑le.
+- **Utilisation** : le moteur média reçoit, pour une URL d'un site connu, un fichier cookies temporaire (`noBackupFilesDir/cookie-tmp`,
+  seulement les cookies de ce site, `--cookies`) supprimé juste après l'exécution (et balayé au démarrage) ; les requêtes HTTP du moteur
+  et du résolveur portent un en‑tête `Cookie` seulement pour les hôtes d'un site enregistré (règles RFC 6265 : domaine, chemin, `Secure`
+  uniquement en https, redirections vérifiées saut par saut) ; le module SoundCloud utilise le cookie `oauth_token` quand le jeton
+  manuel est vide. Quand une recherche échoue en « introuvable » ou « connexion requise » sur SoundCloud ou YouTube sans compte, la note
+  propose *Se connecter à …* puis *Réessayer* (pour YouTube : la page Comptes, à cause de l'import).
+- **Déconnexion** : par site ou *Tout déconnecter* (supprime les cookies).
+- **Modèle de sécurité** : les cookies donnent accès à votre compte. Ils sont chiffrés au repos (AES‑256‑GCM, clé dans l'Android
+  Keystore, jamais exportée ; fichier `noBackupFilesDir/accounts/cookies.bin`), exclus de la sauvegarde Android (`allowBackup=false`,
+  règles d'extraction) et de la sauvegarde JSON de Grappin, absents des rapports de diagnostic (tout `Cookie`/`Set-Cookie`, ligne de
+  fichier cookies et chemin `--cookies` sont retirés), jamais écrits dans un journal, envoyés uniquement à leur propre site ; les
+  cookies expirés sont supprimés au chargement. Si la clé du Keystore est perdue (restauration, nouvel appareil), le fichier est
+  ignoré et supprimé : il faut se reconnecter. Limite : sur un appareil rooté ou avec un moteur média compromis, un fichier temporaire
+  lisible quelques secondes ou la mémoire du processus restent exposés.
 
 ## Filtres, règles automatiques, statistiques et sauvegarde
 
@@ -454,14 +486,15 @@ tous les mots requis, titres avant mots-clés), réinitialisation par section, f
 - Statistiques : sessions, courbe, marqueurs (points, bandes, limite), cartes et histogramme n'ont été vérifiés que par compilation et tests unitaires de la logique, pas sur un appareil ni un émulateur ; l'enregistreur de sessions (`StatsRecorder`, base Room) n'a pas de test automatisé ; une pause de plus de 30 s coupe la session (sauf attente du réseau), donc seules les pauses courtes ou le Wi‑Fi perdu apparaissent en bandes.
 - Règles/filtres : l'interface (éditeurs, statistiques, sauvegarde) n'a pas pu être essayée sur un appareil ; les pastilles « Règle » n'existent que dans l'onglet Liens ; `{page_title}` est vide pour un lien collé qui n'est pas une page.
 - Stockage/doublons : le nettoyage, le bouton « Vider le cache », le dialogue de doublons et l'écrasement n'ont été vérifiés que par compilation et tests unitaires de la logique, pas sur un appareil ; la bibliothèque du moteur média garde en interne la sortie complète d'un processus le temps de son exécution (non bornée par l'application) ; deux liens identiques dans un même lot ne sont pas comparés entre eux (seulement à la file et à l'historique).
+- Comptes : le navigateur intégré (WebView), le chiffrement par le Keystore Android, l'import cookies.txt via le sélecteur de fichiers et l'envoi effectif des cookies aux sites (dont la lecture du jeton SoundCloud et les mixes personnels) n'ont été vérifiés que par compilation et tests unitaires de la logique (cookies.txt, correspondance RFC 6265, chiffrement avec une clé logicielle, nettoyage des diagnostics), pas sur un appareil ni un émulateur.
 - Le téléchargement segmenté dépend du support de `Range` par le serveur (sinon : flux unique, sans reprise).
-- Authentification HTTP, cookies et proxies ne sont pas gérés (hors en-têtes fournis par un module).
+- Authentification HTTP (Basic/Digest) et proxies ne sont pas gérés ; les cookies ne le sont que pour les sites enregistrés dans *Comptes* (voir plus haut), avec la limite de la lecture par `CookieManager` (pas d'attributs, cookies de session) et sans regroupement exact des sous‑domaines (le « domaine parent » est déduit sans liste des suffixes publics).
 - SoundCloud : les liens de fichier original renvoyés par l'API sont signés et expirent ; un téléchargement
   repris très longtemps après peut échouer (le relancer depuis l'onglet Liens). Le module dépend de l'API
   non documentée du site web, qui peut changer.
 - La limite de vitesse est globale (partagée entre tous les téléchargements).
 - Médias : l'extraction dépend de yt-dlp et des sites, qui changent souvent (mettre yt-dlp à jour en cas d'erreur) ; les contenus
-  protégés par DRM, privés ou réservés aux abonnés (sans cookies, non gérés) ne fonctionnent pas ; les playlists sont limitées à
+  protégés par DRM ne fonctionnent pas, ni les contenus privés ou réservés aux abonnés sans compte (voir *Comptes et cookies*) ; les playlists sont limitées à
   200 entrées ; la barre de progression d'un téléchargement vidéo+audio ne recule jamais mais est approximative (deux flux) ;
   l'APK est nettement plus gros qu'avant (voir « APK par ABI »).
 - Lecteur intégré : l'APK grossit d'environ 5 Mo (Media3). Le comportement sur appareil n'a pas été validé (notification, écran
