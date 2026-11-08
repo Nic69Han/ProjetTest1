@@ -448,6 +448,9 @@ class DownloadEngine(
             useAria2c = s.mediaUseAria2c && ytdlp.aria2cReady,
         )
         val request = YoutubeDLRequest(item.url).addCommands(YtDlpArgs.download(opts, dir.absolutePath))
+        // Signed in to this site: a temporary cookies file for this run only; deleted in the outer finally below.
+        val cookieFile = ytdlp.cookieFiles?.let { runCatching { it.create(item.url) }.getOrNull() }
+        cookieFile?.let { request.addCommands(YtDlpArgs.cookies(it.absolutePath)) }
         val processId = "dl-$id-${runCounter.incrementAndGet()}"
         val tracker = MediaProgressTracker()
         val lock = Any()
@@ -510,7 +513,10 @@ class DownloadEngine(
                 }
             }
         } finally {
-            withContext(NonCancellable) { runCatching { publish() } }
+            withContext(NonCancellable) {
+                ytdlp.cookieFiles?.delete(cookieFile)
+                runCatching { publish() }
+            }
         }
     }
 

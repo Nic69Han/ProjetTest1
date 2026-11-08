@@ -2,6 +2,11 @@ package app.grappin
 
 import android.app.Application
 import androidx.room.Room
+import app.grappin.accounts.AesGcmCipher
+import app.grappin.accounts.CookieInterceptor
+import app.grappin.accounts.CookieStore
+import app.grappin.accounts.KeystoreKey
+import app.grappin.accounts.MediaCookieFiles
 import app.grappin.data.AppDatabase
 import app.grappin.data.MIGRATION_1_2
 import app.grappin.data.MIGRATION_2_3
@@ -16,6 +21,7 @@ import app.grappin.engine.ScheduleManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -36,12 +42,21 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 class AppContainer(app: Application) {
     val settings = SettingsRepository(app)
     val db: AppDatabase = Room.databaseBuilder(app, AppDatabase::class.java, "grappin.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build()
+    /** Cookies of the sites the user signed in to: encrypted (Keystore), in a folder Android never backs up. */
+    val cookies = CookieStore(
+        File(app.noBackupFilesDir, "accounts/cookies.bin"),
+        AesGcmCipher(KeystoreKey.provider()),
+    )
+    val cookieFiles = MediaCookieFiles(File(app.noBackupFilesDir, "cookie-tmp"), cookies)
     val client: OkHttpClient = OkHttpClient.Builder()
+        // Cookie header only for hosts of stored sites, hop by hop (see CookieInterceptor).
+        .addNetworkInterceptor(CookieInterceptor(cookies::headerFor))
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -51,13 +66,13 @@ class AppContainer(app: Application) {
     val network = NetworkMonitor(app)
     val resolver = LinkResolver(client)
     val analyzer = PageFetcher(client).let { f -> DeepAnalyzer({ f.fetch(it) }) }
-    val ytdlp = YtDlpManager(app, settings)
+    val ytdlp = YtDlpManager(app, settings, cookieFiles)
     val post = PostProcessor(app, db.downloadDao(), settings, fileStore)
     val stats = StatsRecorder(db)
     val playerPrefs = PlayerPrefsRepository(app)
     val player = PlayerController(app, playerPrefs, db.playerDao())
     val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats)
-    val housekeeper = Housekeeper(app, db, fileStore, engine.diagnostics)
+    val housekeeper = Housekeeper(app, db, fileStore, engine.diagnostics, cookieFiles)
 }
 
 class GrappinApp : Application(), ImageLoaderFactory {
@@ -86,6 +101,8 @@ class GrappinApp : Application(), ImageLoaderFactory {
             .launchIn(appScope)
         // Orphaned working files, oversized logs and old rows are removed now and then every day.
         container.housekeeper.start(appScope)
+        // Decrypts the stored accounts off the main thread so that the first request and the Accounts page do not wait for it.
+        appScope.launch(Dispatchers.IO) { runCatching { container.cookies.load() } }
         // Extracts python / yt-dlp / ffmpeg on first run: off the main thread; failures are reported to the UI.
         container.ytdlp.initAsync(onReady = {
             container.ytdlp.maybeAutoUpdate { container.network.isAllowed(container.settings.current.wifiOnly) }

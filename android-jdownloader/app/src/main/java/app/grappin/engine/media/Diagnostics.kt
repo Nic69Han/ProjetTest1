@@ -24,7 +24,12 @@ object Diagnostics {
 
     private val URL = Regex("""https?://[^\s"'<>)\]]+""", RegexOption.IGNORE_CASE)
     // "Cookie: a=b; c=d", "Authorization: Bearer xxx", "X-Goog-Visitor-Id: xxx", "Set-Cookie: ..."
-    private val HEADER = Regex("""(?i)\b(cookie|set-cookie|authorization|proxy-authorization|x-[a-z-]*(?:token|key|visitor|auth)[a-z-]*)\s*[:=]\s*[^\r\n]*""")
+    // Also the quoted forms of a printed header dict: 'Cookie': 'a=b' / "set-cookie": "..."
+    private val HEADER = Regex("""(?i)["']?\b(cookie|set-cookie|authorization|proxy-authorization|x-[a-z-]*(?:token|key|visitor|auth)[a-z-]*)["']?\s*[:=]\s*[^\r\n]*""")
+    // A line of a Netscape cookies file (7 tab-separated fields, optional #HttpOnly_ prefix): never leaves the device.
+    private val COOKIE_FILE_LINE = Regex("""(?i)^\s*(?:#HttpOnly_)?[^\s\t]+\t(?:TRUE|FALSE)\t[^\t]*\t(?:TRUE|FALSE)\t\d+\t[^\t]*(?:\t.*)?$""")
+    // "--cookies /path/to/file" and "Loading cookies from ..." style mentions: the path says nothing useful and the file is temporary
+    private val COOKIES_ARG = Regex("""(?i)(--cookies(?:-from-browser)?)(\s+|=)\S+""")
     // key=value / key: value pairs whose key names a secret
     private val SECRET_PAIR = Regex(
         """(?i)\b([a-z_-]*(?:token|pot|sig|signature|key|secret|password|passwd|session|sid|auth|cookie|visitor|data_sync_id|bearer)[a-z_-]*)\s*([=:])\s*("[^"]*"|'[^']*'|[^\s&;,"']+)""",
@@ -42,6 +47,8 @@ object Diagnostics {
     /** One log line without anything that could identify the session or the request. */
     fun sanitizeLine(raw: String): String {
         var s = ANSI.replace(raw, "").trim()
+        if (COOKIE_FILE_LINE.matches(s)) return "<cookie line removed>"
+        s = COOKIES_ARG.replace(s) { "${it.groupValues[1]} <removed>" }
         s = HEADER.replace(s) { "${it.groupValues[1]}: <removed>" }
         // URLs: keep scheme, host and path, drop query and fragment
         s = URL.replace(s) { m ->

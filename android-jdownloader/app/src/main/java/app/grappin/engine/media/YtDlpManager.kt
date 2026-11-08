@@ -47,7 +47,12 @@ interface MediaBackend {
  * Owns the one-time initialisation of yt-dlp / FFmpeg / aria2c (extracts the bundled python, yt-dlp and
  * binaries on first run) and the yt-dlp update flow.
  */
-class YtDlpManager(private val app: Context, private val settings: SettingsRepository) : MediaBackend {
+class YtDlpManager(
+    private val app: Context,
+    private val settings: SettingsRepository,
+    /** Temporary cookies files for the sites the user is signed in to (null: none). */
+    val cookieFiles: app.grappin.accounts.MediaCookieFiles? = null,
+) : MediaBackend {
     // Application-lifetime on purpose (initialisation and update checks of a process-wide singleton); each launch ends by itself.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs = app.getSharedPreferences("ytdlp", Context.MODE_PRIVATE)
@@ -93,12 +98,17 @@ class YtDlpManager(private val app: Context, private val settings: SettingsRepos
     override suspend fun fetchInfo(url: String): MediaInfo = withContext(Dispatchers.IO) {
         if (!awaitReady()) throw MediaException(MediaErrorKind.NOT_READY, failureMessage() ?: "media downloads are not available")
         val req = YoutubeDLRequest(url).addCommands(YtDlpArgs.info(MAX_PLAYLIST_ENTRIES))
+        // Signed in to this site: a temporary cookies file for this run only, deleted right after it.
+        val cookieFile = cookieFiles?.let { runCatching { it.create(url) }.getOrNull() }
+        cookieFile?.let { req.addCommands(YtDlpArgs.cookies(it.absolutePath)) }
         val res: YoutubeDLResponse = try {
             killOnCancel("info-${pid.incrementAndGet()}") { id -> YoutubeDL.getInstance().execute(req, id) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: YoutubeDLException) {
             throw MediaException(YtDlpErrors.classify(e.message), YtDlpErrors.summarize(e.message))
+        } finally {
+            cookieFiles?.delete(cookieFile)
         }
         try {
             YtDlpInfoParser.parse(res.out, url)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-Android 12 equivalent of data_extraction_rules.xml: the accounts' cookies are never backed up. -->
+<full-backup-content>
+    <exclude domain="file" path="accounts" />
+    <exclude domain="file" path="cookie-tmp" />
+</full-backup-content>

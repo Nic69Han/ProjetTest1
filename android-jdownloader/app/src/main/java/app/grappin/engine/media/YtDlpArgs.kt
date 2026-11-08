@@ -49,6 +49,9 @@ object YtDlpArgs {
         return a
     }
 
+    /** Makes a run use the Netscape cookies file at [path] (a temporary file the caller deletes afterwards). */
+    fun cookies(path: String): List<String> = listOf("--cookies", path)
+
     /** Arguments of the metadata query (playlist aware, no download). */
     fun info(maxEntries: Int): List<String> =
         listOf("--dump-single-json", "--flat-playlist", "--no-warnings", "--skip-download",

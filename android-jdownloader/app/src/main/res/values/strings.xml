@@ -755,4 +755,5 @@
     <string name="media_err_not_found">Not found: the link may be wrong or removed, or it is a private or personal playlist only visible when signed in (for example SoundCloud personal mixes).</string>
     <string name="media_err_forbidden">The site refused access to this content. Update site support or try again later.</string>
     <string name="media_err_login">This content needs a signed-in account (private, members-only or age-restricted).</string>
+    <string name="plugin_soundcloud_not_found_signin">Not found. It may be a personal or private playlist that is only visible when you are signed in.</string>
 </resources>

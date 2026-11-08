@@ -47,6 +47,10 @@ class SoundCloudPlugin : SitePlugin {
             doResolve(url, ctx)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: AuthException) {
+            // Private / personal content: without an account the note offers to sign in.
+            val signedIn = ctx.accounts?.hasAccount("soundcloud.com") == true
+            PluginResult.Failed(e.message ?: "error", if (signedIn) null else app.grappin.accounts.Sites.offerFor("soundcloud.com"))
         } catch (e: PluginException) {
             PluginResult.Failed(e.message ?: "error")
         } catch (e: IOException) {
@@ -205,7 +209,9 @@ class SoundCloudPlugin : SitePlugin {
     /** GET with client_id; on 401/403 the auto-discovered id is refreshed once and the call retried. */
     private suspend fun apiGetUrl(ctx: PluginContext, base: HttpUrl, refreshOnAuthError: Boolean = true): String {
         val userId = ctx.options["clientId"]?.isNotBlank() == true
+        // The token typed in the module settings wins; otherwise the one of the signed-in account (its oauth_token cookie).
         val token = ctx.options["oauthToken"]?.trim()?.takeIf { it.isNotEmpty() }
+            ?: ctx.accounts?.cookieValue("soundcloud.com", "oauth_token")?.trim()?.takeIf { it.isNotEmpty() }
         var refreshed = false
         var id = clientId(ctx, false)
         while (true) {
@@ -222,6 +228,8 @@ class SoundCloudPlugin : SitePlugin {
                 }
                 (code == 401 || code == 403) && !refreshOnAuthError ->
                     throw AuthException(ctx.strings.get(if (token != null) R.string.plugin_soundcloud_token_rejected else R.string.plugin_soundcloud_login_required))
+                // A personal mix or a private set is "not found" for anyone who is not signed in.
+                code == 404 && token == null && refreshOnAuthError -> throw AuthException(ctx.strings.get(R.string.plugin_soundcloud_not_found_signin))
                 (code == 401 || code == 403) && userId -> throw PluginException(ctx.strings.get(R.string.plugin_soundcloud_client_rejected))
                 else -> throw PluginException(ctx.strings.get(R.string.plugin_soundcloud_http, code))
             }

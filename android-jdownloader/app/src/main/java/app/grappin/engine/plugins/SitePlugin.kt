@@ -43,6 +43,8 @@ class PluginContext(
     val strings: PluginStrings,
     /** yt-dlp access for media modules (null in unit tests). */
     val media: MediaBackend? = null,
+    /** Signed-in sites (null in unit tests / when the user has none). */
+    val accounts: app.grappin.accounts.AccountAccess? = null,
 )
 
 data class PluginItem(
@@ -79,5 +81,5 @@ sealed interface PluginResult {
     /** The module does not know this page (e.g. yt-dlp "Unsupported URL"): silently continue with the generic path. */
     data object NotHandled : PluginResult
     /** The module failed; the grabber falls back to the generic path and shows [error]. */
-    data class Failed(val error: String) : PluginResult
+    data class Failed(val error: String, val signIn: app.grappin.accounts.SignInOffer? = null) : PluginResult
 }

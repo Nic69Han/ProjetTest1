@@ -753,4 +753,5 @@
     <string name="media_err_not_found">Introuvable : le lien est peut-être faux ou supprimé, ou c\'est une playlist privée ou personnelle visible seulement une fois connecté (par exemple les mixes personnels SoundCloud).</string>
     <string name="media_err_forbidden">Le site a refusé l\'accès à ce contenu. Mettez à jour la prise en charge des sites ou réessayez plus tard.</string>
     <string name="media_err_login">Ce contenu demande un compte connecté (privé, réservé aux membres ou limité par l\'âge).</string>
+    <string name="plugin_soundcloud_not_found_signin">Introuvable. Il s’agit peut-être d’une playlist personnelle ou privée, visible uniquement une fois connecté.</string>
 </resources>

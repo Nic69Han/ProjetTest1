@@ -31,7 +31,7 @@ class YtDlpPlugin : SitePlugin {
             throw e
         } catch (e: MediaException) {
             return if (e.kind == MediaErrorKind.UNSUPPORTED_URL || !isKnownMediaHostUrl(url)) PluginResult.NotHandled
-            else PluginResult.Failed(friendlyError(e.message, ctx))
+            else PluginResult.Failed(friendlyError(e.message, ctx), signInOffer(MediaErrorText.classify(e.message), url, ctx.accounts))
         } catch (e: Exception) {
             // On an ordinary web page the media lookup is only a first try: any failure there just means "no media
             // here", so the normal page analysis takes over without a failure note.
@@ -59,6 +59,17 @@ class YtDlpPlugin : SitePlugin {
         fun isKnownMediaHost(host: String): Boolean {
             val h = host.lowercase()
             return HOST_SUFFIXES.any { h == it || h.endsWith(".$it") }
+        }
+
+        /**
+         * "Not found" and "login required" on a site that has a sign-in (SoundCloud, YouTube) while the user has no account for
+         * it: the note then offers to sign in (for YouTube: to import cookies, Google blocks in-app sign-in).
+         */
+        fun signInOffer(kind: MediaErrorText.Kind, url: String, accounts: app.grappin.accounts.AccountAccess?): app.grappin.accounts.SignInOffer? {
+            if (kind != MediaErrorText.Kind.NOT_FOUND && kind != MediaErrorText.Kind.LOGIN) return null
+            val host = url.toHttpUrlOrNull()?.host ?: return null
+            if (accounts?.hasAccount(host) == true) return null
+            return app.grappin.accounts.Sites.offerFor(host)
         }
 
         /** Pure mapping of a yt-dlp result to grabber items. */

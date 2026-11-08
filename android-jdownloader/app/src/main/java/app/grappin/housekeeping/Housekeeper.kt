@@ -28,6 +28,7 @@ class Housekeeper(
     private val db: AppDatabase,
     private val fileStore: FileStore,
     private val diagnostics: DiagnosticStore,
+    private val cookieFiles: app.grappin.accounts.MediaCookieFiles? = null,
 ) {
     private val ytdlpRoot get() = File(context.cacheDir, "ytdlp-dl")
     private val extractRoot get() = File(context.cacheDir, "extract")
@@ -55,6 +56,8 @@ class Housekeeper(
         removed += diagnostics.sweep(kept)
         diagnostics.trim()
         removed += sweepExtract(if (startup) 0L else EXTRACT_GRACE_MS)
+        // Temporary cookies files of media runs: nothing runs at startup, so any file is a leftover; later only the old ones.
+        removed += cookieFiles?.sweep(if (startup) 0L else COOKIE_TMP_GRACE_MS) ?: 0
         val stats = runCatching { db.statsDao().deleteBefore(Retention.statsCutoffDay(LocalDate.now(ZoneId.systemDefault()))) }.getOrDefault(0)
         val playback = runCatching { purgePlaybackStates() }.getOrDefault(0)
         SweepReport(removed, stats, playback)
@@ -115,5 +118,7 @@ class Housekeeper(
         const val DAY_MS = 24L * 3600 * 1000
         /** An extraction folder this old (or older) is a leftover even while the app runs. */
         const val EXTRACT_GRACE_MS = 30L * 60 * 1000
+        /** A temporary cookies file is deleted right after its run; one this old is a leftover of a crash. */
+        const val COOKIE_TMP_GRACE_MS = 60L * 60 * 1000
     }
 }
