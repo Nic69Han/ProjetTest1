@@ -83,6 +83,7 @@ fun AccountsPage(vm: MainViewModel, onBack: () -> Unit) {
             }
             if (sites.size > 1) row { ActionRow(stringResource(R.string.acc_sign_out_all), { signOutAll = true }) }
         }
+        ServersSection(vm)
         SettingsGroup(footer = stringResource(R.string.acc_youtube_note)) {
             row { ActionRow(stringResource(R.string.acc_add), { addDialog = true }, id = SettingId.ACCOUNTS_ADD, sub = stringResource(R.string.acc_add_sub)) }
             row { ActionRow(stringResource(R.string.acc_import), { importLauncher.launch(arrayOf("text/plain", "text/*", "application/octet-stream", "*/*")) }, id = SettingId.ACCOUNTS_IMPORT, sub = stringResource(R.string.acc_import_sub)) }
