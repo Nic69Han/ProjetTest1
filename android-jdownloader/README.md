@@ -94,8 +94,10 @@ de la fenêtre, rien n'est modifié dans le système), moitié droite = volume (
 bulle. **Picture-in-picture** (`supportsPictureInPicture`, entrée automatique à Android 12+, actions précédent/lecture-pause/suivant,
 interface masquée en PiP). Réglage « Garder le son en arrière-plan » : désactivé, la vidéo se met en pause quand l'app passe en arrière-plan
 (hors PiP). **Pistes** : sous-titres (intégrés ou fichiers `.srt`/`.vtt` à côté de la vidéo, nom `<vidéo>[.<langue>].srt`) et piste audio
-quand il y en a plusieurs. **Égaliseur** (`android.media.audiofx.Equalizer` sur la session audio du lecteur) : préréglages Neutre / Basses /
-Voix / Aigus + préréglages de l'appareil, curseurs par bande, mémorisé.
+quand il y en a plusieurs. **Égaliseur** intégré au pipeline audio du lecteur
+(`EqAudioProcessor`, 5 filtres en cloche à 60 Hz, 230 Hz, 910 Hz, 3,6 kHz et 14 kHz, ±12 dB, avec pré-atténuation anti-saturation) :
+préréglages Neutre / Basses / Voix / Aigus, curseurs par bande, mémorisé. Il ne passe pas par `android.media.audiofx.Equalizer`,
+qui coupait le son sur certains téléphones (conflit avec les effets audio du système).
 
 **Plein écran** : « Quitter le plein écran » et Retour restaurent l'orientation automatique (`UNSPECIFIED`) et les barres système ;
 tourner l'appareil en portrait quitte aussi le plein écran ; fermer le lecteur restaure aussi. Si la rotation automatique du système est
