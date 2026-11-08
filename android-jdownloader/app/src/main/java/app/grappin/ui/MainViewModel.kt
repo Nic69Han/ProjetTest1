@@ -26,6 +26,7 @@ import app.grappin.data.PackageEntity
 import app.grappin.engine.ConflictChoice
 import app.grappin.engine.ConflictRequest
 import app.grappin.util.Priority
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
@@ -58,6 +59,8 @@ import app.grappin.backup.RestoreMode
 import app.grappin.data.DownloadStatus
 import app.grappin.rules.LinkSource
 import app.grappin.stats.DayStat
+import app.grappin.stats.SessionData
+import app.grappin.stats.toData
 import app.grappin.ui.settings.SettingsPage
 import app.grappin.ui.settings.SettingsRoute
 import app.grappin.rules.RuleHit
@@ -196,8 +199,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         c.db.downloadDao().observePackages().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val conflict: StateFlow<ConflictRequest?> = c.engine.conflict
     val haptics = MutableSharedFlow<Haptic>(extraBufferCapacity = 8)
-    /** Live speed of the last 5 minutes (one sample per second) and the persisted daily statistics. */
-    val speedSamples: StateFlow<List<Long>> = c.stats.samples
+    /** The running download session (null when idle), the saved ones (newest first) and the persisted daily statistics. */
+    val liveSession: StateFlow<SessionData?> = c.stats.current
+    val sessions: StateFlow<List<SessionData>> = c.db.sessionDao().observeAll()
+        .map { l -> l.map { it.toData() } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val speedNow: StateFlow<Long> = c.engine.speeds.map { it.values.sum() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
     val dayStats: StateFlow<List<DayStat>> = c.db.statsDao().observeAll()
         .map { l -> l.map { DayStat(it.day, it.host, it.bytes, it.completed, it.failed, it.activeSeconds) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

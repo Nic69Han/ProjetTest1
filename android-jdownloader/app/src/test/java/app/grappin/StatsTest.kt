@@ -2,7 +2,6 @@ package app.grappin
 
 import app.grappin.stats.ChartMath
 import app.grappin.stats.DayStat
-import app.grappin.stats.SpeedRing
 import app.grappin.stats.StatsAggregator
 import app.grappin.stats.StatsRange
 import org.junit.Assert.assertEquals
@@ -11,49 +10,6 @@ import org.junit.Test
 import java.time.LocalDate
 
 class StatsTest {
-    // ---------------------------------------------------------------- ring buffer
-    @Test fun ringKeepsInsertionOrderUntilFull() {
-        val r = SpeedRing(4)
-        assertEquals(emptyList<Long>(), r.toList())
-        r.add(1); r.add(2); r.add(3)
-        assertEquals(listOf(1L, 2L, 3L), r.toList()); assertEquals(3, r.size)
-    }
-
-    @Test fun ringOverwritesTheOldestAndKeepsOrder() {
-        val r = SpeedRing(3)
-        (1..7L).forEach { r.add(it) }
-        assertEquals(listOf(5L, 6L, 7L), r.toList())
-        assertEquals(3, r.size)
-        r.add(8)
-        assertEquals(listOf(6L, 7L, 8L), r.toList())
-    }
-
-    @Test fun ringWrapsExactlyAtCapacity() {
-        val r = SpeedRing(3)
-        r.add(1); r.add(2); r.add(3)
-        assertEquals(listOf(1L, 2L, 3L), r.toList())
-        r.add(4)
-        assertEquals(listOf(2L, 3L, 4L), r.toList())
-    }
-
-    @Test fun ringMaxClearAndNegativeValues() {
-        val r = SpeedRing(5)
-        r.add(10); r.add(-5); r.add(40); r.add(20)
-        assertEquals(listOf(10L, 0L, 40L, 20L), r.toList()) // negative speeds are clamped
-        assertEquals(40L, r.max())
-        r.clear()
-        assertEquals(0, r.size); assertEquals(emptyList<Long>(), r.toList()); assertEquals(0L, r.max())
-        r.add(7)
-        assertEquals(listOf(7L), r.toList())
-    }
-
-    @Test fun ringOfFiveMinutesHoldsExactly300Samples() {
-        val r = SpeedRing(300)
-        (1..1000L).forEach { r.add(it) }
-        val l = r.toList()
-        assertEquals(300, l.size); assertEquals(701L, l.first()); assertEquals(1000L, l.last())
-    }
-
     // ---------------------------------------------------------------- aggregation
     private val today = LocalDate.of(2026, 11, 5)
     private fun d(offset: Long) = StatsAggregator.dayKey(today.minusDays(offset))
@@ -135,15 +91,5 @@ class StatsTest {
     @Test fun niceCeilingIsNeverBelowTheMaximum() {
         var v = 1L
         while (v < 5_000_000_000L) { assertTrue("v=$v", ChartMath.niceCeiling(v) >= v); v = v * 3 + 1 }
-    }
-
-    @Test fun pointsAreRightAlignedAndNormalised() {
-        val p = ChartMath.points(listOf(0, 50, 100), capacity = 5, ceiling = 100)
-        assertEquals(3, p.size)
-        assertEquals(1f, p.last().first, 0f) // newest sample at the right edge
-        assertEquals(0.5f, p[0].first, 0f) // 2 empty slots on the left
-        assertEquals(listOf(0f, 0.5f, 1f), p.map { it.second })
-        assertTrue(ChartMath.points(emptyList(), 300, 100).isEmpty())
-        assertEquals(1f, ChartMath.points(listOf(500), 300, 100).single().second, 0f) // clamped
     }
 }

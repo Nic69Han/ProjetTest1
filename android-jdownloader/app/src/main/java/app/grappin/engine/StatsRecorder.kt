@@ -10,7 +10,6 @@ import app.grappin.stats.SessionData
 import app.grappin.stats.SessionEvent
 import app.grappin.stats.SessionRules
 import app.grappin.stats.SessionTracker
-import app.grappin.stats.SpeedRing
 import app.grappin.stats.StatsAggregator
 import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
@@ -44,10 +43,6 @@ class StatsRecorder(private val db: AppDatabase) {
     }
 
     private val pending = ConcurrentHashMap<Pair<String, String>, Acc>()
-    private val ring = SpeedRing(CAPACITY)
-    private val _samples = MutableStateFlow<List<Long>>(emptyList())
-    /** The last [CAPACITY] seconds of total download speed (bytes/s), oldest first. */
-    val samples: StateFlow<List<Long>> = _samples.asStateFlow()
 
     // ---- sessions
     private sealed interface Ev { val atMs: Long }
@@ -110,7 +105,6 @@ class StatsRecorder(private val db: AppDatabase) {
                 delay(1000)
                 today = StatsAggregator.dayKey(LocalDate.now(ZoneId.systemDefault()))
                 val v = totalSpeed()
-                _samples.value = synchronized(ring) { ring.add(v); ring.toList() }
                 if (v > 0) acc("").seconds.incrementAndGet()
                 runCatching { sessionTick(System.currentTimeMillis(), running() || v > 0, v, limitBps()) }
                 if (++tick % FLUSH_EVERY == 0) runCatching { flush() }
@@ -212,7 +206,6 @@ class StatsRecorder(private val db: AppDatabase) {
     }
 
     companion object {
-        const val CAPACITY = 300
         private const val FLUSH_EVERY = 5
         private const val SAVE_EVERY = 30
     }

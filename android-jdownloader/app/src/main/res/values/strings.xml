@@ -364,9 +364,7 @@
     <string name="stats_title">Statistics</string>
     <string name="stats_open">Statistics</string>
     <string name="stats_subtitle_now">%1$s now</string>
-    <string name="stats_live">Last 5 minutes</string>
     <string name="stats_now">now</string>
-    <string name="stats_5min">−5 min</string>
     <string name="stats_today">Today</string>
     <string name="stats_7d">7 days</string>
     <string name="stats_30d">30 days</string>
@@ -378,6 +376,34 @@
     <string name="stats_avg_note">while downloading, over the selected period</string>
     <string name="stats_period">Period</string>
     <string name="stats_totals">Totals</string>
+    <string name="stats_session_live">Current session</string>
+    <string name="stats_session_last">Last session</string>
+    <string name="stats_session_past">Session</string>
+    <string name="stats_session_summary">%1$s → %2$s · %3$s · avg %4$s · peak %5$s · %6$s</string>
+    <string name="stats_session_empty">No session yet. Start a download and its speed curve will appear here.</string>
+    <string name="stats_back_live">Back to the current session</string>
+    <string name="stats_sessions">Past sessions</string>
+    <string name="stats_session_desc">Session %1$s to %2$s, average %3$s, peak %4$s. %5$s, %6$s.</string>
+    <string name="stats_session_desc_live">Current session since %1$s, now %2$s, peak %3$s. %4$s, %5$s.</string>
+    <string name="stats_card_desc">Session of %1$s, %2$s, %3$s</string>
+    <string name="stats_marker_hint">Tap a dot or a shaded band for details.</string>
+    <string name="stats_pause_wifi">Wi-Fi lost</string>
+    <string name="stats_pause_scheduler">Scheduler pause</string>
+    <string name="stats_pause_manual">Paused by you</string>
+    <string name="stats_pause_fmt">Paused: %1$s · %2$s</string>
+    <string name="stats_legend_file">File finished</string>
+    <string name="stats_legend_pause">Pause</string>
+    <string name="stats_limit_fmt">Limit %1$s</string>
+    <string name="stats_history">History</string>
+    <string name="stats_hist_total">%1$s over %2$d days</string>
+    <string name="stats_hist_best">Best day: %1$s · %2$s</string>
+    <string name="stats_hist_desc">Downloaded volume per day over the last %1$d days. Total %2$s. %3$s</string>
+    <string name="stats_hist_best_desc">Best day %1$s with %2$s.</string>
+    <string name="stats_hist_none_desc">Nothing downloaded.</string>
+    <plurals name="stats_pauses_count">
+        <item quantity="one">%d pause</item>
+        <item quantity="other">%d pauses</item>
+    </plurals>
     <string name="stats_since_note">Statistics start when this version is installed.</string>
 
     <!-- Backup -->

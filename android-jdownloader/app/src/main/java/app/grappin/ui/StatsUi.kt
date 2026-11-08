@@ -1,13 +1,14 @@
 package app.grappin.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -15,7 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,17 +56,54 @@ private fun rangeLabel(r: StatsRange) = when (r) {
 @Composable
 fun StatsScreen(vm: MainViewModel) {
     val rows by vm.dayStats.collectAsStateWithLifecycle()
-    val samples by vm.speedSamples.collectAsStateWithLifecycle()
+    val live by vm.liveSession.collectAsStateWithLifecycle()
+    val saved by vm.sessions.collectAsStateWithLifecycle()
+    val now by vm.speedNow.collectAsStateWithLifecycle()
     val g = grappin
     var period by remember { mutableStateOf(StatsRange.WEEK) }
+    var picked by rememberSaveable { mutableStateOf<Long?>(null) }
     val today = remember(rows) { LocalDate.now() }
-    val now = samples.lastOrNull() ?: 0L
+    // Finished sessions only: the running one is shown as the live curve (its row is saved while it runs).
+    val past = remember(saved, live) { saved.filter { it.id != live?.id } }
+    val pickedSession = picked?.let { id -> past.firstOrNull { it.id == id } }
+    val shown = pickedSession ?: live ?: past.firstOrNull()
     ScreenFrame(
         stringResource(R.string.stats_title),
         if (now > 0) stringResource(R.string.stats_subtitle_now, Format.speed(now)) else null,
         onBack = { vm.back() },
     ) {
-        item(key = "chart") { SpeedChart(samples) }
+        item(key = "session") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (pickedSession != null && live != null) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { picked = null }.padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.stats_back_live), color = g.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (shown == null) {
+                    GCard(Modifier.fillMaxWidth()) { Text(stringResource(R.string.stats_session_empty), color = g.muted, fontSize = 14.sp, modifier = Modifier.padding(16.dp)) }
+                } else {
+                    val isLive = shown === live
+                    val title = stringResource(
+                        when {
+                            isLive -> R.string.stats_session_live
+                            shown === past.firstOrNull() && pickedSession == null -> R.string.stats_session_last
+                            else -> R.string.stats_session_past
+                        }
+                    )
+                    SessionHero(shown, isLive, now, title)
+                }
+            }
+        }
+        if (past.isNotEmpty()) {
+            item(key = "sessions-label") { SectionLabel(stringResource(R.string.stats_sessions), Modifier.padding(start = 4.dp)) }
+            item(key = "sessions") {
+                SessionCards(past, selectedId = (pickedSession ?: if (live == null) past.firstOrNull() else null)?.id) { id -> picked = if (picked == id) null else id }
+            }
+        }
+        item(key = "history") { HistoryCard(rows, today) }
         item(key = "totals-label") { SectionLabel(stringResource(R.string.stats_totals), Modifier.padding(start = 4.dp)) }
         item(key = "totals") {
             val ranges = StatsRange.entries
@@ -140,59 +180,6 @@ private fun TopHosts(rows: List<DayStat>, period: StatsRange, today: LocalDate) 
                     }
                 }
             }
-        }
-    }
-}
-
-/** Live speed of the last 5 minutes: smooth amber area line on a navy-to-black card (same in both themes). */
-@Composable
-fun SpeedChart(samples: List<Long>, modifier: Modifier = Modifier) {
-    val now = samples.lastOrNull() ?: 0L
-    val ceiling = remember(samples) { ChartMath.niceCeiling(samples.maxOrNull() ?: 0L) }
-    Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(CardRadius))
-            .background(Brush.verticalGradient(listOf(ChartNavyTop, ChartNavy))).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.stats_live).uppercase(), color = Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.06.sp)
-                val (v, u) = Format.sizeParts(now)
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(v, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(" $u/s", color = Color(0xFFC8CEE6), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp))
-                }
-            }
-            Text(Format.speed(ceiling), color = Color(0xFFC8CEE6), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Canvas(Modifier.fillMaxWidth().height(150.dp)) {
-            val w = size.width
-            val h = size.height
-            val grid = Color.White.copy(alpha = 0.10f)
-            for (i in 0..3) drawLine(grid, Offset(0f, h * i / 3f), Offset(w, h * i / 3f), strokeWidth = 1.dp.toPx())
-            val pts = ChartMath.points(samples, 300, ceiling).map { (x, y) -> Offset(x * w, h - y * (h - 4.dp.toPx()) - 2.dp.toPx()) }
-            if (pts.size >= 2) {
-                // Smooth line: horizontal tangents at every sample, so the curve never overshoots the data.
-                val line = Path().apply {
-                    moveTo(pts[0].x, pts[0].y)
-                    for (i in 1 until pts.size) {
-                        val mid = (pts[i - 1].x + pts[i].x) / 2f
-                        cubicTo(mid, pts[i - 1].y, mid, pts[i].y, pts[i].x, pts[i].y)
-                    }
-                }
-                val area = Path().apply {
-                    addPath(line)
-                    lineTo(pts.last().x, h); lineTo(pts.first().x, h); close()
-                }
-                drawPath(area, Brush.verticalGradient(listOf(Amber.copy(alpha = 0.50f), Amber.copy(alpha = 0.02f)), startY = 0f, endY = h))
-                drawPath(line, Amber, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            } else if (pts.size == 1) {
-                drawCircle(Amber, 3.dp.toPx(), pts[0])
-            }
-        }
-        Row {
-            Text(stringResource(R.string.stats_5min), color = Color(0xFFC8CEE6), fontSize = 12.sp, modifier = Modifier.weight(1f))
-            Text(stringResource(R.string.stats_now), color = Color(0xFFC8CEE6), fontSize = 12.sp)
         }
     }
 }

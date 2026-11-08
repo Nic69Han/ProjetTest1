@@ -364,9 +364,7 @@
     <string name="stats_title">Statistiques</string>
     <string name="stats_open">Statistiques</string>
     <string name="stats_subtitle_now">%1$s en ce moment</string>
-    <string name="stats_live">5 dernières minutes</string>
     <string name="stats_now">maintenant</string>
-    <string name="stats_5min">−5 min</string>
     <string name="stats_today">Aujourd\'hui</string>
     <string name="stats_7d">7 jours</string>
     <string name="stats_30d">30 jours</string>
@@ -378,6 +376,34 @@
     <string name="stats_avg_note">pendant les téléchargements, sur la période choisie</string>
     <string name="stats_period">Période</string>
     <string name="stats_totals">Totaux</string>
+    <string name="stats_session_live">Session en cours</string>
+    <string name="stats_session_last">Dernière session</string>
+    <string name="stats_session_past">Session</string>
+    <string name="stats_session_summary">%1$s → %2$s · %3$s · moy. %4$s · pic %5$s · %6$s</string>
+    <string name="stats_session_empty">Aucune session pour l\'instant. Lancez un téléchargement et sa courbe de vitesse apparaîtra ici.</string>
+    <string name="stats_back_live">Retour à la session en cours</string>
+    <string name="stats_sessions">Sessions passées</string>
+    <string name="stats_session_desc">Session de %1$s à %2$s, moyenne %3$s, pic %4$s. %5$s, %6$s.</string>
+    <string name="stats_session_desc_live">Session en cours depuis %1$s, maintenant %2$s, pic %3$s. %4$s, %5$s.</string>
+    <string name="stats_card_desc">Session du %1$s, %2$s, %3$s</string>
+    <string name="stats_marker_hint">Touchez un point ou une bande grisée pour les détails.</string>
+    <string name="stats_pause_wifi">Wi-Fi perdu</string>
+    <string name="stats_pause_scheduler">Pause du planificateur</string>
+    <string name="stats_pause_manual">Mis en pause par vous</string>
+    <string name="stats_pause_fmt">En pause : %1$s · %2$s</string>
+    <string name="stats_legend_file">Fichier terminé</string>
+    <string name="stats_legend_pause">Pause</string>
+    <string name="stats_limit_fmt">Limite %1$s</string>
+    <string name="stats_history">Historique</string>
+    <string name="stats_hist_total">%1$s sur %2$d jours</string>
+    <string name="stats_hist_best">Meilleur jour : %1$s · %2$s</string>
+    <string name="stats_hist_desc">Volume téléchargé par jour sur les %1$d derniers jours. Total %2$s. %3$s</string>
+    <string name="stats_hist_best_desc">Meilleur jour %1$s avec %2$s.</string>
+    <string name="stats_hist_none_desc">Rien n\'a été téléchargé.</string>
+    <plurals name="stats_pauses_count">
+        <item quantity="one">%d pause</item>
+        <item quantity="other">%d pauses</item>
+    </plurals>
     <string name="stats_since_note">Les statistiques démarrent à l\'installation de cette version.</string>
 
     <!-- Backup -->

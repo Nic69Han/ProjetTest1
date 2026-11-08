@@ -3,36 +3,6 @@ package app.grappin.stats
 import app.grappin.rules.LinkText
 import java.time.LocalDate
 
-/**
- * Fixed-size ring buffer of the last [capacity] speed samples (bytes per second), oldest first when read.
- * Not thread-safe: the recorder guards it with a lock.
- */
-class SpeedRing(val capacity: Int = 300) {
-    init { require(capacity > 0) }
-    private val data = LongArray(capacity)
-    private var next = 0
-    var size = 0
-        private set
-
-    fun add(value: Long) {
-        data[next] = value.coerceAtLeast(0)
-        next = (next + 1) % capacity
-        if (size < capacity) size++
-    }
-
-    /** The samples, oldest first. */
-    fun toList(): List<Long> {
-        val out = ArrayList<Long>(size)
-        val start = if (size < capacity) 0 else next
-        for (i in 0 until size) out += data[(start + i) % capacity]
-        return out
-    }
-
-    fun max(): Long = toList().maxOrNull() ?: 0L
-
-    fun clear() { next = 0; size = 0 }
-}
-
 /** One row of the daily statistics: [host] is "" for the per-day row that only carries [activeSeconds]. */
 data class DayStat(
     val day: String,
@@ -80,7 +50,7 @@ object StatsAggregator {
             .take(limit)
 }
 
-/** Geometry of the live chart, kept free of Compose so it can be tested. */
+/** Axis maths shared by the charts, kept free of Compose so it can be tested. */
 object ChartMath {
     /** Smallest "round" value (1, 2, 5 x 10^n of a binary unit) that is at least [maxValue]; at least 1 KB/s. */
     fun niceCeiling(maxValue: Long): Long {
@@ -90,16 +60,5 @@ object ChartMath {
         val m = maxValue / unit
         val steps = doubleArrayOf(1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 1024.0)
         return (steps.first { it >= m } * unit).toLong()
-    }
-
-    /**
-     * Points (x, y) in 0..1 of [samples] drawn right-aligned in a window of [capacity] slots: the newest sample is at
-     * x = 1. y = 0 is the bottom. Empty input gives no points.
-     */
-    fun points(samples: List<Long>, capacity: Int, ceiling: Long): List<Pair<Float, Float>> {
-        if (samples.isEmpty() || capacity < 2) return emptyList()
-        val c = ceiling.coerceAtLeast(1).toFloat()
-        val offset = capacity - samples.size
-        return samples.mapIndexed { i, v -> ((offset + i).toFloat() / (capacity - 1)) to (v / c).coerceIn(0f, 1f) }
     }
 }

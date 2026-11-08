@@ -362,7 +362,7 @@ fun SwipeActionsRow(actions: List<SwipeAction>, modifier: Modifier = Modifier, r
 // ------------------------------------------------------------------ segmented control
 
 @Composable
-fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, minHeight: Dp = 40.dp) {
     val g = grappin
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(g.surface2).padding(4.dp),
@@ -371,7 +371,7 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
         options.forEachIndexed { i, label ->
             val sel = i == selected
             Box(
-                Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(9.dp))
+                Modifier.weight(1f).heightIn(min = minHeight).clip(RoundedCornerShape(9.dp))
                     .background(if (sel) (if (g.dark) g.card else Color.White) else Color.Transparent)
                     .selectable(selected = sel, role = Role.RadioButton, onClick = { onSelect(i) }),
                 contentAlignment = Alignment.Center,
