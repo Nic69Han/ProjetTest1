@@ -53,6 +53,7 @@ import java.time.LocalDate
 @Composable
 fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, scroll: ScrollState) {
     val s by vm.settings.collectAsStateWithLifecycle()
+    val pp by vm.playerPrefs.collectAsStateWithLifecycle()
     val yt by vm.ytdlpState.collectAsStateWithLifecycle()
     val stats by vm.dayStats.collectAsStateWithLifecycle()
     val res = androidx.compose.ui.platform.LocalContext.current.resources
@@ -90,6 +91,7 @@ fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, sc
         SettingsGroup(header = stringResource(R.string.st_group_media)) {
             row(nav(SettingsPage.FORMAT, SettingsSummaries.format(s)))
             row(nav(SettingsPage.MEDIA_EXTRAS, SettingsSummaries.mediaExtras(s)))
+            row(nav(SettingsPage.PLAYER, SettingsSummaries.player(pp)))
         }
         SettingsGroup(header = stringResource(R.string.st_group_data)) {
             row(nav(SettingsPage.STATS, statsSummary))

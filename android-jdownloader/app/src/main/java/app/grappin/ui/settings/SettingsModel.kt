@@ -14,6 +14,7 @@ enum class SettingsPage(val titleRes: Int) {
     SITE_MODULES(R.string.settings_site_modules),
     FORMAT(R.string.st_format_title),
     MEDIA_EXTRAS(R.string.st_extras_title),
+    PLAYER(R.string.tab_player),
     STATS(R.string.stats_title),
     BACKUP(R.string.settings_backup),
     ABOUT(R.string.settings_about),
@@ -52,6 +53,13 @@ object SettingId {
     const val SUBTITLES = "extras.subtitles"
     const val SUB_LANGS = "extras.subLangs"
     const val SPONSORBLOCK = "extras.sponsorBlock"
+    const val PLAYER_CONTINUOUS = "player.continuous"
+    const val PLAYER_BG_AUDIO = "player.backgroundAudio"
+    const val PLAYER_RESUME = "player.resume"
+    const val PLAYER_SPEED = "player.defaultSpeed"
+    const val PLAYER_EQ = "player.equalizer"
+    const val PLAYER_PIP = "player.pip"
+    const val PLAYER_SEEK = "player.seekStep"
     const val SUPPORT_VERSION = "support.version"
     const val SUPPORT_AUTO = "support.autoUpdate"
     const val SUPPORT_CHANNEL = "support.channel"

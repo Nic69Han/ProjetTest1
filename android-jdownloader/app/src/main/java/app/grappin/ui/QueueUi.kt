@@ -1,0 +1,213 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package app.grappin.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.grappin.R
+import coil.compose.AsyncImage
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
+
+@Composable
+private fun ScreenTopBar(title: String, onBack: () -> Unit, backLabel: String, actions: @Composable () -> Unit = {}) {
+    val g = grappin
+    Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        PlayerIconButton(Icons.AutoMirrored.Filled.ArrowBack, backLabel, onBack, tint = g.ink)
+        Text(title, color = g.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp))
+        actions()
+    }
+}
+
+/** A reorderable, swipe-to-remove row shared by the queue and the playlist screens. */
+@Composable
+private fun EditableRow(
+    title: String, subtitle: String, thumb: String?, video: Boolean, current: Boolean, removeLabel: String,
+    onRemove: () -> Unit, onClick: () -> Unit, handle: Modifier, dragging: Boolean, dimmed: Boolean = false,
+) {
+    val g = grappin
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v -> if (v != SwipeToDismissBoxValue.Settled) { onRemove(); true } else false })
+    SwipeToDismissBox(
+        state,
+        backgroundContent = {
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(g.error), contentAlignment = Alignment.CenterEnd) {
+                Icon(Icons.Filled.Delete, removeLabel, Modifier.padding(end = 20.dp), tint = androidx.compose.ui.graphics.Color.White)
+            }
+        },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (dragging) g.surface2 else g.card)
+                .clickable(role = Role.Button, onClick = onClick).padding(start = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(g.surface2), contentAlignment = Alignment.Center) {
+                if (thumb != null) AsyncImage(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else Icon(if (video) Icons.Filled.Movie else Icons.Filled.MusicNote, null, tint = g.muted)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text(title, color = if (current) g.accent else if (dimmed) g.muted else g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotBlank()) Text(subtitle, color = if (current) g.amber else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(handle.size(48.dp), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.DragHandle, stringResource(R.string.pl_drag), tint = g.muted)
+            }
+        }
+    }
+}
+
+/** The play queue: tap to jump, drag the handle to reorder, swipe to remove, clear everything but the playing item. */
+@Composable
+fun QueueScreen(vm: MainViewModel) {
+    val g = grappin
+    val haptic = rememberHaptic()
+    val queue by vm.playerQueue.collectAsStateWithLifecycle()
+    val st by vm.playerState.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    val reorder = rememberReorderableLazyListState(listState) { from, to ->
+        vm.moveQueueItem(from.index, to.index); haptic(HapticFeedbackType.TextHandleMove)
+    }
+    BackHandler { vm.closeQueue() }
+    Column(Modifier.fillMaxSize().background(g.ground)) {
+        ScreenTopBar(stringResource(R.string.queue_title), { vm.closeQueue() }, stringResource(R.string.queue_close)) {
+            TextButton({ vm.clearQueue() }, enabled = queue.size > 1) { Text(stringResource(R.string.queue_clear), fontWeight = FontWeight.Bold) }
+        }
+        if (queue.isEmpty()) Text(stringResource(R.string.queue_empty), color = g.muted, modifier = Modifier.padding(24.dp))
+        LazyColumn(
+            state = listState, modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(queue, key = { _, e -> "q-${e.id}" }) { idx, e ->
+                ReorderableItem(reorder, key = "q-${e.id}") { dragging ->
+                    EditableRow(
+                        e.title, if (idx == st.index) stringResource(R.string.queue_now) else e.subtitle, e.thumbnailUrl, e.isVideo, idx == st.index,
+                        stringResource(R.string.queue_remove), onRemove = { vm.removeQueueItem(idx) }, onClick = { vm.jumpToQueueItem(idx) },
+                        handle = Modifier.draggableHandle(onDragStarted = { haptic(HapticFeedbackType.LongPress) }), dragging = dragging,
+                        dimmed = idx < st.index,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A playlist: play, shuffle, rename, delete; drag to reorder, swipe to remove. */
+@Composable
+fun PlaylistScreen(vm: MainViewModel, id: Long) {
+    val g = grappin
+    val haptic = rememberHaptic()
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val st by vm.playerState.collectAsStateWithLifecycle()
+    val p = playlists.firstOrNull { it.id == id }
+    var rename by remember { mutableStateOf(false) }
+    var delete by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val reorder = rememberReorderableLazyListState(listState) { from, to ->
+        vm.movePlaylistItem(id, from.index, to.index); haptic(HapticFeedbackType.TextHandleMove)
+    }
+    BackHandler { vm.back() }
+    if (p == null) return
+    Column(Modifier.fillMaxSize().background(g.ground)) {
+        ScreenTopBar(p.name, { vm.back() }, stringResource(R.string.pl_back)) {
+            PlayerIconButton(Icons.Filled.Edit, stringResource(R.string.pl_rename), { rename = true }, tint = g.ink)
+            PlayerIconButton(Icons.Filled.Delete, stringResource(R.string.pl_delete), { delete = true }, tint = g.error)
+        }
+        val count = p.items.count { it != null && it.available }
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(pluralStringResource(R.plurals.lib_items, count, count), color = g.muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            PlaylistButton(Icons.Filled.PlayArrow, stringResource(R.string.menu_play), count > 0) { vm.playItems(p.items, shuffle = false) }
+            PlaylistButton(Icons.Filled.Shuffle, stringResource(R.string.lib_shuffle_all), count > 0) { vm.playItems(p.items, shuffle = true) }
+        }
+        if (p.items.isEmpty()) Text(stringResource(R.string.pl_empty_detail), color = g.muted, modifier = Modifier.padding(24.dp))
+        LazyColumn(
+            state = listState, modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(p.items, key = { i, _ -> "pi-${p.locations[i]}" }) { idx, item ->
+                ReorderableItem(reorder, key = "pi-${p.locations[idx]}") { dragging ->
+                    EditableRow(
+                        item?.title ?: p.locations[idx].substringAfterLast('/'),
+                        if (item == null || !item.available) stringResource(R.string.lib_unavailable) else item.packageName,
+                        item?.thumbnailUrl, item?.kind == app.grappin.player.MediaKind.VIDEO, item != null && item.id == st.mediaId,
+                        stringResource(R.string.pl_remove), onRemove = { vm.removeFromPlaylist(id, idx) },
+                        onClick = { if (item != null && item.available) vm.playItems(p.items, startId = item.id) },
+                        handle = Modifier.draggableHandle(onDragStarted = { haptic(HapticFeedbackType.LongPress) }), dragging = dragging,
+                        dimmed = item == null || !item.available,
+                    )
+                }
+            }
+        }
+    }
+    if (rename) NameDialog(stringResource(R.string.pl_rename), p.name, stringResource(R.string.rule_save), { rename = false }) { vm.renamePlaylist(id, it); rename = false }
+    if (delete) AlertDialog(
+        onDismissRequest = { delete = false },
+        title = { Text(stringResource(R.string.pl_delete)) },
+        text = { Text(stringResource(R.string.pl_delete_confirm, p.name)) },
+        confirmButton = { TextButton({ delete = false; vm.deletePlaylist(id); vm.back() }) { Text(stringResource(R.string.action_delete), color = g.error) } },
+        dismissButton = { TextButton({ delete = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun PlaylistButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val g = grappin
+    Row(
+        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(if (enabled) g.surface2 else g.surface2.copy(alpha = 0.5f))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, null, Modifier.size(18.dp), tint = g.ink)
+        Text(label, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}

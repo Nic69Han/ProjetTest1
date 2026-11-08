@@ -16,6 +16,8 @@ import android.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.data.ThemeMode
 import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.core.content.ContextCompat
 import app.grappin.ui.GrappinTheme
 import app.grappin.ui.MainScreen
@@ -34,6 +36,12 @@ class MainActivity : ComponentActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
 
+        // Keep the picture-in-picture parameters (aspect ratio, actions, auto-enter) in step with the player.
+        lifecycleScope.launch {
+            kotlinx.coroutines.flow.combine(vm.playerState, vm.playerPrefs) { s, p -> s to p }.collect {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) pipParams()?.let { p -> runCatching { setPictureInPictureParams(p) } }
+            }
+        }
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
@@ -62,7 +70,74 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         app.grappin.engine.AppForeground.set(false)
+        // "Keep playing audio in background" off: a video pauses (not when it lives on in the picture-in-picture window).
+        if (!isInPictureInPictureMode) vm.onAppBackground()
         super.onStop()
+    }
+
+    // ---- picture-in-picture
+    private val pipReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            when (intent?.action) {
+                PIP_PLAY_PAUSE -> vm.playerToggle()
+                PIP_NEXT -> vm.playerNext()
+                PIP_PREVIOUS -> vm.playerPrevious()
+            }
+        }
+    }
+    private var pipReceiverOn = false
+
+    private fun pipAction(icon: Int, title: String, action: String, code: Int): android.app.RemoteAction {
+        val pi = android.app.PendingIntent.getBroadcast(this, code, Intent(action).setPackage(packageName), android.app.PendingIntent.FLAG_IMMUTABLE)
+        return android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this, icon), title, title, pi)
+    }
+
+    private fun pipParams(): android.app.PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        val st = vm.playerState.value
+        val b = android.app.PictureInPictureParams.Builder()
+        val aspect = (if (st.videoAspect > 0f) st.videoAspect else 16f / 9f).coerceIn(0.43f, 2.3f)
+        b.setAspectRatio(android.util.Rational((aspect * 1000).toInt(), 1000))
+        b.setActions(
+            listOf(
+                pipAction(android.R.drawable.ic_media_previous, getString(R.string.player_previous), PIP_PREVIOUS, 1),
+                pipAction(if (st.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, getString(if (st.isPlaying) R.string.player_pause else R.string.player_play), PIP_PLAY_PAUSE, 2),
+                pipAction(android.R.drawable.ic_media_next, getString(R.string.player_next), PIP_NEXT, 3),
+            ),
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(vm.playerPrefs.value.pip && st.isVideo && st.isPlaying)
+        return b.build()
+    }
+
+    /** Enters picture-in-picture now (the button in the player). */
+    fun enterPip() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vm.playerState.value.isVideo) pipParams()?.let { runCatching { enterPictureInPictureMode(it) } }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Before Android 12 there is no auto-enter: do it when the user leaves while a video is playing.
+        val st = vm.playerState.value
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O until Build.VERSION_CODES.S && vm.playerPrefs.value.pip && st.isVideo && st.isPlaying) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        vm.inPip.value = isInPictureInPictureMode
+        if (isInPictureInPictureMode && !pipReceiverOn) {
+            val f = android.content.IntentFilter().apply { addAction(PIP_PLAY_PAUSE); addAction(PIP_NEXT); addAction(PIP_PREVIOUS) }
+            ContextCompat.registerReceiver(this, pipReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
+            pipReceiverOn = true
+        } else if (!isInPictureInPictureMode && pipReceiverOn) {
+            runCatching { unregisterReceiver(pipReceiver) }
+            pipReceiverOn = false
+        }
+    }
+
+    private companion object {
+        const val PIP_PLAY_PAUSE = "app.grappin.pip.PLAY_PAUSE"
+        const val PIP_NEXT = "app.grappin.pip.NEXT"
+        const val PIP_PREVIOUS = "app.grappin.pip.PREVIOUS"
     }
 
     override fun onNewIntent(intent: Intent) {

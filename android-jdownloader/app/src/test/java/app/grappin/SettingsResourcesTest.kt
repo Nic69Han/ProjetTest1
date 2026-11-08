@@ -20,7 +20,12 @@ class SettingsResourcesTest {
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(resFile(dir))
         val out = linkedMapOf<String, String>()
         val strings = doc.getElementsByTagName("string")
-        for (i in 0 until strings.length) out[strings.item(i).attributes.getNamedItem("name").nodeValue] = strings.item(i).textContent
+        for (i in 0 until strings.length) {
+            val a = strings.item(i).attributes
+            // Product terms kept identical in every language (translatable="false") are only in the default file.
+            if (a.getNamedItem("translatable")?.nodeValue == "false") continue
+            out[a.getNamedItem("name").nodeValue] = strings.item(i).textContent
+        }
         val plurals = doc.getElementsByTagName("plurals")
         for (i in 0 until plurals.length) out["plurals:" + plurals.item(i).attributes.getNamedItem("name").nodeValue] = plurals.item(i).textContent
         return out
@@ -53,5 +58,11 @@ class SettingsResourcesTest {
 
     @Test fun everyGlyphPathParses() {
         for (g in Glyphs.all) for (d in g.strokes + g.fills) assertTrue("empty path $d", PathParser().parsePathString(d).toNodes().isNotEmpty())
+    }
+
+    @Test fun playerTabLabelIsTheSameInEveryLanguage() {
+        val text = resFile("values").readText()
+        assertTrue(text.contains("""<string name="tab_player" translatable="false">Player</string>"""))
+        assertTrue(!resFile("values-fr").readText().contains("tab_player"))
     }
 }

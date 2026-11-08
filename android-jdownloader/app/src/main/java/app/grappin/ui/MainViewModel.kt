@@ -156,6 +156,7 @@ sealed interface Screen {
     data object Rules : Screen
     data object Stats : Screen
     data class RuleEditor(val id: String?) : Screen
+    data class Playlist(val id: Long) : Screen
 }
 
 /** Format choice of the add-links sheet. */
@@ -184,6 +185,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val playerPrefs: StateFlow<PlayerPrefs> = c.playerPrefs.flow
     /** True while the activity is in picture-in-picture mode (the app chrome is hidden). */
     val inPip = MutableStateFlow(false)
+    /** The queue screen is open (from the full player or the mini-player). */
+    val queueOpen = MutableStateFlow(false)
+    fun openQueue() { queueOpen.value = true }
+    fun closeQueue() { queueOpen.value = false }
     private val _playerExpanded = MutableStateFlow(false)
     val playerExpanded: StateFlow<Boolean> = _playerExpanded.asStateFlow()
     val ytdlpUpdate = c.ytdlp.update

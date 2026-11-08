@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -70,9 +71,16 @@ fun MainScreen(vm: MainViewModel) {
     // The mini-player sits above the navigation bar; scrolling screens leave room for it.
     val player by vm.playerState.collectAsStateWithLifecycle()
     val expanded by vm.playerExpanded.collectAsStateWithLifecycle()
+    val pip by vm.inPip.collectAsStateWithLifecycle()
+    // Picture-in-picture: the video alone, no app chrome.
+    if (pip && player.loaded && player.isVideo) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) { VideoSurface(vm, Modifier.fillMaxSize()) }
+        return
+    }
     val miniVisible = player.loaded && !expanded
     val miniExtra by animateDpAsState(if (miniVisible) MiniPlayerHeight + 8.dp else 0.dp, label = "miniInset")
     val entries = listOf(
+        NavEntry(stringResource(R.string.tab_player), Icons.Filled.Headphones),
         NavEntry(stringResource(R.string.tab_grabber), Icons.Filled.Link),
         NavEntry(stringResource(R.string.tab_downloads), Icons.Filled.CloudDownload, active),
         NavEntry(stringResource(R.string.tab_settings), Icons.Filled.Settings),
@@ -83,7 +91,7 @@ fun MainScreen(vm: MainViewModel) {
             Box(Modifier.fillMaxSize().haze(hazeState)) {
                 Crossfade(tab, label = "tab") { t ->
                     when (t) {
-                        Tab.PLAYER -> Box(Modifier.fillMaxSize())
+                        Tab.PLAYER -> PlayerScreen(vm, Modifier.fillMaxSize())
                         Tab.GRABBER -> GrabberScreen(vm, Modifier.fillMaxSize())
                         Tab.DOWNLOADS -> DownloadsScreen(vm, Modifier.fillMaxSize())
                         Tab.SETTINGS -> SettingsScreen(vm, Modifier.fillMaxSize())
@@ -94,8 +102,8 @@ fun MainScreen(vm: MainViewModel) {
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + miniExtra + 4.dp))
         FloatingNavBar(
             entries = entries,
-            selected = when (tab) { Tab.PLAYER -> 0; Tab.GRABBER -> 0; Tab.DOWNLOADS -> 1; Tab.SETTINGS -> 2 },
-            onSelect = { vm.selectTab(listOf(Tab.GRABBER, Tab.DOWNLOADS, Tab.SETTINGS)[it]) },
+            selected = when (tab) { Tab.PLAYER -> 0; Tab.GRABBER -> 1; Tab.DOWNLOADS -> 2; Tab.SETTINGS -> 3 },
+            onSelect = { vm.selectTab(listOf(Tab.PLAYER, Tab.GRABBER, Tab.DOWNLOADS, Tab.SETTINGS)[it]) },
             hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -111,6 +119,7 @@ fun MainScreen(vm: MainViewModel) {
                     Screen.Rules -> AutoRulesScreen(vm)
                     Screen.Stats -> StatsScreen(vm)
                     is Screen.RuleEditor -> AutoRuleEditorScreen(vm, top.id)
+                    is Screen.Playlist -> PlaylistScreen(vm, top.id)
                 }
             }
         }
@@ -119,6 +128,9 @@ fun MainScreen(vm: MainViewModel) {
             expanded && player.loaded, Modifier.fillMaxSize(),
             enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
         ) { FullPlayer(vm, onCollapse = { vm.collapsePlayer() }) }
+        // The queue lies above everything, the full player included.
+        val queueOpen by vm.queueOpen.collectAsStateWithLifecycle()
+        if (queueOpen && player.loaded) QueueScreen(vm)
     }
 
     conflict?.let { req ->

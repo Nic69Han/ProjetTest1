@@ -1,0 +1,77 @@
+package app.grappin.ui.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.grappin.R
+import app.grappin.player.PlaybackSpeeds
+import app.grappin.player.PlayerFormat
+import app.grappin.player.PlayerPrefs
+import app.grappin.player.PlayerPrefsReset
+import app.grappin.ui.EqualizerSheet
+import app.grappin.ui.MainViewModel
+
+/** Settings > Player. */
+@Composable
+fun PlayerPage(vm: MainViewModel, onBack: () -> Unit) {
+    val p by vm.playerPrefs.collectAsStateWithLifecycle()
+    var speedSheet by remember { mutableStateOf(false) }
+    var seekSheet by remember { mutableStateOf(false) }
+    var eqSheet by remember { mutableStateOf(false) }
+    SettingsPageScaffold(stringResource(R.string.tab_player), onBack) {
+        SettingsGroup(header = stringResource(R.string.st_sec_playback)) {
+            row {
+                SwitchRow(
+                    stringResource(R.string.st_continuous), p.continuous, { c -> vm.updatePlayerPrefs { it.copy(continuous = c) } },
+                    sub = stringResource(R.string.st_continuous_sub), id = SettingId.PLAYER_CONTINUOUS,
+                )
+            }
+            row {
+                SwitchRow(
+                    stringResource(R.string.st_resume), p.resume, { c -> vm.updatePlayerPrefs { it.copy(resume = c) } },
+                    sub = stringResource(R.string.st_resume_sub), id = SettingId.PLAYER_RESUME,
+                )
+            }
+            row { ValueRow(stringResource(R.string.st_default_speed), PlayerFormat.speed(p.defaultSpeed), { speedSheet = true }, id = SettingId.PLAYER_SPEED) }
+        }
+        SettingsGroup(header = stringResource(R.string.st_sec_video)) {
+            row {
+                SwitchRow(
+                    stringResource(R.string.st_bg_audio), p.backgroundVideoAudio, { c -> vm.updatePlayerPrefs { it.copy(backgroundVideoAudio = c) } },
+                    sub = stringResource(R.string.st_bg_audio_sub), id = SettingId.PLAYER_BG_AUDIO,
+                )
+            }
+            row {
+                SwitchRow(
+                    stringResource(R.string.st_pip), p.pip, { c -> vm.updatePlayerPrefs { it.copy(pip = c) } },
+                    sub = stringResource(R.string.st_pip_sub), id = SettingId.PLAYER_PIP,
+                )
+            }
+            row { ValueRow(stringResource(R.string.st_seek_step), stringResource(R.string.st_seek_seconds, p.seekSeconds), { seekSheet = true }, id = SettingId.PLAYER_SEEK) }
+        }
+        SettingsGroup(header = stringResource(R.string.st_sec_audio)) {
+            row {
+                ValueRow(
+                    stringResource(R.string.st_equalizer), stringResource(if (p.eq.enabled) R.string.sum_on else R.string.sum_off),
+                    { eqSheet = true }, id = SettingId.PLAYER_EQ,
+                )
+            }
+        }
+        ResetSectionButton({ vm.updatePlayerPrefs(PlayerPrefsReset::page) })
+    }
+    if (speedSheet) ChoiceSheet(
+        stringResource(R.string.st_default_speed),
+        PlaybackSpeeds.all.map { s -> ChoiceOption(PlayerFormat.speed(s), p.defaultSpeed == s) { vm.updatePlayerPrefs { it.copy(defaultSpeed = s) }; speedSheet = false } },
+        onDismiss = { speedSheet = false },
+    )
+    if (seekSheet) ChoiceSheet(
+        stringResource(R.string.st_seek_step),
+        PlayerPrefs.SEEK_CHOICES.map { n -> ChoiceOption(stringResource(R.string.st_seek_seconds, n), p.seekSeconds == n) { vm.updatePlayerPrefs { it.copy(seekSeconds = n) }; seekSheet = false } },
+        onDismiss = { seekSheet = false },
+    )
+    if (eqSheet) EqualizerSheet(vm) { eqSheet = false }
+}

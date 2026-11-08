@@ -77,6 +77,14 @@ object SettingsSearch {
         SettingEntry(SettingId.SUB_LANGS, SettingsPage.MEDIA_EXTRAS, R.string.settings_media_sub_langs, "subtitle languages language codes en fr sous-titres langues"),
         SettingEntry(SettingId.SPONSORBLOCK, SettingsPage.MEDIA_EXTRAS, R.string.st_sponsorblock, "sponsorblock sponsor skip ads segments youtube publicites sauter"),
 
+        SettingEntry(SettingId.PLAYER_CONTINUOUS, SettingsPage.PLAYER, R.string.st_continuous, "continuous playback autoplay next library queue end lecture continue enchainer suivant bibliotheque file attente"),
+        SettingEntry(SettingId.PLAYER_BG_AUDIO, SettingsPage.PLAYER, R.string.st_bg_audio, "background audio video pause screen off arriere plan son video ecran"),
+        SettingEntry(SettingId.PLAYER_RESUME, SettingsPage.PLAYER, R.string.st_resume, "resume position continue where left off reprendre position memoriser"),
+        SettingEntry(SettingId.PLAYER_SPEED, SettingsPage.PLAYER, R.string.st_default_speed, "speed playback rate tempo default vitesse lecture par defaut"),
+        SettingEntry(SettingId.PLAYER_EQ, SettingsPage.PLAYER, R.string.st_equalizer, "equalizer eq bass treble sound audio effects egaliseur basses aigus son"),
+        SettingEntry(SettingId.PLAYER_PIP, SettingsPage.PLAYER, R.string.st_pip, "picture in picture pip floating window mini fenetre flottante video"),
+        SettingEntry(SettingId.PLAYER_SEEK, SettingsPage.PLAYER, R.string.st_seek_step, "double tap skip seek forward back seconds gesture double appui saut avancer reculer secondes"),
+
         SettingEntry("page.stats", SettingsPage.STATS, R.string.stats_title, "statistics stats chart graph volume history top hosts speed statistiques graphique historique vitesse"),
 
         SettingEntry(SettingId.BACKUP_EXPORT, SettingsPage.BACKUP, R.string.backup_export, "backup export save settings file json sauvegarde exporter enregistrer reglages fichier"),

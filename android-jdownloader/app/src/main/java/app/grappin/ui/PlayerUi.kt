@@ -41,6 +41,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -118,7 +127,7 @@ val MiniPlayerHeight = 64.dp
 private const val SKIP_MS = 10_000L
 private val Tnum = TextStyle(fontFeatureSettings = "tnum")
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
@@ -128,7 +137,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 /** Embedded cover art if the file has one, else the download's thumbnail, else a placeholder. */
 @Composable
-private fun Artwork(st: PlayerState, modifier: Modifier, iconSize: Dp) {
+internal fun PlayerArtwork(st: PlayerState, modifier: Modifier, iconSize: Dp) {
     val g = grappin
     val bitmap = remember(st.artworkData) {
         st.artworkData?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
@@ -143,7 +152,7 @@ private fun Artwork(st: PlayerState, modifier: Modifier, iconSize: Dp) {
 }
 
 @Composable
-private fun PlayerIconButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = grappin.ink, enabled: Boolean = true, size: Dp = 48.dp, iconSize: Dp = 26.dp) {
+internal fun PlayerIconButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = grappin.ink, enabled: Boolean = true, size: Dp = 48.dp, iconSize: Dp = 26.dp) {
     Box(
         modifier.size(size).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -195,11 +204,12 @@ private fun SeekBar(vm: MainViewModel, modifier: Modifier = Modifier, onDark: Bo
 @Composable
 private fun TransportRow(vm: MainViewModel, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier) {
     val g = grappin
+    val skipMs = vm.playerPrefs.collectAsStateWithLifecycle().value.seekMs
     val haptic = rememberHaptic()
     val ink = if (onDark) Color.White else g.ink
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         PlayerIconButton(Icons.Filled.SkipPrevious, stringResource(R.string.player_previous), { vm.playerPrevious() }, tint = ink, enabled = st.loaded, size = 56.dp, iconSize = 32.dp)
-        PlayerIconButton(Icons.Filled.Replay10, stringResource(R.string.player_back10), { vm.playerSkip(-SKIP_MS) }, tint = ink, enabled = st.loaded, size = 52.dp, iconSize = 30.dp)
+        PlayerIconButton(Icons.Filled.Replay10, stringResource(R.string.player_back10), { vm.playerSkip(-skipMs) }, tint = ink, enabled = st.loaded, size = 52.dp, iconSize = 30.dp)
         Box(
             Modifier.size(72.dp).clip(CircleShape).background(if (onDark) Color.White else g.accent)
                 .clickable(role = Role.Button, onClickLabel = stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play)) {
@@ -213,7 +223,7 @@ private fun TransportRow(vm: MainViewModel, st: PlayerState, onDark: Boolean = f
                 Modifier.size(38.dp), tint = if (onDark) Color.Black else g.onAccent,
             )
         }
-        PlayerIconButton(Icons.Filled.Forward10, stringResource(R.string.player_fwd10), { vm.playerSkip(SKIP_MS) }, tint = ink, enabled = st.loaded, size = 52.dp, iconSize = 30.dp)
+        PlayerIconButton(Icons.Filled.Forward10, stringResource(R.string.player_fwd10), { vm.playerSkip(skipMs) }, tint = ink, enabled = st.loaded, size = 52.dp, iconSize = 30.dp)
         PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), { vm.playerNext() }, tint = ink, enabled = st.hasNext, size = 56.dp, iconSize = 32.dp)
     }
 }
@@ -258,17 +268,67 @@ private fun OptionsRow(vm: MainViewModel, st: PlayerState, onDark: Boolean = fal
         PlaybackSpeeds.all.map { s -> ChoiceOption(PlayerFormat.speed(s), st.speed == s) { vm.playerSetSpeed(s); speedSheet = false } },
         onDismiss = { speedSheet = false },
     )
-    if (sleepSheet) ChoiceSheet(
+    if (sleepSheet) SleepSheet(vm) { sleepSheet = false }
+}
+
+@Composable
+internal fun SleepSheet(vm: MainViewModel, onDismissed: () -> Unit) {
+    val sleep by vm.playerSleep.collectAsStateWithLifecycle()
+    val g = grappin
+    ChoiceSheet(
         stringResource(R.string.player_sleep),
         buildList {
-            add(ChoiceOption(stringResource(R.string.player_sleep_off), !sleep.active) { vm.playerSetSleep(SleepOption.OFF); sleepSheet = false })
+            add(ChoiceOption(stringResource(R.string.player_sleep_off), !sleep.active) { vm.playerSetSleep(SleepOption.OFF); onDismissed() })
             for (o in listOf(SleepOption.MIN_15, SleepOption.MIN_30, SleepOption.MIN_60))
-                add(ChoiceOption(stringResource(R.string.player_sleep_minutes, o.minutes), false) { vm.playerSetSleep(o); sleepSheet = false })
-            add(ChoiceOption(stringResource(R.string.player_sleep_end), sleep.endOfTrack) { vm.playerSetSleep(SleepOption.END_OF_TRACK); sleepSheet = false })
+                add(ChoiceOption(stringResource(R.string.player_sleep_minutes, o.minutes), false) { vm.playerSetSleep(o); onDismissed() })
+            add(ChoiceOption(stringResource(R.string.player_sleep_end), sleep.endOfTrack) { vm.playerSetSleep(SleepOption.END_OF_TRACK); onDismissed() })
         },
-        onDismiss = { sleepSheet = false },
+        onDismiss = onDismissed,
         extra = if (sleep.deadlineMs != null) ({ SleepLabel(sleep, g.muted, long = true, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }) else null,
     )
+}
+
+
+/** Queue, continuous playback, subtitles, audio track, equalizer and picture-in-picture. */
+@Composable
+private fun ExtrasRow(vm: MainViewModel, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier) {
+    val g = grappin
+    val ctx = LocalContext.current
+    val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
+    val tracks by vm.playerTracks.collectAsStateWithLifecycle()
+    var subSheet by remember { mutableStateOf(false) }
+    var audioSheet by remember { mutableStateOf(false) }
+    var eqSheet by remember { mutableStateOf(false) }
+    val on = if (onDark) g.amber else g.accent
+    val off = if (onDark) Color.White.copy(alpha = 0.8f) else g.muted
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        PlayerIconButton(Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.queue_open), { vm.openQueue() }, tint = off, enabled = st.loaded, iconSize = 24.dp)
+        PlayerIconButton(
+            Icons.Filled.PlaylistPlay, stringResource(R.string.player_continuous) + ": " + stringResource(if (prefs.continuous) R.string.sum_on else R.string.sum_off),
+            { vm.updatePlayerPrefs { it.copy(continuous = !it.continuous) } }, tint = if (prefs.continuous) on else off, iconSize = 24.dp,
+        )
+        if (st.isVideo && tracks.text.isNotEmpty()) PlayerIconButton(Icons.Filled.ClosedCaption, stringResource(R.string.player_subtitles), { subSheet = true }, tint = if (tracks.textEnabled) on else off, iconSize = 24.dp)
+        if (st.isVideo && tracks.audio.size > 1) PlayerIconButton(Icons.Filled.Audiotrack, stringResource(R.string.player_audio_track), { audioSheet = true }, tint = off, iconSize = 24.dp)
+        PlayerIconButton(Icons.Filled.Equalizer, stringResource(R.string.player_equalizer), { eqSheet = true }, tint = if (prefs.eq.enabled) on else off, iconSize = 24.dp)
+        if (st.isVideo && android.os.Build.VERSION.SDK_INT >= 26 && prefs.pip) PlayerIconButton(
+            Icons.Filled.PictureInPictureAlt, stringResource(R.string.player_pip),
+            { ctx.findActivity()?.let { a -> (a as? app.grappin.MainActivity)?.enterPip() } }, tint = off, iconSize = 24.dp,
+        )
+    }
+    if (subSheet) ChoiceSheet(
+        stringResource(R.string.player_subtitles),
+        buildList {
+            add(ChoiceOption(stringResource(R.string.player_subtitles_off), !tracks.textEnabled) { vm.selectSubtitle(null); subSheet = false })
+            tracks.text.forEach { t -> add(ChoiceOption(t.label, tracks.textEnabled && t.selected) { vm.selectSubtitle(t); subSheet = false }) }
+        },
+        onDismiss = { subSheet = false },
+    )
+    if (audioSheet) ChoiceSheet(
+        stringResource(R.string.player_audio_track),
+        tracks.audio.map { t -> ChoiceOption(t.label, t.selected) { vm.selectAudioTrack(t); audioSheet = false } },
+        onDismiss = { audioSheet = false },
+    )
+    if (eqSheet) EqualizerSheet(vm) { eqSheet = false }
 }
 
 /** Remaining time of a running sleep timer, ticking once a second. */
@@ -295,6 +355,7 @@ fun MiniPlayer(vm: MainViewModel, hazeState: HazeState, modifier: Modifier = Mod
     val haptic = rememberHaptic()
     val shape = RoundedCornerShape(24.dp)
     val open = stringResource(R.string.player_open)
+    var menu by remember { mutableStateOf(false) }
     Box(
         modifier
             .padding(horizontal = 20.dp)
@@ -306,7 +367,7 @@ fun MiniPlayer(vm: MainViewModel, hazeState: HazeState, modifier: Modifier = Mod
             .clickable(role = Role.Button, onClickLabel = open) { vm.expandPlayer() },
     ) {
         Row(Modifier.fillMaxSize().padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(st, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), 22.dp)
+            PlayerArtwork(st, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), 22.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(st.title, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -317,6 +378,21 @@ fun MiniPlayer(vm: MainViewModel, hazeState: HazeState, modifier: Modifier = Mod
                 { haptic(HapticFeedbackType.TextHandleMove); vm.playerToggle() },
             )
             PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), { vm.playerNext() }, enabled = st.hasNext)
+            Box {
+                PlayerIconButton(Icons.Filled.MoreVert, stringResource(R.string.player_more), { menu = true })
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.player_shuffle) + if (st.shuffle) " ✓" else "") },
+                        leadingIcon = { Icon(Icons.Filled.Shuffle, null) }, onClick = { menu = false; vm.playerToggleShuffle() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(when (st.repeat) { Repeat.OFF -> R.string.player_repeat_off; Repeat.ALL -> R.string.player_repeat_all; Repeat.ONE -> R.string.player_repeat_one })) },
+                        leadingIcon = { Icon(if (st.repeat == Repeat.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, null) }, onClick = { menu = false; vm.playerCycleRepeat() },
+                    )
+                    DropdownMenuItem(text = { Text(stringResource(R.string.queue_open)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null) }, onClick = { menu = false; vm.openQueue() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.player_stop)) }, leadingIcon = { Icon(Icons.Filled.Close, null) }, onClick = { menu = false; vm.playerStop() })
+                }
+            }
         }
         ProgressLine(vm, Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp))
     }
@@ -326,7 +402,7 @@ fun MiniPlayer(vm: MainViewModel, hazeState: HazeState, modifier: Modifier = Mod
 
 /** The video surface: Media3's PlayerView used only to draw frames; the controls are ours. */
 @Composable
-private fun VideoSurface(vm: MainViewModel, modifier: Modifier = Modifier) {
+internal fun VideoSurface(vm: MainViewModel, modifier: Modifier = Modifier, fill: Boolean = false) {
     val player by vm.playerSurface.collectAsStateWithLifecycle()
     AndroidView(
         factory = { ctx ->
@@ -337,7 +413,7 @@ private fun VideoSurface(vm: MainViewModel, modifier: Modifier = Modifier) {
                 setKeepContentOnPlayerReset(true)
             }
         },
-        update = { it.player = player },
+        update = { it.player = player; it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT },
         onRelease = { it.player = null },
         modifier = modifier,
     )
@@ -352,6 +428,7 @@ fun FullPlayer(vm: MainViewModel, onCollapse: () -> Unit) {
     val haptic = rememberHaptic()
     var fullscreen by remember { mutableStateOf(false) }
     var controls by remember { mutableStateOf(false) }
+    var fill by remember { mutableStateOf(false) }
     val offset = remember { Animatable(0f) }
 
     // Fullscreen = landscape + hidden system bars. Leaving (button, back, rotating to portrait, a non-video item,
@@ -416,8 +493,8 @@ fun FullPlayer(vm: MainViewModel, onCollapse: () -> Unit) {
     ) {
         if (fullscreen && st.isVideo) {
             Box(Modifier.fillMaxSize()) {
-                VideoSurface(vm, Modifier.fillMaxSize())
-                VideoOverlay(vm, st, controls, { controls = !controls }, fullscreen = true, onFullscreen = { fullscreen = false })
+                VideoSurface(vm, Modifier.fillMaxSize(), fill)
+                VideoOverlay(vm, st, controls, { controls = !controls }, fullscreen = true, onFullscreen = { fullscreen = false }, fill = fill, onFill = { fill = it })
             }
         } else {
             Column(
@@ -439,11 +516,11 @@ fun FullPlayer(vm: MainViewModel, onCollapse: () -> Unit) {
                             (if (aspect < 1f) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()).aspectRatio(aspect)
                                 .clip(RoundedCornerShape(20.dp)).background(Color.Black),
                         ) {
-                            VideoSurface(vm, Modifier.fillMaxSize())
-                            VideoOverlay(vm, st, controls, { controls = !controls }, fullscreen = false, onFullscreen = { fullscreen = true })
+                            VideoSurface(vm, Modifier.fillMaxSize(), fill)
+                            VideoOverlay(vm, st, controls, { controls = !controls }, fullscreen = false, onFullscreen = { fullscreen = true }, fill = fill, onFill = { fill = it })
                         }
                     } else {
-                        Artwork(st, Modifier.fillMaxWidth().aspectRatio(1f, matchHeightConstraintsFirst = false).clip(RoundedCornerShape(28.dp)), 96.dp)
+                        PlayerArtwork(st, Modifier.fillMaxWidth().aspectRatio(1f, matchHeightConstraintsFirst = false).clip(RoundedCornerShape(28.dp)), 96.dp)
                     }
                 }
                 Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -452,7 +529,8 @@ fun FullPlayer(vm: MainViewModel, onCollapse: () -> Unit) {
                 }
                 SeekBar(vm, Modifier.padding(top = 8.dp))
                 TransportRow(vm, st, modifier = Modifier.padding(top = 4.dp))
-                OptionsRow(vm, st, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+                OptionsRow(vm, st, modifier = Modifier.padding(top = 4.dp))
+                ExtrasRow(vm, st, modifier = Modifier.padding(bottom = 8.dp))
             }
         }
     }
@@ -462,11 +540,13 @@ fun FullPlayer(vm: MainViewModel, onCollapse: () -> Unit) {
 @Composable
 private fun BoxScope.VideoOverlay(
     vm: MainViewModel, st: PlayerState, visible: Boolean, onToggle: () -> Unit, fullscreen: Boolean, onFullscreen: () -> Unit,
+    fill: Boolean, onFill: (Boolean) -> Unit,
 ) {
     val haptic = rememberHaptic()
-    Box(Modifier.matchParentSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle))
+    val seekMs = vm.playerPrefs.collectAsStateWithLifecycle().value.seekMs
+    VideoGestureLayer(vm, seekMs, fill, onFill, onToggle)
     AnimatedVisibility(visible, Modifier.matchParentSize(), enter = fadeIn(), exit = fadeOut()) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle)) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) {
             if (fullscreen) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -477,6 +557,7 @@ private fun BoxScope.VideoOverlay(
                     TransportRow(vm, st, onDark = true)
                     SeekBar(vm, onDark = true)
                     OptionsRow(vm, st, onDark = true)
+                    ExtrasRow(vm, st, onDark = true)
                 }
             } else {
                 PlayerIconButton(

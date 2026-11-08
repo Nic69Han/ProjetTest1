@@ -27,6 +27,14 @@ private fun res(id: Int, vararg args: Any) = Part.Res(id, args.toList())
 
 /** Live summaries of the Settings home rows, computed from the settings. */
 object SettingsSummaries {
+    /** "Continuous · 1×" / "1×" */
+    fun player(p: app.grappin.player.PlayerPrefs) = Summary(
+        listOfNotNull(
+            if (p.continuous) res(R.string.sum_continuous) else null,
+            Part.Lit(app.grappin.player.PlayerFormat.speed(p.defaultSpeed)),
+        ),
+    )
+
     fun appearance(s: AppSettings) = Summary(res(when (s.themeMode) {
         ThemeMode.SYSTEM -> R.string.theme_system
         ThemeMode.LIGHT -> R.string.theme_light
