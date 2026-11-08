@@ -11,6 +11,7 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
@@ -115,6 +116,72 @@ class Converters {
     @TypeConverter fun toStatus(s: String): DownloadStatus = DownloadStatus.valueOf(s)
     @TypeConverter fun fromKind(k: DownloadKind?): String? = k?.name
     @TypeConverter fun toKind(s: String?): DownloadKind? = s?.let { v -> DownloadKind.entries.firstOrNull { it.name == v } }
+}
+
+/** v6: a user playlist. */
+@Entity(tableName = "playlists")
+data class PlaylistEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** v6: one entry of a playlist, identified by the file location so it survives the download row being cleared. */
+@Entity(tableName = "playlist_items")
+data class PlaylistItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val playlistId: Long,
+    val location: String,
+    val position: Int,
+)
+
+/** v6: last known playback position of a media file (playedAt = 0: never played). */
+@Entity(tableName = "playback_state")
+data class PlaybackStateEntity(
+    @PrimaryKey val location: String,
+    @ColumnInfo(defaultValue = "0") val positionMs: Long = 0,
+    @ColumnInfo(defaultValue = "0") val durationMs: Long = 0,
+    @ColumnInfo(defaultValue = "0") val playedAt: Long = 0,
+)
+
+@Dao
+abstract class PlayerDao {
+    @Query("SELECT * FROM playlists ORDER BY name COLLATE NOCASE ASC, id ASC")
+    abstract fun observePlaylists(): Flow<List<PlaylistEntity>>
+
+    @Query("SELECT * FROM playlist_items ORDER BY playlistId ASC, position ASC")
+    abstract fun observePlaylistItems(): Flow<List<PlaylistItemEntity>>
+
+    @Insert
+    abstract suspend fun insertPlaylist(p: PlaylistEntity): Long
+
+    @Query("UPDATE playlists SET name = :name WHERE id = :id")
+    abstract suspend fun renamePlaylist(id: Long, name: String)
+
+    @Query("DELETE FROM playlists WHERE id = :id")
+    abstract suspend fun deletePlaylistRow(id: Long)
+
+    @Query("DELETE FROM playlist_items WHERE playlistId = :id")
+    abstract suspend fun clearItems(id: Long)
+
+    @Insert
+    abstract suspend fun insertItems(items: List<PlaylistItemEntity>)
+
+    @Transaction
+    open suspend fun deletePlaylist(id: Long) { clearItems(id); deletePlaylistRow(id) }
+
+    /** Rewrites a playlist with [locations] in this order (add, remove and reorder all go through here). */
+    @Transaction
+    open suspend fun replaceItems(id: Long, locations: List<String>) {
+        clearItems(id)
+        insertItems(locations.mapIndexed { i, l -> PlaylistItemEntity(playlistId = id, location = l, position = i) })
+    }
+
+    @Query("SELECT * FROM playback_state")
+    abstract fun observeStates(): Flow<List<PlaybackStateEntity>>
+
+    @Query("INSERT OR REPLACE INTO playback_state (location, positionMs, durationMs, playedAt) VALUES (:location, :positionMs, :durationMs, :playedAt)")
+    abstract suspend fun saveState(location: String, positionMs: Long, durationMs: Long, playedAt: Long)
 }
 
 @Dao
@@ -224,11 +291,12 @@ interface DownloadDao {
     suspend fun moveStatuses(from: List<DownloadStatus>, to: DownloadStatus)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class], version = 5, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class], version = 6, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
     abstract fun statsDao(): StatsDao
+    abstract fun playerDao(): PlayerDao
 }
 
 /** v1 -> v2: per-download extra request headers (nullable, existing rows keep working untouched). */
@@ -284,5 +352,18 @@ val MIGRATION_4_5_SQL: List<String> = listOf(
 val MIGRATION_4_5 = object : Migration(4, 5) {
     override fun migrate(db: SupportSQLiteDatabase) {
         MIGRATION_4_5_SQL.forEach { db.execSQL(it) }
+    }
+}
+
+/** v5 -> v6: playlists, their items and saved playback positions: three new tables, nothing existing is touched. */
+val MIGRATION_5_6_SQL: List<String> = listOf(
+    "CREATE TABLE IF NOT EXISTS playlists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, createdAt INTEGER NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS playlist_items (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, playlistId INTEGER NOT NULL, location TEXT NOT NULL, position INTEGER NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS playback_state (location TEXT NOT NULL, positionMs INTEGER NOT NULL DEFAULT 0, durationMs INTEGER NOT NULL DEFAULT 0, playedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(location))",
+)
+
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_5_6_SQL.forEach { db.execSQL(it) }
     }
 }
