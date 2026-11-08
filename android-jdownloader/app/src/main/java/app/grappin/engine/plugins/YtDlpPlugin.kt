@@ -8,6 +8,7 @@ import app.grappin.engine.media.MediaException
 import app.grappin.engine.media.MediaInfo
 import kotlinx.coroutines.CancellationException
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Media module backed by yt-dlp (youtubedl-android). It lists the media found at a URL (a single video/track or
@@ -29,17 +30,31 @@ class YtDlpPlugin : SitePlugin {
         } catch (e: CancellationException) {
             throw e
         } catch (e: MediaException) {
-            return if (e.kind == MediaErrorKind.UNSUPPORTED_URL) PluginResult.NotHandled
-            else PluginResult.Failed(e.message ?: "media lookup failed")
+            return if (e.kind == MediaErrorKind.UNSUPPORTED_URL || !isKnownMediaHostUrl(url)) PluginResult.NotHandled
+            else PluginResult.Failed(friendlyError(e.message, ctx))
         } catch (e: Exception) {
-            return PluginResult.Failed(e.message ?: e.javaClass.simpleName)
+            // On an ordinary web page the media lookup is only a first try: any failure there just means "no media
+            // here", so the normal page analysis takes over without a failure note.
+            return if (!isKnownMediaHostUrl(url)) PluginResult.NotHandled else PluginResult.Failed(e.message ?: e.javaClass.simpleName)
         }
         return toResult(info, url, ctx)
+    }
+
+    /** Replaces the engine's terse errors ("[generic] id: Unable to download webpage: HTTP Error 404...") with plain words. */
+    private fun friendlyError(message: String?, ctx: PluginContext): String = when (MediaErrorText.classify(message)) {
+        MediaErrorText.Kind.NOT_FOUND -> ctx.strings.get(R.string.media_err_not_found)
+        MediaErrorText.Kind.FORBIDDEN -> ctx.strings.get(R.string.media_err_forbidden)
+        MediaErrorText.Kind.LOGIN -> ctx.strings.get(R.string.media_err_login)
+        MediaErrorText.Kind.OTHER -> MediaErrorText.stripPrefix(message ?: "media lookup failed")
     }
 
     companion object {
         const val ID = "ytdlp"
         private val HOST_SUFFIXES = listOf("youtube.com", "youtu.be", "soundcloud.com")
+
+        /** True when [url] is on a site the media module claims directly (YouTube, SoundCloud); false for other pages. */
+        fun isKnownMediaHostUrl(url: String): Boolean =
+            url.toHttpUrlOrNull()?.host?.let { isKnownMediaHost(it) } ?: false
 
         fun isKnownMediaHost(host: String): Boolean {
             val h = host.lowercase()
@@ -71,4 +86,25 @@ class YtDlpPlugin : SitePlugin {
             return PluginResult.Found(info.title, items, note)
         }
     }
+}
+
+/** Pure helpers turning engine error text into something a user can act on. */
+object MediaErrorText {
+    enum class Kind { NOT_FOUND, FORBIDDEN, LOGIN, OTHER }
+
+    fun classify(message: String?): Kind {
+        val m = message ?: return Kind.OTHER
+        return when {
+            Regex("""HTTP Error 404|\b404:? Not Found""", RegexOption.IGNORE_CASE).containsMatchIn(m) -> Kind.NOT_FOUND
+            Regex("""sign in|log ?in|private|members.only|account""", RegexOption.IGNORE_CASE).containsMatchIn(m) -> Kind.LOGIN
+            Regex("""HTTP Error 403|\b403:? Forbidden""", RegexOption.IGNORE_CASE).containsMatchIn(m) -> Kind.FORBIDDEN
+            else -> Kind.OTHER
+        }
+    }
+
+    /** Drops the "[extractor] id:" prefix and the trailing "(caused by ...)" detail. */
+    fun stripPrefix(message: String): String =
+        message.replace(Regex("""^\s*(ERROR:\s*)?\[[^\]]+]\s*([^:\s]+:\s*)?"""), "")
+            .replace(Regex("""\s*\(caused by .*\)\s*$"""), "")
+            .trim().ifEmpty { message.trim() }
 }
