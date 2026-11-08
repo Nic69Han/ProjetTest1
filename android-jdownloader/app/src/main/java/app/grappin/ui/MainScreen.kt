@@ -38,6 +38,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.R
+import app.grappin.dupes.DupChoice
+import app.grappin.dupes.DupKind
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.runtime.mutableStateOf
 import app.grappin.data.DownloadStatus
 import app.grappin.engine.ConflictChoice
 import app.grappin.ui.settings.SettingsScreen
@@ -133,6 +139,9 @@ fun MainScreen(vm: MainViewModel) {
         if (queueOpen && player.loaded) QueueScreen(vm)
     }
 
+    val dupPrompt by vm.dupPrompt.collectAsStateWithLifecycle()
+    dupPrompt?.let { q -> DuplicateDialog(q, vm) }
+
     conflict?.let { req ->
         AlertDialog(
             onDismissRequest = { vm.answerConflict(ConflictChoice.RENAME) },
@@ -151,4 +160,42 @@ fun MainScreen(vm: MainViewModel) {
             },
         )
     }
+}
+
+/** The "already downloaded" question: what the link duplicates, and the three ways out. */
+@Composable
+private fun DuplicateDialog(q: DupPrompt, vm: MainViewModel) {
+    var applyAll by remember(q) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { vm.answerDuplicate(DupChoice.SKIP, false) },
+        title = { Text(stringResource(R.string.dup_title)) },
+        text = {
+            Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.dup_message, q.fileName))
+                q.matches.take(3).forEach { m ->
+                    val why = stringResource(when (m.kind) { DupKind.SAME_URL -> R.string.dup_reason_url; DupKind.SAME_MEDIA -> R.string.dup_reason_media; DupKind.SAME_FILE -> R.string.dup_reason_file })
+                    val state = stringResource(if (m.completed) R.string.dup_state_done else R.string.dup_state_queue)
+                    Text("• ${m.existingName} — $state ($why)", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                }
+                if (q.matches.size > 3) Text(stringResource(R.string.dup_more, q.matches.size - 3), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                if (q.remaining > 0) {
+                    androidx.compose.foundation.layout.Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(selected = applyAll, role = androidx.compose.ui.semantics.Role.Checkbox, onClick = { applyAll = !applyAll }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.Checkbox(checked = applyAll, onCheckedChange = null)
+                        Text(stringResource(R.string.dup_apply_all, q.remaining), Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = { vm.answerDuplicate(DupChoice.KEEP_BOTH, applyAll) }) { Text(stringResource(R.string.dup_keep)) }
+                if (q.canOverwrite) TextButton(onClick = { vm.answerDuplicate(DupChoice.OVERWRITE, applyAll) }) { Text(stringResource(R.string.dup_overwrite)) }
+                TextButton(onClick = { vm.answerDuplicate(DupChoice.SKIP, applyAll) }) { Text(stringResource(R.string.dup_skip)) }
+            }
+        },
+    )
 }

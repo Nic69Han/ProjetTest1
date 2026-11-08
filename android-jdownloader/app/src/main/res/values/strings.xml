@@ -717,7 +717,33 @@
     <string name="st_sec_audio">Audio</string>
     <string name="sum_continuous">Continuous</string>
 
+    <!-- duplicates -->
     <string name="grabber_full">The Links list is full (%1$d links at most)</string>
+    <string name="dl_note_dup_overwrite_failed">The old file could not be deleted (it was not created by this app): the new file was kept next to it under another name.</string>
+    <string name="dup_badge_done">Already downloaded</string>
+    <string name="dup_badge_queue">Already in queue</string>
+    <string name="dup_title">Already in your downloads</string>
+    <string name="dup_message">“%1$s” looks like something you already have:</string>
+    <string name="dup_reason_url">same link</string>
+    <string name="dup_reason_media">same video or song</string>
+    <string name="dup_reason_file">same name and size</string>
+    <string name="dup_state_done">downloaded</string>
+    <string name="dup_state_queue">in the queue</string>
+    <string name="dup_more">and %1$d more</string>
+    <string name="dup_apply_all">Apply to all (%1$d more)</string>
+    <string name="dup_skip">Skip</string>
+    <string name="dup_keep">Download again (keep both)</string>
+    <string name="dup_overwrite">Overwrite the old one</string>
+    <plurals name="dup_skipped">
+        <item quantity="one">%d duplicate skipped</item>
+        <item quantity="other">%d duplicates skipped</item>
+    </plurals>
+    <string name="st_dup_title">Duplicates</string>
+    <string name="st_dup_ask">Ask</string>
+    <string name="st_dup_skip">Skip</string>
+    <string name="st_dup_keep">Keep both</string>
+    <string name="st_dup_overwrite">Overwrite</string>
+    <string name="st_dup_info">Applies when a link is already in the queue, being downloaded or downloaded (same link, same video or song, or same file name and size in the same folder).\n\nAsk shows a dialog before the download starts.\nSkip does not download it again.\nKeep both downloads it again under another name.\nOverwrite deletes the old file and its entry once the new download has finished; if the app is not allowed to delete the old file, the new one is kept next to it.\n\nIn the Links tab, duplicates are unchecked unless the setting is Keep both or Overwrite.</string>
     <!-- storage -->
     <string name="st_storage_header">Storage</string>
     <string name="st_storage_title">Storage used by Grappin</string>

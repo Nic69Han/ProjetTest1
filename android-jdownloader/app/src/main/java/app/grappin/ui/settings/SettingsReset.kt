@@ -10,7 +10,7 @@ object SettingsReset {
 
     fun downloads(s: AppSettings) = s.copy(
         maxParallel = d.maxParallel, chunks = d.chunks, wifiOnly = d.wifiOnly, speedLimitKb = d.speedLimitKb,
-        existsPolicy = d.existsPolicy, autoStart = d.autoStart,
+        existsPolicy = d.existsPolicy, duplicatePolicy = d.duplicatePolicy, autoStart = d.autoStart,
     )
 
     fun scheduler(s: AppSettings) = s.copy(schedule = ScheduleSettings())

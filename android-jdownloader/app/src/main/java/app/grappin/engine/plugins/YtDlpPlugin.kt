@@ -1,6 +1,7 @@
 package app.grappin.engine.plugins
 
 import app.grappin.R
+import app.grappin.dupes.MediaKeys
 import app.grappin.engine.FileCategory
 import app.grappin.engine.media.MediaErrorKind
 import app.grappin.engine.media.MediaException
@@ -54,14 +55,14 @@ class YtDlpPlugin : SitePlugin {
                 info.entries.map { e ->
                     PluginItem(
                         url = e.url, fileName = e.title, category = cat,
-                        media = PluginMedia(e.title, e.uploader, e.durationSec, e.thumbnail),
+                        media = PluginMedia(e.title, e.uploader, e.durationSec, e.thumbnail, key = MediaKeys.resolve(e.extractor, e.id, e.url)),
                     )
                 }
             } else listOf(
                 PluginItem(
                     url = info.webpageUrl?.takeIf { it.startsWith("http") } ?: url, fileName = info.title,
                     category = cat,
-                    media = PluginMedia(info.title, info.uploader, info.durationSec, info.thumbnail, info.maxHeight),
+                    media = PluginMedia(info.title, info.uploader, info.durationSec, info.thumbnail, info.maxHeight, MediaKeys.resolve(info.extractor, info.id, info.webpageUrl ?: url)),
                 )
             )
             if (items.isEmpty()) return PluginResult.Failed(ctx.strings.get(R.string.ytdlp_empty_playlist))

@@ -419,6 +419,7 @@ private fun GrabRow(item: GrabItem, vm: MainViewModel, packageName: String) {
             }
             Text(sub, color = if (!item.online && !item.resolving && item.downloadable) g.error else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             item.note?.let { Text(it, color = if (g.dark) g.amber else Color(0xFF8A5A00), fontSize = 12.sp, maxLines = 2) }
+            if (item.dup != null) DupBadge(item.dup, Modifier.padding(top = 4.dp))
             if (item.ruleHits.isNotEmpty()) RuleChip(item, packageName, Modifier.padding(top = 4.dp))
         }
         if (!item.resolving && !item.online && item.downloadable) {
@@ -426,6 +427,20 @@ private fun GrabRow(item: GrabItem, vm: MainViewModel, packageName: String) {
         }
         IconButton(onClick = { vm.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete), Modifier.size(20.dp), tint = g.muted) }
     }
+}
+
+/** "Already downloaded" / "Already in queue": the link duplicates a download the app knows about. */
+@Composable
+private fun DupBadge(dup: app.grappin.dupes.DupInfo?, modifier: Modifier = Modifier, onDark: Boolean = false) {
+    val d = dup ?: return
+    val g = grappin
+    val bg = if (onDark) Color(0x33FFB547) else if (g.dark) Color(0xFF3A2A10) else Color(0xFFFFEFD6)
+    val fg = if (onDark) Color(0xFFFFB547) else if (g.dark) g.amber else Color(0xFF8A5A00)
+    Text(
+        stringResource(if (d.hasCompleted) R.string.dup_badge_done else R.string.dup_badge_queue),
+        color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = modifier.clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 8.dp, vertical = 3.dp),
+    )
 }
 
 /** Dark media card: thumbnail, kind label, title, channel · duration and the format pill. */
@@ -452,6 +467,7 @@ private fun MediaCard(item: GrabItem, vm: MainViewModel, packageName: String, mo
                     val meta = listOfNotNull(m.uploader, m.durationSec?.let { Format.duration(it) }, m.maxHeight?.let { "${it}p" }).joinToString(" · ")
                     if (meta.isNotEmpty()) Text(meta, color = Color(0xFFC8CEE6), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     PresetPill(item.preset, { vm.setPreset(item.id, it) })
+                    if (item.dup != null) DupBadge(item.dup, onDark = true)
                     if (item.ruleHits.isNotEmpty()) RuleChip(item, packageName)
                 }
                 Column(horizontalAlignment = Alignment.End) {

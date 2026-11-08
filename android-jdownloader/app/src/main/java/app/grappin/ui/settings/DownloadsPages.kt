@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.R
+import app.grappin.data.DuplicatePolicy
 import app.grappin.data.ExistsPolicy
 import app.grappin.ui.MainViewModel
 import app.grappin.ui.grappin
@@ -57,6 +58,7 @@ fun DownloadsPage(vm: MainViewModel, onBack: () -> Unit) {
     val s by vm.settings.collectAsStateWithLifecycle()
     var speedSheet by remember { mutableStateOf(false) }
     var existsInfo by remember { mutableStateOf(false) }
+    var dupInfo by remember { mutableStateOf(false) }
     SettingsPageScaffold(stringResource(R.string.settings_downloads), onBack) {
         SettingsGroup(header = stringResource(R.string.st_sec_speed)) {
             row {
@@ -94,6 +96,14 @@ fun DownloadsPage(vm: MainViewModel, onBack: () -> Unit) {
                     id = SettingId.EXISTS, onInfo = { existsInfo = true },
                 )
             }
+            row {
+                SegmentedRow(
+                    stringResource(R.string.st_dup_title),
+                    DupOrder.map { stringResource(dupLabel(it)) }, DupOrder.indexOf(s.duplicatePolicy).coerceAtLeast(0),
+                    { i -> vm.updateSettings { it.copy(duplicatePolicy = DupOrder[i]) } },
+                    id = SettingId.DUPLICATES, onInfo = { dupInfo = true },
+                )
+            }
         }
         AdvancedGroup(listOf(SettingId.CHUNKS)) {
             row {
@@ -106,7 +116,17 @@ fun DownloadsPage(vm: MainViewModel, onBack: () -> Unit) {
         ResetSectionButton({ vm.updateSettings(SettingsReset::downloads) })
     }
     if (speedSheet) SpeedLimitSheet(s.speedLimitKb, { kb -> vm.updateSettings { it.copy(speedLimitKb = kb) } }, { speedSheet = false }, stringResource(R.string.st_speed_info))
+    if (dupInfo) InfoSheet(stringResource(R.string.st_dup_title), stringResource(R.string.st_dup_info)) { dupInfo = false }
     if (existsInfo) InfoSheet(stringResource(R.string.settings_exists), stringResource(R.string.st_exists_info)) { existsInfo = false }
+}
+
+private val DupOrder = listOf(DuplicatePolicy.ASK, DuplicatePolicy.SKIP, DuplicatePolicy.KEEP_BOTH, DuplicatePolicy.OVERWRITE)
+
+private fun dupLabel(p: DuplicatePolicy) = when (p) {
+    DuplicatePolicy.ASK -> R.string.st_dup_ask
+    DuplicatePolicy.SKIP -> R.string.st_dup_skip
+    DuplicatePolicy.KEEP_BOTH -> R.string.st_dup_keep
+    DuplicatePolicy.OVERWRITE -> R.string.st_dup_overwrite
 }
 
 private fun existsLabel(p: ExistsPolicy) = when (p) {

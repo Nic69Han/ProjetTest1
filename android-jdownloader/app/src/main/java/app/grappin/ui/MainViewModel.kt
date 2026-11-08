@@ -23,6 +23,19 @@ import app.grappin.data.AppSettings
 import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadKind
 import app.grappin.data.PackageEntity
+import app.grappin.dupes.Candidate
+import app.grappin.dupes.DupAction
+import app.grappin.dupes.DupChoice
+import app.grappin.dupes.DupDecision
+import app.grappin.dupes.DupDecisions
+import app.grappin.dupes.DupDestination
+import app.grappin.dupes.DupInfo
+import app.grappin.dupes.DupKind
+import app.grappin.dupes.DupMatch
+import app.grappin.dupes.DupQuestions
+import app.grappin.dupes.DuplicateFinder
+import app.grappin.dupes.KnownDownload
+import app.grappin.dupes.UrlNormalizer
 import app.grappin.housekeeping.Retention
 import app.grappin.engine.ConflictChoice
 import app.grappin.engine.ConflictRequest
@@ -30,6 +43,7 @@ import app.grappin.util.Priority
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -137,7 +151,14 @@ data class GrabItem(
     val originalName: String? = null,
     /** The rules whose values this item carries (drives the "rule" chip). */
     val ruleHits: List<RuleHit> = emptyList(),
+    /** Set when the link duplicates a download that is pending, running or finished (drives the badge). */
+    val dup: DupInfo? = null,
+    /** True once the duplicate check had its say on this item (it may uncheck the item the first time only). */
+    val dupChecked: Boolean = false,
 )
+
+/** The question shown while a batch with duplicates waits to be started (one duplicate at a time). */
+data class DupPrompt(val fileName: String, val matches: List<DupMatch>, val remaining: Int, val canOverwrite: Boolean)
 
 data class GrabPackage(val id: Long, val name: String, val items: List<GrabItem>, val userNamed: Boolean = false)
 
@@ -266,6 +287,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Number of pages currently being analysed (drives the progress indicator). */
     val analyzing: StateFlow<Int> = _analyzing.asStateFlow()
 
+    private val _dupPrompt = MutableStateFlow<DupPrompt?>(null)
+    /** The duplicate question waiting for the user, if any (shown as a dialog). */
+    val dupPrompt: StateFlow<DupPrompt?> = _dupPrompt.asStateFlow()
+    private var pendingStart: PendingStart? = null
+
+    private class PendingStart(
+        val ready: List<Pair<GrabPackage, GrabItem>>, val targets: List<GrabPackage>, val switchTab: Boolean,
+        val questions: DupQuestions<Long>,
+    )
+
     private var idGen = 0L
     private var pkgCounter = 0
     private val gate = Semaphore(4)
@@ -280,6 +311,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         refreshLibrary()
+        // Flag the links that duplicate a download (badge, unchecked by default) as soon as they are resolved.
+        viewModelScope.launch {
+            combine(_packages, knownDownloads(), c.settings.flow.map { it.duplicatePolicy }.distinctUntilChanged()) { pk, known, pol -> Triple(pk, known, pol) }
+                .conflate()
+                .collect { (pk, known, pol) -> markDuplicates(pk, known, pol) }
+        }
         // A finished download may add a file: look at the disk again.
         viewModelScope.launch { completedDownloads.map { it.size }.distinctUntilChanged().drop(1).collect { refreshLibrary() } }
         // Items that cannot be played (file moved or deleted): tell the user, the player skips to the next one.
@@ -351,9 +388,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Extracts URLs from [text] and adds the new ones as a package. Returns the number of links added. */
     fun addText(text: String, packageName: String?, mediaMode: MediaMode? = null, deepAnalysis: Boolean? = null): Int {
         val urls = UrlExtractor.extract(text)
-        val known = _packages.value.flatMap { p -> p.items.map { it.url } }.toSet()
+        // The same link in another spelling (tracking parameters, trailing slash, another YouTube form) counts as known.
+        val known = _packages.value.flatMap { p -> p.items.map { UrlNormalizer.normalize(it.url) } }.toHashSet()
         val room = Retention.grabberRoom(known.size)
-        val fresh = urls.filter { it !in known }.take(room)
+        val fresh = urls.filter { known.add(UrlNormalizer.normalize(it)) }.take(room)
         if (fresh.isEmpty()) {
             messages.tryEmit(str(if (urls.isEmpty()) R.string.grabber_no_links else if (room == 0) R.string.grabber_full else R.string.grabber_all_known, Retention.GRABBER_MAX_ITEMS))
             return 0
@@ -504,8 +542,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } finally {
             _analyzing.update { it - 1 }
         }
-        val known = _packages.value.flatMap { p -> p.items.map { it.url } }.toSet()
-        val fresh = result?.items?.filter { it.url !in known && it.url != item.url }.orEmpty()
+        val known = _packages.value.flatMap { p -> p.items.map { UrlNormalizer.normalize(it.url) } }.toHashSet()
+        known.add(UrlNormalizer.normalize(item.url))
+        val fresh = result?.items?.filter { known.add(UrlNormalizer.normalize(it.url)) }.orEmpty()
             .take(Retention.grabberRoom(known.size).coerceAtLeast(1))
         if (result == null || fresh.isEmpty()) {
             // Nothing usable: keep the page itself, as before, with a note.
@@ -576,42 +615,130 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Moves the online links of a package (or of every package when [packageId] is null) to the download list. */
     fun start(packageId: Long?, switchTab: Boolean = true, autoOnly: Boolean = false) {
+        if (pendingStart != null) return // a duplicate question is still open
         val globalAuto = c.settings.current.autoStart
         val targets = _packages.value.filter { packageId == null || it.id == packageId }
-        val started = ArrayList<Long>()
-        val entities = targets.flatMap { p ->
-            p.items.filter { isReady(it) && (!autoOnly || (it.autoStart ?: globalAuto)) }.map {
-                started += it.id
-                val ruleValues = { e: DownloadEntity ->
-                    e.copy(priority = it.priority?.rank ?: e.priority, folder = it.folder, archivePassword = it.archivePassword, autoExtract = it.autoExtract)
-                }
-                ruleValues(
-                    if (it.media != null) mediaEntity(p.name, it)
-                    else DownloadEntity(
-                        packageName = p.name, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
-                        totalBytes = it.size, acceptRanges = it.acceptRanges, headers = HeaderCodec.encode(it.headers),
-                        checksum = it.checksum,
-                    )
-                )
+        val ready = targets.flatMap { p ->
+            p.items.filter { isReady(it) && (!autoOnly || (it.autoStart ?: globalAuto)) }.map { p to it }
+        }
+        if (ready.isEmpty()) { messages.tryEmit(str(R.string.grabber_nothing_to_start)); return }
+        val dups = ready.filter { it.second.dup != null }
+        val fixed = DupDecisions.fromPolicy(c.settings.current.duplicatePolicy)
+        if (dups.isEmpty() || fixed != null) {
+            commitStart(ready, targets, switchTab, dups.associate { (_, it) -> it.id to DupDecisions.decide(fixed ?: DupChoice.KEEP_BOTH, it.dup!!) }, !switchTab)
+            return
+        }
+        // "Ask": one question per duplicate, with "apply to all" for the rest of the batch.
+        pendingStart = PendingStart(ready, targets, switchTab, DupQuestions(dups.map { (_, it) -> it.id to it.dup!! }))
+        publishDupPrompt()
+    }
+
+    private fun publishDupPrompt() {
+        val ps = pendingStart
+        val cur = ps?.questions?.current
+        if (ps == null || cur == null) { _dupPrompt.value = null; return }
+        val item = ps.ready.first { it.second.id == cur.first }.second
+        _dupPrompt.value = DupPrompt(item.media?.title ?: item.fileName, cur.second.matches, ps.questions.remaining, cur.second.hasCompleted)
+    }
+
+    /** The user's answer to [dupPrompt]; with [applyToAll] the rest of the batch is answered the same way. */
+    fun answerDuplicate(choice: DupChoice, applyToAll: Boolean) {
+        val ps = pendingStart ?: return
+        ps.questions.answer(choice, applyToAll)
+        if (!ps.questions.finished) { publishDupPrompt(); return }
+        pendingStart = null
+        _dupPrompt.value = null
+        commitStart(ps.ready, ps.targets, ps.switchTab, ps.questions.decisions, !ps.switchTab)
+    }
+
+    /** Inserts the downloads of [ready] (minus the skipped duplicates) and takes them out of the Links tab. */
+    private fun commitStart(
+        ready: List<Pair<GrabPackage, GrabItem>>, targets: List<GrabPackage>, switchTab: Boolean,
+        decisions: Map<Long, DupDecision>, announce: Boolean,
+    ) {
+        val skipped = ready.count { decisions[it.second.id]?.choice == DupChoice.SKIP }
+        val entities = ready.mapNotNull { (p, it) ->
+            val d = decisions[it.id]
+            if (d?.choice == DupChoice.SKIP) return@mapNotNull null
+            val base = if (it.media != null) mediaEntity(p.name, it)
+            else DownloadEntity(
+                packageName = p.name, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
+                totalBytes = it.size, acceptRanges = it.acceptRanges, headers = HeaderCodec.encode(it.headers),
+                checksum = it.checksum,
+            )
+            base.copy(
+                priority = it.priority?.rank ?: base.priority, folder = it.folder, archivePassword = it.archivePassword, autoExtract = it.autoExtract,
+                dupAction = when (d?.choice) { DupChoice.KEEP_BOTH -> DupAction.KEEP; DupChoice.OVERWRITE -> DupAction.REPLACE; else -> null },
+                replacesIds = d?.let { DupDecisions.encodeIds(it.replaceIds) },
+            )
+        }
+        val startedIds = ready.map { it.second.id }.toSet()
+        if (skipped > 0) messages.tryEmit(getApplication<Application>().resources.getQuantityString(R.plurals.dup_skipped, skipped, skipped))
+        if (entities.isNotEmpty()) {
+            viewModelScope.launch {
+                val dao = c.db.downloadDao()
+                val base = dao.maxPosition()
+                val pbase = dao.maxPackagePosition()
+                dao.insertPackages(entities.map { it.packageName }.distinct().mapIndexed { i, n -> PackageEntity(n, position = pbase + 1 + i) })
+                dao.insertAll(entities.mapIndexed { i, e -> e.copy(position = base + 1 + i) })
+                c.engine.kick()
             }
+            haptics.tryEmit(Haptic.START)
+            if (announce) messages.tryEmit(str(R.string.grabber_auto_started, entities.size))
         }
-        if (entities.isEmpty()) { messages.tryEmit(str(R.string.grabber_nothing_to_start)); return }
-        val startedIds = started.toSet()
-        viewModelScope.launch {
-            val dao = c.db.downloadDao()
-            val base = dao.maxPosition()
-            val pbase = dao.maxPackagePosition()
-            dao.insertPackages(entities.map { it.packageName }.distinct().mapIndexed { i, n -> PackageEntity(n, position = pbase + 1 + i) })
-            dao.insertAll(entities.mapIndexed { i, e -> e.copy(position = base + 1 + i) })
-            c.engine.kick()
-        }
-        haptics.tryEmit(Haptic.START)
-        if (!switchTab) messages.tryEmit(str(R.string.grabber_auto_started, entities.size))
         mutate { l ->
             l.map { p -> if (targets.any { it.id == p.id }) p.copy(items = p.items.filter { it.id !in startedIds }) else p }
                 .filter { it.items.isNotEmpty() }
         }
-        if (switchTab) _tab.value = Tab.DOWNLOADS
+        if (switchTab && entities.isNotEmpty()) _tab.value = Tab.DOWNLOADS
+    }
+
+    // ---- duplicates
+
+    /** Every download that could be duplicated, in the shape the finder needs (re-emitted only when something relevant changed). */
+    private fun knownDownloads() = combine(downloads, packageRows) { rows, pk ->
+        val folders = pk.associate { it.name to it.folder }
+        rows.map { d ->
+            KnownDownload(
+                id = d.id, url = d.url, fileName = d.fileName, sizeBytes = if (d.status == DownloadStatus.COMPLETED) d.totalBytes else -1L, // progress must not re-trigger the check
+                status = d.status, dest = DupDestination.dir(d.folder, folders[d.packageName], d.packageName, app.grappin.util.FileNames::sanitize),
+                mediaKey = d.mediaKey, isMedia = d.isMedia, savedUri = d.savedUri,
+            )
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    /** Sets [GrabItem.dup] on resolved links that duplicate a known download; the first time, also unchecks them as the policy says. */
+    private suspend fun markDuplicates(pk: List<GrabPackage>, known: List<KnownDownload>, policy: app.grappin.data.DuplicatePolicy) {
+        val settled = { i: GrabItem -> !i.resolving && !i.analyzing && i.downloadable }
+        if (pk.none { p -> p.items.any(settled) }) return
+        val folders = packageRows.value.associate { it.name to it.folder }
+        val found = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val index = DuplicateFinder.Index(known)
+            val out = HashMap<Long, DupInfo?>()
+            for (p in pk) for (i in p.items) {
+                if (!settled(i)) continue
+                val cand = Candidate(
+                    url = i.url, mediaKey = i.media?.key, fileName = i.media?.title ?: i.fileName, sizeBytes = if (i.media != null) -1 else i.size,
+                    dest = DupDestination.dir(i.folder, folders[p.name], p.name, app.grappin.util.FileNames::sanitize),
+                )
+                val info = DuplicateFinder.find(cand, index) { k -> k.savedUri == null || c.fileStore.exists(k.savedUri) }
+                if (info != i.dup || !i.dupChecked) out[i.id] = info
+            }
+            out
+        }
+        if (found.isEmpty()) return
+        val uncheck = DupDecisions.uncheckByDefault(policy)
+        mutate { l ->
+            l.map { p ->
+                p.copy(items = p.items.map { i ->
+                    if (i.id !in found || !settled(i)) i
+                    else {
+                        val info = found[i.id]
+                        i.copy(dup = info, dupChecked = true, checked = if (!i.dupChecked && info != null && uncheck) false else i.checked)
+                    }
+                })
+            }
+        }
     }
 
     /** A link that can be started now. */
@@ -622,6 +749,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return DownloadEntity(
             packageName = pkg, url = it.url, fileName = it.media?.title ?: it.fileName,
             kind = DownloadKind.MEDIA, ytdlpOptions = MediaOptionsCodec.toJson(opts), thumbnailUrl = it.media?.thumbnail,
+            mediaKey = it.media?.key,
         )
     }
 

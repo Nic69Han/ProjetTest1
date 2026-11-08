@@ -49,6 +49,7 @@ object SettingsSearch {
         SettingEntry(SettingId.WIFI_ONLY, SettingsPage.DOWNLOADS, R.string.settings_wifi_only, "wifi wi-fi wireless network mobile data cellular reseau donnees mobiles uniquement"),
         SettingEntry(SettingId.AUTO_START, SettingsPage.DOWNLOADS, R.string.st_auto_start, "automatic start begin queue demarrage automatique lancer file"),
         SettingEntry(SettingId.EXISTS, SettingsPage.DOWNLOADS, R.string.settings_exists, "exists duplicate overwrite rename replace skip ask conflict existe deja doublon ecraser renommer remplacer ignorer demander"),
+        SettingEntry(SettingId.DUPLICATES, SettingsPage.DOWNLOADS, R.string.st_dup_title, "duplicates duplicate same link twice again already downloaded skip overwrite keep both ask doublons doublon meme lien deja telecharge ignorer ecraser garder les deux demander"),
         SettingEntry(SettingId.CHUNKS, SettingsPage.DOWNLOADS, R.string.st_chunks, "chunks segments parts connections split morceaux connexions advanced avance"),
 
         SettingEntry(SettingId.SCHED_START, SettingsPage.SCHEDULER, R.string.st_sched_start, "schedule timer night time begin planning planificateur heure nuit debut programmer"),

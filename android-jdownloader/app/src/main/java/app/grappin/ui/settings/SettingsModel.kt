@@ -35,6 +35,7 @@ object SettingId {
     const val WIFI_ONLY = "downloads.wifiOnly"
     const val AUTO_START = "downloads.autoStart"
     const val EXISTS = "downloads.exists"
+    const val DUPLICATES = "downloads.duplicates"
     const val CHUNKS = "downloads.chunks"
     const val SCHED_START = "scheduler.start"
     const val SCHED_STOP = "scheduler.stop"

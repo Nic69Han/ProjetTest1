@@ -68,6 +68,8 @@ data class PluginMedia(
     val thumbnail: String? = null,
     /** Highest video height offered by the site, when known. */
     val maxHeight: Int? = null,
+    /** "<extractor>:<id>" of the media (see MediaKeys), to recognise it behind another URL. */
+    val key: String? = null,
 )
 
 sealed interface PluginResult {

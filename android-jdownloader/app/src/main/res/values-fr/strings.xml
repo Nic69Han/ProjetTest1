@@ -715,7 +715,33 @@
     <string name="st_sec_audio">Audio</string>
     <string name="sum_continuous">Continue</string>
 
+    <!-- duplicates -->
     <string name="grabber_full">La liste des liens est pleine (%1$d liens au maximum)</string>
+    <string name="dl_note_dup_overwrite_failed">L\'ancien fichier n\'a pas pu être supprimé (il n\'a pas été créé par cette application) : le nouveau fichier est conservé à côté, sous un autre nom.</string>
+    <string name="dup_badge_done">Déjà téléchargé</string>
+    <string name="dup_badge_queue">Déjà dans la file</string>
+    <string name="dup_title">Déjà dans vos téléchargements</string>
+    <string name="dup_message">« %1$s » ressemble à quelque chose que vous avez déjà :</string>
+    <string name="dup_reason_url">même lien</string>
+    <string name="dup_reason_media">même vidéo ou musique</string>
+    <string name="dup_reason_file">même nom et même taille</string>
+    <string name="dup_state_done">téléchargé</string>
+    <string name="dup_state_queue">dans la file</string>
+    <string name="dup_more">et %1$d autre(s)</string>
+    <string name="dup_apply_all">Appliquer à tous (%1$d autre(s))</string>
+    <string name="dup_skip">Ignorer</string>
+    <string name="dup_keep">Télécharger à nouveau (garder les deux)</string>
+    <string name="dup_overwrite">Écraser l\'ancien</string>
+    <plurals name="dup_skipped">
+        <item quantity="one">%d doublon ignoré</item>
+        <item quantity="other">%d doublons ignorés</item>
+    </plurals>
+    <string name="st_dup_title">Doublons</string>
+    <string name="st_dup_ask">Demander</string>
+    <string name="st_dup_skip">Ignorer</string>
+    <string name="st_dup_keep">Garder les deux</string>
+    <string name="st_dup_overwrite">Écraser</string>
+    <string name="st_dup_info">S\'applique quand un lien est déjà dans la file, en cours de téléchargement ou téléchargé (même lien, même vidéo ou musique, ou même nom et même taille de fichier dans le même dossier).\n\nDemander ouvre une fenêtre avant le début du téléchargement.\nIgnorer ne le télécharge pas à nouveau.\nGarder les deux le télécharge à nouveau sous un autre nom.\nÉcraser supprime l\'ancien fichier et son entrée une fois le nouveau téléchargement terminé ; si l\'application n\'a pas le droit de supprimer l\'ancien fichier, le nouveau est conservé à côté.\n\nDans l\'onglet Liens, les doublons sont décochés, sauf si le réglage est Garder les deux ou Écraser.</string>
     <!-- storage -->
     <string name="st_storage_header">Stockage</string>
     <string name="st_storage_title">Espace utilisé par Grappin</string>

@@ -7,6 +7,8 @@ import app.grappin.data.DownloadDao
 import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadStatus
 import app.grappin.data.ExistsPolicy
+import app.grappin.dupes.DupAction
+import app.grappin.dupes.DupDecisions
 import app.grappin.R
 import app.grappin.stats.PauseReason
 import app.grappin.util.Checksum
@@ -524,11 +526,12 @@ class DownloadEngine(
             var primary: Saved? = null
             var primarySize = 0L
             val saved = ArrayList<String>()
+            val dup = applyDuplicate(item)
             try {
                 for ((i, n) in names.withIndex()) {
                     val f = File(dir, n)
                     val name = FileNames.sanitize(n)
-                    val r = saveFile(id, f, pkgDir, name, fileStore.guessMime(name))
+                    val r = saveFile(id, f, pkgDir, name, fileStore.guessMime(name), dup.keepBoth)
                     if (i == 0) { primary = r; primarySize = f.length() } else saved += r.location
                 }
             } catch (e: Exception) {
@@ -539,7 +542,7 @@ class DownloadEngine(
             dir.deleteRecursively()
             val p = primary!!
             val extra = if (names.size > 1) context.getString(R.string.dl_media_extra_files, names.size - 1) else null
-            val note = listOfNotNull(p.note, extra).joinToString(" · ").ifEmpty { null }
+            val note = listOfNotNull(p.note, dup.note, extra).joinToString(" · ").ifEmpty { null }
             dao.markCompleted(id, primarySize, p.location, note, p.name)
             diagnostics.delete(id)
             stats.onCompleted(item.url, p.name, primarySize)
@@ -550,10 +553,11 @@ class DownloadEngine(
      * Saves [src] in the destination folder, applying the "file already exists" setting.
      * With "ask", the user is asked through [conflict]; when the app is not on screen the file is renamed instead.
      */
-    private suspend fun saveFile(downloadId: Long, src: File, relDir: String, name: String, mime: String): Saved {
+    private suspend fun saveFile(downloadId: Long, src: File, relDir: String, name: String, mime: String, keepBoth: Boolean = false): Saved {
         val existing = fileStore.find(relDir, name)
             ?: return Saved(fileStore.save(src, relDir, name, mime), name, null)
-        var policy = settings.current.existsPolicy
+        // A duplicate the user chose to keep next to the first one is never replaced, skipped or asked about.
+        var policy = if (keepBoth) ExistsPolicy.RENAME else settings.current.existsPolicy
         var note: String? = null
         if (policy == ExistsPolicy.ASK) {
             val choice = askUser(downloadId, name)
@@ -574,6 +578,31 @@ class DownloadEngine(
         }
         val unique = fileStore.uniqueName(relDir, name)
         return Saved(fileStore.save(src, relDir, unique, mime), unique, note)
+    }
+
+    /** What [applyDuplicate] decided: [keepBoth] = the new file must get its own name; [note] is shown on the finished row. */
+    private class DupResult(val keepBoth: Boolean, val note: String?)
+
+    /**
+     * A download started as a duplicate. "Keep both": the new file is renamed on a name clash. "Overwrite": the old
+     * downloads it replaces are deleted now, i.e. only after the new file was fully downloaded and verified (the
+     * caller is about to save it); if the old file cannot be deleted (it was not created by this app: Android 10+ would
+     * not let us), nothing is lost, the new file is kept next to it under another name and a note says so.
+     */
+    private suspend fun applyDuplicate(item: DownloadEntity): DupResult = when (item.dupAction) {
+        DupAction.KEEP -> DupResult(true, null)
+        DupAction.REPLACE -> {
+            var failed = false
+            for (oldId in DupDecisions.decodeIds(item.replacesIds)) {
+                val old = dao.get(oldId) ?: continue
+                if (old.status != DownloadStatus.COMPLETED) continue
+                val uri = old.savedUri
+                if (uri == null || fileStore.deleteChecked(uri)) dao.delete(oldId) else failed = true
+            }
+            dao.deleteOrphanPackages()
+            if (failed) DupResult(true, context.getString(R.string.dl_note_dup_overwrite_failed)) else DupResult(false, null)
+        }
+        else -> DupResult(false, null)
     }
 
     private suspend fun askUser(id: Long, name: String): ConflictChoice? {
@@ -738,10 +767,11 @@ class DownloadEngine(
             val name = FileNames.sanitize(item.fileName)
             val pkgDir = post.packageDir(item.packageName, item.folder)
             val mime = fileStore.guessMime(name, item.mimeType)
-            val saved = saveFile(id, part, pkgDir, name, mime)
+            val dup = applyDuplicate(item)
+            val saved = saveFile(id, part, pkgDir, name, mime, dup.keepBoth)
             part.delete()
             if (checksum != item.checksum || integrity != null) dao.setChecksum(id, checksum, integrity)
-            dao.markCompleted(id, size, saved.location, saved.note, saved.name)
+            dao.markCompleted(id, size, saved.location, listOfNotNull(saved.note, dup.note).joinToString(" · ").ifEmpty { null }, saved.name)
             stats.onCompleted(item.url, saved.name, size)
         }
         // Checksum files and archives; a failure here never turns the finished download into a failed one.

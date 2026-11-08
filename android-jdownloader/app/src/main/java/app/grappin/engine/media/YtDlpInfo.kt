@@ -27,6 +27,8 @@ data class MediaEntry(
     val durationSec: Long?,
     val uploader: String?,
     val thumbnail: String?,
+    /** The engine's key for the site of this entry (flat playlists name it per entry), when known. */
+    val extractor: String? = null,
 )
 
 /** Result of a metadata query: a single media, or a (flat) playlist. */
@@ -110,7 +112,7 @@ object YtDlpInfoParser {
             out += MediaEntry(
                 id = e.str("id") ?: url, title = e.str("title") ?: url, url = url,
                 durationSec = e.num("duration")?.toLong(), uploader = e.str("uploader") ?: e.str("channel"),
-                thumbnail = thumbnail(e),
+                thumbnail = thumbnail(e), extractor = e.str("ie_key"),
             )
         }
         return out
