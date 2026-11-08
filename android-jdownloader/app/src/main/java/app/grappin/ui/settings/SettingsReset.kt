@@ -32,7 +32,7 @@ object SettingsReset {
         mediaSubtitles = d.mediaSubtitles, mediaSubtitleLangs = d.mediaSubtitleLangs, mediaSponsorBlock = d.mediaSponsorBlock,
     )
 
-    fun siteSupport(s: AppSettings) = s.copy(ytdlpOtherSites = d.ytdlpOtherSites, ytdlpAutoUpdate = d.ytdlpAutoUpdate)
+    fun siteSupport(s: AppSettings) = s.copy(ytdlpOtherSites = d.ytdlpOtherSites, ytdlpAutoUpdate = d.ytdlpAutoUpdate, ytdlpChannel = d.ytdlpChannel)
 }
 
 /** Speed-limit presets of the Downloads page (KB/s; 0 = unlimited). */

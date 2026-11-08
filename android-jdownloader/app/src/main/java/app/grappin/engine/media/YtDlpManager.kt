@@ -127,7 +127,7 @@ class YtDlpManager(private val app: Context, private val settings: SettingsRepos
     }
 
     /**
-     * Updates yt-dlp to the latest stable release and waits for the result. Returns true when the update ran
+     * Updates the engine to the latest release of the chosen channel (stable or nightly) and waits for the result. Returns true when the update ran
      * without error (whether or not a newer version was installed).
      */
     suspend fun updateAndWait(): Boolean = updateMutex.withLock {
@@ -139,7 +139,10 @@ class YtDlpManager(private val app: Context, private val settings: SettingsRepos
         val result = withContext(Dispatchers.IO) {
             try {
                 val before = currentVersion()
-                val status = YoutubeDL.getInstance().updateYoutubeDL(app, YoutubeDL.UpdateChannel.STABLE)
+                val status = YoutubeDL.getInstance().updateYoutubeDL(app, when (settings.current.ytdlpChannel) {
+                    EngineChannel.STABLE -> YoutubeDL.UpdateChannel.STABLE
+                    EngineChannel.NIGHTLY -> YoutubeDL.UpdateChannel.NIGHTLY
+                })
                 prefs.edit().putLong("lastCheck", System.currentTimeMillis()).apply()
                 val after = currentVersion()
                 _state.value = YtDlpState.Ready(after)

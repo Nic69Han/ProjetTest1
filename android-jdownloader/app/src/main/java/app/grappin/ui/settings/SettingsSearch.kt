@@ -84,6 +84,7 @@ object SettingsSearch {
 
         SettingEntry(SettingId.SUPPORT_VERSION, SettingsPage.SITE_SUPPORT, R.string.ytdlp_update, "update upgrade site support media version refresh mise a jour prise en charge sites actualiser"),
         SettingEntry(SettingId.SUPPORT_AUTO, SettingsPage.SITE_SUPPORT, R.string.st_support_auto, "automatic update daily site support media mise a jour automatique quotidienne prise en charge"),
+        SettingEntry(SettingId.SUPPORT_CHANNEL, SettingsPage.SITE_SUPPORT, R.string.st_channel, "update channel stable nightly beta faster fixes site support canal de mise a jour stable nocturne correctifs prise en charge"),
         SettingEntry(SettingId.SUPPORT_OTHER_SITES, SettingsPage.SITE_SUPPORT, R.string.settings_ytdlp_other, "other sites web pages videos audio detect find media autres sites pages detecter"),
 
         SettingEntry(SettingId.ABOUT_LICENSES, SettingsPage.ABOUT, R.string.settings_licenses, "licenses licences open source credits gpl font figtree ofl notices mentions legales"),

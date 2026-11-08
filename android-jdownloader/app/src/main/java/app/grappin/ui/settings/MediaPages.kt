@@ -3,6 +3,7 @@ package app.grappin.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.R
 import app.grappin.engine.media.DefaultAudioFormat
+import app.grappin.engine.media.EngineChannel
 import app.grappin.engine.media.UpdateState
 import app.grappin.engine.media.YtDlpState
 import app.grappin.ui.MainViewModel
@@ -127,19 +129,25 @@ fun SiteSupportPage(vm: MainViewModel, onBack: () -> Unit) {
     val state by vm.ytdlpState.collectAsStateWithLifecycle()
     val update by vm.ytdlpUpdate.collectAsStateWithLifecycle()
     var autoInfo by remember { mutableStateOf(false) }
+    var channelInfo by remember { mutableStateOf(false) }
     var otherInfo by remember { mutableStateOf(false) }
     val g = grappin
     SettingsPageScaffold(stringResource(R.string.st_support_title), onBack) {
         SettingsGroup(header = stringResource(R.string.st_sec_status), id = SettingId.SUPPORT_VERSION) {
             row {
-                val (dot, text) = when (val st = state) {
-                    YtDlpState.Initializing -> g.amber to stringResource(R.string.ytdlp_initializing)
-                    is YtDlpState.Ready -> g.success to stringResource(R.string.ytdlp_version, st.version ?: stringResource(R.string.ytdlp_version_unknown))
-                    is YtDlpState.Failed -> g.error to stringResource(R.string.ytdlp_init_failed, st.message)
+                // The engine version is what to quote when reporting a problem: show it large.
+                val (dot, big, small) = when (val st = state) {
+                    YtDlpState.Initializing -> Triple(g.amber, "…", stringResource(R.string.ytdlp_initializing))
+                    is YtDlpState.Ready -> Triple(g.success, st.version ?: stringResource(R.string.ytdlp_version_unknown), null)
+                    is YtDlpState.Failed -> Triple(g.error, "!", stringResource(R.string.ytdlp_init_failed, st.message))
                 }
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
-                    Text(text, color = g.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(stringResource(R.string.st_engine), color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(big, color = g.ink, style = androidx.compose.ui.text.TextStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"))
+                        if (small != null) Text(small, color = g.muted, fontSize = 13.sp)
+                    }
                 }
             }
             row {
@@ -164,6 +172,13 @@ fun SiteSupportPage(vm: MainViewModel, onBack: () -> Unit) {
         }
         SettingsGroup(header = stringResource(R.string.st_sec_updates)) {
             row {
+                SegmentedRow(
+                    stringResource(R.string.st_channel), listOf(stringResource(R.string.st_channel_stable), stringResource(R.string.st_channel_nightly)),
+                    s.ytdlpChannel.ordinal, { i -> vm.updateSettings { it.copy(ytdlpChannel = EngineChannel.entries[i]) } },
+                    id = SettingId.SUPPORT_CHANNEL, onInfo = { channelInfo = true },
+                )
+            }
+            row {
                 SwitchRow(
                     stringResource(R.string.st_support_auto), s.ytdlpAutoUpdate, { c -> vm.updateSettings { it.copy(ytdlpAutoUpdate = c) } },
                     sub = stringResource(R.string.st_support_auto_sub), id = SettingId.SUPPORT_AUTO, onInfo = { autoInfo = true },
@@ -180,6 +195,7 @@ fun SiteSupportPage(vm: MainViewModel, onBack: () -> Unit) {
         }
         ResetSectionButton({ vm.updateSettings(SettingsReset::siteSupport) })
     }
+    if (channelInfo) InfoSheet(stringResource(R.string.st_channel), stringResource(R.string.st_channel_info)) { channelInfo = false }
     if (autoInfo) InfoSheet(stringResource(R.string.st_support_auto), stringResource(R.string.st_support_auto_info)) { autoInfo = false }
     if (otherInfo) InfoSheet(stringResource(R.string.settings_ytdlp_other), stringResource(R.string.st_other_sites_info)) { otherInfo = false }
 }

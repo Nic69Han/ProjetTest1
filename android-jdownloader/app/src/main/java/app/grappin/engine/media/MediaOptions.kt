@@ -21,6 +21,11 @@ enum class MediaPreset(val maxHeight: Int, val audioOnly: Boolean) {
     }
 }
 
+/** Which release stream the media engine updates from. Nightly gets site fixes sooner. */
+enum class EngineChannel { STABLE, NIGHTLY;
+    companion object { fun parse(s: String?) = entries.firstOrNull { it.name == s } ?: STABLE }
+}
+
 enum class DefaultAudioFormat { MP3, M4A, ORIGINAL;
     val preset: MediaPreset get() = when (this) { MP3 -> MediaPreset.AUDIO_MP3; M4A -> MediaPreset.AUDIO_M4A; ORIGINAL -> MediaPreset.AUDIO_ORIGINAL }
     companion object { fun parse(s: String?) = entries.firstOrNull { it.name == s } ?: MP3 }

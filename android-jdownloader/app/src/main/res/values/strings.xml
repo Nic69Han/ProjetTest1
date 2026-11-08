@@ -537,6 +537,11 @@
     <string name="st_support_auto">Update automatically</string>
     <string name="st_support_auto_sub">At launch, then once a day</string>
     <string name="st_support_auto_info">Downloads the latest site support at first launch and then at most once a day (it respects Wi‑Fi only). Sites change often; updating fixes most errors.</string>
+    <string name="st_engine">Media engine</string>
+    <string name="st_channel">Update channel</string>
+    <string name="st_channel_stable">Stable</string>
+    <string name="st_channel_nightly">Nightly</string>
+    <string name="st_channel_info">Stable is the recommended release. Nightly receives site fixes sooner (for example when a site changes how it serves media) but can occasionally be less reliable. It applies to “Update now” and to automatic updates.</string>
     <string name="st_other_sites_sub">On web pages that are not direct files</string>
     <string name="st_other_sites_info">When a link is a web page (not a direct file), Grappin looks for videos and audio first; if none are found, the normal page analysis runs.</string>
     <string name="st_never">Never</string>

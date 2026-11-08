@@ -54,6 +54,7 @@ object SettingId {
     const val SPONSORBLOCK = "extras.sponsorBlock"
     const val SUPPORT_VERSION = "support.version"
     const val SUPPORT_AUTO = "support.autoUpdate"
+    const val SUPPORT_CHANNEL = "support.channel"
     const val SUPPORT_OTHER_SITES = "support.otherSites"
     const val BACKUP_EXPORT = "backup.export"
     const val BACKUP_IMPORT = "backup.import"

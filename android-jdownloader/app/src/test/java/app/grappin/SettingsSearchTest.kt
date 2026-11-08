@@ -93,7 +93,7 @@ class SettingsSearchTest {
             SettingsReset.format(AppSettings(mediaAudioDefault = true, mediaAudioFormat = DefaultAudioFormat.M4A, mediaMaxHeight = 720, mediaEmbedMetadata = false, mediaUseAria2c = true)),
         )
         assertEquals(AppSettings(), SettingsReset.mediaExtras(AppSettings(mediaSubtitles = true, mediaSubtitleLangs = "fr", mediaSponsorBlock = true)))
-        assertEquals(AppSettings(), SettingsReset.siteSupport(AppSettings(ytdlpOtherSites = false, ytdlpAutoUpdate = false)))
+        assertEquals(AppSettings(), SettingsReset.siteSupport(AppSettings(ytdlpOtherSites = false, ytdlpAutoUpdate = false, ytdlpChannel = app.grappin.engine.media.EngineChannel.NIGHTLY)))
     }
 
     @Test fun resetSiteModulesKeepsSoundCloudOffByDefault() {

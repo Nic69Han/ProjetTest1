@@ -49,7 +49,7 @@ class BackupTest {
         themeMode = ThemeMode.DARK, deepAnalysis = false, crawlDepth = 2, disabledPlugins = setOf("soundcloud"),
         pluginOptions = mapOf("someplugin.key" to "value"), ytdlpOtherSites = false, mediaAudioDefault = true,
         mediaAudioFormat = DefaultAudioFormat.M4A, mediaMaxHeight = 720, mediaEmbedMetadata = false, mediaSubtitles = true,
-        mediaSubtitleLangs = "fr,en", mediaSponsorBlock = true, mediaUseAria2c = true, ytdlpAutoUpdate = false,
+        mediaSubtitleLangs = "fr,en", mediaSponsorBlock = true, mediaUseAria2c = true, ytdlpAutoUpdate = false, ytdlpChannel = app.grappin.engine.media.EngineChannel.NIGHTLY,
         filters = listOf(filter, filter2), autoRules = listOf(rule),
     )
     private val plugins = listOf("soundcloud", "ytdlp", "other")
@@ -88,7 +88,7 @@ class BackupTest {
 
     @Test fun settingsEntriesCountMatchesThePreview() {
         val p = ok(export()).preview()
-        assertEquals(21, p.settings)
+        assertEquals(22, p.settings)
         assertEquals(2, p.filters); assertEquals(1, p.rules); assertTrue(p.hasSchedule); assertEquals(2, p.passwords)
         assertEquals(4, p.pluginToggles) // soundcloud off, ytdlp + other on, one module option
     }

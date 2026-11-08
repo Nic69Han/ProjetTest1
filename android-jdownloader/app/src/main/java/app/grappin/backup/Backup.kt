@@ -4,6 +4,7 @@ import app.grappin.data.AppSettings
 import app.grappin.data.ExistsPolicy
 import app.grappin.data.ThemeMode
 import app.grappin.engine.media.DefaultAudioFormat
+import app.grappin.engine.media.EngineChannel
 import app.grappin.rules.AutoRule
 import app.grappin.rules.FilterRule
 import app.grappin.rules.RuleActions
@@ -235,6 +236,7 @@ object SettingsJson {
     private val enums: Map<String, List<String>> = mapOf(
         "existsPolicy" to ExistsPolicy.entries.map { it.name }, "themeMode" to ThemeMode.entries.map { it.name },
         "mediaAudioFormat" to DefaultAudioFormat.entries.map { it.name },
+        "ytdlpChannel" to EngineChannel.entries.map { it.name },
     )
     private val strings = listOf("mediaSubtitleLangs")
 
@@ -245,7 +247,7 @@ object SettingsJson {
         "ytdlpOtherSites" to s.ytdlpOtherSites, "mediaAudioDefault" to s.mediaAudioDefault, "mediaAudioFormat" to s.mediaAudioFormat.name,
         "mediaMaxHeight" to s.mediaMaxHeight, "mediaEmbedMetadata" to s.mediaEmbedMetadata, "mediaSubtitles" to s.mediaSubtitles,
         "mediaSubtitleLangs" to s.mediaSubtitleLangs, "mediaSponsorBlock" to s.mediaSponsorBlock, "mediaUseAria2c" to s.mediaUseAria2c,
-        "ytdlpAutoUpdate" to s.ytdlpAutoUpdate,
+        "ytdlpAutoUpdate" to s.ytdlpAutoUpdate, "ytdlpChannel" to s.ytdlpChannel.name,
     )
 
     /** Keeps the known keys whose value has the right type (numbers are clamped to the allowed range); everything else is dropped. */
@@ -287,6 +289,7 @@ object SettingsJson {
         (e["existsPolicy"] as? String)?.let { n -> ExistsPolicy.entries.firstOrNull { it.name == n }?.let { p -> s = s.copy(existsPolicy = p) } }
         (e["themeMode"] as? String)?.let { n -> ThemeMode.entries.firstOrNull { it.name == n }?.let { p -> s = s.copy(themeMode = p) } }
         (e["mediaAudioFormat"] as? String)?.let { n -> DefaultAudioFormat.entries.firstOrNull { it.name == n }?.let { p -> s = s.copy(mediaAudioFormat = p) } }
+        (e["ytdlpChannel"] as? String)?.let { n -> EngineChannel.entries.firstOrNull { it.name == n }?.let { p -> s = s.copy(ytdlpChannel = p) } }
         (e["mediaSubtitleLangs"] as? String)?.let { s = s.copy(mediaSubtitleLangs = it) }
         return s
     }

@@ -2,6 +2,7 @@ package app.grappin.data
 
 import android.content.Context
 import app.grappin.engine.media.DefaultAudioFormat
+import app.grappin.engine.media.EngineChannel
 import app.grappin.engine.media.MediaOptions
 import app.grappin.engine.media.MediaPreset
 import app.grappin.R
@@ -61,6 +62,7 @@ data class AppSettings(
     val mediaSponsorBlock: Boolean = false,
     val mediaUseAria2c: Boolean = false,
     val ytdlpAutoUpdate: Boolean = true,
+    val ytdlpChannel: EngineChannel = EngineChannel.STABLE,
     // ---- link filters
     /** Ordered link filters; the first enabled rule that matches decides. */
     val filters: List<FilterRule> = emptyList(),
@@ -148,6 +150,7 @@ class SettingsRepository(private val context: Context) {
         mediaSponsorBlock = prefs.getBoolean("mediaSponsorBlock", false),
         mediaUseAria2c = prefs.getBoolean("mediaUseAria2c", false),
         ytdlpAutoUpdate = prefs.getBoolean("ytdlpAutoUpdate", true),
+        ytdlpChannel = EngineChannel.parse(prefs.getString("ytdlpChannel", null)),
         filters = prefs.getString("linkFilters", null)?.let { RulesJson.filtersFromJson(RulesJson.parseArray(it)) } ?: exampleFilters(context),
         autoRules = prefs.getString("autoRules", null)?.let { RulesJson.rulesFromJson(RulesJson.parseArray(it)) } ?: exampleAutoRules(context),
         lastBackupAt = prefs.getLong("lastBackupAt", 0L).coerceAtLeast(0L),
@@ -188,6 +191,7 @@ class SettingsRepository(private val context: Context) {
             .putBoolean("mediaSponsorBlock", n.mediaSponsorBlock)
             .putBoolean("mediaUseAria2c", n.mediaUseAria2c)
             .putBoolean("ytdlpAutoUpdate", n.ytdlpAutoUpdate)
+            .putString("ytdlpChannel", n.ytdlpChannel.name)
             .putString("linkFilters", RulesJson.filtersToJson(n.filters).toString())
             .putString("autoRules", RulesJson.rulesToJson(n.autoRules).toString())
             .putLong("lastBackupAt", n.lastBackupAt.coerceAtLeast(0L))

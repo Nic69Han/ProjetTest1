@@ -537,6 +537,11 @@
     <string name="st_support_auto">Mettre à jour automatiquement</string>
     <string name="st_support_auto_sub">Au lancement, puis une fois par jour</string>
     <string name="st_support_auto_info">Télécharge la dernière prise en charge des sites au premier lancement, puis au plus une fois par jour (en respectant « Wi‑Fi uniquement »). Les sites changent souvent ; mettre à jour corrige la plupart des erreurs.</string>
+    <string name="st_engine">Moteur média</string>
+    <string name="st_channel">Canal de mise à jour</string>
+    <string name="st_channel_stable">Stable</string>
+    <string name="st_channel_nightly">Nightly</string>
+    <string name="st_channel_info">Stable est la version recommandée. Nightly reçoit les correctifs plus tôt (par exemple quand un site change sa façon de diffuser les médias) mais peut parfois être moins fiable. Le choix s’applique à « Mettre à jour » et aux mises à jour automatiques.</string>
     <string name="st_other_sites_sub">Sur les pages web qui ne sont pas des fichiers directs</string>
     <string name="st_other_sites_info">Quand un lien est une page web (pas un fichier direct), Grappin cherche d\'abord des vidéos et de l\'audio ; s\'il n\'en trouve pas, l\'analyse normale de la page s\'exécute.</string>
     <string name="st_never">Jamais</string>
