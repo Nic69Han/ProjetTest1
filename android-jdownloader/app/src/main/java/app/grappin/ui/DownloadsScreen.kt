@@ -73,6 +73,8 @@ import app.grappin.data.PackageEntity
 import app.grappin.engine.MediaProgress
 import app.grappin.engine.media.MediaPhase
 import app.grappin.engine.media.YtDlpErrors
+import app.grappin.player.PlayerState
+import app.grappin.player.QueueBuilder
 import app.grappin.util.Format
 import app.grappin.util.Priority
 import coil.compose.AsyncImage
@@ -97,6 +99,7 @@ fun DownloadsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val speeds by vm.speeds.collectAsStateWithLifecycle()
     val waiting by vm.waitingNetwork.collectAsStateWithLifecycle()
     val mediaProgress by vm.mediaProgress.collectAsStateWithLifecycle()
+    val player by vm.playerState.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val g = grappin
     val haptic = rememberHaptic()
@@ -267,7 +270,7 @@ fun DownloadsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             ReorderableItem(reorder, key = e.key) { dragging ->
                                 val elevation by animateDpAsState(if (dragging) 10.dp else 0.dp, label = "lift")
                                 DownloadRow(
-                                    d, speeds[d.id] ?: 0L, mediaProgress[d.id], vm,
+                                    d, speeds[d.id] ?: 0L, mediaProgress[d.id], vm, player,
                                     onDelete = { toDelete = d }, onChecksum = { checksumFor = d },
                                     modifier = Modifier.shadow(elevation, RoundedCornerShape(20.dp)).longPressDraggableHandle(
                                         onDragStarted = { userDragging = true; override = override ?: source[Section.ACTIVE]; haptic(HapticFeedbackType.LongPress) },
@@ -280,7 +283,7 @@ fun DownloadsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                                 )
                             }
                         } else {
-                            DownloadRow(d, 0L, null, vm, onDelete = { toDelete = d }, onChecksum = { checksumFor = d }, modifier = Modifier.animateItem())
+                            DownloadRow(d, 0L, null, vm, player, onDelete = { toDelete = d }, onChecksum = { checksumFor = d }, modifier = Modifier.animateItem())
                         }
                     }
                 }
@@ -391,7 +394,7 @@ fun priorityLabel(p: Priority): String = stringResource(
 
 @Composable
 private fun DownloadRow(
-    d: DownloadEntity, speed: Long, mp: MediaProgress?, vm: MainViewModel,
+    d: DownloadEntity, speed: Long, mp: MediaProgress?, vm: MainViewModel, player: PlayerState,
     onDelete: () -> Unit, onChecksum: () -> Unit, modifier: Modifier = Modifier,
 ) {
     val g = grappin
@@ -408,6 +411,9 @@ private fun DownloadRow(
     val determinate = if (d.isMedia) mp != null && mp.fraction > 0f else d.totalBytes > 0
     val prio = Priority.fromRank(d.priority)
     val failedMedia = d.isMedia && d.status == DownloadStatus.FAILED
+    // Completed audio / video can be played in the app.
+    val playable = remember(d.status, d.savedUri, d.fileName, d.mimeType) { done && QueueBuilder.toItem(d) != null }
+    val current = playable && player.loaded && player.mediaId == d.id
 
     val toggle = SwipeAction(
         stringResource(if (running || d.status == DownloadStatus.QUEUED) R.string.action_pause else if (d.status == DownloadStatus.PAUSED) R.string.action_resume else R.string.action_retry),
@@ -426,7 +432,9 @@ private fun DownloadRow(
 
     SwipeActionsRow(actions, modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().background(g.card).padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+            Modifier.fillMaxWidth().background(g.card)
+                .then(if (playable) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = stringResource(R.string.player_play)) { haptic(HapticFeedbackType.TextHandleMove); vm.playDownload(d.id) } else Modifier)
+                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             when {
@@ -447,7 +455,7 @@ private fun DownloadRow(
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(d.fileName, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(d.fileName, color = if (current) g.accent else g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (prio != Priority.NORMAL && !done) Tag(priorityLabel(prio), g.surface2, g.amber)
                 }
                 Text(secondLine(d, mp, frac, running), color = if (d.status == DownloadStatus.FAILED) g.error else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -466,7 +474,13 @@ private fun DownloadRow(
                 }
             }
             if (done) {
-                d.savedUri?.let { uri ->
+                if (playable) {
+                    val playing = current && player.isPlaying
+                    RoundAction(
+                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        stringResource(if (playing) R.string.player_pause else R.string.player_play),
+                    ) { haptic(HapticFeedbackType.TextHandleMove); vm.playDownload(d.id) }
+                } else d.savedUri?.let { uri ->
                     RoundAction(Icons.Filled.Share, stringResource(R.string.action_share)) { FileActions.share(ctx, uri, d.fileName) }
                 }
             } else if (d.status != DownloadStatus.FINISHING) {

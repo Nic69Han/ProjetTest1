@@ -1,0 +1,471 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package app.grappin.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import app.grappin.R
+import app.grappin.player.PlaybackSpeeds
+import app.grappin.player.PlayerFormat
+import app.grappin.player.PlayerState
+import app.grappin.player.Repeat
+import app.grappin.player.SleepOption
+import app.grappin.player.SleepTimer
+import app.grappin.ui.settings.ChoiceOption
+import app.grappin.ui.settings.ChoiceSheet
+import coil.compose.AsyncImage
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeChild
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+val MiniPlayerHeight = 64.dp
+private const val SKIP_MS = 10_000L
+private val Tnum = TextStyle(fontFeatureSettings = "tnum")
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+// ------------------------------------------------------------------ shared pieces
+
+/** Embedded cover art if the file has one, else the download's thumbnail, else a placeholder. */
+@Composable
+private fun Artwork(st: PlayerState, modifier: Modifier, iconSize: Dp) {
+    val g = grappin
+    val bitmap = remember(st.artworkData) {
+        st.artworkData?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
+    }
+    Box(modifier.background(g.surface2), contentAlignment = Alignment.Center) {
+        when {
+            bitmap != null -> Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            st.thumbnailUrl != null -> AsyncImage(st.thumbnailUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else -> Icon(if (st.isVideo) Icons.Filled.Movie else Icons.Filled.MusicNote, null, Modifier.size(iconSize), tint = g.muted)
+        }
+    }
+}
+
+@Composable
+private fun PlayerIconButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = grappin.ink, enabled: Boolean = true, size: Dp = 48.dp, iconSize: Dp = 26.dp) {
+    Box(
+        modifier.size(size).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, description, Modifier.size(iconSize), tint = if (enabled) tint else tint.copy(alpha = 0.35f)) }
+}
+
+/** The thin progress line of the mini-player (collects the position on its own to keep recompositions local). */
+@Composable
+private fun ProgressLine(vm: MainViewModel, modifier: Modifier) {
+    val p by vm.playerProgress.collectAsStateWithLifecycle()
+    val g = grappin
+    Box(modifier.fillMaxWidth().height(3.dp).background(g.ink.copy(alpha = 0.08f))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(PlayerFormat.fraction(p.positionMs, p.durationMs)).background(g.amber))
+    }
+}
+
+/** Seek bar with elapsed and remaining time (tabular figures). [onDark] draws it white for use over a video. */
+@Composable
+private fun SeekBar(vm: MainViewModel, modifier: Modifier = Modifier, onDark: Boolean = false) {
+    val p by vm.playerProgress.collectAsStateWithLifecycle()
+    val g = grappin
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val fraction = drag ?: PlayerFormat.fraction(p.positionMs, p.durationMs)
+    val shownPos = if (drag != null) (drag!! * p.durationMs).toLong() else p.positionMs
+    val ink = if (onDark) Color.White else g.ink
+    val sub = if (onDark) Color.White.copy(alpha = 0.8f) else g.muted
+    val active = if (onDark) Color.White else g.accent
+    val seekLabel = stringResource(R.string.player_seek)
+    Column(modifier) {
+        Slider(
+            value = fraction,
+            onValueChange = { drag = it },
+            onValueChangeFinished = { drag?.let { f -> if (p.durationMs > 0) vm.playerSeekTo((f * p.durationMs).toLong()) }; drag = null },
+            enabled = p.durationMs > 0,
+            colors = SliderDefaults.colors(
+                thumbColor = active, activeTrackColor = active, inactiveTrackColor = ink.copy(alpha = 0.18f),
+                disabledThumbColor = sub, disabledActiveTrackColor = sub, disabledInactiveTrackColor = ink.copy(alpha = 0.12f),
+            ),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = seekLabel },
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            Text(PlayerFormat.clock(shownPos), style = Tnum.copy(color = sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
+            Spacer(Modifier.weight(1f))
+            Text(PlayerFormat.remaining(shownPos, p.durationMs), style = Tnum.copy(color = sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
+        }
+    }
+}
+
+@Composable
+private fun TransportRow(vm: MainViewModel, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier) {
+    val g = grappin
+    val haptic = rememberHaptic()
+    val ink = if (onDark) Color.White else g.ink
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        PlayerIconButton(Icons.Filled.SkipPrevious, stringResource(R.string.player_previous), { vm.playerPrevious() }, tint = ink, enabled = st.loaded, size = 56.dp, iconSize = 32.dp)
+        PlayerIconButton(Icons.Filled.Replay10, stringResource(R.string.player_back10), { vm.playerSkip(-SKIP_MS) }, tint = ink, enabled = st.loaded, size = 52.dp, iconSize = 30.dp)
+        Box(
+            Modifier.size(72.dp).clip(CircleShape).background(if (onDark) Color.White else g.accent)
+                .clickable(role = Role.Button, onClickLabel = stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play)) {
+                    haptic(HapticFeedbackType.TextHandleMove); vm.playerToggle()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play),
+                Modifier.size(38.dp), tint = if (onDark) Color.Black else g.onAccent,
+            )
+        }
+        PlayerIconButton(Icons.Filled.Forward10, stringResource(R.string.player_fwd10), { vm.playerSkip(SKIP_MS) }, tint = ink, enabled = st.loaded, size = 52.dp, iconSize = 30.dp)
+        PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), { vm.playerNext() }, tint = ink, enabled = st.hasNext, size = 56.dp, iconSize = 32.dp)
+    }
+}
+
+/** Shuffle, speed, repeat and sleep timer. */
+@Composable
+private fun OptionsRow(vm: MainViewModel, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier) {
+    val g = grappin
+    val sleep by vm.playerSleep.collectAsStateWithLifecycle()
+    var speedSheet by remember { mutableStateOf(false) }
+    var sleepSheet by remember { mutableStateOf(false) }
+    val ink = if (onDark) Color.White else g.ink
+    val on = if (onDark) g.amber else g.accent
+    val off = if (onDark) Color.White.copy(alpha = 0.8f) else g.muted
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        PlayerIconButton(Icons.Filled.Shuffle, stringResource(R.string.player_shuffle), { vm.playerToggleShuffle() }, tint = if (st.shuffle) on else off, enabled = st.loaded, iconSize = 24.dp)
+        Box(
+            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(99.dp))
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.player_speed)) { speedSheet = true }
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(PlayerFormat.speed(st.speed), style = Tnum.copy(color = if (st.speed != 1f) on else ink, fontSize = 15.sp, fontWeight = FontWeight.Bold))
+        }
+        PlayerIconButton(
+            if (st.repeat == Repeat.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+            stringResource(when (st.repeat) { Repeat.OFF -> R.string.player_repeat_off; Repeat.ALL -> R.string.player_repeat_all; Repeat.ONE -> R.string.player_repeat_one }),
+            { vm.playerCycleRepeat() }, tint = if (st.repeat != Repeat.OFF) on else off, enabled = st.loaded, iconSize = 24.dp,
+        )
+        Row(
+            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(99.dp))
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.player_sleep)) { sleepSheet = true }
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(Icons.Filled.Bedtime, stringResource(R.string.player_sleep), Modifier.size(24.dp), tint = if (sleep.active) on else off)
+            if (sleep.active) SleepLabel(sleep, on)
+        }
+    }
+    if (speedSheet) ChoiceSheet(
+        stringResource(R.string.player_speed),
+        PlaybackSpeeds.all.map { s -> ChoiceOption(PlayerFormat.speed(s), st.speed == s) { vm.playerSetSpeed(s); speedSheet = false } },
+        onDismiss = { speedSheet = false },
+    )
+    if (sleepSheet) ChoiceSheet(
+        stringResource(R.string.player_sleep),
+        buildList {
+            add(ChoiceOption(stringResource(R.string.player_sleep_off), !sleep.active) { vm.playerSetSleep(SleepOption.OFF); sleepSheet = false })
+            for (o in listOf(SleepOption.MIN_15, SleepOption.MIN_30, SleepOption.MIN_60))
+                add(ChoiceOption(stringResource(R.string.player_sleep_minutes, o.minutes), false) { vm.playerSetSleep(o); sleepSheet = false })
+            add(ChoiceOption(stringResource(R.string.player_sleep_end), sleep.endOfTrack) { vm.playerSetSleep(SleepOption.END_OF_TRACK); sleepSheet = false })
+        },
+        onDismiss = { sleepSheet = false },
+        extra = if (sleep.deadlineMs != null) ({ SleepLabel(sleep, g.muted, long = true, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }) else null,
+    )
+}
+
+/** Remaining time of a running sleep timer, ticking once a second. */
+@Composable
+private fun SleepLabel(sleep: SleepTimer, color: Color, long: Boolean = false, modifier: Modifier = Modifier) {
+    var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(sleep) {
+        while (sleep.deadlineMs != null) { now = android.os.SystemClock.elapsedRealtime(); kotlinx.coroutines.delay(1000) }
+    }
+    val text = sleep.label(now) ?: stringResource(R.string.player_sleep_end)
+    Text(
+        if (long && sleep.deadlineMs != null) stringResource(R.string.player_sleep_left, text) else text,
+        style = Tnum.copy(color = color, fontSize = if (long) 14.sp else 13.sp, fontWeight = FontWeight.SemiBold), modifier = modifier,
+    )
+}
+
+// ------------------------------------------------------------------ mini-player
+
+/** Docked above the floating navigation bar, in the same frosted style. */
+@Composable
+fun MiniPlayer(vm: MainViewModel, hazeState: HazeState, modifier: Modifier = Modifier) {
+    val st by vm.playerState.collectAsStateWithLifecycle()
+    val g = grappin
+    val haptic = rememberHaptic()
+    val shape = RoundedCornerShape(24.dp)
+    val open = stringResource(R.string.player_open)
+    Box(
+        modifier
+            .padding(horizontal = 20.dp)
+            .fillMaxWidth()
+            .height(MiniPlayerHeight)
+            .shadow(if (g.dark) 0.dp else 12.dp, shape, ambientColor = g.ink.copy(alpha = 0.08f), spotColor = g.ink.copy(alpha = 0.10f))
+            .clip(shape)
+            .hazeChild(hazeState, shape, frostedStyle())
+            .clickable(role = Role.Button, onClickLabel = open) { vm.expandPlayer() },
+    ) {
+        Row(Modifier.fillMaxSize().padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Artwork(st, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), 22.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(st.title, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            PlayerIconButton(
+                if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play),
+                { haptic(HapticFeedbackType.TextHandleMove); vm.playerToggle() },
+            )
+            PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), { vm.playerNext() }, enabled = st.hasNext)
+        }
+        ProgressLine(vm, Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp))
+    }
+}
+
+// ------------------------------------------------------------------ full player
+
+/** The video surface: Media3's PlayerView used only to draw frames; the controls are ours. */
+@Composable
+private fun VideoSurface(vm: MainViewModel, modifier: Modifier = Modifier) {
+    val player by vm.playerSurface.collectAsStateWithLifecycle()
+    AndroidView(
+        factory = { ctx ->
+            PlayerView(ctx).apply {
+                useController = false
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                setShutterBackgroundColor(android.graphics.Color.BLACK)
+                setKeepContentOnPlayerReset(true)
+            }
+        },
+        update = { it.player = player },
+        onRelease = { it.player = null },
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun FullPlayer(vm: MainViewModel, onCollapse: () -> Unit) {
+    val st by vm.playerState.collectAsStateWithLifecycle()
+    val g = grappin
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val haptic = rememberHaptic()
+    var fullscreen by remember { mutableStateOf(false) }
+    var controls by remember { mutableStateOf(false) }
+    val offset = remember { Animatable(0f) }
+
+    // Fullscreen = landscape + hidden system bars; always undone when leaving.
+    DisposableEffect(fullscreen) {
+        val activity = ctx.findActivity()
+        val win = activity?.window
+        var controller: WindowInsetsControllerCompat? = null
+        if (fullscreen && activity != null && win != null) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            controller = WindowCompat.getInsetsController(win, win.decorView).apply {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {
+            if (fullscreen && activity != null) {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                controller?.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+    // Controls over the video hide by themselves while playing.
+    LaunchedEffect(controls, st.isPlaying) {
+        if (controls && st.isPlaying) { kotlinx.coroutines.delay(3500); controls = false }
+    }
+    BackHandler { if (fullscreen) fullscreen = false else onCollapse() }
+
+    val collapseThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 140.dp.toPx() }
+    Box(
+        Modifier.fillMaxSize()
+            .offset { IntOffset(0, offset.value.roundToInt()) }
+            .background(if (fullscreen) Color.Black else g.ground)
+            .pointerInput(fullscreen) {
+                if (fullscreen) return@pointerInput
+                detectVerticalDragGestures(
+                    onDragEnd = { if (offset.value > collapseThreshold) onCollapse() else scope.launch { offset.animateTo(0f) } },
+                    onDragCancel = { scope.launch { offset.animateTo(0f) } },
+                    onVerticalDrag = { _, dy -> scope.launch { offset.snapTo((offset.value + dy).coerceAtLeast(0f)) } },
+                )
+            },
+    ) {
+        if (fullscreen && st.isVideo) {
+            Box(Modifier.fillMaxSize()) {
+                VideoSurface(vm, Modifier.fillMaxSize())
+                VideoOverlay(vm, st, controls, { controls = !controls }, fullscreen = true, onFullscreen = { fullscreen = false })
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    PlayerIconButton(Icons.Filled.KeyboardArrowDown, stringResource(R.string.player_collapse), onCollapse, iconSize = 30.dp)
+                    Text(
+                        stringResource(R.string.player_now_playing), color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                    )
+                    PlayerIconButton(Icons.Filled.Close, stringResource(R.string.player_stop), { vm.playerStop() })
+                }
+                Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    if (st.isVideo) {
+                        val aspect = (if (st.videoAspect > 0f) st.videoAspect else 16f / 9f).coerceIn(0.4f, 2.4f)
+                        Box(
+                            (if (aspect < 1f) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()).aspectRatio(aspect)
+                                .clip(RoundedCornerShape(20.dp)).background(Color.Black),
+                        ) {
+                            VideoSurface(vm, Modifier.fillMaxSize())
+                            VideoOverlay(vm, st, controls, { controls = !controls }, fullscreen = false, onFullscreen = { fullscreen = true })
+                        }
+                    } else {
+                        Artwork(st, Modifier.fillMaxWidth().aspectRatio(1f, matchHeightConstraintsFirst = false).clip(RoundedCornerShape(28.dp)), 96.dp)
+                    }
+                }
+                Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(st.title, color = g.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                SeekBar(vm, Modifier.padding(top = 8.dp))
+                TransportRow(vm, st, modifier = Modifier.padding(top = 4.dp))
+                OptionsRow(vm, st, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+            }
+        }
+    }
+}
+
+/** Tap-to-show controls over the video; in fullscreen they are the complete set, in the page only play / pause and the fullscreen button. */
+@Composable
+private fun BoxScope.VideoOverlay(
+    vm: MainViewModel, st: PlayerState, visible: Boolean, onToggle: () -> Unit, fullscreen: Boolean, onFullscreen: () -> Unit,
+) {
+    val haptic = rememberHaptic()
+    Box(Modifier.matchParentSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle))
+    AnimatedVisibility(visible, Modifier.matchParentSize(), enter = fadeIn(), exit = fadeOut()) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle)) {
+            if (fullscreen) {
+                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PlayerIconButton(Icons.Filled.FullscreenExit, stringResource(R.string.player_exit_fullscreen), onFullscreen, tint = Color.White)
+                        Text(st.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TransportRow(vm, st, onDark = true)
+                    SeekBar(vm, onDark = true)
+                    OptionsRow(vm, st, onDark = true)
+                }
+            } else {
+                PlayerIconButton(
+                    if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play),
+                    { haptic(HapticFeedbackType.TextHandleMove); vm.playerToggle() },
+                    modifier = Modifier.align(Alignment.Center), tint = Color.White, size = 64.dp, iconSize = 40.dp,
+                )
+                PlayerIconButton(
+                    Icons.Filled.Fullscreen, stringResource(R.string.player_fullscreen), onFullscreen,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp), tint = Color.White,
+                )
+            }
+        }
+    }
+}

@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import app.grappin.engine.media.DiagnosticInfo
+import app.grappin.player.PlaybackFiles
+import app.grappin.player.QueueBuilder
+import app.grappin.player.SleepOption
 import app.grappin.engine.media.Diagnostics
 import app.grappin.engine.media.UpdateState
 import app.grappin.engine.media.MediaOptionsCodec
@@ -151,6 +154,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val settings: StateFlow<AppSettings> = c.settings.flow
     val mediaProgress = c.engine.media
     val ytdlpState = c.ytdlp.state
+    // ---- built-in player
+    val playerState = c.player.state
+    val playerProgress = c.player.progress
+    val playerSleep = c.player.sleep
+    val playerSurface = c.player.player
+    private val _playerExpanded = MutableStateFlow(false)
+    val playerExpanded: StateFlow<Boolean> = _playerExpanded.asStateFlow()
     val ytdlpUpdate = c.ytdlp.update
     val packageRows: StateFlow<List<PackageEntity>> =
         c.db.downloadDao().observePackages().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -181,6 +191,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val mediaGate = Semaphore(2)
 
     init {
+        // Items that cannot be played (file moved or deleted): tell the user, the player skips to the next one.
+        viewModelScope.launch { c.player.errors.collect { t -> messages.tryEmit(str(R.string.player_file_missing, t.ifBlank { "?" })) } }
         // Surface an initialisation failure of yt-dlp once, as a message.
         viewModelScope.launch {
             val st = c.ytdlp.state.first { it !is YtDlpState.Initializing }
@@ -679,6 +691,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             messages.tryEmit(str(R.string.diag_copied))
         }
     }
+
+    // ---- player
+    fun expandPlayer() { _playerExpanded.value = true }
+    fun collapsePlayer() { _playerExpanded.value = false }
+
+    /** Plays a completed download (queue = the media of its package); a second tap on the current item toggles play / pause. */
+    fun playDownload(id: Long) {
+        val cur = c.player.state.value
+        if (cur.loaded && cur.mediaId == id) { c.player.toggle(); return }
+        viewModelScope.launch {
+            val queue = QueueBuilder.build(downloads.value, id, packageRows.value.associate { it.name to it.position }) ?: return@launch
+            val start = queue.start ?: return@launch
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PlaybackFiles.exists(getApplication(), start.location) }
+            if (!ok) { messages.tryEmit(str(R.string.player_file_missing, start.title)); return@launch }
+            try { c.player.play(queue) } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                messages.tryEmit(str(R.string.player_unavailable))
+            }
+        }
+    }
+    fun playerToggle() = c.player.toggle()
+    fun playerNext() = c.player.next()
+    fun playerPrevious() = c.player.previous()
+    fun playerSeekTo(ms: Long) = c.player.seekTo(ms)
+    fun playerSkip(deltaMs: Long) = c.player.skip(deltaMs)
+    fun playerSetSpeed(s: Float) = c.player.setSpeed(s)
+    fun playerCycleRepeat() = c.player.cycleRepeat()
+    fun playerToggleShuffle() = c.player.toggleShuffle()
+    fun playerSetSleep(o: SleepOption) = c.player.setSleep(o)
+    fun playerStop() { c.player.stop(); _playerExpanded.value = false }
 
     // ---- downloads
     fun pause(id: Long) = c.engine.pause(id)

@@ -250,19 +250,25 @@ data class NavEntry(val label: String, val icon: ImageVector, val badge: Int = 0
 val NavBarHeight = 64.dp
 val NavBarBottomGap = 12.dp
 
+/** Frosted glass where the platform can blur (Android 12+); a more opaque translucent tint elsewhere. Shared by the nav bar and the mini-player. */
 @Composable
-fun FloatingNavBar(entries: List<NavEntry>, selected: Int, onSelect: (Int) -> Unit, hazeState: HazeState, modifier: Modifier = Modifier) {
+fun frostedStyle(): HazeStyle {
     val g = grappin
-    val shape = RoundedCornerShape(32.dp)
     val tint = if (g.dark) Color(0xFF1E212D) else Color.White
-    // Frosted glass where the platform can blur (Android 12+); a more opaque translucent tint elsewhere.
-    val style = HazeStyle(
+    return HazeStyle(
         backgroundColor = g.ground,
         tint = HazeTint(tint.copy(alpha = 0.62f)),
         blurRadius = 24.dp,
         noiseFactor = 0.04f,
         fallbackTint = HazeTint(tint.copy(alpha = 0.94f)),
     )
+}
+
+@Composable
+fun FloatingNavBar(entries: List<NavEntry>, selected: Int, onSelect: (Int) -> Unit, hazeState: HazeState, modifier: Modifier = Modifier) {
+    val g = grappin
+    val shape = RoundedCornerShape(32.dp)
+    val style = frostedStyle()
     Row(
         modifier
             .padding(horizontal = 20.dp)

@@ -1,7 +1,13 @@
 package app.grappin.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +67,11 @@ fun MainScreen(vm: MainViewModel) {
     }
 
     val navInset = NavBarHeight + NavBarBottomGap + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // The mini-player sits above the navigation bar; scrolling screens leave room for it.
+    val player by vm.playerState.collectAsStateWithLifecycle()
+    val expanded by vm.playerExpanded.collectAsStateWithLifecycle()
+    val miniVisible = player.loaded && !expanded
+    val miniExtra by animateDpAsState(if (miniVisible) MiniPlayerHeight + 8.dp else 0.dp, label = "miniInset")
     val entries = listOf(
         NavEntry(stringResource(R.string.tab_grabber), Icons.Filled.Link),
         NavEntry(stringResource(R.string.tab_downloads), Icons.Filled.CloudDownload, active),
@@ -68,7 +79,7 @@ fun MainScreen(vm: MainViewModel) {
     )
 
     Box(Modifier.fillMaxSize().background(grappin.ground)) {
-        ProvideBottomInset(navInset) {
+        ProvideBottomInset(navInset + miniExtra) {
             Box(Modifier.fillMaxSize().haze(hazeState)) {
                 Crossfade(tab, label = "tab") { t ->
                     when (t) {
@@ -79,7 +90,7 @@ fun MainScreen(vm: MainViewModel) {
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + 4.dp))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + miniExtra + 4.dp))
         FloatingNavBar(
             entries = entries,
             selected = when (tab) { Tab.GRABBER -> 0; Tab.DOWNLOADS -> 1; Tab.SETTINGS -> 2 },
@@ -87,6 +98,7 @@ fun MainScreen(vm: MainViewModel) {
             hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+        if (miniVisible) MiniPlayer(vm, hazeState, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + 8.dp))
         // Full-screen pages (rule lists and editors, statistics) above the tabs and the navigation bar.
         val top = screens.lastOrNull()
         if (top != null) {
@@ -101,6 +113,11 @@ fun MainScreen(vm: MainViewModel) {
                 }
             }
         }
+        // The full player slides over everything, including the navigation bar.
+        AnimatedVisibility(
+            expanded && player.loaded, Modifier.fillMaxSize(),
+            enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+        ) { FullPlayer(vm, onCollapse = { vm.collapsePlayer() }) }
     }
 
     conflict?.let { req ->

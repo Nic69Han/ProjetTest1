@@ -54,6 +54,8 @@ data class PlayerState(
     val shuffle: Boolean = false,
     val index: Int = 0,
     val count: Int = 0,
+    /** Width / height of the video (0 while unknown or for audio). */
+    val videoAspect: Float = 0f,
 )
 
 data class PlayerProgress(val positionMs: Long = 0, val durationMs: Long = 0, val bufferedMs: Long = 0)
@@ -156,6 +158,7 @@ class PlayerController(private val app: Context) {
             shuffle = c.shuffleModeEnabled,
             index = c.currentMediaItemIndex,
             count = c.mediaItemCount,
+            videoAspect = c.videoSize.let { v -> if (v.width > 0 && v.height > 0) v.width * v.pixelWidthHeightRatio / v.height else 0f },
         )
         if (next != _state.value) _state.value = next
         if (item == null) _progress.value = PlayerProgress() else updateProgress(c)
