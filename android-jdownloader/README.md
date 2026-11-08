@@ -297,6 +297,30 @@ de la session, jamais votre mot de passe.
   ignoré et supprimé : il faut se reconnecter. Limite : sur un appareil rooté ou avec un moteur média compromis, un fichier temporaire
   lisible quelques secondes ou la mémoire du processus restent exposés.
 
+## FTP, FTPS et SFTP
+
+Les liens `ftp://`, `ftps://` (TLS explicite, `AUTH TLS` ; implicite sur le port 990) et `sftp://` sont acceptés quand ils sont collés, partagés,
+repris depuis le bandeau du presse‑papiers ou trouvés par l'analyse d'une page. Identifiants possibles dans le lien (`utilisateur:mot%40passe@hôte`,
+décodés) ou depuis un **serveur enregistré** (*Réglages › Comptes › Serveurs (FTP / SFTP)* : hôte, port, protocole, identifiant, mot de passe ou
+clé privée SSH importée par le sélecteur de fichiers + phrase secrète, dossier par défaut) ; sans identifiant, FTP se connecte en anonyme.
+
+- **Onglet Liens** : taille, nom et état en ligne (`MLST` / `SIZE` / `LIST` pour FTP, `stat` pour SFTP). Un lien vers un **dossier** est listé (`MLSD`,
+  sinon `LIST` Unix ou DOS) et devient un paquet à cocher ; avec *Inclure les sous‑dossiers* (Réglages › Téléchargements › FTP / SFTP), jusqu'à 5 niveaux
+  et 2 000 fichiers, l'arborescence relative est conservée en sous‑dossiers de destination. Les liens symboliques non résolus sont ignorés.
+- **Téléchargement** : même moteur que HTTP (limite de vitesse globale, Wi‑Fi uniquement, pause/reprise/annulation, reprises avec temporisation
+  croissante, statistiques, doublons, sommes de contrôle, extraction d'archives, lecteur). Reprise par `REST` (FTP) ou décalage SFTP ; segments parallèles
+  (1 à 4, 1 par défaut), chacun avec sa propre connexion si le serveur accepte `REST` ; nombre maximal de connexions par serveur (2 par défaut).
+  Mode passif par défaut (actif en option), délai de connexion, encodage des noms (auto : UTF‑8 si le serveur l'annonce, ou toujours UTF‑8).
+- **Clés d'hôte SFTP** : confiance à la première connexion. L'empreinte SHA‑256 est affichée dans une boîte de dialogue, puis mémorisée ; si elle change, la
+  connexion est refusée avec un avertissement clair, et la clé ne peut être remplacée qu'après une confirmation explicite.
+- **FTP en clair** : un avertissement unique rappelle que le mot de passe circule sans chiffrement (préférez FTPS ou SFTP).
+- **Sécurité des identifiants** : les serveurs enregistrés (et les clés d'hôte approuvées) sont chiffrés comme les cookies (AES‑256‑GCM, clé Keystore, fichier
+  `noBackupFilesDir/servers/servers.bin` distinct), exclus des sauvegardes Android, de la sauvegarde JSON et des rapports de diagnostic ; les mots de passe ne sont
+  jamais journalisés et `utilisateur:mot@` est retiré des diagnostics, messages d'erreur, sauvegarde JSON et bandeau du presse‑papiers. Limite : les identifiants
+  écrits directement dans un lien restent dans l'URL de la ligne de téléchargement (base Room privée de l'application, en clair).
+- Bibliothèques : Apache Commons Net (FTP/FTPS) et sshj (SFTP) avec Bouncy Castle, toutes sous licence Apache‑2.0 / MIT (voir *À propos › Licences*) ; l'APK grossit
+  d'environ 4 Mo (contenu compressé).
+
 ## Filtres, règles automatiques, statistiques et sauvegarde
 
 ### Filtres de liens (Réglages › Liens › Filtres)
@@ -508,6 +532,11 @@ tous les mots requis, titres avant mots-clés), réinitialisation par section, f
 - Stockage/doublons : le nettoyage, le bouton « Vider le cache », le dialogue de doublons et l'écrasement n'ont été vérifiés que par compilation et tests unitaires de la logique, pas sur un appareil ; la bibliothèque du moteur média garde en interne la sortie complète d'un processus le temps de son exécution (non bornée par l'application) ; deux liens identiques dans un même lot ne sont pas comparés entre eux (seulement à la file et à l'historique).
 - Comptes : le navigateur intégré (WebView), le chiffrement par le Keystore Android, l'import cookies.txt via le sélecteur de fichiers et l'envoi effectif des cookies aux sites (dont la lecture du jeton SoundCloud et les mixes personnels) n'ont été vérifiés que par compilation et tests unitaires de la logique (cookies.txt, correspondance RFC 6265, chiffrement avec une clé logicielle, nettoyage des diagnostics), pas sur un appareil ni un émulateur.
 - Le téléchargement segmenté dépend du support de `Range` par le serveur (sinon : flux unique, sans reprise).
+- FTP / FTPS / SFTP : vérifiés par compilation, tests unitaires de la logique et tests d'intégration sur des serveurs en mémoire (Apache FtpServer, Apache MINA SSHD :
+  listage, `stat`, reprise à un décalage, segments parallèles, mauvais mot de passe, règles de clé d'hôte), **pas sur un appareil** : sshj + Bouncy Castle sous Android,
+  FTPS contre de vrais serveurs (réutilisation de session TLS, certificats auto‑signés refusés : seuls les certificats valides pour le système sont acceptés), mode actif
+  derrière un NAT, noms de fichiers non ASCII, authentification SFTP par clé privée et boîtes de dialogue n'ont pas été essayés. Pas de proxy, pas d'authentification
+  SFTP « keyboard‑interactive » avec questions arbitraires, pas de liste de liens symboliques FTP.
 - Authentification HTTP (Basic/Digest) et proxies ne sont pas gérés ; les cookies ne le sont que pour les sites enregistrés dans *Comptes* (voir plus haut), avec la limite de la lecture par `CookieManager` (pas d'attributs, cookies de session) et sans regroupement exact des sous‑domaines (le « domaine parent » est déduit sans liste des suffixes publics).
 - SoundCloud : les liens de fichier original renvoyés par l'API sont signés et expirent ; un téléchargement
   repris très longtemps après peut échouer (le relancer depuis l'onglet Liens). Le module dépend de l'API
