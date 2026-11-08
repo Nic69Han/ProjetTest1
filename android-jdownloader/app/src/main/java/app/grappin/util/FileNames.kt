@@ -51,6 +51,10 @@ object FileNames {
         return cleaned.take(200).ifBlank { "download" }
     }
 
+    /** Sanitises every segment of a relative folder path ("pkg/sub/dir"), keeping the slashes between them. */
+    fun sanitizePath(path: String): String =
+        path.split('/').filter { it.isNotBlank() }.joinToString("/") { sanitize(it) }.ifEmpty { sanitize(path) }
+
     fun extension(name: String): String? =
         name.substringAfterLast('.', "").lowercase().takeIf { it.isNotEmpty() && it.length <= 8 }
 

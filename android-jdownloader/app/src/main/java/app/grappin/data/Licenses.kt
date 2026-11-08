@@ -27,6 +27,11 @@ object Licenses {
         LicenseEntry("Compose Reorderable", "Apache-2.0", "https://github.com/Calvin-LL/Reorderable"),
         LicenseEntry("AndroidX Media3 (ExoPlayer, MediaSession, UI)", "Apache-2.0", "https://developer.android.com/media/media3"),
         LicenseEntry("AndroidX WorkManager", "Apache-2.0", "https://developer.android.com/jetpack/androidx/releases/work"),
+        LicenseEntry("Apache Commons Net (FTP / FTPS)", "Apache-2.0", "https://commons.apache.org/proper/commons-net"),
+        LicenseEntry("sshj (SFTP)", "Apache-2.0", "https://github.com/hierynomus/sshj"),
+        LicenseEntry("Bouncy Castle (cryptography for SFTP)", "MIT", "https://www.bouncycastle.org/java.html"),
+        LicenseEntry("EdDSA-Java (Ed25519 keys for SFTP)", "CC0-1.0", "https://github.com/str4d/ed25519-java"),
+        LicenseEntry("SLF4J API", "MIT", "https://www.slf4j.org"),
         LicenseEntry("Kotlin coroutines", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
     )
 }

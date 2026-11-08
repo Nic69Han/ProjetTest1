@@ -2,7 +2,7 @@ package app.grappin.util
 
 /** Extracts http(s) URLs from arbitrary pasted text. */
 object UrlExtractor {
-    private val URL_REGEX = Regex("""https?://[^\s<>"'`\\]+""", RegexOption.IGNORE_CASE)
+    private val URL_REGEX = Regex("""(?:https?|ftps?|sftp)://[^\s<>"'`\\]+""", RegexOption.IGNORE_CASE)
     private const val TRAILING = ".,;:!?'\"]}>"
 
     fun extract(text: String): List<String> =

@@ -3,4 +3,5 @@
 <full-backup-content>
     <exclude domain="file" path="accounts" />
     <exclude domain="file" path="cookie-tmp" />
+    <exclude domain="file" path="servers" />
 </full-backup-content>

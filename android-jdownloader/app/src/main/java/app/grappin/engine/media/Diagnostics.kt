@@ -46,7 +46,7 @@ object Diagnostics {
 
     /** One log line without anything that could identify the session or the request. */
     fun sanitizeLine(raw: String): String {
-        var s = ANSI.replace(raw, "").trim()
+        var s = app.grappin.remote.RemoteUrls.scrub(ANSI.replace(raw, "")).trim()
         if (COOKIE_FILE_LINE.matches(s)) return "<cookie line removed>"
         s = COOKIES_ARG.replace(s) { "${it.groupValues[1]} <removed>" }
         s = HEADER.replace(s) { "${it.groupValues[1]}: <removed>" }

@@ -35,6 +35,8 @@ android {
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // BouncyCastle (SFTP) ships multi-release manifests that clash when merged
+        resources.excludes += "/META-INF/versions/**"
         // youtubedl-android ships yt-dlp/ffmpeg/python as native libs that must be extracted to disk to be executed.
         jniLibs { useLegacyPackaging = true }
     }
@@ -102,8 +104,19 @@ dependencies {
     implementation("sh.calvin.reorderable:reorderable:2.4.3")
     // Scheduler
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // FTP / FTPS (Apache-2.0) and SFTP (sshj, Apache-2.0; needs BouncyCastle, MIT, for its key exchange / host key algorithms)
+    implementation("commons-net:commons-net:3.11.1")
+    implementation("com.hierynomus:sshj:0.39.0")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
     testImplementation("org.json:json:20240303")
+    // In-process servers for the FTP / SFTP integration tests (test-only, never shipped)
+    testImplementation("org.apache.ftpserver:ftpserver-core:1.2.0")
+    testImplementation("org.apache.sshd:sshd-core:2.13.1")
+    testImplementation("org.apache.sshd:sshd-sftp:2.13.1")
+    testImplementation("org.slf4j:slf4j-nop:2.0.13")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }

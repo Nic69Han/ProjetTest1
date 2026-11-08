@@ -16,11 +16,13 @@ interface CookieCipher {
  * AES-256-GCM. Blob = version byte, 12-byte IV, ciphertext + tag. The IV is chosen by the cipher (the Keystore requires
  * that), the format version is authenticated as associated data.
  */
-class AesGcmCipher(private val key: () -> SecretKey) : CookieCipher {
+class AesGcmCipher private constructor(private val key: () -> SecretKey, private val aad: ByteArray) : CookieCipher {
+    constructor(key: () -> SecretKey) : this(key, AAD)
+
     override fun encrypt(plain: ByteArray): ByteArray {
         val c = Cipher.getInstance(TRANSFORM)
         c.init(Cipher.ENCRYPT_MODE, key())
-        c.updateAAD(AAD)
+        c.updateAAD(aad)
         val iv = c.iv
         require(iv.size == IV_BYTES) { "unexpected IV size" }
         return byteArrayOf(VERSION) + iv + c.doFinal(plain)
@@ -30,16 +32,18 @@ class AesGcmCipher(private val key: () -> SecretKey) : CookieCipher {
         if (blob.size < 1 + IV_BYTES + TAG_BYTES || blob[0] != VERSION) throw GeneralSecurityException("not an encrypted cookie file")
         val c = Cipher.getInstance(TRANSFORM)
         c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BYTES * 8, blob, 1, IV_BYTES))
-        c.updateAAD(AAD)
+        c.updateAAD(aad)
         return c.doFinal(blob, 1 + IV_BYTES, blob.size - 1 - IV_BYTES)
     }
 
-    private companion object {
-        const val TRANSFORM = "AES/GCM/NoPadding"
-        const val VERSION: Byte = 1
-        const val IV_BYTES = 12
-        const val TAG_BYTES = 16
-        val AAD = "grappin-cookies-v1".toByteArray()
+    companion object {
+        /** The cipher of the server accounts file: its associated data differs, so a cookie file can not be passed off as one. */
+        fun forServers(key: () -> SecretKey): AesGcmCipher = AesGcmCipher(key, "grappin-servers-v1".toByteArray())
+        private const val TRANSFORM = "AES/GCM/NoPadding"
+        private const val VERSION: Byte = 1
+        private const val IV_BYTES = 12
+        private const val TAG_BYTES = 16
+        private val AAD = "grappin-cookies-v1".toByteArray()
     }
 }
 

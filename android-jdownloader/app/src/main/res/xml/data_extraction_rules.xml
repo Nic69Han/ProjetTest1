@@ -7,9 +7,11 @@
     <cloud-backup>
         <exclude domain="file" path="accounts" />
         <exclude domain="file" path="cookie-tmp" />
+    <exclude domain="file" path="servers" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="accounts" />
         <exclude domain="file" path="cookie-tmp" />
+    <exclude domain="file" path="servers" />
     </device-transfer>
 </data-extraction-rules>
