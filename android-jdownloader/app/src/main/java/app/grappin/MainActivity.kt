@@ -153,6 +153,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        // Tap on the "update available" notification: Settings, with the update sheet open.
+        if (intent?.getBooleanExtra(app.grappin.update.UpdateNotifier.EXTRA_SHOW_UPDATE, false) == true) {
+            intent.removeExtra(app.grappin.update.UpdateNotifier.EXTRA_SHOW_UPDATE)
+            vm.selectTab(Tab.SETTINGS)
+            vm.showUpdateSheet()
+        }
         if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (!text.isNullOrBlank()) {

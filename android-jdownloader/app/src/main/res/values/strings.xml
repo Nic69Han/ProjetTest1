@@ -944,4 +944,45 @@
     <string name="hk_replace">Replace the key</string>
     <string name="plain_ftp_title">Your password is sent unencrypted</string>
     <string name="plain_ftp_message">Plain FTP sends the password and the files without encryption, so anyone on the network could read them. If the server supports it, use ftps:// or sftp:// instead. This warning is shown only once.</string>
+
+    <!-- App updates -->
+    <string name="upd_channel">Updates</string>
+    <string name="upd_channel_desc">New versions of the app</string>
+    <string name="upd_notif_title">Grappin %1$s is available</string>
+    <string name="upd_notif_text">Tap to see what’s new.</string>
+    <string name="upd_card_title">Update available · %1$s</string>
+    <string name="upd_card_sub">Tap to see what’s new</string>
+    <string name="upd_sheet_title">Update available</string>
+    <string name="upd_version_line">Version %1$s</string>
+    <string name="upd_notes_title">What’s new</string>
+    <string name="upd_no_notes">No release notes.</string>
+    <string name="upd_download_install">Download and install</string>
+    <string name="upd_downloading">Downloading…</string>
+    <string name="upd_downloading_pct">Downloading… %1$d%%</string>
+    <string name="upd_verifying">Verifying the file…</string>
+    <string name="upd_installing">Installing…</string>
+    <string name="upd_later">Later</string>
+    <string name="upd_need_permission">Android needs your permission to install updates from Grappin. Allow it on the next screen, then come back.</string>
+    <string name="upd_open_settings">Open settings</string>
+    <string name="upd_err_network">The download failed. Check your connection and try again.</string>
+    <string name="upd_err_no_checksum">This release has no checksum file, so it cannot be verified and was not installed.</string>
+    <string name="upd_err_checksum">The downloaded file does not match its checksum, so it was not installed. Try again.</string>
+    <string name="upd_err_invalid">The downloaded file is not a valid Grappin package, so it was not installed.</string>
+    <string name="upd_err_signature">This update is signed with a different key than the installed app, so Android would refuse it. Uninstall Grappin once, then install the new version (this happens when moving from a test build).</string>
+    <string name="upd_err_storage">There is not enough free space to download the update.</string>
+    <string name="upd_err_install">The installation failed: %1$s</string>
+    <string name="upd_auto">Automatic updates</string>
+    <string name="upd_auto_sub">Check for a new version when the app starts and once a day</string>
+    <string name="upd_beta">Beta updates</string>
+    <string name="upd_beta_sub">Also offer early versions, which may be less stable</string>
+    <string name="upd_check">Check for updates</string>
+    <string name="upd_checking">Checking…</string>
+    <string name="upd_status_available">Version %1$s is available</string>
+    <string name="upd_status_uptodate">Up to date</string>
+    <string name="upd_status_failed">Could not check right now</string>
+    <string name="upd_last_checked">Last checked %1$s</string>
+    <string name="upd_never">Never checked</string>
+    <string name="kw_about_checkupdate">update new version upgrade latest release download</string>
+    <string name="kw_about_autoupdate">automatic auto background daily notification</string>
+    <string name="kw_about_betaupdates">beta early preview pre-release prerelease test</string>
 </resources>

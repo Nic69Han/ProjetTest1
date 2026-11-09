@@ -60,7 +60,11 @@ fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, sc
     val yt by vm.ytdlpState.collectAsStateWithLifecycle()
     val stats by vm.dayStats.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
-    SettingsHomeContent(s, pp, yt, stats, accounts.size, query, onQuery, scroll, onOpen = { page, highlight -> vm.openSettings(page, highlight) })
+    val update by vm.updateState.collectAsStateWithLifecycle()
+    SettingsHomeContent(
+        s, pp, yt, stats, accounts.size, query, onQuery, scroll, onOpen = { page, highlight -> vm.openSettings(page, highlight) },
+        updateVersion = update.available?.version?.toString(), onUpdate = { vm.showUpdateSheet() },
+    )
 }
 
 /** The Settings home page drawn from plain data; [onOpen] opens a sub-page (optionally flashing one setting). */
@@ -68,6 +72,8 @@ fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, sc
 fun SettingsHomeContent(
     s: AppSettings, pp: PlayerPrefs, yt: YtDlpState, stats: List<DayStat>, accountCount: Int,
     query: String, onQuery: (String) -> Unit, scroll: ScrollState, onOpen: (SettingsPage, String?) -> Unit,
+    /** Version of the newer release found by the update check (null: none): shows the "Update available" card. */
+    updateVersion: String? = null, onUpdate: () -> Unit = {},
 ) {
     val res = androidx.compose.ui.platform.LocalContext.current.resources
     val language = app.grappin.i18n.AppLocale.current(androidx.compose.ui.platform.LocalContext.current)
@@ -81,6 +87,7 @@ fun SettingsHomeContent(
             SearchResults(query, onOpen)
             return@SettingsPageScaffold
         }
+        if (updateVersion != null) UpdateCard(updateVersion, onUpdate)
         GrappinCard(yt) { onOpen(SettingsPage.SITE_SUPPORT, null) }
 
         fun nav(page: SettingsPage, summary: Summary): @Composable () -> Unit = {

@@ -535,6 +535,16 @@ Le workflow `.github/workflows/grappin-release.yml` du dépôt privé construit 
    Rien n'est envoyé comme artefact dans le dépôt privé. Le tag doit être de la forme `vX.Y.Z` (une release déjà publiée
    n'est jamais écrasée : prenez un nouveau numéro). Le dépôt public doit contenir au moins un commit.
 
+**Côté application** (Réglages › À propos) : « Mises à jour automatiques » (activé par défaut : vérification au lancement puis
+au plus une fois par jour via WorkManager, en respectant « Wi‑Fi uniquement »), « Mises à jour bêta » (désactivé : les tags
+`-beta` et les pré-releases sont ignorés) et « Rechercher des mises à jour » (version, date et résultat de la dernière vérification).
+Quand une version plus récente existe, une carte apparaît en haut des Réglages et une notification (canal « Mises à jour »)
+ouvre la fiche : version, taille, notes, « Télécharger et installer ». L'APK est téléchargé dans `cache/updates/` (reprise
+possible), sa somme SHA-256 est comparée à celle du fichier `.sha256` de la release, son certificat de signature doit être
+celui de l'application installée, puis il est installé via `PackageInstaller` (Android demande l'autorisation « Installer des
+applications inconnues » une fois). L'API GitHub est interrogée sans jeton ; un 403 (quota) ou un 404 (aucune release) est ignoré
+silencieusement. Les anciens APK de mise à jour sont supprimés au démarrage.
+
 **Secrets** à créer dans le dépôt privé (*Settings › Secrets and variables › Actions*) ; le workflow échoue avec un message
 clair si l'un manque, et n'affiche jamais leur valeur :
 

@@ -50,6 +50,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             else SettingsSubPage(route.page, vm) { vm.settingsBack() }
         }
     }
+    UpdateSheet(vm)
 }
 
 @Composable
@@ -68,7 +69,7 @@ private fun SettingsSubPage(page: SettingsPage, vm: MainViewModel, onBack: () ->
         SettingsPage.PLAYER -> PlayerPage(vm, onBack)
         SettingsPage.SITE_SUPPORT -> SiteSupportPage(vm, onBack)
         SettingsPage.BACKUP -> BackupPage(vm, onBack)
-        SettingsPage.ABOUT -> AboutPage(onBack)
+        SettingsPage.ABOUT -> AboutPage(vm, onBack)
         // Full-screen pages: never on this stack.
         SettingsPage.FILTERS, SettingsPage.RULES, SettingsPage.STATS -> Unit
     }

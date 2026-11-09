@@ -935,4 +935,45 @@
     <string name="hk_replace">Reemplazar la clave</string>
     <string name="plain_ftp_title">Tu contraseña se envía sin cifrar</string>
     <string name="plain_ftp_message">El FTP simple envía la contraseña y los archivos sin cifrar, así que cualquiera en la red podría leerlos. Si el servidor lo admite, usa ftps:// o sftp://. Este aviso solo se muestra una vez.</string>
+
+    <!-- App updates -->
+    <string name="upd_channel">Actualizaciones</string>
+    <string name="upd_channel_desc">Nuevas versiones de la aplicación</string>
+    <string name="upd_notif_title">Grappin %1$s está disponible</string>
+    <string name="upd_notif_text">Toca para ver las novedades.</string>
+    <string name="upd_card_title">Actualización disponible · %1$s</string>
+    <string name="upd_card_sub">Toca para ver las novedades</string>
+    <string name="upd_sheet_title">Actualización disponible</string>
+    <string name="upd_version_line">Versión %1$s</string>
+    <string name="upd_notes_title">Novedades</string>
+    <string name="upd_no_notes">Sin notas de la versión.</string>
+    <string name="upd_download_install">Descargar e instalar</string>
+    <string name="upd_downloading">Descargando…</string>
+    <string name="upd_downloading_pct">Descargando… %1$d%%</string>
+    <string name="upd_verifying">Verificando el archivo…</string>
+    <string name="upd_installing">Instalando…</string>
+    <string name="upd_later">Más tarde</string>
+    <string name="upd_need_permission">Android necesita tu permiso para instalar actualizaciones desde Grappin. Permítelo en la siguiente pantalla y vuelve.</string>
+    <string name="upd_open_settings">Abrir ajustes</string>
+    <string name="upd_err_network">La descarga falló. Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="upd_err_no_checksum">Esta versión no tiene archivo de suma de verificación, así que no se puede comprobar y no se instaló.</string>
+    <string name="upd_err_checksum">El archivo descargado no coincide con su suma de verificación, así que no se instaló. Inténtalo de nuevo.</string>
+    <string name="upd_err_invalid">El archivo descargado no es un paquete válido de Grappin, así que no se instaló.</string>
+    <string name="upd_err_signature">Esta actualización está firmada con una clave distinta a la de la app instalada, y Android la rechazaría. Desinstala Grappin una vez e instala la nueva versión (ocurre al pasar de una versión de prueba).</string>
+    <string name="upd_err_storage">No hay espacio libre suficiente para descargar la actualización.</string>
+    <string name="upd_err_install">La instalación falló: %1$s</string>
+    <string name="upd_auto">Actualizaciones automáticas</string>
+    <string name="upd_auto_sub">Buscar una versión nueva al abrir la app y una vez al día</string>
+    <string name="upd_beta">Actualizaciones beta</string>
+    <string name="upd_beta_sub">Ofrecer también versiones preliminares, que pueden ser menos estables</string>
+    <string name="upd_check">Buscar actualizaciones</string>
+    <string name="upd_checking">Buscando…</string>
+    <string name="upd_status_available">La versión %1$s está disponible</string>
+    <string name="upd_status_uptodate">Actualizado</string>
+    <string name="upd_status_failed">No se pudo comprobar ahora</string>
+    <string name="upd_last_checked">Última comprobación %1$s</string>
+    <string name="upd_never">Nunca comprobado</string>
+    <string name="kw_about_checkupdate">actualizar actualizacion nueva version ultima descargar</string>
+    <string name="kw_about_autoupdate">automatica auto segundo plano diaria notificacion</string>
+    <string name="kw_about_betaupdates">beta preliminar vista previa prueba prelanzamiento</string>
 </resources>

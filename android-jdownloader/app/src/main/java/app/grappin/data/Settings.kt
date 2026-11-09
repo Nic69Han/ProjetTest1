@@ -88,6 +88,11 @@ data class AppSettings(
     val ftpSubfolders: Boolean = false,
     /** Epoch millis of the last backup export (0 = never). Not part of backups. */
     val lastBackupAt: Long = 0L,
+    // ---- app updates (Settings > About)
+    /** Check for a new version of the app at launch and once a day. */
+    val appAutoUpdate: Boolean = true,
+    /** Also offer pre-releases (early versions). */
+    val betaUpdates: Boolean = false,
 ) {
     /** Preset a new media item starts with. */
     val defaultPreset: MediaPreset
@@ -179,6 +184,8 @@ class SettingsRepository(private val context: Context) {
         ftpMaxPerServer = prefs.getInt("ftpMaxPerServer", 2).coerceIn(1, 8),
         ftpEncoding = FtpEncoding.entries.firstOrNull { it.name == prefs.getString("ftpEncoding", null) } ?: FtpEncoding.AUTO,
         ftpSubfolders = prefs.getBoolean("ftpSubfolders", false),
+        appAutoUpdate = prefs.getBoolean("appAutoUpdate", true),
+        betaUpdates = prefs.getBoolean("betaUpdates", false),
     )
 
     fun update(block: (AppSettings) -> AppSettings) {
@@ -227,6 +234,8 @@ class SettingsRepository(private val context: Context) {
             .putInt("ftpMaxPerServer", n.ftpMaxPerServer.coerceIn(1, 8))
             .putString("ftpEncoding", n.ftpEncoding.name)
             .putBoolean("ftpSubfolders", n.ftpSubfolders)
+            .putBoolean("appAutoUpdate", n.appAutoUpdate)
+            .putBoolean("betaUpdates", n.betaUpdates)
         ed.apply()
         _flow.value = load()
     }

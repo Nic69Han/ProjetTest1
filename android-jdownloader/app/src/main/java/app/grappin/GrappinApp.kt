@@ -27,6 +27,8 @@ import app.grappin.remote.ServerStore
 import app.grappin.remote.SftpConnector
 import kotlinx.coroutines.flow.first
 import app.grappin.housekeeping.Housekeeper
+import app.grappin.update.UpdateManager
+import app.grappin.update.UpdateScheduler
 import app.grappin.engine.ScheduleManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -95,7 +97,10 @@ class AppContainer(app: Application) {
     val playerPrefs = PlayerPrefsRepository(app)
     val player = PlayerController(app, playerPrefs, db.playerDao())
     val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats, remote)
-    val housekeeper = Housekeeper(app, db, fileStore, engine.diagnostics, cookieFiles)
+    private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** In-app updates from the public releases (check, download, verify, install). */
+    val updates = UpdateManager(app, client, settings, network, updateScope)
+    val housekeeper = Housekeeper(app, db, fileStore, engine.diagnostics, cookieFiles, updates.updatesDir, updates::keepNames)
 }
 
 class GrappinApp : Application(), ImageLoaderFactory {
@@ -125,6 +130,11 @@ class GrappinApp : Application(), ImageLoaderFactory {
         container.settings.flow.map { it.schedule }.distinctUntilChanged()
             .onEach { runCatching { ScheduleManager.apply(this, it) } }
             .launchIn(appScope)
+        // Daily background check for a new version (WorkManager, respects "Wi-Fi only"), and one at launch.
+        container.settings.flow.map { it.appAutoUpdate to it.wifiOnly }.distinctUntilChanged()
+            .onEach { (on, wifi) -> runCatching { UpdateScheduler.apply(this, on, wifi) } }
+            .launchIn(appScope)
+        container.updates.checkAtLaunch()
         // Orphaned working files, oversized logs and old rows are removed now and then every day.
         container.housekeeper.start(appScope)
         // Decrypts the stored accounts off the main thread so that the first request and the Accounts page do not wait for it.

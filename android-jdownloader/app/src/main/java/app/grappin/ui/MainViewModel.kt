@@ -383,6 +383,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun open(s: Screen) { _screens.update { it + s } }
     fun back() { _screens.update { it.dropLast(1) } }
 
+    // ---- app updates
+    val updateState = c.updates.state
+    fun checkForUpdates() = c.updates.checkManually()
+    fun showUpdateSheet() = c.updates.openSheet()
+    fun hideUpdateSheet() = c.updates.closeSheet()
+    fun downloadUpdate() = c.updates.downloadAndInstall()
+    fun resumeUpdateInstall() = c.updates.resumeAfterPermission()
+
     // ---- Settings tab: back stack of sub-pages (the rule lists and statistics stay full-screen pages, see [Screen])
     private val _settingsStack = MutableStateFlow<List<SettingsRoute>>(emptyList())
     val settingsStack: StateFlow<List<SettingsRoute>> = _settingsStack.asStateFlow()

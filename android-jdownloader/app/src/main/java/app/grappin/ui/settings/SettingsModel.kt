@@ -84,4 +84,7 @@ object SettingId {
     const val CLEAR_CACHE = "backup.clearCache"
     const val ABOUT_LICENSES = "about.licenses"
     const val ABOUT_RAR = "about.rar"
+    const val UPDATE_AUTO = "about.autoUpdate"
+    const val UPDATE_BETA = "about.betaUpdates"
+    const val UPDATE_CHECK = "about.checkUpdate"
 }

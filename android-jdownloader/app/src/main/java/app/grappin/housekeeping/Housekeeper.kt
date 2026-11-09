@@ -29,6 +29,9 @@ class Housekeeper(
     private val fileStore: FileStore,
     private val diagnostics: DiagnosticStore,
     private val cookieFiles: app.grappin.accounts.MediaCookieFiles? = null,
+    /** Downloaded app updates (cacheDir/updates) and the names worth keeping (the pending update's APK). */
+    private val updatesDir: File? = null,
+    private val keepUpdateFiles: () -> Set<String> = { emptySet() },
 ) {
     private val ytdlpRoot get() = File(context.cacheDir, "ytdlp-dl")
     private val extractRoot get() = File(context.cacheDir, "extract")
@@ -58,6 +61,8 @@ class Housekeeper(
         removed += sweepExtract(if (startup) 0L else EXTRACT_GRACE_MS)
         // Temporary cookies files of media runs: nothing runs at startup, so any file is a leftover; later only the old ones.
         removed += cookieFiles?.sweep(if (startup) 0L else COOKIE_TMP_GRACE_MS) ?: 0
+        // Update APKs: at startup no download runs, so anything but the pending update's APK is a leftover (an installed update, a failed one).
+        if (startup && updatesDir != null) removed += app.grappin.update.UpdateFiles.sweep(updatesDir, keepUpdateFiles())
         val stats = runCatching { db.statsDao().deleteBefore(Retention.statsCutoffDay(LocalDate.now(ZoneId.systemDefault()))) }.getOrDefault(0)
         val playback = runCatching { purgePlaybackStates() }.getOrDefault(0)
         SweepReport(removed, stats, playback)

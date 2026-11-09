@@ -43,6 +43,7 @@ import app.grappin.ui.ImportState
 import app.grappin.ui.MainViewModel
 import app.grappin.ui.SegmentedControl
 import app.grappin.ui.grappin
+import app.grappin.update.UpdateStore
 
 @Composable
 fun AppearancePage(vm: MainViewModel, onBack: () -> Unit) {
@@ -193,13 +194,37 @@ private fun CheckRow(title: String, desc: String?, checked: Boolean, onChange: (
 // ------------------------------------------------------------------ about
 
 @Composable
-fun AboutPage(onBack: () -> Unit) {
+fun AboutPage(vm: MainViewModel, onBack: () -> Unit) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val update by vm.updateState.collectAsStateWithLifecycle()
     var showLicenses by remember { mutableStateOf(false) }
     var showRar by remember { mutableStateOf(false) }
     SettingsPageScaffold(stringResource(R.string.settings_about), onBack) {
-        SettingsGroup(footer = stringResource(R.string.settings_legal_notice)) {
+        SettingsGroup {
             row { ValueRow(stringResource(R.string.st_app_version), BuildConfig.VERSION_NAME, null) }
             row { NoteRow(stringResource(R.string.st_about_free, Licenses.APP_LICENSE)) }
+        }
+        SettingsGroup(header = stringResource(R.string.st_sec_updates)) {
+            row {
+                SwitchRow(
+                    stringResource(R.string.upd_auto), s.appAutoUpdate, { c -> vm.updateSettings { it.copy(appAutoUpdate = c) } },
+                    sub = stringResource(R.string.upd_auto_sub), id = SettingId.UPDATE_AUTO,
+                )
+            }
+            row {
+                SwitchRow(
+                    stringResource(R.string.upd_beta), s.betaUpdates, { c -> vm.updateSettings { it.copy(betaUpdates = c) } },
+                    sub = stringResource(R.string.upd_beta_sub), id = SettingId.UPDATE_BETA,
+                )
+            }
+            row {
+                ActionRow(
+                    stringResource(R.string.upd_check), { if (update.available != null && update.lastResult == UpdateStore.Result.AVAILABLE) vm.showUpdateSheet() else vm.checkForUpdates() },
+                    id = SettingId.UPDATE_CHECK, sub = updateStatusLine(update), enabled = !update.checking,
+                )
+            }
+        }
+        SettingsGroup(footer = stringResource(R.string.settings_legal_notice)) {
             row { ActionRow(stringResource(R.string.settings_licenses), { showLicenses = true }, id = SettingId.ABOUT_LICENSES) }
             row { ActionRow(stringResource(R.string.st_rar_licence_title), { showRar = true }, id = SettingId.ABOUT_RAR) }
         }
