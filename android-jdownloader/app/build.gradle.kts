@@ -14,13 +14,31 @@ android {
         applicationId = "app.grappin"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // Overridden by the release workflow: -PversionName=X.Y.Z -PversionCode=N
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+        versionName = (project.findProperty("versionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.0.0"
+    }
+
+    // Release signing: the keystore is never in the repository. The release workflow decodes it to a temporary file and
+    // passes it through these environment variables; without them (local builds) the release is signed with the debug key.
+    val releaseKeystore = System.getenv("GRAPPIN_KEYSTORE_FILE")?.takeIf { it.isNotBlank() && File(it).isFile }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = File(releaseKeystore)
+                storePassword = System.getenv("GRAPPIN_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("GRAPPIN_KEY_ALIAS")
+                keyPassword = System.getenv("GRAPPIN_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
+            // R8 stays off: the rules needed by youtubedl-android, media3, sshj and BouncyCastle are risky to get right
+            // without a device to test on, and the APK is dominated by native libraries anyway.
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

@@ -514,6 +514,49 @@ tous les mots requis, titres avant mots-clés), réinitialisation par section, f
 - **Depuis un poste de développement** avec un appareil/émulateur connecté en ADB :
   `./gradlew installDebug`.
 
+## Publier une version (mises à jour intégrées)
+
+L'application cherche les mises à jour dans les *releases* du dépôt **public** `Nic69Han/Grappin` (Réglages › À propos).
+Le workflow `.github/workflows/grappin-release.yml` du dépôt privé construit l'APK signé et crée cette release.
+
+1. (Facultatif) écrire les notes de la version dans `android-jdownloader/release-notes/X.Y.Z.md` (Markdown simple, en anglais :
+   titres, puces `-`, gras). Sans fichier, la release ne contient que « Grappin X.Y.Z ».
+2. Créer et pousser le tag, depuis la branche à publier :
+
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+
+   Ou lancer le workflow à la main (*Actions › Grappin release › Run workflow*) en indiquant la version `1.0.0`.
+3. Le workflow lance les tests, construit `assembleRelease` (arm64-v8a) avec `-PversionName=1.0.0 -PversionCode=10000`
+   (`versionCode = majeur*10000 + mineur*100 + correctif`, mineur et correctif ≤ 99), nomme les fichiers
+   `Grappin-1.0.0.apk` et `Grappin-1.0.0.apk.sha256` puis exécute `gh release create v1.0.0 ... --repo Nic69Han/Grappin`.
+   Rien n'est envoyé comme artefact dans le dépôt privé. Le tag doit être de la forme `vX.Y.Z` (une release déjà publiée
+   n'est jamais écrasée : prenez un nouveau numéro). Le dépôt public doit contenir au moins un commit.
+
+**Secrets** à créer dans le dépôt privé (*Settings › Secrets and variables › Actions*) ; le workflow échoue avec un message
+clair si l'un manque, et n'affiche jamais leur valeur :
+
+| Secret | Contenu |
+| --- | --- |
+| `GRAPPIN_KEYSTORE_B64` | le keystore de signature encodé en base64 (`base64 -w0 grappin-release.jks`) |
+| `GRAPPIN_KEYSTORE_PASSWORD` | mot de passe du keystore |
+| `GRAPPIN_KEY_ALIAS` | alias de la clé |
+| `GRAPPIN_KEY_PASSWORD` | mot de passe de la clé |
+| `GRAPPIN_PUBLIC_TOKEN` | jeton GitHub (fine-grained, *Contents : Read and write* sur `Nic69Han/Grappin` uniquement) |
+
+Le keystore se crée une fois (`keytool -genkeypair -v -keystore grappin-release.jks -alias grappin -keyalg RSA -keysize 4096 -validity 10000`)
+et se conserve précieusement : **perdre la clé empêche toute mise à jour future** de l'application déjà installée.
+En local, sans ces variables d'environnement (`GRAPPIN_KEYSTORE_FILE`, `GRAPPIN_KEYSTORE_PASSWORD`, `GRAPPIN_KEY_ALIAS`,
+`GRAPPIN_KEY_PASSWORD`), `./gradlew assembleRelease` fonctionne quand même mais signe avec la clé de debug
+(`-PversionName=` et `-PversionCode=` sont facultatifs). La minification (R8) reste désactivée.
+
+**Téléphones avec un build de test** : l'APK de debug (GitHub Actions) et l'APK de release n'ont pas la même signature,
+Android refuse donc de mettre à jour l'un par l'autre. Il faut **désinstaller Grappin une seule fois** (les téléchargements
+déjà enregistrés dans Téléchargements/Grappin restent, mais les réglages et la file sont perdus : exportez une sauvegarde avant)
+puis installer l'APK de la première release. Les mises à jour suivantes se font ensuite dans l'application.
+
 ## Limitations
 
 - Pas de modules pour hébergeurs premium / sites de partage (hors ce que gère yt-dlp), pas de gestion des captchas,
