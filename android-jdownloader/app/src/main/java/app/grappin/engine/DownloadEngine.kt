@@ -67,7 +67,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -95,7 +94,10 @@ data class Overall(
     val totalBytes: Long = 0,
     val speed: Long = 0,
     val waitingForNetwork: Boolean = false,
-)
+) {
+    /** Nothing running, nothing queued, not waiting for the network: the engine has no work left. */
+    val finished: Boolean get() = running == 0 && queued == 0 && !waitingForNetwork
+}
 
 class DownloadEngine(
     private val context: Context,
@@ -115,6 +117,16 @@ class DownloadEngine(
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val stopReason = ConcurrentHashMap<Long, DownloadStatus>()
     private val kicks = Channel<Unit>(Channel.CONFLATED)
+    private val launchControl = LaunchControl()
+    /** Set when Android 15 ended our dataSync foreground service (6 h budget): nothing is launched until the user is back in the app. */
+    @Volatile private var systemSuspended = false
+    private val _startBlocked = MutableStateFlow(false)
+    /** True when the system refused to start the download service from the background (Android 12+); cleared by the next successful start. */
+    val foregroundStartBlocked: StateFlow<Boolean> = _startBlocked.asStateFlow()
+    private val _pausedBySystem = MutableStateFlow(false)
+    /** True while downloads are held back because the system stopped the service (see [pauseForSystemLimit]). */
+    val pausedBySystem: StateFlow<Boolean> = _pausedBySystem.asStateFlow()
+    private val fetcher = HttpChunkFetcher(client)
     private val limiter = RateLimiter { effectiveLimitKb() * 1024L }
 
     @Volatile private var limitCache: Pair<Int, Long> = 0 to 0L
@@ -172,6 +184,8 @@ class DownloadEngine(
     fun start() {
         network.onChange = { kick() }
         settings.flow.drop(1).onEach { kick() }.launchIn(scope)
+        // The system's 6 h dataSync budget starts afresh when the user brings the app back: resume what it paused.
+        AppForeground.resumed.onEach { if (it && systemSuspended) { setSuspended(false); kick() } }.launchIn(scope)
         scope.launch {
             // Anything that was in flight when the process died goes back to the queue.
             dao.moveStatuses(listOf(DownloadStatus.DOWNLOADING, DownloadStatus.FINISHING), DownloadStatus.QUEUED)
@@ -196,13 +210,14 @@ class DownloadEngine(
         }
         _waiting.value = false
         stats.onResume(PauseReason.WIFI)
-        var slots = s.maxParallel - jobs.size
-        for (item in queued) {
-            if (slots <= 0) break
-            if (jobs.containsKey(item.id)) continue
-            launchJob(item.id)
-            slots--
-        }
+        if (systemSuspended) return
+        // The queue above may already be stale when the gate opens (stop-all / system pause): each row is re-read inside.
+        launchControl.launchQueued(
+            queued.map { it.id }, s.maxParallel - jobs.size,
+            isRunning = { jobs.containsKey(it) },
+            canLaunch = { !systemSuspended && dao.get(it)?.status == DownloadStatus.QUEUED },
+            launch = { launchJob(it) },
+        )
     }
 
     /** Queued items in start order: priority, then package order, then file order. */
@@ -228,10 +243,47 @@ class DownloadEngine(
         job.start()
     }
 
+    /**
+     * Starts the foreground service. Android 12+ refuses that from the background (e.g. a scheduled start): the download
+     * still runs while the process lives, but it can be killed any moment, so the failure is logged, exposed as
+     * [foregroundStartBlocked] and shown as a notification instead of being swallowed.
+     */
     private fun ensureService() {
-        runCatching {
+        try {
             ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+            _startBlocked.value = false
+        } catch (e: Exception) {
+            android.util.Log.w("DownloadEngine", "Foreground service start refused: ${e.javaClass.simpleName}: ${e.message}")
+            // A service that is already running in the foreground keeps the process alive: nothing to tell the user then.
+            if (!DownloadService.isForeground) {
+                _startBlocked.value = true
+                runCatching { DownloadNotices.backgroundStartBlocked(context) }
+            }
         }
+    }
+
+    private fun setSuspended(v: Boolean) {
+        systemSuspended = v
+        _pausedBySystem.value = v
+        if (!v) runCatching { DownloadNotices.clearSystemPaused(context) }
+    }
+
+    /**
+     * The system ended the foreground service (Android 15 dataSync timeout). Running downloads go back to QUEUED (their
+     * partial data is kept) and nothing is launched again until the app is on screen; callable from the main thread.
+     * Returns false when the app is on screen already: nothing is held then, the cancelled jobs are simply started again
+     * (a service start from the foreground is allowed), so there is no reason to wait for the user to come back.
+     */
+    fun pauseForSystemLimit(): Boolean {
+        val hold = !AppForeground.resumed.value
+        if (hold) setSuspended(true) // before the cancel: any launch from now on is refused
+        scope.launch {
+            launchControl.exclusive {
+                jobs.keys.toList().forEach { stopReason[it] = DownloadStatus.QUEUED; jobs[it]?.cancel() }
+            }
+            kick()
+        }
+        return hold
     }
 
     // ---------------------------------------------------------------- user actions
@@ -246,6 +298,7 @@ class DownloadEngine(
 
     fun retry(id: Long) {
         scope.launch {
+            setSuspended(false)
             val item = dao.get(id) ?: return@launch
             if (item.status == DownloadStatus.COMPLETED || jobs.containsKey(id)) return@launch
             dao.setStatus(id, DownloadStatus.QUEUED, null)
@@ -277,21 +330,33 @@ class DownloadEngine(
         }
     }
 
-    fun startAll() {
+    fun startAll() { scope.launch { startAllNow() } }
+
+    /** Same as [startAll] but returns once the rows are queued (the scheduled-start worker then waits for [awaitIdle]). */
+    suspend fun startAllNow() {
         stats.onResume(PauseReason.MANUAL); stats.onResume(PauseReason.SCHEDULER)
-        scope.launch {
-            dao.moveStatuses(listOf(DownloadStatus.PAUSED, DownloadStatus.FAILED), DownloadStatus.QUEUED)
-            kick()
-        }
+        setSuspended(false)
+        dao.moveStatuses(listOf(DownloadStatus.PAUSED, DownloadStatus.FAILED), DownloadStatus.QUEUED)
+        kick()
     }
+
+    /** Suspends until no download is running, queued or waiting for the network. */
+    suspend fun awaitIdle() { overall.first { it.finished } }
 
     /** Pauses everything; [bySchedule] tells the statistics that the scheduler did it rather than the user. */
     fun stopAll(bySchedule: Boolean = false) {
         stats.onPause(if (bySchedule) PauseReason.SCHEDULER else PauseReason.MANUAL)
         scope.launch {
-            jobs.keys.toList().forEach { stopReason[it] = DownloadStatus.PAUSED; jobs[it]?.cancel() }
-            jobs.values.toList().forEach { it.join() }
-            dao.moveStatuses(listOf(DownloadStatus.QUEUED), DownloadStatus.PAUSED)
+            // Queue first, then the running jobs, all inside the launch gate: a job that ends meanwhile kicks the scheduler,
+            // but it cannot start anything from the queue until the stop is complete (and then finds only PAUSED rows).
+            launchControl.stopAll(
+                pauseQueued = { dao.moveStatuses(listOf(DownloadStatus.QUEUED), DownloadStatus.PAUSED) },
+                cancelRunning = {
+                    val running = jobs.values.toList()
+                    jobs.keys.toList().forEach { stopReason[it] = DownloadStatus.PAUSED; jobs[it]?.cancel() }
+                    running
+                },
+            )
             kick()
         }
     }
@@ -399,22 +464,13 @@ class DownloadEngine(
                 finishMedia(id)
                 return
             }
-            var attempt = 0
-            while (true) {
-                try {
-                    transfer(id)
-                    break
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: IOException) {
-                    currentCoroutineContext().ensureActive()
-                    attempt++
-                    if (attempt > MAX_RETRIES) throw e
+            newTransfer(id, entity.url).run(
+                onRetry = { attempt, e ->
                     dao.setStatus(id, DownloadStatus.DOWNLOADING, app.grappin.remote.RemoteUrls.scrub("Retry $attempt/$MAX_RETRIES: ${e.message ?: e.javaClass.simpleName}"))
                     _speeds.update { it + (id to 0L) }
-                    delay(2000L shl (attempt - 1))
-                }
-            }
+                },
+                onRestart = { _speeds.update { it + (id to 0L) } },
+            )
             finish(id)
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
@@ -641,136 +697,32 @@ class DownloadEngine(
         }
     }
 
-    private fun parseProgress(s: String, n: Int): LongArray {
-        val parts = s.split(',').mapNotNull { it.toLongOrNull() }
-        return if (parts.size == n) parts.toLongArray() else LongArray(n)
+    /** Row persistence for [FileTransfer]. */
+    private inner class DaoStore(private val id: Long) : TransferStore {
+        override suspend fun load(): TransferState? = dao.get(id)?.let {
+            TransferState(
+                it.url, app.grappin.engine.plugins.HeaderCodec.decode(it.headers), it.acceptRanges, it.totalBytes, it.chunkCount, it.chunkProgress,
+                it.downloadedBytes, it.validator, app.grappin.remote.RemoteUrls.isRemote(it.url),
+            )
+        }
+        override suspend fun setChunkCount(n: Int) = dao.setChunkCount(id, n)
+        override suspend fun setProgress(bytes: Long, chunks: String) = dao.setProgress(id, bytes, chunks)
+        override suspend fun setValidator(v: String?) = dao.setValidator(id, v)
+        override suspend fun restartFresh(total: Long) = dao.restartFresh(id, total)
+        override suspend fun disableRanges() { dao.disableRanges(id); dao.setValidator(id, null) }
+        override suspend fun setTotal(total: Long) = dao.setTotal(id, total)
     }
 
-    private suspend fun transfer(id: Long) {
-        val item = dao.get(id) ?: throw CancellationException("deleted")
-        val part = partFile(id)
-        val total = item.totalBytes
-        val rangeOk = item.acceptRanges && total > 0
-
-        val ranges: List<ChunkRange> = if (rangeOk) {
-            val n = if (item.chunkCount > 0) item.chunkCount else if (app.grappin.remote.RemoteUrls.isRemote(item.url)) settings.current.ftpSegments else settings.current.chunks
-            ChunkPlanner.plan(total, n)
-        } else listOf(ChunkRange(0, 0, -1))
-        if (item.chunkCount != ranges.size) dao.setChunkCount(id, ranges.size)
-
-        // Per-chunk progress is only trustworthy if the partial file is still there and ranges are usable.
-        val saved = if (rangeOk && part.exists()) parseProgress(item.chunkProgress, ranges.size) else LongArray(ranges.size)
-        val done = AtomicLongArray(ranges.size)
-        saved.forEachIndexed { i, v ->
-            val cap = if (ranges[i].end >= 0) ranges[i].length else Long.MAX_VALUE
-            done.set(i, v.coerceIn(0, cap))
-        }
-
-        withContext(Dispatchers.IO) {
-            RandomAccessFile(part, "rw").use { raf ->
-                if (rangeOk) { if (raf.length() != total) raf.setLength(total) }
-                else raf.setLength(0)
-                val channel = raf.channel
-
-                var lastBytes = sum(done)
-                var lastTime = System.nanoTime()
-                var speed = 0L
-                suspend fun publish() {
-                    val bytes = sum(done)
-                    val now = System.nanoTime()
-                    val dt = (now - lastTime) / 1e9
-                    if (dt > 0.2) {
-                        val inst = ((bytes - lastBytes) / dt).toLong()
-                        speed = if (speed == 0L) inst else (speed * 0.6 + inst * 0.4).toLong()
-                        lastBytes = bytes; lastTime = now
-                        _speeds.update { it + (id to speed) }
-                    }
-                    dao.setProgress(id, bytes, (0 until done.length()).joinToString(",") { done.get(it).toString() })
-                }
-
-                try {
-                    coroutineScope {
-                        val ticker = launch { while (true) { delay(500); publish() } }
-                        ranges.mapIndexed { i, r -> async { runChunk(id, item, r, i, done, channel) } }.awaitAll()
-                        ticker.cancel()
-                    }
-                } finally {
-                    withContext(NonCancellable) {
-                        _speeds.update { it + (id to 0L) }
-                        dao.setProgress(id, sum(done), (0 until done.length()).joinToString(",") { done.get(it).toString() })
-                    }
-                }
-            }
-        }
-        if (total <= 0) dao.setTotal(id, part.length())
-    }
-
-    private fun sum(a: AtomicLongArray): Long { var s = 0L; for (i in 0 until a.length()) s += a.get(i); return s }
-
-    private suspend fun runChunk(
-        id: Long,
-        item: DownloadEntity,
-        range: ChunkRange,
-        idx: Int,
-        done: AtomicLongArray,
-        channel: java.nio.channels.FileChannel,
-    ) {
-        val already = done.get(idx)
-        val statHost = app.grappin.stats.StatsAggregator.hostOf(item.url)
-        val pos0 = range.start + already
-        if (range.end >= 0 && pos0 > range.end) return
-        if (app.grappin.remote.RemoteUrls.isRemote(item.url)) { runRemoteSegment(item, range, idx, done, channel, statHost); return }
-
-        val rb = Request.Builder().url(item.url).header("User-Agent", USER_AGENT)
-        app.grappin.engine.plugins.HeaderCodec.decode(item.headers).forEach { (k, v) -> rb.header(k, v) }
-        val useRange = item.acceptRanges && item.totalBytes > 0
-        if (useRange) rb.header("Range", "bytes=$pos0-${range.end}")
-        val call = client.newCall(rb.build())
-
-        coroutineScope {
-            val watcher = launch { try { awaitCancellation() } finally { call.cancel() } }
-            try {
-                call.execute().use { resp ->
-                    val code = resp.code
-                    when {
-                        code == 206 && useRange -> {}
-                        code == 200 && (!useRange || (pos0 == 0L && done.length() == 1)) -> {}
-                        code == 200 && useRange -> {
-                            dao.disableRanges(id)
-                            throw IOException("Server ignored Range request")
-                        }
-                        code == 416 -> {
-                            dao.resetProgress(id)
-                            throw IOException("HTTP 416")
-                        }
-                        code == 408 || code == 429 || code >= 500 -> throw IOException("HTTP $code")
-                        else -> throw FatalDownloadException("HTTP $code")
-                    }
-                    val body = resp.body ?: throw IOException("Empty body")
-                    val buf = ByteArray(32 * 1024)
-                    var pos = pos0
-                    body.byteStream().use { input ->
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val want = if (range.end >= 0) minOf(buf.size.toLong(), range.end - pos + 1).toInt() else buf.size
-                            if (want <= 0) break
-                            val n = input.read(buf, 0, want)
-                            if (n < 0) break
-                            limiter.acquire(n)
-                            var written = 0
-                            val bb = ByteBuffer.wrap(buf, 0, n)
-                            while (bb.hasRemaining()) written += channel.write(bb, pos + written)
-                            pos += n
-                            done.addAndGet(idx, n.toLong())
-                            stats.addBytes(statHost, n.toLong())
-                        }
-                    }
-                    if (range.end >= 0 && pos <= range.end) throw IOException("Connection closed early")
-                }
-            } finally {
-                watcher.cancel()
-            }
-        }
+    private fun newTransfer(id: Long, url: String): FileTransfer {
+        val statHost = app.grappin.stats.StatsAggregator.hostOf(url)
+        return FileTransfer(
+            DaoStore(id), partFile(id), fetcher,
+            chunksFor = { if (it.isRemote) settings.current.ftpSegments else settings.current.chunks },
+            beforeWrite = { limiter.acquire(it) },
+            onBytes = { n -> stats.addBytes(statHost, n.toLong()) },
+            onSpeed = { v -> _speeds.update { it + (id to v) } },
+            remoteSegment = { st, range, idx, done, channel -> runRemoteSegment(st.url, range, idx, done, channel, statHost) },
+        )
     }
 
     /**
@@ -778,9 +730,9 @@ class DownloadEngine(
      * restart offset of what the segment already has. Same bookkeeping as an HTTP chunk: limiter, byte statistics, progress.
      */
     private suspend fun runRemoteSegment(
-        item: DownloadEntity, range: ChunkRange, idx: Int, done: AtomicLongArray, channel: java.nio.channels.FileChannel, statHost: String,
+        itemUrl: String, range: ChunkRange, idx: Int, done: AtomicLongArray, channel: java.nio.channels.FileChannel, statHost: String,
     ) {
-        val url = app.grappin.remote.RemoteUrls.parse(item.url) ?: throw FatalDownloadException("Not a valid link")
+        val url = app.grappin.remote.RemoteUrls.parse(itemUrl) ?: throw FatalDownloadException("Not a valid link")
         val path = url.path.ifEmpty { "/" }
         val target = remote.targetFor(url)
         if (target.protocol == app.grappin.remote.RemoteProtocol.SFTP && target.user.isNullOrEmpty()) {
@@ -862,6 +814,6 @@ class DownloadEngine(
     }
 
     companion object {
-        const val MAX_RETRIES = 4
+        const val MAX_RETRIES = TransferRetry.MAX_RETRIES
     }
 }

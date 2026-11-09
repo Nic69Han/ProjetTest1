@@ -158,6 +158,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
+    // Local HTTP server for the download engine tests (same version as OkHttp; test-only)
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.json:json:20240303")
     // In-process servers for the FTP / SFTP integration tests (test-only, never shipped)
     testImplementation("org.apache.ftpserver:ftpserver-core:1.2.0")

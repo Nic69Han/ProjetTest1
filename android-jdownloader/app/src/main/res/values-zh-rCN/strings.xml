@@ -54,6 +54,11 @@
     <string name="notif_text">%1$d 个进行中，%2$d 个排队 · %3$s</string>
     <string name="notif_waiting">正在等待 Wi‑Fi…</string>
     <string name="notif_stop_all">全部停止</string>
+    <string name="notif_channel_alerts">下载提醒</string>
+    <string name="notif_timeout_title">下载已被系统暂停</string>
+    <string name="notif_timeout_text">Android 限制了下载在后台运行的时长。请打开 Grappin 以继续下载。</string>
+    <string name="notif_bg_blocked_title">下载无法在后台继续</string>
+    <string name="notif_bg_blocked_text">Android 不允许 Grappin 在后台继续运行。请打开 Grappin 以继续下载。</string>
     <string name="grabber_analyzing">正在分析页面…</string>
     <string name="grabber_no_files_on_page">页面上未找到文件</string>
     <string name="grabber_select_all">全选</string>

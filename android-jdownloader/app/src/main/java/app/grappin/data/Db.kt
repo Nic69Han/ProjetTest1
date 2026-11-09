@@ -70,6 +70,8 @@ data class DownloadEntity(
     val dupAction: String? = null,
     /** v8: comma separated ids of the completed downloads this one replaces once it has finished. */
     val replacesIds: String? = null,
+    /** v9: strong ETag (else Last-Modified) seen on the first response; sent as If-Range when the transfer is resumed. Null = server sent none. */
+    val validator: String? = null,
 ) {
     val isMedia: Boolean get() = kind == DownloadKind.MEDIA
 }
@@ -348,6 +350,13 @@ interface DownloadDao {
     @Query("UPDATE downloads SET downloadedBytes = 0, chunkProgress = '', chunkCount = 0 WHERE id = :id")
     suspend fun resetProgress(id: Long)
 
+    @Query("UPDATE downloads SET validator = :validator WHERE id = :id")
+    suspend fun setValidator(id: Long, validator: String?)
+
+    /** The remote file changed: forget progress and validator; keep ranges only if the new size is known. */
+    @Query("UPDATE downloads SET downloadedBytes = 0, chunkProgress = '', chunkCount = 0, validator = NULL, totalBytes = :total, acceptRanges = CASE WHEN :total > 0 THEN acceptRanges ELSE 0 END WHERE id = :id")
+    suspend fun restartFresh(id: Long, total: Long)
+
     @Query("UPDATE downloads SET status = 'COMPLETED', error = :note, downloadedBytes = :size, totalBytes = :size, savedUri = :uri, completedAt = :now, fileName = :name WHERE id = :id")
     suspend fun markCompleted(id: Long, size: Long, uri: String, note: String?, name: String, now: Long = System.currentTimeMillis())
 
@@ -361,7 +370,7 @@ interface DownloadDao {
     suspend fun moveStatuses(from: List<DownloadStatus>, to: DownloadStatus)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class], version = 8, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class], version = 9, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -460,5 +469,15 @@ val MIGRATION_7_8_SQL: List<String> = listOf(
 val MIGRATION_7_8 = object : Migration(7, 8) {
     override fun migrate(db: SupportSQLiteDatabase) {
         MIGRATION_7_8_SQL.forEach { db.execSQL(it) }
+    }
+}
+
+val MIGRATION_8_9_SQL: List<String> = listOf(
+    "ALTER TABLE downloads ADD COLUMN validator TEXT",
+)
+
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_8_9_SQL.forEach { db.execSQL(it) }
     }
 }

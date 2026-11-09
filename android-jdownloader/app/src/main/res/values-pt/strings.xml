@@ -54,6 +54,11 @@
     <string name="notif_text">%1$d ativas, %2$d em fila · %3$s</string>
     <string name="notif_waiting">A aguardar Wi‑Fi…</string>
     <string name="notif_stop_all">Parar tudo</string>
+    <string name="notif_channel_alerts">Alertas de transferências</string>
+    <string name="notif_timeout_title">Transferências pausadas pelo sistema</string>
+    <string name="notif_timeout_text">O Android limita o tempo que as transferências podem decorrer em segundo plano. Abra o Grappin para as retomar.</string>
+    <string name="notif_bg_blocked_title">As transferências não podem continuar em segundo plano</string>
+    <string name="notif_bg_blocked_text">O Android não permitiu que o Grappin continuasse em execução em segundo plano. Abra o Grappin para continuar as suas transferências.</string>
     <string name="grabber_analyzing">A analisar página…</string>
     <string name="grabber_no_files_on_page">Nenhum ficheiro encontrado na página</string>
     <string name="grabber_select_all">Todos</string>

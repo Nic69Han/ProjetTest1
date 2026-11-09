@@ -60,6 +60,11 @@
     <string name="notif_text">%1$d active, %2$d queued · %3$s</string>
     <string name="notif_waiting">Waiting for Wi‑Fi…</string>
     <string name="notif_stop_all">Stop all</string>
+    <string name="notif_channel_alerts">Download alerts</string>
+    <string name="notif_timeout_title">Downloads paused by the system</string>
+    <string name="notif_timeout_text">Android limits how long downloads can run in the background. Open Grappin to resume them.</string>
+    <string name="notif_bg_blocked_title">Downloads can’t continue in the background</string>
+    <string name="notif_bg_blocked_text">Android did not allow Grappin to keep running in the background. Open Grappin to continue your downloads.</string>
 
     <string name="grabber_analyzing">Analyzing page…</string>
     <string name="grabber_no_files_on_page">No files found on page</string>

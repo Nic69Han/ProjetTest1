@@ -1,7 +1,6 @@
 package app.grappin.engine
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -35,6 +34,8 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() { super.onCreate(); isForeground = true }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val engine = (application as GrappinApp).container.engine
         createChannel()
@@ -56,6 +57,16 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
+    /**
+     * Android 15+: the dataSync budget (6 h per foreground session) is used up. The system gives a few seconds to stop,
+     * otherwise it throws RemoteServiceException and kills the app. Running downloads go back to the queue (partial data
+     * kept) and resume when the user opens the app again.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        if ((application as GrappinApp).container.engine.pauseForSystemLimit()) DownloadNotices.systemPaused(this)
+        shutdown()
+    }
+
     private fun shutdown() {
         collector?.cancel()
         collector = null
@@ -70,12 +81,7 @@ class DownloadService : Service() {
     }
 
     private fun createChannel() {
-        val nm = getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
-            )
-        }
+        DownloadNotices.ensureProgressChannel(this)
     }
 
     private fun buildNotification(o: Overall): Notification {
@@ -109,11 +115,15 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        isForeground = false
         scope.cancel()
         super.onDestroy()
     }
 
     companion object {
+        /** True while this service is alive (it goes foreground in onStartCommand): downloads are then protected. */
+        @Volatile var isForeground = false
+            private set
         const val CHANNEL_ID = "downloads"
         const val NOTIFICATION_ID = 1001
         const val ACTION_STOP_ALL = "app.grappin.STOP_ALL"

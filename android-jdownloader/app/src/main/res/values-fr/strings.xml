@@ -61,6 +61,11 @@
     <string name="notif_text">%1$d actif(s), %2$d en attente · %3$s</string>
     <string name="notif_waiting">En attente du Wi‑Fi…</string>
     <string name="notif_stop_all">Tout arrêter</string>
+    <string name="notif_channel_alerts">Alertes de téléchargement</string>
+    <string name="notif_timeout_title">Téléchargements mis en pause par le système</string>
+    <string name="notif_timeout_text">Android limite la durée des téléchargements en arrière-plan. Ouvrez Grappin pour les reprendre.</string>
+    <string name="notif_bg_blocked_title">Les téléchargements ne peuvent pas continuer en arrière-plan</string>
+    <string name="notif_bg_blocked_text">Android n’a pas autorisé Grappin à rester actif en arrière-plan. Ouvrez Grappin pour poursuivre vos téléchargements.</string>
 
     <string name="grabber_analyzing">Analyse de la page…</string>
     <string name="grabber_no_files_on_page">Aucun fichier trouvé sur la page</string>
