@@ -143,6 +143,10 @@ object YtDlpErrors {
         else -> MediaErrorKind.OTHER
     }
 
+    /** True when only the subtitles could not be fetched (often HTTP 429 from the site): the media itself is fine. */
+    fun isSubtitleFailure(message: String?): Boolean =
+        message != null && Regex("""Unable to download video subtitles|Unable to download (automatic )?captions""", RegexOption.IGNORE_CASE).containsMatchIn(message)
+
     /** True when yt-dlp failed because the server refused the media data (HTTP 403). */
     fun isForbidden(message: String?): Boolean =
         message != null && Regex("""HTTP Error 403|\b403:? Forbidden""", RegexOption.IGNORE_CASE).containsMatchIn(message)

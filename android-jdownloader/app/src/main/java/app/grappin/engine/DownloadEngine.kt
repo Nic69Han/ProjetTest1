@@ -25,6 +25,7 @@ import app.grappin.engine.media.DiagnosticBuffer
 import app.grappin.engine.media.DiagnosticStore
 import app.grappin.engine.media.MediaFiles
 import app.grappin.engine.media.MediaOptionsCodec
+import app.grappin.engine.media.MediaOptions
 import app.grappin.engine.media.MediaPhase
 import app.grappin.engine.media.MediaProgressTracker
 import app.grappin.engine.media.YtDlpArgs
@@ -448,10 +449,13 @@ class DownloadEngine(
             rateLimitKb = effectiveLimitKb().let { lim -> if (lim > 0) (lim / share).coerceAtLeast(1) else 0 },
             useAria2c = s.mediaUseAria2c && ytdlp.aria2cReady,
         )
-        val request = YoutubeDLRequest(item.url).addCommands(YtDlpArgs.download(opts, dir.absolutePath))
         // Signed in to this site: a temporary cookies file for this run only; deleted in the outer finally below.
         val cookieFile = ytdlp.cookieFiles?.let { runCatching { it.create(item.url) }.getOrNull() }
-        cookieFile?.let { request.addCommands(YtDlpArgs.cookies(it.absolutePath)) }
+        fun buildRequest(o: MediaOptions) = YoutubeDLRequest(item.url).addCommands(YtDlpArgs.download(o, dir.absolutePath)).also { r ->
+            cookieFile?.let { r.addCommands(YtDlpArgs.cookies(it.absolutePath)) }
+        }
+        var request = buildRequest(opts)
+        var subtitlesDropped = false
         val processId = "dl-$id-${runCounter.incrementAndGet()}"
         val tracker = MediaProgressTracker()
         val lock = Any()
@@ -496,6 +500,15 @@ class DownloadEngine(
                             // outdated: update it once, then retry (yt-dlp resumes thanks to --continue).
                             if (attempt == 0 && YtDlpErrors.isForbidden(e.message) && ytdlp.updateAndWait()) {
                                 attempt++
+                                continue
+                            }
+                            // Only the subtitles failed (e.g. HTTP 429 Too Many Requests from the site): retry once
+                            // without them so the media itself is still downloaded (resumed thanks to --continue).
+                            if (!subtitlesDropped && opts.subtitles && YtDlpErrors.isSubtitleFailure(e.message)) {
+                                subtitlesDropped = true
+                                attempt++
+                                request = buildRequest(opts.copy(subtitles = false))
+                                diag.add("retry without subtitles")
                                 continue
                             }
                             throw e

@@ -30,11 +30,13 @@ object YtDlpArgs {
             a += "--embed-metadata"
             if (canEmbedThumbnail(o.preset)) a += "--embed-thumbnail"
         }
-        if (o.subtitles) {
+        // Subtitles only make sense with a picture: audio-only downloads never fetch them (one request less that can
+        // be rate-limited by the site and fail the whole download).
+        if (o.subtitles && !o.preset.audioOnly) {
             val langs = o.subtitleLangs.trim().ifEmpty { "en" }
             a += listOf("--write-subs", "--write-auto-subs", "--sub-langs", langs)
-            // Video: embed in the mp4 (the .vtt is removed by yt-dlp). Audio/custom: keep the subtitle file.
-            if (!o.preset.audioOnly && o.preset != MediaPreset.CUSTOM) a += "--embed-subs"
+            // Video: embed in the mp4 (the .vtt is removed by yt-dlp). Custom: keep the subtitle file.
+            if (o.preset != MediaPreset.CUSTOM) a += "--embed-subs"
         }
         if (o.sponsorBlock) a += listOf("--sponsorblock-remove", SPONSORBLOCK_CATEGORIES)
         if (o.rateLimitKb > 0) a += listOf("--limit-rate", "${o.rateLimitKb}K")

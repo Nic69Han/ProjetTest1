@@ -87,16 +87,24 @@ class YtDlpArgsTest {
         assertFalse("--embed-thumbnail" in a)
     }
 
-    @Test fun subtitlesAreEmbeddedInVideoButKeptForAudio() {
+    @Test fun subtitlesAreEmbeddedInVideoAndSkippedForAudio() {
         val v = YtDlpArgs.download(MediaOptions(MediaPreset.RES_720, subtitles = true, subtitleLangs = "en,fr"), dir)
         assertTrue("--write-subs" in v)
         assertEquals("en,fr", v.after("--sub-langs"))
         assertTrue("--embed-subs" in v)
         val a = YtDlpArgs.download(MediaOptions(MediaPreset.AUDIO_MP3, subtitles = true, subtitleLangs = " "), dir)
-        assertTrue("--write-subs" in a)
-        assertEquals("en", a.after("--sub-langs"))
+        assertFalse("--write-subs" in a)
         assertFalse("--embed-subs" in a)
+        val c = YtDlpArgs.download(MediaOptions(MediaPreset.CUSTOM, subtitles = true, subtitleLangs = " "), dir)
+        assertEquals("en", c.after("--sub-langs"))
+        assertFalse("--embed-subs" in c)
         assertFalse("--write-subs" in YtDlpArgs.download(MediaOptions(), dir))
+    }
+
+    @Test fun recognisesSubtitleOnlyFailures() {
+        assertTrue(app.grappin.engine.media.YtDlpErrors.isSubtitleFailure("ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests"))
+        assertFalse(app.grappin.engine.media.YtDlpErrors.isSubtitleFailure("ERROR: unable to download video data: HTTP Error 403: Forbidden"))
+        assertFalse(app.grappin.engine.media.YtDlpErrors.isSubtitleFailure(null))
     }
 
     @Test fun sponsorBlockOnlyWhenEnabled() {
