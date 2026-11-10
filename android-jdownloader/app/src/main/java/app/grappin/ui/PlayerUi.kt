@@ -10,6 +10,16 @@ import android.graphics.BitmapFactory
 import android.provider.Settings
 import android.view.OrientationEventListener
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -59,7 +69,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
@@ -258,7 +268,7 @@ private fun OptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = false,
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(Icons.Filled.Bedtime, stringResource(R.string.player_sleep), Modifier.size(24.dp), tint = if (sleep.active) on else off)
+            Icon(Icons.Filled.Timer, stringResource(R.string.player_sleep), Modifier.size(24.dp), tint = if (sleep.active) on else off)
             if (sleep.active) SleepLabel(sleep, on)
         }
     }
@@ -579,6 +589,45 @@ private fun BoxScope.VideoOverlay(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp), tint = Color.White,
                 )
             }
+        }
+    }
+}
+
+/** Subtitle colour of the current item's row: amber reads on dark cards, the accent (navy) keeps contrast on white ones. */
+internal val GrappinColors.currentSubtitle: Color get() = if (dark) amber else accent
+
+/**
+ * Decorative "now playing" indicator: three equalizer bars, moving while [playing] and resting low when paused. It stays still
+ * when the system animator duration scale is 0 ("remove animations"). No semantics: the row text states playing or paused.
+ */
+@Composable
+internal fun NowPlayingBars(playing: Boolean, modifier: Modifier = Modifier, color: Color = grappin.accent) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Re-read on resume so a change of the "remove animations" setting is picked up without recreating the screen.
+    var resumes by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumes++ }
+    val animationsOn = remember(resumes) {
+        try { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f }
+        catch (e: Exception) { true }
+    }
+    if (playing && animationsOn) {
+        val t = rememberInfiniteTransition(label = "eq")
+        val a by t.animateFloat(0.9f, 0.3f, infiniteRepeatable(tween(480, easing = LinearEasing), RepeatMode.Reverse), label = "bar1")
+        val b by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(620, easing = LinearEasing), RepeatMode.Reverse), label = "bar2")
+        val c by t.animateFloat(0.7f, 0.25f, infiniteRepeatable(tween(540, easing = LinearEasing), RepeatMode.Reverse), label = "bar3")
+        Bars(modifier, color, { a }, { b }, { c })
+    } else {
+        Bars(modifier, color, { 0.35f }, { 0.7f }, { 0.5f })
+    }
+}
+
+@Composable
+private fun Bars(modifier: Modifier, color: Color, a: () -> Float, b: () -> Float, c: () -> Float) {
+    Canvas(modifier.size(width = 15.dp, height = 18.dp)) {
+        val bw = size.width / 5f
+        listOf(a, b, c).forEachIndexed { i, f ->
+            val h = size.height * f().coerceIn(0.15f, 1f)
+            drawRoundRect(color, Offset(i * 2 * bw, size.height - h), Size(bw, h), CornerRadius(bw / 2))
         }
     }
 }

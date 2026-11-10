@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.dp
 import app.grappin.R
 import app.grappin.data.ThemeMode
 import app.grappin.ui.FloatingNavBar
+import app.grappin.ui.MiniPlayer
+import app.grappin.ui.MiniPlayerHeight
+import app.grappin.ui.PlayerHost
 import app.grappin.ui.GrappinTheme
 import app.grappin.ui.LocalArtworkResolver
 import app.grappin.ui.NavBarBottomGap
@@ -38,7 +41,7 @@ val GestureBarHeight: Dp = 16.dp
  * full-screen page / the full player, which cover the bar in the app), with code-drawn artwork instead of downloaded images.
  */
 @Composable
-fun ShotFrame(dark: Boolean, selectedTab: Int?, downloadsBadge: Int = 0, content: @Composable () -> Unit) {
+fun ShotFrame(dark: Boolean, selectedTab: Int?, downloadsBadge: Int = 0, miniPlayer: PlayerHost? = null, content: @Composable () -> Unit) {
     GrappinTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
         CompositionLocalProvider(LocalArtworkResolver provides ExampleArtwork::resolve) {
             Box(Modifier.fillMaxSize().background(grappin.ground)) {
@@ -51,9 +54,14 @@ fun ShotFrame(dark: Boolean, selectedTab: Int?, downloadsBadge: Int = 0, content
                         NavEntry(stringResource(R.string.tab_player), Icons.Filled.Headphones),
                         NavEntry(stringResource(R.string.tab_settings), Icons.Filled.Settings),
                     )
-                    ProvideBottomInset(NavBarHeight + NavBarBottomGap + GestureBarHeight) {
+                    val miniExtra = if (miniPlayer != null) MiniPlayerHeight + 8.dp else 0.dp
+                    ProvideBottomInset(NavBarHeight + NavBarBottomGap + GestureBarHeight + miniExtra) {
                         Box(Modifier.fillMaxSize().padding(top = StatusBarHeight).haze(hazeState)) { content() }
                     }
+                    if (miniPlayer != null) MiniPlayer(
+                        miniPlayer, hazeState,
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = GestureBarHeight + NavBarHeight + NavBarBottomGap + 8.dp),
+                    )
                     FloatingNavBar(
                         entries, selectedTab, onSelect = {}, hazeState = hazeState,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = GestureBarHeight),

@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -38,10 +37,10 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.AlertDialog
@@ -128,13 +127,12 @@ fun PlayerScreen(vm: PlayerHost, modifier: Modifier = Modifier) {
                 LargeTitleHeader(
                     title, stringResource(R.string.lib_title),
                     trailing = {
-                        PlayerIconButton(Icons.Filled.Bedtime, stringResource(R.string.player_sleep), { sleepSheet = true }, tint = if (sleep.active) g.amber else g.muted)
+                        PlayerIconButton(Icons.Filled.Timer, stringResource(R.string.player_sleep), { sleepSheet = true }, tint = if (sleep.active) g.amber else g.muted)
                     },
                 )
             }
-            // Now playing, or the last played item to resume.
-            if (st.loaded) item(key = "now") { NowPlayingCard(vm) }
-            else resume?.let { r -> item(key = "resume") { ResumeCard(vm, r.item, r.positionMs, r.durationMs) } }
+            // What is playing lives in the mini-player; with nothing loaded, offer the last played item to resume.
+            if (!st.loaded) resume?.let { r -> item(key = "resume") { ResumeCard(vm, r.item, r.positionMs, r.durationMs) } }
 
             item(key = "actions") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -304,38 +302,6 @@ private fun LibrarySearchField(query: String, onQuery: (String) -> Unit, modifie
 }
 
 @Composable
-private fun NowPlayingCard(vm: PlayerHost) {
-    val g = grappin
-    val st by vm.playerState.collectAsStateWithLifecycle()
-    val p by vm.playerProgress.collectAsStateWithLifecycle()
-    val haptic = rememberHaptic()
-    GCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.player_open)) { vm.expandPlayer() }) {
-            Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PlayerArtwork(st, Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)), 28.dp)
-                Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(R.string.player_now_playing).uppercase(), style = GrappinType.SectionLabel, color = g.amber)
-                    Text(st.title, color = g.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                PlayerIconButton(
-                    if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play),
-                    { haptic(HapticFeedbackType.TextHandleMove); vm.playerToggle() }, size = 56.dp, iconSize = 32.dp,
-                )
-            }
-            Row(Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(PlayerFormat.clock(p.positionMs), color = g.muted, fontSize = 12.sp, style = Tnum)
-                Box(Modifier.weight(1f).padding(horizontal = 10.dp).height(4.dp).clip(CircleShape).background(g.ink.copy(alpha = 0.1f))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(PlayerFormat.fraction(p.positionMs, p.durationMs)).background(g.amber))
-                }
-                Text(PlayerFormat.remaining(p.positionMs, p.durationMs), color = g.muted, fontSize = 12.sp, style = Tnum)
-            }
-        }
-    }
-}
-
-@Composable
 private fun ResumeCard(vm: PlayerHost, item: LibraryItem, positionMs: Long, durationMs: Long) {
     val g = grappin
     val canResume = ResumeRules.isResumable(positionMs, durationMs)
@@ -410,25 +376,33 @@ private fun LibraryRow(
     GCard(Modifier.fillMaxWidth(), radius = 18.dp) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 64.dp)
-                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.menu_play)) { haptic(HapticFeedbackType.TextHandleMove); vm.playLibraryItem(i.id) }
+                .clickable(role = Role.Button, onClickLabel = stringResource(if (current) R.string.player_open else R.string.menu_play)) {
+                    haptic(HapticFeedbackType.TextHandleMove)
+                    // The current item is controlled from the mini-player: a tap opens the full player instead of toggling playback.
+                    if (current) vm.expandPlayer() else vm.playLibraryItem(i.id)
+                }
                 .padding(start = 12.dp, end = 0.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ItemArt(i, Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)), 24.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(i.title, color = if (current) g.accent else g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val parts = listOfNotNull(i.packageName, i.durationMs.takeIf { it > 0 }?.let { PlayerFormat.clock(it) }, if (current) stringResource(R.string.lib_playing) else null)
-                Text(parts.joinToString(" · "), color = if (current) g.amber else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Tnum)
+                val parts = listOfNotNull(i.packageName, i.durationMs.takeIf { it > 0 }?.let { PlayerFormat.clock(it) }, if (current) stringResource(if (playing) R.string.lib_playing else R.string.lib_paused) else null)
+                Text(parts.joinToString(" · "), color = if (current) g.currentSubtitle else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Tnum)
                 if (frac > 0f) Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(g.ink.copy(alpha = 0.08f))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(g.amber))
                 }
             }
-            if (current) Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, Modifier.size(20.dp), tint = g.accent)
+            if (current) NowPlayingBars(playing, Modifier.padding(horizontal = 6.dp), g.accent)
             Box {
                 PlayerIconButton(Icons.Filled.MoreVert, stringResource(R.string.action_more) + ": " + i.title, { menu = true }, tint = g.muted)
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.menu_play)) }, onClick = { menu = false; vm.playLibraryItem(i.id) })
-                    if (resumable) DropdownMenuItem(text = { Text(stringResource(R.string.lib_start_over)) }, onClick = { menu = false; vm.playLibraryItem(i.id, startOver = true) })
+                    // On the current item "Play" would toggle playback, so label it by what it will do.
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (current && playing) R.string.player_pause else if (current) R.string.player_play else R.string.menu_play)) },
+                        onClick = { menu = false; vm.playLibraryItem(i.id) },
+                    )
+                    if (resumable || current) DropdownMenuItem(text = { Text(stringResource(R.string.lib_start_over)) }, onClick = { menu = false; vm.playLibraryItem(i.id, startOver = true) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.menu_play_next)) }, onClick = { menu = false; vm.playNext(i) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.menu_add_queue)) }, onClick = { menu = false; vm.addToQueue(i) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.menu_add_playlist)) }, onClick = { menu = false; onPlaylist(i) })

@@ -33,16 +33,16 @@ class MarketingShots {
 
     @get:Rule val light = Paparazzi(deviceConfig = config(false), renderingMode = RenderingMode.NORMAL, useDeviceResolution = true)
 
-    private fun Paparazzi.shot(dark: Boolean, tab: Int?, badge: Int = 0, content: @androidx.compose.runtime.Composable () -> Unit) {
+    private fun Paparazzi.shot(dark: Boolean, tab: Int?, badge: Int = 0, mini: app.grappin.ui.PlayerHost? = null, content: @androidx.compose.runtime.Composable () -> Unit) {
         // The rule is created once per test with the light configuration; the dark variants switch the device at run time.
         if (dark) unsafeUpdateConfig(config(true))
-        snapshot { ShotFrame(dark, tab, badge, content) }
+        snapshot { ShotFrame(dark, tab, badge, mini, content) }
     }
 
     // ---- Player tab
-    private fun player(dark: Boolean) = light.shot(dark, tab = 1, badge = 3) {
-        val host = remember { ExamplePlayerHost.nowPlaying() }
-        PlayerScreen(host, Modifier)
+    private val playerHost = ExamplePlayerHost.nowPlaying()
+    private fun player(dark: Boolean) = light.shot(dark, tab = 1, badge = 3, mini = playerHost) {
+        PlayerScreen(playerHost, Modifier)
     }
     @Test fun player_light() = player(false)
     @Test fun player_dark() = player(true)

@@ -628,6 +628,7 @@
     <string name="lib_title">Biblioteca</string>
     <string name="lib_unavailable">Ficheiro indisponível</string>
     <string name="lib_playing">A reproduzir</string>
+    <string name="lib_paused">Em pausa</string>
     <plurals name="lib_items">
         <item quantity="one">%1$d item</item>
         <item quantity="many">%1$d de itens</item>

@@ -34,12 +34,12 @@ class ExamplePlayerHost private constructor(state: PlayerState) : PlayerHost {
     companion object {
         val idleState = PlayerState()
 
-        fun nowPlaying(): ExamplePlayerHost {
+        fun nowPlaying(playing: Boolean = true): ExamplePlayerHost {
             val t = ExampleData.library[0]
             return ExamplePlayerHost(
                 PlayerState(
                     loaded = true, mediaId = t.id, title = t.title, subtitle = t.packageName, isVideo = false, thumbnailUrl = t.thumbnailUrl,
-                    isPlaying = true, hasPrevious = true, hasNext = true, repeat = Repeat.ALL, shuffle = true, index = 2, count = 7, location = t.location,
+                    isPlaying = playing, hasPrevious = true, hasNext = true, repeat = Repeat.ALL, shuffle = true, index = 2, count = 7, location = t.location,
                 ),
             )
         }

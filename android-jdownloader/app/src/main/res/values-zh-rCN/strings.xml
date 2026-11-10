@@ -608,6 +608,7 @@
     <string name="lib_title">媒体库</string>
     <string name="lib_unavailable">文件不可用</string>
     <string name="lib_playing">播放中</string>
+    <string name="lib_paused">已暂停</string>
     <plurals name="lib_items">
         <item quantity="other">%1$d 项</item>
     </plurals>

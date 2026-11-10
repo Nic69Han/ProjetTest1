@@ -75,7 +75,7 @@ private fun ScreenTopBar(title: String, onBack: () -> Unit, backLabel: String, a
 @Composable
 private fun EditableRow(
     title: String, subtitle: String, thumb: String?, video: Boolean, current: Boolean, removeLabel: String,
-    onRemove: () -> Unit, onClick: () -> Unit, handle: Modifier, dragging: Boolean, dimmed: Boolean = false,
+    onRemove: () -> Unit, onClick: () -> Unit, handle: Modifier, dragging: Boolean, dimmed: Boolean = false, playing: Boolean = false,
 ) {
     val g = grappin
     val state = rememberSwipeToDismissBoxState(confirmValueChange = { v -> if (v != SwipeToDismissBoxValue.Settled) { onRemove(); true } else false })
@@ -98,8 +98,9 @@ private fun EditableRow(
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(title, color = if (current) g.accent else if (dimmed) g.muted else g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle.isNotBlank()) Text(subtitle, color = if (current) g.amber else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotBlank()) Text(subtitle, color = if (current) g.currentSubtitle else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (current) NowPlayingBars(playing, Modifier.padding(end = 4.dp), g.accent)
             Box(handle.size(48.dp), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.DragHandle, stringResource(R.string.pl_drag), tint = g.muted)
             }
@@ -131,10 +132,10 @@ fun QueueScreen(vm: MainViewModel) {
             itemsIndexed(queue, key = { _, e -> "q-${e.id}" }) { idx, e ->
                 ReorderableItem(reorder, key = "q-${e.id}") { dragging ->
                     EditableRow(
-                        e.title, if (idx == st.index) stringResource(R.string.queue_now) else e.subtitle, e.thumbnailUrl, e.isVideo, idx == st.index,
+                        e.title, if (idx == st.index) stringResource(if (st.isPlaying) R.string.lib_playing else R.string.lib_paused) else e.subtitle, e.thumbnailUrl, e.isVideo, idx == st.index,
                         stringResource(R.string.queue_remove), onRemove = { vm.removeQueueItem(idx) }, onClick = { vm.jumpToQueueItem(idx) },
                         handle = Modifier.draggableHandle(onDragStarted = { haptic(HapticFeedbackType.LongPress) }), dragging = dragging,
-                        dimmed = idx < st.index,
+                        dimmed = idx < st.index, playing = st.isPlaying,
                     )
                 }
             }
@@ -183,7 +184,7 @@ fun PlaylistScreen(vm: MainViewModel, id: Long) {
                         stringResource(R.string.pl_remove), onRemove = { vm.removeFromPlaylist(id, idx) },
                         onClick = { if (item != null && item.available) vm.playItems(p.items, startId = item.id) },
                         handle = Modifier.draggableHandle(onDragStarted = { haptic(HapticFeedbackType.LongPress) }), dragging = dragging,
-                        dimmed = item == null || !item.available,
+                        dimmed = item == null || !item.available, playing = st.isPlaying,
                     )
                 }
             }
