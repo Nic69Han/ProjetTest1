@@ -4,6 +4,7 @@ import app.grappin.data.AppSettings
 import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadKind
 import app.grappin.data.DownloadStatus
+import app.grappin.data.Integrity
 import app.grappin.data.PackageEntity
 import app.grappin.data.PlaybackStateEntity
 import app.grappin.engine.FileCategory
@@ -16,8 +17,13 @@ import app.grappin.stats.Bucket
 import app.grappin.stats.DayStat
 import app.grappin.stats.FileMarker
 import app.grappin.stats.SessionData
+import app.grappin.ui.DoneSort
+import app.grappin.ui.DownloadsLogic
+import app.grappin.ui.DownloadsView
+import app.grappin.ui.DoneIndex
 import app.grappin.ui.GrabItem
 import app.grappin.ui.GrabPackage
+import app.grappin.ui.StatusFilter
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.sin
@@ -56,27 +62,51 @@ object ExampleData {
 
     // ------------------------------------------------------------------ Downloads tab
 
-    private fun active(id: Long, pkg: String, name: String, total: Long, percent: Int, chunks: Int, pos: Long, mime: String) = DownloadEntity(
+    private val zone = ZoneId.systemDefault()
+    private val startOfToday = LocalDate.now().atStartOfDay(zone).toInstant().toEpochMilli()
+    private const val HOUR = 3_600_000L
+
+    private fun active(id: Long, pkg: String, name: String, total: Long, percent: Int, pos: Long, mime: String, status: DownloadStatus = DownloadStatus.DOWNLOADING) = DownloadEntity(
         id = id, packageName = pkg, url = "https://files.example.org/$name", fileName = name, mimeType = mime,
-        totalBytes = total, downloadedBytes = total * percent / 100, acceptRanges = true, chunkCount = chunks,
-        status = DownloadStatus.DOWNLOADING, kind = DownloadKind.FILE, position = pos, createdAt = now - 600_000,
+        totalBytes = total, downloadedBytes = total * percent / 100, acceptRanges = true, chunkCount = 1,
+        status = status, kind = DownloadKind.FILE, position = pos, createdAt = now - 600_000,
     )
 
+    private fun done(id: Long, pkg: String, name: String, total: Long, mime: String, completedAt: Long, integrity: String? = null) = DownloadEntity(
+        id = id, packageName = pkg, url = "https://files.example.org/$name", fileName = name, mimeType = mime,
+        totalBytes = total, downloadedBytes = total, acceptRanges = true, status = DownloadStatus.COMPLETED,
+        savedUri = "content://example/$name", kind = DownloadKind.FILE, createdAt = completedAt - 60_000, completedAt = completedAt, integrity = integrity,
+    )
+
+    /** Five downloads in progress (three running, one paused, one failed) and a few finished ones over three days. */
     val downloads = listOf(
-        active(1, "Studio Assets", "Ocean Timelapse 4K.mp4", 1_932 * MB, 64, 1, 0, "video/mp4"),
-        active(2, "Studio Assets", "Project Archive.zip", 412 * MB, 87, 1, 1, "application/zip"),
-        active(3, "Studio Assets", "Linux Install.iso", 4_480 * MB, 23, 1, 2, "application/x-iso9660-image"),
-        DownloadEntity(
-            id = 4, packageName = "Lumen Sessions", url = "https://files.example.org/Weekend%20Mix.mp3", fileName = "Weekend Mix.mp3",
-            mimeType = "audio/mpeg", totalBytes = 142 * MB, downloadedBytes = 142 * MB, acceptRanges = true, status = DownloadStatus.COMPLETED,
-            savedUri = "content://example/Weekend%20Mix.mp3", kind = DownloadKind.FILE, createdAt = now - 900_000,
-            completedAt = now - 4 * 60_000L,
-        ),
+        active(1, "Studio Assets", "Ocean Timelapse 4K.mp4", 1_932 * MB, 64, 0, "video/mp4"),
+        active(2, "Studio Assets", "Project Archive.zip", 412 * MB, 87, 1, "application/zip"),
+        active(3, "Studio Assets", "Linux Install.iso", 4_480 * MB, 23, 2, "application/x-iso9660-image"),
+        active(4, "Lumen Sessions", "Ambient Study 02.mp3", 54 * MB, 41, 0, "audio/mpeg", DownloadStatus.PAUSED),
+        active(5, "Lumen Sessions", "Studio Session 12.mp3", 96 * MB, 0, 1, "audio/mpeg", DownloadStatus.FAILED).copy(error = "Link not found on the site"),
+        done(10, "Lumen Sessions", "Weekend Mix.mp3", 142 * MB, "audio/mpeg", now - 4 * 60_000L),
+        done(11, "Studio Assets", "Harbour at Dawn.mp4", 612 * MB, "video/mp4", now - 35 * 60_000L),
+        done(12, "Studio Assets", "Release Notes.pdf", 2_300_000L, "application/pdf", now - 50 * 60_000L, Integrity.VERIFIED),
+        done(13, "Studio Assets", "Holiday Photos.7z", 1_130 * MB, "application/x-7z-compressed", startOfToday - 2 * HOUR),
+        done(14, "Lumen Sessions", "Ambient Study 01.mp3", 48 * MB, "audio/mpeg", startOfToday - 4 * HOUR),
+        done(15, "Studio Assets", "Brand Guidelines.pdf", 8 * MB, "application/pdf", startOfToday - 30 * HOUR),
+        done(16, "Lumen Sessions", "Rain on Glass.mp3", 36 * MB, "audio/mpeg", startOfToday - 31 * HOUR),
+        done(17, "Studio Assets", "Source Files.zip", 224 * MB, "application/zip", startOfToday - 52 * HOUR),
     )
 
     val packageRows = listOf(PackageEntity("Studio Assets", position = 0), PackageEntity("Lumen Sessions", position = 1))
     val speeds = mapOf(1L to 6_400_000L, 2L to 3_200_000L, 3L to 8_100_000L)
     val mediaProgress: Map<Long, MediaProgress> = emptyMap()
+
+    /** The lists the screen draws, built by the real logic (same as the view model's pipeline, but synchronously). */
+    fun downloadsView(
+        rows: List<DownloadEntity> = downloads, query: String = "", status: StatusFilter = StatusFilter.ALL,
+        type: FileCategory? = null, sort: DoneSort = DoneSort.NEWEST,
+    ) = DownloadsView(
+        DownloadsLogic.inProgressView(rows.filter { it.status != DownloadStatus.COMPLETED }, packageRows, query, status),
+        DownloadsLogic.doneView(DoneIndex(rows.filter { it.status == DownloadStatus.COMPLETED }), query, type, sort, LocalDate.now(), zone),
+    )
 
     // ------------------------------------------------------------------ Player tab
 

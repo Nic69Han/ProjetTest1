@@ -227,7 +227,10 @@ fun rememberCollapseFraction(state: LazyListState, thresholdDp: Int = 56): Float
 
 /** Small top bar that fades in (background and centred title) as the large title collapses. */
 @Composable
-fun CollapsedTopBar(title: String, fraction: Float, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
+fun CollapsedTopBar(
+    title: String, fraction: Float, modifier: Modifier = Modifier, titleAlignment: Alignment = Alignment.Center,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     val g = grappin
     Box(modifier.fillMaxWidth().background(g.ground.copy(alpha = 0.94f * fraction))) {
         Column {
@@ -235,7 +238,8 @@ fun CollapsedTopBar(title: String, fraction: Float, modifier: Modifier = Modifie
             Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
                 Text(
                     title, color = g.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.alpha(fraction), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(titleAlignment).alpha(fraction).then(if (titleAlignment == Alignment.Center) Modifier else Modifier.padding(horizontal = 20.dp)),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically, content = actions)
             }
@@ -322,25 +326,29 @@ fun FloatingNavBar(entries: List<NavEntry>, selected: Int, onSelect: (Int) -> Un
 class SwipeAction(val label: String, val icon: ImageVector, val color: Color, val onClick: () -> Unit)
 
 @Composable
-fun SwipeActionsRow(actions: List<SwipeAction>, modifier: Modifier = Modifier, radius: Dp = 20.dp, content: @Composable () -> Unit) {
-    if (actions.isEmpty()) { Box(modifier) { content() }; return }
-    val actionWidth = 76.dp
+fun SwipeActionsRow(
+    actions: List<SwipeAction>, modifier: Modifier = Modifier, radius: Dp = 20.dp,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(radius), content: @Composable () -> Unit,
+) {
+    if (actions.isEmpty()) { Box(modifier.clip(shape)) { content() }; return }
+    val actionWidth = 88.dp
     val totalPx = with(LocalDensity.current) { (actionWidth * actions.size).toPx() }
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val shape = RoundedCornerShape(radius)
     fun close() { scope.launch { offset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) } }
     Box(
         modifier.clip(shape).semantics { customActions = actions.map { a -> CustomAccessibilityAction(a.label) { a.onClick(); true } } },
     ) {
-        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.End) {
+        // Drawn only while the row is moved: at rest the coloured buttons must not show at the anti-aliased clip edge.
+        val revealed by remember { derivedStateOf { offset.value < -1f } }
+        if (revealed) Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.End) {
             actions.forEach { a ->
                 Column(
-                    Modifier.width(actionWidth).fillMaxHeight().background(a.color).clickable { close(); a.onClick() },
+                    Modifier.width(actionWidth).fillMaxHeight().background(a.color).clickable { close(); a.onClick() }.padding(horizontal = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(a.icon, null, Modifier.size(22.dp), tint = Color.White)
-                    Text(a.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(a.label, color = Color.White, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

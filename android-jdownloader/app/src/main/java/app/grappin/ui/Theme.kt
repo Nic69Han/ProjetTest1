@@ -54,6 +54,15 @@ class GrappinColors(
     val onAccent: Color,
     val field: Color,
     val fieldBorder: Color,
+    /** Failed downloads: tinted card, the text on it (4.5:1) and a filled button that carries white text. */
+    val errorSoft: Color,
+    val onErrorSoft: Color,
+    val errorStrong: Color,
+    /** Text on [successSoft] (4.5:1). */
+    val onSuccessSoft: Color,
+    /** Quiet filled circle behind a primary row action (play), and the background of a selected row. */
+    val accentSoft: Color,
+    val selectedTint: Color,
 )
 
 val LightGrappin = GrappinColors(
@@ -64,6 +73,8 @@ val LightGrappin = GrappinColors(
     divider = Color(0xFFF0F1F5), bannerBg = Color(0xFFFFF4E0), bannerBorder = Color(0xFFFFE1A8),
     onBanner = Color(0xFF3A2600), onBannerMuted = Color(0xFF6B5320),
     accent = Color(0xFF1D2B6B), onAccent = Color.White, field = Color(0xFFF7F8FB), fieldBorder = Color(0xFFE1E4EC),
+    errorSoft = Color(0xFFFDECEC), onErrorSoft = Color(0xFF8F1D22), errorStrong = Color(0xFFB3262B), onSuccessSoft = Color(0xFF1E6B3A),
+    accentSoft = Color(0xFFE3E8FF), selectedTint = Color(0xFFEEF1FD),
 )
 
 val DarkGrappin = GrappinColors(
@@ -74,6 +85,8 @@ val DarkGrappin = GrappinColors(
     divider = Color(0xFF1F222D), bannerBg = Color(0xFF2A2110), bannerBorder = Color(0xFF4A3A14),
     onBanner = Color(0xFFFFE1A8), onBannerMuted = Color(0xFFCDB27A),
     accent = Color(0xFFFFB547), onAccent = Color(0xFF1A1305), field = Color(0xFF0C0E14), fieldBorder = Color(0xFF2A2E3D),
+    errorSoft = Color(0xFF2E1416), onErrorSoft = Color(0xFFFFB4B7), errorStrong = Color(0xFFB3262B), onSuccessSoft = Color(0xFF7FE0A5),
+    accentSoft = Color(0xFF262A38), selectedTint = Color(0xFF1C2347),
 )
 
 val LocalGrappin = staticCompositionLocalOf { LightGrappin }

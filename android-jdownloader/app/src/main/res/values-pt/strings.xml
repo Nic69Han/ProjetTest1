@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Grappin</string>
-    <string name="tab_grabber">Links</string>
     <string name="tab_downloads">Transferências</string>
     <string name="tab_settings">Definições</string>
     <string name="grabber_hint">Cole links ou texto que contenha links</string>
@@ -23,11 +22,8 @@
     <string name="grabber_resolving">A verificar link…</string>
     <string name="grabber_offline">Indisponível</string>
     <string name="grabber_unknown_size">Tamanho desconhecido</string>
-    <string name="dl_empty">Ainda não há transferências. Adicione links no separador Links e inicie-as.</string>
     <string name="dl_start_all">Iniciar tudo</string>
-    <string name="dl_stop_all">Parar tudo</string>
     <string name="dl_clear_completed">Limpar concluídas</string>
-    <string name="dl_summary">%1$d ativas · %2$d no total · %3$s</string>
     <string name="dl_waiting_network">A aguardar uma rede permitida (apenas Wi‑Fi)…</string>
     <string name="dl_chunks">%1$d partes</string>
     <string name="dl_delete_title">Remover a transferência?</string>
@@ -63,7 +59,6 @@
     <string name="grabber_no_files_on_page">Nenhum ficheiro encontrado na página</string>
     <string name="grabber_select_all">Todos</string>
     <string name="grabber_select_none">Nenhum</string>
-    <string name="grabber_selected_count">%1$d selecionados</string>
     <string name="cat_video">Vídeo</string>
     <string name="cat_audio">Áudio</string>
     <string name="cat_image">Imagens</string>
@@ -129,7 +124,7 @@
     <string name="settings_legal_notice">É responsável por respeitar os termos dos sites de onde transfere e a legislação de direitos de autor aplicável.</string>
     <string name="settings_licenses">Licenças de código aberto</string>
     <string name="settings_licenses_intro">O Grappin é distribuído sob %1$s. Componentes que utiliza:</string>
-    <!-- Style / Links tab -->
+    <!-- Style / link review page -->
     <string name="links_subtitle">%1$d ficheiro(s) encontrado(s) · %2$d pacote(s)</string>
     <string name="links_subtitle_empty">Nada por aqui ainda</string>
     <string name="clip_title">Link na área de transferência</string>
@@ -179,12 +174,6 @@
     <string name="grabber_auto_started">%1$d transferência(s) iniciada(s)</string>
     <!-- Downloads tab -->
     <string name="dl_subtitle">%1$d ativas · %2$s</string>
-    <string name="dl_subtitle_empty">Nenhuma transferência em curso</string>
-    <string name="stat_speed">Velocidade</string>
-    <string name="stat_remaining">Restante</string>
-    <string name="stat_done_at">Conclui às</string>
-    <string name="dl_section_active">Em andamento</string>
-    <string name="dl_section_done">Concluídas</string>
     <string name="dl_of">%1$s de %2$s</string>
     <string name="pkg_menu">Opções do pacote</string>
     <string name="pkg_settings">Definições do pacote</string>
@@ -239,7 +228,7 @@
     <!-- Rules: link filters -->
     <string name="settings_filters_title">Filtros de links</string>
     <string name="rules_summary">%1$d regra(s) · %2$d ativas</string>
-    <string name="filters_intro">Os filtros são executados quando um link entra no separador Links, assim que o tamanho é conhecido. A primeira regra ativa que corresponder decide; se nenhuma corresponder, o link é mantido. Os links ignorados não são eliminados: ficam em “filtrados” dentro do pacote, onde os pode restaurar.</string>
+    <string name="filters_intro">Os filtros são executados quando um link chega à página de revisão de links, assim que o tamanho é conhecido. A primeira regra ativa que corresponder decide; se nenhuma corresponder, o link é mantido. Os links ignorados não são eliminados: ficam em “filtrados” dentro do pacote, onde os pode restaurar.</string>
     <string name="filter_add">Adicionar um filtro</string>
     <string name="filter_new">Novo filtro</string>
     <string name="filter_edit">Editar filtro</string>
@@ -289,7 +278,7 @@
     <string name="err_range">O mínimo é maior que o máximo</string>
     <string name="preview_title">Testar com os links atuais</string>
     <string name="preview_count">%1$d de %2$d links atuais correspondem</string>
-    <string name="preview_none">Não há links no separador Links para testar.</string>
+    <string name="preview_none">Não há links na página de revisão de links para testar.</string>
     <string name="preview_inactive">Corrija as condições para ver as correspondências.</string>
     <string name="sum_host_contains">O host contém %1$s</string>
     <string name="sum_host_equals">O host é %1$s</string>
@@ -533,7 +522,7 @@
     <string name="st_plugin_media_info">É responsável por respeitar os termos de cada site e a legislação de direitos de autor.</string>
     <string name="st_sec_module_options">Opções de %1$s</string>
     <string name="st_format_title">Formato predefinido</string>
-    <string name="st_format_footer">Cada item pode usar outro formato no separador Links.</string>
+    <string name="st_format_footer">Cada item pode usar outro formato na página de revisão de links.</string>
     <string name="st_media_mode">Tipo</string>
     <string name="st_embed">Incorporar metadados e capa</string>
     <string name="st_embed_sub">Tags e capa gravadas no ficheiro</string>
@@ -738,7 +727,7 @@
     <string name="st_dup_skip">Saltar</string>
     <string name="st_dup_keep">Manter os dois</string>
     <string name="st_dup_overwrite">Substituir</string>
-    <string name="st_dup_info">Aplica-se quando um link já está na fila, a ser transferido ou já foi transferido (mesmo link, mesmo vídeo ou música, ou mesmo nome de ficheiro e tamanho na mesma pasta).\n\nPerguntar mostra uma caixa de diálogo antes de a transferência começar.\nSaltar não o transfere novamente.\nManter os dois transfere-o de novo com outro nome.\nSubstituir elimina o ficheiro antigo e a respetiva entrada quando a nova transferência terminar; se a app não tiver permissão para eliminar o ficheiro antigo, o novo é mantido junto a ele.\n\nNo separador Links, os duplicados ficam por selecionar, a menos que a definição seja Manter os dois ou Substituir.</string>
+    <string name="st_dup_info">Aplica-se quando um link já está na fila, a ser transferido ou já foi transferido (mesmo link, mesmo vídeo ou música, ou mesmo nome de ficheiro e tamanho na mesma pasta).\n\nPerguntar mostra uma caixa de diálogo antes de a transferência começar.\nSaltar não o transfere novamente.\nManter os dois transfere-o de novo com outro nome.\nSubstituir elimina o ficheiro antigo e a respetiva entrada quando a nova transferência terminar; se a app não tiver permissão para eliminar o ficheiro antigo, o novo é mantido junto a ele.\n\nNa página de revisão de links, os duplicados ficam por selecionar, a menos que a definição seja Manter os dois ou Substituir.</string>
     <!-- storage -->
     <string name="st_storage_header">Armazenamento</string>
     <string name="st_storage_title">Armazenamento usado pelo Grappin</string>
@@ -980,4 +969,72 @@
     <string name="kw_about_checkupdate">atualizar atualizacao nova versao ultima transferir descarregar</string>
     <string name="kw_about_autoupdate">automatica auto segundo plano diaria notificacao</string>
     <string name="kw_about_betaupdates">beta preliminar previa teste pre lancamento</string>
+
+    <!-- Downloads screen: segments, search, selection, empty state -->
+    <string name="dl_summary_idle">Nada em curso</string>
+    <string name="dl_summary_eta">%1$d ativas · %2$s · termina às %3$s</string>
+    <string name="dl_segment_active">Em curso · %1$d</string>
+    <string name="dl_segment_done">Concluídas · %1$d</string>
+    <string name="filter_active">Ativas</string>
+    <string name="filter_paused">Em pausa</string>
+    <string name="filter_failed">Com falha</string>
+    <string name="dl_search">Pesquisar</string>
+    <string name="dl_search_hint">Pesquisar um ficheiro</string>
+    <string name="dl_search_clear">Limpar a pesquisa</string>
+    <string name="dl_sort_desc">Ordenar: %1$s</string>
+    <string name="dl_sort_newest">Mais recentes primeiro</string>
+    <string name="dl_sort_name">Nome</string>
+    <string name="dl_sort_size">Tamanho</string>
+    <string name="dl_pause_all">Pôr tudo em pausa</string>
+    <string name="dl_select_exit">Sair da seleção</string>
+    <string name="dl_select_all">Selecionar tudo</string>
+    <string name="dl_select">Selecionar</string>
+    <string name="dl_row_actions">Mostrar opções</string>
+    <string name="a11y_selected">Selecionado</string>
+    <string name="a11y_not_selected">Não selecionado</string>
+    <string name="dl_day_today">Hoje</string>
+    <string name="dl_day_yesterday">Ontem</string>
+    <string name="dl_no_match">Nenhuma transferência corresponde à pesquisa ou aos filtros.</string>
+    <string name="dl_done_empty">Ainda não foi transferido nada.</string>
+    <string name="review_title">Rever links</string>
+    <string name="dl_cd_pause">Pôr %1$s em pausa</string>
+    <string name="dl_cd_resume">Retomar %1$s</string>
+    <string name="dl_cd_play">Reproduzir %1$s</string>
+    <string name="dl_cd_open">Abrir %1$s</string>
+    <string name="dl_or">Ou</string>
+    <string name="dl_clip_label">Link copiado</string>
+    <string name="dl_analyse_link">Analisar este link</string>
+    <string name="dl_paste_links">Colar links</string>
+    <string name="dl_paste_links_sub">Um link, uma página inteira ou um bloco de texto</string>
+    <string name="dl_browse_server">Explorar um servidor</string>
+    <string name="dl_browse_server_sub">FTP, FTPS ou SFTP</string>
+    <string name="dl_share_to_app">Partilhar com o Grappin</string>
+    <string name="dl_share_to_app_sub">A partir do navegador ou de outra app</string>
+    <string name="dl_last_session">Última sessão</string>
+    <string name="dl_avg_speed">%1$s em média</string>
+    <plurals name="review_banner">
+        <item quantity="one">%d link pronto a rever</item>
+        <item quantity="many">%d de links prontos a rever</item>
+        <item quantity="other">%d links prontos a rever</item>
+    </plurals>
+    <plurals name="dl_delete_many_title">
+        <item quantity="one">Remover %d transferência?</item>
+        <item quantity="many">Remover %d de transferências?</item>
+        <item quantity="other">Remover %d transferências?</item>
+    </plurals>
+    <string name="dl_summary_full">%1$d ativas · %2$s · faltam %3$s · fim %4$s</string>
+    <string name="dl_summary_left">%1$d ativas · %2$s · faltam %3$s</string>
+    <string name="dl_summary_paused">%1$d em pausa</string>
+    <string name="dl_summary_failed">%1$d com falha</string>
+    <string name="dl_drag_handle">Reordenar</string>
+    <string name="dl_sort_package">Agrupar por pacote</string>
+    <string name="dl_dur_sec">%1$d s</string>
+    <string name="dl_dur_min">%1$d min</string>
+    <string name="dl_dur_hour_min">%1$d h %2$d min</string>
+    <string name="dl_server_other">Outro endereço…</string>
+    <plurals name="dl_selected_count">
+        <item quantity="one">%d selecionado</item>
+        <item quantity="many">%d de selecionados</item>
+        <item quantity="other">%d selecionados</item>
+    </plurals>
 </resources>

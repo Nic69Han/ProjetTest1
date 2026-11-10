@@ -162,7 +162,7 @@ class MainActivity : AppCompatActivity() {
         if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (!text.isNullOrBlank()) {
-                vm.selectTab(Tab.GRABBER)
+                vm.selectTab(Tab.DOWNLOADS)
                 vm.addText(text, null)
             }
         }

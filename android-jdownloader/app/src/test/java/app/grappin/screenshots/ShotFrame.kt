@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,7 +34,7 @@ val StatusBarHeight: Dp = 28.dp
 val GestureBarHeight: Dp = 16.dp
 
 /**
- * Lays a screen out the way MainScreen does: the screen under a floating navigation bar ([selectedTab] 0..3, or null for a
+ * Lays a screen out the way MainScreen does: the screen under a floating navigation bar ([selectedTab] 0..2 (Downloads, Player, Settings), or null for a
  * full-screen page / the full player, which cover the bar in the app), with code-drawn artwork instead of downloaded images.
  */
 @Composable
@@ -48,9 +47,8 @@ fun ShotFrame(dark: Boolean, selectedTab: Int?, downloadsBadge: Int = 0, content
                 } else {
                     val hazeState = remember { HazeState() }
                     val entries = listOf(
-                        NavEntry(stringResource(R.string.tab_player), Icons.Filled.Headphones),
-                        NavEntry(stringResource(R.string.tab_grabber), Icons.Filled.Link),
                         NavEntry(stringResource(R.string.tab_downloads), Icons.Filled.CloudDownload, downloadsBadge),
+                        NavEntry(stringResource(R.string.tab_player), Icons.Filled.Headphones),
                         NavEntry(stringResource(R.string.tab_settings), Icons.Filled.Settings),
                     )
                     ProvideBottomInset(NavBarHeight + NavBarBottomGap + GestureBarHeight) {

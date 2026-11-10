@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SnackbarHost
@@ -83,33 +82,43 @@ fun MainScreen(vm: MainViewModel) {
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) { VideoSurface(vm, Modifier.fillMaxSize()) }
         return
     }
-    val miniVisible = player.loaded && !expanded
+    val dlUi by vm.downloadsUi.ui.collectAsStateWithLifecycle()
+    val selecting = dlUi.selecting && tab == Tab.DOWNLOADS && screens.isEmpty()
+    // Selected downloads: the action bar takes the place of the navigation bar (and the mini-player), back leaves the selection.
+    if (selecting) BackHandler { vm.downloadsUi.clearSelection() }
+    val miniVisible = player.loaded && !expanded && !selecting
     val miniExtra by animateDpAsState(if (miniVisible) MiniPlayerHeight + 8.dp else 0.dp, label = "miniInset")
     val entries = listOf(
-        NavEntry(stringResource(R.string.tab_player), Icons.Filled.Headphones),
-        NavEntry(stringResource(R.string.tab_grabber), Icons.Filled.Link),
         NavEntry(stringResource(R.string.tab_downloads), Icons.Filled.CloudDownload, active),
+        NavEntry(stringResource(R.string.tab_player), Icons.Filled.Headphones),
         NavEntry(stringResource(R.string.tab_settings), Icons.Filled.Settings),
     )
+    // The review page closes itself once there is nothing left to review (all started or cleared, none being analysed).
+    val grabPackages by vm.packages.collectAsStateWithLifecycle()
+    val analyzing by vm.analyzing.collectAsStateWithLifecycle()
+    LaunchedEffect(grabPackages.isEmpty(), analyzing, screens.lastOrNull()) {
+        if (screens.lastOrNull() == Screen.Review && grabPackages.isEmpty() && analyzing == 0) vm.back()
+    }
 
     Box(Modifier.fillMaxSize().background(grappin.ground)) {
         ProvideBottomInset(navInset + miniExtra) {
             Box(Modifier.fillMaxSize().haze(hazeState)) {
                 Crossfade(tab, label = "tab") { t ->
                     when (t) {
-                        Tab.PLAYER -> PlayerScreen(vm, Modifier.fillMaxSize())
-                        Tab.GRABBER -> GrabberScreen(vm, Modifier.fillMaxSize())
                         Tab.DOWNLOADS -> DownloadsScreen(vm, Modifier.fillMaxSize())
+                        Tab.PLAYER -> PlayerScreen(vm, Modifier.fillMaxSize())
                         Tab.SETTINGS -> SettingsScreen(vm, Modifier.fillMaxSize())
                     }
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + miniExtra + 4.dp))
-        FloatingNavBar(
+        // Above the "+" of the Downloads tab when that is what is on screen.
+        val fabRoom = if (tab == Tab.DOWNLOADS && screens.isEmpty() && !selecting) 76.dp else 0.dp
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + miniExtra + 4.dp + fabRoom))
+        if (!selecting) FloatingNavBar(
             entries = entries,
-            selected = when (tab) { Tab.PLAYER -> 0; Tab.GRABBER -> 1; Tab.DOWNLOADS -> 2; Tab.SETTINGS -> 3 },
-            onSelect = { vm.selectTab(listOf(Tab.PLAYER, Tab.GRABBER, Tab.DOWNLOADS, Tab.SETTINGS)[it]) },
+            selected = Tab.entries.indexOf(tab),
+            onSelect = { vm.selectTab(Tab.entries[it]) },
             hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -124,6 +133,7 @@ fun MainScreen(vm: MainViewModel) {
                     is Screen.FilterEditor -> FilterEditorScreen(vm, top.id)
                     Screen.Rules -> AutoRulesScreen(vm)
                     Screen.Stats -> StatsScreen(vm)
+                    Screen.Review -> ProvideBottomInset(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) { GrabberScreen(vm, Modifier.fillMaxSize()) }
                     is Screen.RuleEditor -> AutoRuleEditorScreen(vm, top.id)
                     is Screen.Playlist -> PlaylistScreen(vm, top.id)
                     is Screen.SignIn -> SignInScreen(vm, top.startUrl, top.label)

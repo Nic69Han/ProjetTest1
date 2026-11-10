@@ -288,10 +288,27 @@ class DownloadEngine(
 
     // ---------------------------------------------------------------- user actions
 
-    fun pause(id: Long) {
-        val job = jobs[id]
-        if (job != null) { stopReason[id] = DownloadStatus.PAUSED; job.cancel() }
-        else scope.launch { dao.get(id)?.takeIf { it.status == DownloadStatus.QUEUED }?.let { dao.setStatus(id, DownloadStatus.PAUSED, null) } }
+    fun pause(id: Long) = pauseMany(listOf(id))
+
+    /**
+     * Pauses [ids] together: inside the launch gate the selected QUEUED rows become PAUSED first, then the selected running
+     * jobs are cancelled and joined (the order of [stopAll], restricted to the ids), so a queued row that is not selected can
+     * never start in the slot a cancelled job frees between two single pauses, and a selected queued row cannot start either.
+     */
+    fun pauseMany(ids: Collection<Long>) {
+        val set = ids.toSet()
+        if (set.isEmpty()) return
+        scope.launch {
+            launchControl.stopAll(
+                pauseQueued = { for (id in set) dao.get(id)?.takeIf { it.status == DownloadStatus.QUEUED }?.let { dao.setStatus(id, DownloadStatus.PAUSED, null) } },
+                cancelRunning = {
+                    val running = set.mapNotNull { jobs[it] }
+                    for (id in set) { val j = jobs[id]; if (j != null) { stopReason[id] = DownloadStatus.PAUSED; j.cancel() } }
+                    running
+                },
+            )
+            kick()
+        }
     }
 
     fun resume(id: Long) { retry(id) }

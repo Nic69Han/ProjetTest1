@@ -8,6 +8,7 @@ import com.android.ide.common.rendering.api.SessionParams.RenderingMode
 import app.grappin.engine.media.YtDlpState
 import app.grappin.ui.DownloadsActions
 import app.grappin.ui.DownloadsContent
+import app.grappin.ui.DownloadsUi
 import app.grappin.ui.FullPlayer
 import app.grappin.ui.GrabberActions
 import app.grappin.ui.GrabberContent
@@ -39,25 +40,26 @@ class MarketingShots {
     }
 
     // ---- Player tab
-    private fun player(dark: Boolean) = light.shot(dark, tab = 0, badge = 3) {
+    private fun player(dark: Boolean) = light.shot(dark, tab = 1, badge = 3) {
         val host = remember { ExamplePlayerHost.nowPlaying() }
         PlayerScreen(host, Modifier)
     }
     @Test fun player_light() = player(false)
     @Test fun player_dark() = player(true)
 
-    // ---- Links tab
-    private fun links(dark: Boolean) = light.shot(dark, tab = 1, badge = 3) {
-        GrabberContent(ExampleData.grabPackages, analyzing = 0, settings = ExampleData.settings, actions = object : GrabberActions {}, modifier = Modifier)
+    // ---- Review links (a full-screen page now, reached from Downloads)
+    private fun links(dark: Boolean) = light.shot(dark, tab = null) {
+        GrabberContent(ExampleData.grabPackages, analyzing = 0, settings = ExampleData.settings, actions = object : GrabberActions {}, modifier = Modifier, onBack = {})
     }
     @Test fun links_light() = links(false)
     @Test fun links_dark() = links(true)
 
-    // ---- Downloads tab
-    private fun downloads(dark: Boolean) = light.shot(dark, tab = 2, badge = 3) {
+    // ---- Downloads tab (In progress)
+    private fun downloads(dark: Boolean) = light.shot(dark, tab = 0, badge = 3) {
         DownloadsContent(
-            ExampleData.downloads, ExampleData.packageRows, ExampleData.speeds, waiting = false, mediaProgress = ExampleData.mediaProgress,
-            player = ExamplePlayerHost.idleState, actions = object : DownloadsActions {}, modifier = Modifier,
+            ExampleData.downloadsView(), DownloadsUi(), ExampleData.speeds, waiting = false, mediaProgress = ExampleData.mediaProgress,
+            playingId = null, playerPlaying = false, settings = ExampleData.settings, pendingLinks = 0, clip = null, lastSession = null, servers = emptyList(),
+            actions = object : DownloadsActions {}, modifier = Modifier,
         )
     }
     @Test fun downloads_light() = downloads(false)
@@ -72,7 +74,7 @@ class MarketingShots {
     @Test fun fullplayer_dark() = fullplayer(true)
 
     // ---- Settings home
-    private fun settings(dark: Boolean) = light.shot(dark, tab = 3, badge = 3) {
+    private fun settings(dark: Boolean) = light.shot(dark, tab = 2, badge = 3) {
         SettingsHomeContent(
             s = ExampleData.settings, pp = app.grappin.player.PlayerPrefs(), yt = YtDlpState.Ready("2025.10.22"), stats = ExampleData.dayStats,
             accountCount = 2, query = "", onQuery = {}, scroll = androidx.compose.foundation.rememberScrollState(), onOpen = { _, _ -> },

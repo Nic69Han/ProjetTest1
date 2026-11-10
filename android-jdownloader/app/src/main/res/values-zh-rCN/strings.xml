@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Grappin</string>
-    <string name="tab_grabber">链接</string>
     <string name="tab_downloads">下载</string>
     <string name="tab_settings">设置</string>
     <string name="grabber_hint">粘贴链接或包含链接的文本</string>
@@ -23,11 +22,8 @@
     <string name="grabber_resolving">正在检查链接…</string>
     <string name="grabber_offline">离线</string>
     <string name="grabber_unknown_size">大小未知</string>
-    <string name="dl_empty">还没有下载。请在“链接”标签页添加链接并开始下载。</string>
     <string name="dl_start_all">全部开始</string>
-    <string name="dl_stop_all">全部停止</string>
     <string name="dl_clear_completed">清除已完成</string>
-    <string name="dl_summary">%1$d 个进行中 · 共 %2$d 个 · %3$s</string>
     <string name="dl_waiting_network">正在等待允许的网络（仅限 Wi‑Fi）…</string>
     <string name="dl_chunks">%1$d 个分块</string>
     <string name="dl_delete_title">移除此下载？</string>
@@ -63,7 +59,6 @@
     <string name="grabber_no_files_on_page">页面上未找到文件</string>
     <string name="grabber_select_all">全选</string>
     <string name="grabber_select_none">不选</string>
-    <string name="grabber_selected_count">已选 %1$d 项</string>
     <string name="cat_video">视频</string>
     <string name="cat_audio">音频</string>
     <string name="cat_image">图片</string>
@@ -129,7 +124,7 @@
     <string name="settings_legal_notice">你有责任遵守所下载网站的条款以及适用的版权法律。</string>
     <string name="settings_licenses">开源许可证</string>
     <string name="settings_licenses_intro">Grappin 依据 %1$s 发布。所用组件：</string>
-    <!-- Style / Links tab -->
+    <!-- Style / link review page -->
     <string name="links_subtitle">找到 %1$d 个文件 · %2$d 个下载包</string>
     <string name="links_subtitle_empty">这里还没有内容</string>
     <string name="clip_title">剪贴板中的链接</string>
@@ -169,12 +164,6 @@
     <string name="grabber_auto_started">已开始 %1$d 个下载</string>
     <!-- Downloads tab -->
     <string name="dl_subtitle">%1$d 个进行中 · %2$s</string>
-    <string name="dl_subtitle_empty">没有正在下载的内容</string>
-    <string name="stat_speed">速度</string>
-    <string name="stat_remaining">剩余</string>
-    <string name="stat_done_at">完成时间</string>
-    <string name="dl_section_active">进行中</string>
-    <string name="dl_section_done">已完成</string>
     <string name="dl_of">%1$s / %2$s</string>
     <string name="pkg_menu">下载包选项</string>
     <string name="pkg_settings">下载包设置</string>
@@ -229,7 +218,7 @@
     <!-- Rules: link filters -->
     <string name="settings_filters_title">链接过滤器</string>
     <string name="rules_summary">%1$d 条规则 · %2$d 条已启用</string>
-    <string name="filters_intro">链接进入“链接”标签页且大小已知后，会运行过滤器。由第一条匹配的已启用规则决定；若无匹配，则保留该链接。被忽略的链接不会被删除：它们会保留在所属下载包的“已过滤”中，你可以将其恢复。</string>
+    <string name="filters_intro">链接进入链接审核页且大小已知后，会运行过滤器。由第一条匹配的已启用规则决定；若无匹配，则保留该链接。被忽略的链接不会被删除：它们会保留在所属下载包的“已过滤”中，你可以将其恢复。</string>
     <string name="filter_add">添加过滤器</string>
     <string name="filter_new">新建过滤器</string>
     <string name="filter_edit">编辑过滤器</string>
@@ -279,7 +268,7 @@
     <string name="err_range">最小值大于最大值</string>
     <string name="preview_title">用当前链接测试</string>
     <string name="preview_count">当前 %2$d 个链接中有 %1$d 个匹配</string>
-    <string name="preview_none">“链接”标签页中没有可用于测试的链接。</string>
+    <string name="preview_none">链接审核页中没有可用于测试的链接。</string>
     <string name="preview_inactive">修正条件后即可查看匹配结果。</string>
     <string name="sum_host_contains">主机包含 %1$s</string>
     <string name="sum_host_equals">主机为 %1$s</string>
@@ -519,7 +508,7 @@
     <string name="st_plugin_media_info">你有责任遵守各网站的条款和版权法律。</string>
     <string name="st_sec_module_options">%1$s 的选项</string>
     <string name="st_format_title">默认格式</string>
-    <string name="st_format_footer">在“链接”标签页中，每个项目都可以使用其他格式。</string>
+    <string name="st_format_footer">在链接审核页中，每个项目都可以使用其他格式。</string>
     <string name="st_media_mode">类型</string>
     <string name="st_embed">嵌入元数据和封面</string>
     <string name="st_embed_sub">将标签和封面写入文件</string>
@@ -714,7 +703,7 @@
     <string name="st_dup_skip">跳过</string>
     <string name="st_dup_keep">保留两者</string>
     <string name="st_dup_overwrite">覆盖</string>
-    <string name="st_dup_info">当某个链接已在队列中、正在下载或已下载时适用（相同链接、相同的视频或歌曲，或同一文件夹中相同的文件名和大小）。\n\n询问：下载开始前弹出对话框。\n跳过：不再次下载。\n保留两者：以另一个名称再次下载。\n覆盖：新下载完成后删除旧文件及其条目；若应用无权删除旧文件，则新文件会保留在旧文件旁边。\n\n在“链接”标签页中，重复项默认不勾选，除非设置为“保留两者”或“覆盖”。</string>
+    <string name="st_dup_info">当某个链接已在队列中、正在下载或已下载时适用（相同链接、相同的视频或歌曲，或同一文件夹中相同的文件名和大小）。\n\n询问：下载开始前弹出对话框。\n跳过：不再次下载。\n保留两者：以另一个名称再次下载。\n覆盖：新下载完成后删除旧文件及其条目；若应用无权删除旧文件，则新文件会保留在旧文件旁边。\n\n在链接审核页中，重复项默认不勾选，除非设置为“保留两者”或“覆盖”。</string>
     <!-- storage -->
     <string name="st_storage_header">存储空间</string>
     <string name="st_storage_title">Grappin 占用的存储空间</string>
@@ -952,4 +941,66 @@
     <string name="kw_about_checkupdate">更新 新版本 升级 最新 下载 检查</string>
     <string name="kw_about_autoupdate">自动 后台 每天 通知</string>
     <string name="kw_about_betaupdates">测试版 抢先 预览 预发布 测试</string>
+
+    <!-- Downloads screen: segments, search, selection, empty state -->
+    <string name="dl_summary_idle">没有进行中的下载</string>
+    <string name="dl_summary_eta">%1$d 个进行中 · %2$s · 预计 %3$s 完成</string>
+    <string name="dl_segment_active">进行中 · %1$d</string>
+    <string name="dl_segment_done">已完成 · %1$d</string>
+    <string name="filter_active">活跃</string>
+    <string name="filter_paused">已暂停</string>
+    <string name="filter_failed">失败</string>
+    <string name="dl_search">搜索</string>
+    <string name="dl_search_hint">搜索文件</string>
+    <string name="dl_search_clear">清除搜索</string>
+    <string name="dl_sort_desc">排序：%1$s</string>
+    <string name="dl_sort_newest">最新优先</string>
+    <string name="dl_sort_name">名称</string>
+    <string name="dl_sort_size">大小</string>
+    <string name="dl_pause_all">全部暂停</string>
+    <string name="dl_select_exit">退出选择</string>
+    <string name="dl_select_all">全选</string>
+    <string name="dl_select">选择</string>
+    <string name="dl_row_actions">显示选项</string>
+    <string name="a11y_selected">已选中</string>
+    <string name="a11y_not_selected">未选中</string>
+    <string name="dl_day_today">今天</string>
+    <string name="dl_day_yesterday">昨天</string>
+    <string name="dl_no_match">没有符合搜索或筛选条件的下载。</string>
+    <string name="dl_done_empty">还没有下载任何内容。</string>
+    <string name="review_title">审核链接</string>
+    <string name="dl_cd_pause">暂停 %1$s</string>
+    <string name="dl_cd_resume">继续 %1$s</string>
+    <string name="dl_cd_play">播放 %1$s</string>
+    <string name="dl_cd_open">打开 %1$s</string>
+    <string name="dl_or">或者</string>
+    <string name="dl_clip_label">已复制链接</string>
+    <string name="dl_analyse_link">分析此链接</string>
+    <string name="dl_paste_links">粘贴链接</string>
+    <string name="dl_paste_links_sub">一个链接、整个页面或一段文字</string>
+    <string name="dl_browse_server">浏览服务器</string>
+    <string name="dl_browse_server_sub">FTP、FTPS 或 SFTP</string>
+    <string name="dl_share_to_app">分享到 Grappin</string>
+    <string name="dl_share_to_app_sub">从浏览器或其他应用</string>
+    <string name="dl_last_session">上次会话</string>
+    <string name="dl_avg_speed">平均 %1$s</string>
+    <plurals name="review_banner">
+        <item quantity="other">%d 个链接待审核</item>
+    </plurals>
+    <plurals name="dl_delete_many_title">
+        <item quantity="other">移除 %d 个下载？</item>
+    </plurals>
+    <string name="dl_summary_full">%1$d 个进行中 · %2$s · 剩余 %3$s · 预计 %4$s 完成</string>
+    <string name="dl_summary_left">%1$d 个进行中 · %2$s · 剩余 %3$s</string>
+    <string name="dl_summary_paused">%1$d 个已暂停</string>
+    <string name="dl_summary_failed">%1$d 个失败</string>
+    <string name="dl_drag_handle">调整顺序</string>
+    <string name="dl_sort_package">按下载包分组</string>
+    <string name="dl_dur_sec">%1$d 秒</string>
+    <string name="dl_dur_min">%1$d 分钟</string>
+    <string name="dl_dur_hour_min">%1$d 小时 %2$d 分钟</string>
+    <string name="dl_server_other">其他地址…</string>
+    <plurals name="dl_selected_count">
+        <item quantity="other">已选 %d 项</item>
+    </plurals>
 </resources>

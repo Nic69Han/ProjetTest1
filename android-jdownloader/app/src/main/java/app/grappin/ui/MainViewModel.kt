@@ -186,7 +186,8 @@ data class LibraryView(val items: List<app.grappin.player.LibraryItem> = emptyLi
 data class ResumeInfo(val item: app.grappin.player.LibraryItem, val positionMs: Long, val durationMs: Long)
 data class PlaylistView(val id: Long, val name: String, val locations: List<String>, val items: List<app.grappin.player.LibraryItem?>)
 
-enum class Tab { PLAYER, GRABBER, DOWNLOADS, SETTINGS }
+/** The tabs, in the order of the navigation bar. The analysed links awaiting review are a full-screen page ([Screen.Review]), not a tab. */
+enum class Tab { DOWNLOADS, PLAYER, SETTINGS }
 
 /** A full-screen page opened above the tabs. Editors carry the id of the rule being edited (null = a new one). */
 sealed interface Screen {
@@ -194,6 +195,8 @@ sealed interface Screen {
     data class FilterEditor(val id: String?) : Screen
     data object Rules : Screen
     data object Stats : Screen
+    /** The analysed links awaiting "Download N files". */
+    data object Review : Screen
     data class RuleEditor(val id: String?) : Screen
     data class Playlist(val id: Long) : Screen
     /** The in-app browser used to sign in to a site; [label] is the name shown in the title. */
@@ -248,6 +251,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val haptics = MutableSharedFlow<Haptic>(extraBufferCapacity = 8)
     /** The running download session (null when idle), the saved ones (newest first) and the persisted daily statistics. */
     val liveSession: StateFlow<SessionData?> = c.stats.current
+    /** State of the Downloads screen (segment, search, filters, selection) and the lists derived from it. */
+    val downloadsUi = DownloadsStateHolder(viewModelScope, downloads, packageRows)
     val sessions: StateFlow<List<SessionData>> = c.db.sessionDao().observeAll()
         .map { l -> l.map { it.toData() } }
         .flowOn(Dispatchers.Default)
@@ -302,7 +307,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _tab = MutableStateFlow(Tab.GRABBER)
+    private val _tab = MutableStateFlow(Tab.DOWNLOADS)
     val tab: StateFlow<Tab> = _tab.asStateFlow()
 
     /** One-shot user messages (snackbar). */
@@ -382,6 +387,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val screens: StateFlow<List<Screen>> = _screens.asStateFlow()
     fun open(s: Screen) { _screens.update { it + s } }
     fun back() { _screens.update { it.dropLast(1) } }
+    /** Opens the review page of the analysed links (once: it is not stacked on itself). */
+    fun openReview() {
+        // A share can arrive while the full player or the queue covers the screen: collapse them so the page is visible.
+        _playerExpanded.value = false
+        queueOpen.value = false
+        // Never two Review pages: one already in the back stack is brought to the front.
+        _screens.update { l -> l.filter { it != Screen.Review } + Screen.Review }
+    }
+    private fun closeReview() { _screens.update { l -> l.filter { it != Screen.Review } } }
 
     // ---- app updates
     val updateState = c.updates.state
@@ -560,6 +574,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         messages.tryEmit(str(R.string.grabber_added, items.size))
         haptics.tryEmit(Haptic.ADD)
         items.forEach { resolve(it) }
+        openReview()
         return items.size
     }
 
@@ -919,7 +934,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             l.map { p -> if (targets.any { it.id == p.id }) p.copy(items = p.items.filter { it.id !in startedIds }) else p }
                 .filter { it.items.isNotEmpty() }
         }
-        if (switchTab && entities.isNotEmpty()) _tab.value = Tab.DOWNLOADS
+        if (switchTab && entities.isNotEmpty()) { _tab.value = Tab.DOWNLOADS; closeReview() }
     }
 
     // ---- duplicates
@@ -1294,6 +1309,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- downloads
     fun pause(id: Long) = c.engine.pause(id)
+    fun pauseMany(ids: Collection<Long>) = c.engine.pauseMany(ids)
     fun resume(id: Long) = c.engine.resume(id)
     fun cancel(id: Long) = c.engine.cancel(id)
     fun retry(id: Long) = c.engine.retry(id)

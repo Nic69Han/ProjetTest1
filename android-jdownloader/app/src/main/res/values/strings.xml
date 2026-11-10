@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Grappin</string>
-    <string name="tab_grabber">Links</string>
     <string name="tab_downloads">Downloads</string>
     <string name="tab_settings">Settings</string>
 
@@ -25,11 +24,8 @@
     <string name="grabber_offline">Offline</string>
     <string name="grabber_unknown_size">Unknown size</string>
 
-    <string name="dl_empty">No downloads yet. Add links in the Links tab and start them.</string>
     <string name="dl_start_all">Start all</string>
-    <string name="dl_stop_all">Stop all</string>
     <string name="dl_clear_completed">Clear finished</string>
-    <string name="dl_summary">%1$d active · %2$d total · %3$s</string>
     <string name="dl_waiting_network">Waiting for an allowed network (Wi‑Fi only)…</string>
     <string name="dl_chunks">%1$d chunks</string>
     <string name="dl_delete_title">Remove download?</string>
@@ -70,7 +66,6 @@
     <string name="grabber_no_files_on_page">No files found on page</string>
     <string name="grabber_select_all">All</string>
     <string name="grabber_select_none">None</string>
-    <string name="grabber_selected_count">%1$d selected</string>
     <string name="cat_video">Video</string>
     <string name="cat_audio">Audio</string>
     <string name="cat_image">Images</string>
@@ -140,7 +135,7 @@
     <string name="settings_licenses">Open-source licenses</string>
     <string name="settings_licenses_intro">Grappin is distributed under %1$s. Components it uses:</string>
 
-    <!-- Style / Links tab -->
+    <!-- Style / link review page -->
     <string name="links_subtitle">%1$d file(s) found · %2$d package(s)</string>
     <string name="links_subtitle_empty">Nothing here yet</string>
     <string name="clip_title">Link in clipboard</string>
@@ -186,12 +181,6 @@
 
     <!-- Downloads tab -->
     <string name="dl_subtitle">%1$d active · %2$s</string>
-    <string name="dl_subtitle_empty">Nothing downloading</string>
-    <string name="stat_speed">Speed</string>
-    <string name="stat_remaining">Remaining</string>
-    <string name="stat_done_at">Done at</string>
-    <string name="dl_section_active">In progress</string>
-    <string name="dl_section_done">Done</string>
     <string name="dl_of">%1$s of %2$s</string>
     <string name="pkg_menu">Package options</string>
     <string name="pkg_settings">Package settings</string>
@@ -250,7 +239,7 @@
     <!-- Rules: link filters -->
     <string name="settings_filters_title">Link filters</string>
     <string name="rules_summary">%1$d rule(s) · %2$d on</string>
-    <string name="filters_intro">Filters run when a link enters the Links tab, once its size is known. The first enabled rule that matches decides; with no match the link is kept. Ignored links are not deleted: they stay under “filtered” in their package, where you can restore them.</string>
+    <string name="filters_intro">Filters run when a link reaches the link review page, once its size is known. The first enabled rule that matches decides; with no match the link is kept. Ignored links are not deleted: they stay under “filtered” in their package, where you can restore them.</string>
     <string name="filter_add">Add a filter</string>
     <string name="filter_new">New filter</string>
     <string name="filter_edit">Edit filter</string>
@@ -300,7 +289,7 @@
     <string name="err_range">Min is greater than max</string>
     <string name="preview_title">Test against current links</string>
     <string name="preview_count">%1$d of %2$d current links match</string>
-    <string name="preview_none">There are no links in the Links tab to test against.</string>
+    <string name="preview_none">There are no links on the link review page to test against.</string>
     <string name="preview_inactive">Fix the conditions to see matches.</string>
     <string name="sum_host_contains">Host contains %1$s</string>
     <string name="sum_host_equals">Host is %1$s</string>
@@ -546,7 +535,7 @@
     <string name="st_plugin_media_info">You are responsible for respecting each site\'s terms and copyright law.</string>
     <string name="st_sec_module_options">Options of %1$s</string>
     <string name="st_format_title">Default format</string>
-    <string name="st_format_footer">Each item can use another format in the Links tab.</string>
+    <string name="st_format_footer">Each item can use another format on the link review page.</string>
     <string name="st_media_mode">Type</string>
     <string name="st_embed">Embed metadata and cover</string>
     <string name="st_embed_sub">Tags and cover art written into the file</string>
@@ -747,7 +736,7 @@
     <string name="st_dup_skip">Skip</string>
     <string name="st_dup_keep">Keep both</string>
     <string name="st_dup_overwrite">Overwrite</string>
-    <string name="st_dup_info">Applies when a link is already in the queue, being downloaded or downloaded (same link, same video or song, or same file name and size in the same folder).\n\nAsk shows a dialog before the download starts.\nSkip does not download it again.\nKeep both downloads it again under another name.\nOverwrite deletes the old file and its entry once the new download has finished; if the app is not allowed to delete the old file, the new one is kept next to it.\n\nIn the Links tab, duplicates are unchecked unless the setting is Keep both or Overwrite.</string>
+    <string name="st_dup_info">Applies when a link is already in the queue, being downloaded or downloaded (same link, same video or song, or same file name and size in the same folder).\n\nAsk shows a dialog before the download starts.\nSkip does not download it again.\nKeep both downloads it again under another name.\nOverwrite deletes the old file and its entry once the new download has finished; if the app is not allowed to delete the old file, the new one is kept next to it.\n\nOn the link review page, duplicates are unchecked unless the setting is Keep both or Overwrite.</string>
     <!-- storage -->
     <string name="st_storage_header">Storage</string>
     <string name="st_storage_title">Storage used by Grappin</string>
@@ -990,4 +979,69 @@
     <string name="kw_about_checkupdate">update new version upgrade latest release download</string>
     <string name="kw_about_autoupdate">automatic auto background daily notification</string>
     <string name="kw_about_betaupdates">beta early preview pre-release prerelease test</string>
+
+    <!-- Downloads screen: segments, search, selection, empty state -->
+    <string name="dl_summary_idle">Nothing in progress</string>
+    <string name="dl_summary_eta">%1$d active · %2$s · done at %3$s</string>
+    <string name="dl_segment_active">In progress · %1$d</string>
+    <string name="dl_segment_done">Done · %1$d</string>
+    <string name="filter_active">Active</string>
+    <string name="filter_paused">Paused</string>
+    <string name="filter_failed">Failed</string>
+    <string name="dl_search">Search</string>
+    <string name="dl_search_hint">Search files</string>
+    <string name="dl_search_clear">Clear search</string>
+    <string name="dl_sort_desc">Sort: %1$s</string>
+    <string name="dl_sort_newest">Newest first</string>
+    <string name="dl_sort_name">Name</string>
+    <string name="dl_sort_size">Size</string>
+    <string name="dl_pause_all">Pause all</string>
+    <string name="dl_select_exit">Exit selection</string>
+    <string name="dl_select_all">Select all</string>
+    <string name="dl_select">Select</string>
+    <string name="dl_row_actions">Show options</string>
+    <string name="a11y_selected">Selected</string>
+    <string name="a11y_not_selected">Not selected</string>
+    <string name="dl_day_today">Today</string>
+    <string name="dl_day_yesterday">Yesterday</string>
+    <string name="dl_no_match">No download matches your search or filters.</string>
+    <string name="dl_done_empty">Nothing downloaded yet.</string>
+    <string name="review_title">Review links</string>
+    <string name="dl_cd_pause">Pause %1$s</string>
+    <string name="dl_cd_resume">Resume %1$s</string>
+    <string name="dl_cd_play">Play %1$s</string>
+    <string name="dl_cd_open">Open %1$s</string>
+    <string name="dl_or">Or</string>
+    <string name="dl_clip_label">Link copied</string>
+    <string name="dl_analyse_link">Analyse this link</string>
+    <string name="dl_paste_links">Paste links</string>
+    <string name="dl_paste_links_sub">One link, a whole page or a block of text</string>
+    <string name="dl_browse_server">Browse a server</string>
+    <string name="dl_browse_server_sub">FTP, FTPS or SFTP</string>
+    <string name="dl_share_to_app">Share to Grappin</string>
+    <string name="dl_share_to_app_sub">From the browser or another app</string>
+    <string name="dl_last_session">Last session</string>
+    <string name="dl_avg_speed">%1$s on average</string>
+    <plurals name="review_banner">
+        <item quantity="one">%d link ready to review</item>
+        <item quantity="other">%d links ready to review</item>
+    </plurals>
+    <plurals name="dl_delete_many_title">
+        <item quantity="one">Remove %d download?</item>
+        <item quantity="other">Remove %d downloads?</item>
+    </plurals>
+    <string name="dl_summary_full">%1$d active · %2$s · %3$s left · done at %4$s</string>
+    <string name="dl_summary_left">%1$d active · %2$s · %3$s left</string>
+    <string name="dl_summary_paused">%1$d paused</string>
+    <string name="dl_summary_failed">%1$d failed</string>
+    <string name="dl_drag_handle">Reorder</string>
+    <string name="dl_sort_package">Group by package</string>
+    <string name="dl_dur_sec">%1$d s</string>
+    <string name="dl_dur_min">%1$d min</string>
+    <string name="dl_dur_hour_min">%1$d h %2$d min</string>
+    <string name="dl_server_other">Other address…</string>
+    <plurals name="dl_selected_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
 </resources>

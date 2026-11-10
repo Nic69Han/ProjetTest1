@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Grappin</string>
-    <string name="tab_grabber">Liens</string>
     <string name="tab_downloads">Téléchargements</string>
     <string name="tab_player">Lecteur</string>
     <string name="tab_settings">Réglages</string>
@@ -26,11 +25,8 @@
     <string name="grabber_offline">Hors ligne</string>
     <string name="grabber_unknown_size">Taille inconnue</string>
 
-    <string name="dl_empty">Aucun téléchargement. Ajoutez des liens dans l\'onglet Liens puis démarrez-les.</string>
     <string name="dl_start_all">Tout démarrer</string>
-    <string name="dl_stop_all">Tout arrêter</string>
     <string name="dl_clear_completed">Effacer les terminés</string>
-    <string name="dl_summary">%1$d actif(s) · %2$d au total · %3$s</string>
     <string name="dl_waiting_network">En attente d\'un réseau autorisé (Wi‑Fi uniquement)…</string>
     <string name="dl_chunks">%1$d segments</string>
     <string name="dl_delete_title">Retirer le téléchargement ?</string>
@@ -71,7 +67,6 @@
     <string name="grabber_no_files_on_page">Aucun fichier trouvé sur la page</string>
     <string name="grabber_select_all">Tout</string>
     <string name="grabber_select_none">Aucun</string>
-    <string name="grabber_selected_count">%1$d sélectionné(s)</string>
     <string name="cat_video">Vidéo</string>
     <string name="cat_audio">Audio</string>
     <string name="cat_image">Images</string>
@@ -141,7 +136,7 @@
     <string name="settings_licenses">Licences open source</string>
     <string name="settings_licenses_intro">Grappin est distribué sous %1$s. Composants utilisés :</string>
 
-    <!-- Nouveau style / onglet Liens -->
+    <!-- Nouveau style / page de vérification des liens -->
     <string name="links_subtitle">%1$d fichier(s) trouvé(s) · %2$d paquet(s)</string>
     <string name="links_subtitle_empty">Rien pour l\'instant</string>
     <string name="clip_title">Lien dans le presse-papiers</string>
@@ -192,12 +187,6 @@
 
     <!-- Onglet Téléchargements -->
     <string name="dl_subtitle">%1$d en cours · %2$s</string>
-    <string name="dl_subtitle_empty">Aucun téléchargement en cours</string>
-    <string name="stat_speed">Vitesse</string>
-    <string name="stat_remaining">Restant</string>
-    <string name="stat_done_at">Fin vers</string>
-    <string name="dl_section_active">En cours</string>
-    <string name="dl_section_done">Terminé</string>
     <string name="dl_of">%1$s sur %2$s</string>
     <string name="pkg_menu">Options du paquet</string>
     <string name="pkg_settings">Réglages du paquet</string>
@@ -256,7 +245,7 @@
     <!-- Rules: link filters -->
     <string name="settings_filters_title">Filtres de liens</string>
     <string name="rules_summary">%1$d règle(s) · %2$d active(s)</string>
-    <string name="filters_intro">Les filtres s\'appliquent quand un lien arrive dans l\'onglet Liens, une fois sa taille connue. La première règle active qui correspond décide ; sans correspondance, le lien est conservé. Les liens ignorés ne sont pas supprimés : ils restent sous « filtrés » dans leur paquet, où vous pouvez les restaurer.</string>
+    <string name="filters_intro">Les filtres s\'appliquent quand un lien arrive sur la page de vérification des liens, une fois sa taille connue. La première règle active qui correspond décide ; sans correspondance, le lien est conservé. Les liens ignorés ne sont pas supprimés : ils restent sous « filtrés » dans leur paquet, où vous pouvez les restaurer.</string>
     <string name="filter_add">Ajouter un filtre</string>
     <string name="filter_new">Nouveau filtre</string>
     <string name="filter_edit">Modifier le filtre</string>
@@ -306,7 +295,7 @@
     <string name="err_range">Le min est supérieur au max</string>
     <string name="preview_title">Tester sur les liens actuels</string>
     <string name="preview_count">%1$d lien(s) sur %2$d correspondent</string>
-    <string name="preview_none">Aucun lien dans l\'onglet Liens pour tester.</string>
+    <string name="preview_none">Aucun lien sur la page de vérification des liens pour tester.</string>
     <string name="preview_inactive">Corrigez les conditions pour voir les correspondances.</string>
     <string name="sum_host_contains">L\'hôte contient %1$s</string>
     <string name="sum_host_equals">L\'hôte est %1$s</string>
@@ -554,7 +543,7 @@
     <string name="st_plugin_media_info">Vous êtes responsable du respect des conditions de chaque site et du droit d\'auteur.</string>
     <string name="st_sec_module_options">Options de %1$s</string>
     <string name="st_format_title">Format par défaut</string>
-    <string name="st_format_footer">Chaque élément peut utiliser un autre format dans l\'onglet Liens.</string>
+    <string name="st_format_footer">Chaque élément peut utiliser un autre format sur la page de vérification des liens.</string>
     <string name="st_media_mode">Type</string>
     <string name="st_embed">Intégrer métadonnées et pochette</string>
     <string name="st_embed_sub">Étiquettes et pochette écrites dans le fichier</string>
@@ -759,7 +748,7 @@
     <string name="st_dup_skip">Ignorer</string>
     <string name="st_dup_keep">Garder les deux</string>
     <string name="st_dup_overwrite">Écraser</string>
-    <string name="st_dup_info">S\'applique quand un lien est déjà dans la file, en cours de téléchargement ou téléchargé (même lien, même vidéo ou musique, ou même nom et même taille de fichier dans le même dossier).\n\nDemander ouvre une fenêtre avant le début du téléchargement.\nIgnorer ne le télécharge pas à nouveau.\nGarder les deux le télécharge à nouveau sous un autre nom.\nÉcraser supprime l\'ancien fichier et son entrée une fois le nouveau téléchargement terminé ; si l\'application n\'a pas le droit de supprimer l\'ancien fichier, le nouveau est conservé à côté.\n\nDans l\'onglet Liens, les doublons sont décochés, sauf si le réglage est Garder les deux ou Écraser.</string>
+    <string name="st_dup_info">S\'applique quand un lien est déjà dans la file, en cours de téléchargement ou téléchargé (même lien, même vidéo ou musique, ou même nom et même taille de fichier dans le même dossier).\n\nDemander ouvre une fenêtre avant le début du téléchargement.\nIgnorer ne le télécharge pas à nouveau.\nGarder les deux le télécharge à nouveau sous un autre nom.\nÉcraser supprime l\'ancien fichier et son entrée une fois le nouveau téléchargement terminé ; si l\'application n\'a pas le droit de supprimer l\'ancien fichier, le nouveau est conservé à côté.\n\nSur la page de vérification des liens, les doublons sont décochés, sauf si le réglage est Garder les deux ou Écraser.</string>
     <!-- storage -->
     <string name="st_storage_header">Stockage</string>
     <string name="st_storage_title">Espace utilisé par Grappin</string>
@@ -1004,4 +993,72 @@
     <string name="kw_about_checkupdate">maj mise a jour nouvelle version actualiser derniere telecharger</string>
     <string name="kw_about_autoupdate">automatique auto arriere plan quotidien notification</string>
     <string name="kw_about_betaupdates">beta preliminaire apercu test pre version</string>
+
+    <!-- Downloads screen: segments, search, selection, empty state -->
+    <string name="dl_summary_idle">Rien en cours</string>
+    <string name="dl_summary_eta">%1$d en cours · %2$s · fin vers %3$s</string>
+    <string name="dl_segment_active">En cours · %1$d</string>
+    <string name="dl_segment_done">Terminés · %1$d</string>
+    <string name="filter_active">Actifs</string>
+    <string name="filter_paused">En pause</string>
+    <string name="filter_failed">En échec</string>
+    <string name="dl_search">Rechercher</string>
+    <string name="dl_search_hint">Rechercher un fichier</string>
+    <string name="dl_search_clear">Effacer la recherche</string>
+    <string name="dl_sort_desc">Trier : %1$s</string>
+    <string name="dl_sort_newest">Plus récents d\'abord</string>
+    <string name="dl_sort_name">Nom</string>
+    <string name="dl_sort_size">Taille</string>
+    <string name="dl_pause_all">Tout mettre en pause</string>
+    <string name="dl_select_exit">Quitter la sélection</string>
+    <string name="dl_select_all">Tout sélectionner</string>
+    <string name="dl_select">Sélectionner</string>
+    <string name="dl_row_actions">Afficher les options</string>
+    <string name="a11y_selected">Sélectionné</string>
+    <string name="a11y_not_selected">Non sélectionné</string>
+    <string name="dl_day_today">Aujourd\'hui</string>
+    <string name="dl_day_yesterday">Hier</string>
+    <string name="dl_no_match">Aucun téléchargement ne correspond à votre recherche ou à vos filtres.</string>
+    <string name="dl_done_empty">Rien n\'a encore été téléchargé.</string>
+    <string name="review_title">Vérifier les liens</string>
+    <string name="dl_cd_pause">Mettre en pause %1$s</string>
+    <string name="dl_cd_resume">Reprendre %1$s</string>
+    <string name="dl_cd_play">Lire %1$s</string>
+    <string name="dl_cd_open">Ouvrir %1$s</string>
+    <string name="dl_or">Ou bien</string>
+    <string name="dl_clip_label">Lien copié</string>
+    <string name="dl_analyse_link">Analyser ce lien</string>
+    <string name="dl_paste_links">Coller des liens</string>
+    <string name="dl_paste_links_sub">Un lien, une page entière ou un bloc de texte</string>
+    <string name="dl_browse_server">Parcourir un serveur</string>
+    <string name="dl_browse_server_sub">FTP, FTPS ou SFTP</string>
+    <string name="dl_share_to_app">Partager vers Grappin</string>
+    <string name="dl_share_to_app_sub">Depuis le navigateur ou une autre appli</string>
+    <string name="dl_last_session">Dernière session</string>
+    <string name="dl_avg_speed">%1$s en moyenne</string>
+    <plurals name="review_banner">
+        <item quantity="one">%d lien à vérifier</item>
+        <item quantity="many">%d de liens à vérifier</item>
+        <item quantity="other">%d liens à vérifier</item>
+    </plurals>
+    <plurals name="dl_delete_many_title">
+        <item quantity="one">Retirer %d téléchargement ?</item>
+        <item quantity="many">Retirer %d de téléchargements ?</item>
+        <item quantity="other">Retirer %d téléchargements ?</item>
+    </plurals>
+    <string name="dl_summary_full">%1$d actifs · %2$s · reste %3$s · fin %4$s</string>
+    <string name="dl_summary_left">%1$d actifs · %2$s · reste %3$s</string>
+    <string name="dl_summary_paused">%1$d en pause</string>
+    <string name="dl_summary_failed">%1$d en échec</string>
+    <string name="dl_drag_handle">Réorganiser</string>
+    <string name="dl_sort_package">Grouper par paquet</string>
+    <string name="dl_dur_sec">%1$d s</string>
+    <string name="dl_dur_min">%1$d min</string>
+    <string name="dl_dur_hour_min">%1$d h %2$d min</string>
+    <string name="dl_server_other">Autre adresse…</string>
+    <plurals name="dl_selected_count">
+        <item quantity="one">%d sélectionné</item>
+        <item quantity="many">%d de sélectionnés</item>
+        <item quantity="other">%d sélectionnés</item>
+    </plurals>
 </resources>

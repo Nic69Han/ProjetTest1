@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +36,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
@@ -140,12 +142,15 @@ fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val packages by vm.packages.collectAsStateWithLifecycle()
     val analyzing by vm.analyzing.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
-    GrabberContent(packages, analyzing, settings, remember(vm) { VmGrabberActions(vm) }, modifier)
+    GrabberContent(packages, analyzing, settings, remember(vm) { VmGrabberActions(vm) }, modifier, onBack = { vm.back() })
 }
 
-/** The Links tab drawn from plain data. */
+/** The review page of the analysed links drawn from plain data; [onBack] shows a back button (the page is a full-screen destination). */
 @Composable
-fun GrabberContent(packages: List<GrabPackage>, analyzing: Int, settings: AppSettings, actions: GrabberActions, modifier: Modifier = Modifier) {
+fun GrabberContent(
+    packages: List<GrabPackage>, analyzing: Int, settings: AppSettings, actions: GrabberActions, modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+) {
     val ctx = LocalContext.current
     val g = grappin
     val haptic = rememberHaptic()
@@ -183,9 +188,13 @@ fun GrabberContent(packages: List<GrabPackage>, analyzing: Int, settings: AppSet
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (onBack != null) {
+                // Room for the back button, which is pinned above the list (below).
+                item(key = "back") { Spacer(Modifier.height(48.dp)) }
+            }
             item(key = "header") {
                 LargeTitleHeader(
-                    title = stringResource(R.string.tab_grabber),
+                    title = stringResource(R.string.review_title),
                     subtitle = if (allItems.isEmpty()) stringResource(R.string.links_subtitle_empty)
                     else stringResource(R.string.links_subtitle, allItems.size, packages.size),
                     trailing = {
@@ -236,7 +245,15 @@ fun GrabberContent(packages: List<GrabPackage>, analyzing: Int, settings: AppSet
             }
         }
 
-        CollapsedTopBar(stringResource(R.string.tab_grabber), collapse, Modifier.align(Alignment.TopCenter))
+        CollapsedTopBar(stringResource(R.string.review_title), collapse, Modifier.align(Alignment.TopCenter))
+        if (onBack != null) {
+            // Pinned: the back button stays reachable while the list scrolls.
+            Box(Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = 8.dp, top = 8.dp)) {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(g.card.copy(alpha = 0.92f)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onBack), contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.rule_back), tint = g.ink)
+                }
+            }
+        }
 
         AnimatedVisibility(
             visible = readyCount > 0,

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Grappin</string>
-    <string name="tab_grabber">Enlaces</string>
     <string name="tab_downloads">Descargas</string>
     <string name="tab_settings">Configuración</string>
     <string name="grabber_hint">Pega enlaces o texto que contenga enlaces</string>
@@ -23,11 +22,8 @@
     <string name="grabber_resolving">Comprobando enlace…</string>
     <string name="grabber_offline">No disponible</string>
     <string name="grabber_unknown_size">Tamaño desconocido</string>
-    <string name="dl_empty">Aún no hay descargas. Añade enlaces en la pestaña Enlaces e inícialos.</string>
     <string name="dl_start_all">Iniciar todo</string>
-    <string name="dl_stop_all">Detener todo</string>
     <string name="dl_clear_completed">Quitar terminadas</string>
-    <string name="dl_summary">%1$d activas · %2$d en total · %3$s</string>
     <string name="dl_waiting_network">Esperando una red permitida (solo Wi‑Fi)…</string>
     <string name="dl_chunks">%1$d fragmentos</string>
     <string name="dl_delete_title">¿Quitar la descarga?</string>
@@ -63,7 +59,6 @@
     <string name="grabber_no_files_on_page">No se encontraron archivos en la página</string>
     <string name="grabber_select_all">Todos</string>
     <string name="grabber_select_none">Ninguno</string>
-    <string name="grabber_selected_count">%1$d seleccionados</string>
     <string name="cat_video">Vídeo</string>
     <string name="cat_audio">Audio</string>
     <string name="cat_image">Imágenes</string>
@@ -129,7 +124,7 @@
     <string name="settings_legal_notice">Eres responsable de respetar las condiciones de los sitios desde los que descargas y la legislación de derechos de autor aplicable.</string>
     <string name="settings_licenses">Licencias de código abierto</string>
     <string name="settings_licenses_intro">Grappin se distribuye bajo %1$s. Componentes que utiliza:</string>
-    <!-- Style / Links tab -->
+    <!-- Style / link review page -->
     <string name="links_subtitle">%1$d archivo(s) encontrados · %2$d paquete(s)</string>
     <string name="links_subtitle_empty">Aún no hay nada</string>
     <string name="clip_title">Enlace en el portapapeles</string>
@@ -179,12 +174,6 @@
     <string name="grabber_auto_started">Se iniciaron %1$d descarga(s)</string>
     <!-- Downloads tab -->
     <string name="dl_subtitle">%1$d activas · %2$s</string>
-    <string name="dl_subtitle_empty">Nada en descarga</string>
-    <string name="stat_speed">Velocidad</string>
-    <string name="stat_remaining">Restante</string>
-    <string name="stat_done_at">Termina a las</string>
-    <string name="dl_section_active">En curso</string>
-    <string name="dl_section_done">Terminadas</string>
     <string name="dl_of">%1$s de %2$s</string>
     <string name="pkg_menu">Opciones del paquete</string>
     <string name="pkg_settings">Ajustes del paquete</string>
@@ -239,7 +228,7 @@
     <!-- Rules: link filters -->
     <string name="settings_filters_title">Filtros de enlaces</string>
     <string name="rules_summary">%1$d regla(s) · %2$d activas</string>
-    <string name="filters_intro">Los filtros se ejecutan cuando un enlace entra en la pestaña Enlaces, una vez conocido su tamaño. Decide la primera regla activa que coincida; si ninguna coincide, el enlace se conserva. Los enlaces ignorados no se eliminan: quedan en «filtrados» dentro de su paquete, donde puedes restaurarlos.</string>
+    <string name="filters_intro">Los filtros se ejecutan cuando un enlace llega a la página de revisión de enlaces, una vez conocido su tamaño. Decide la primera regla activa que coincida; si ninguna coincide, el enlace se conserva. Los enlaces ignorados no se eliminan: quedan en «filtrados» dentro de su paquete, donde puedes restaurarlos.</string>
     <string name="filter_add">Añadir un filtro</string>
     <string name="filter_new">Nuevo filtro</string>
     <string name="filter_edit">Editar filtro</string>
@@ -289,7 +278,7 @@
     <string name="err_range">El mínimo es mayor que el máximo</string>
     <string name="preview_title">Probar con los enlaces actuales</string>
     <string name="preview_count">%1$d de %2$d enlaces actuales coinciden</string>
-    <string name="preview_none">No hay enlaces en la pestaña Enlaces para probar.</string>
+    <string name="preview_none">No hay enlaces en la página de revisión de enlaces para probar.</string>
     <string name="preview_inactive">Corrige las condiciones para ver las coincidencias.</string>
     <string name="sum_host_contains">El host contiene %1$s</string>
     <string name="sum_host_equals">El host es %1$s</string>
@@ -533,7 +522,7 @@
     <string name="st_plugin_media_info">Eres responsable de respetar las condiciones de cada sitio y la legislación de derechos de autor.</string>
     <string name="st_sec_module_options">Opciones de %1$s</string>
     <string name="st_format_title">Formato predeterminado</string>
-    <string name="st_format_footer">Cada elemento puede usar otro formato en la pestaña Enlaces.</string>
+    <string name="st_format_footer">Cada elemento puede usar otro formato en la página de revisión de enlaces.</string>
     <string name="st_media_mode">Tipo</string>
     <string name="st_embed">Incrustar metadatos y carátula</string>
     <string name="st_embed_sub">Etiquetas y carátula escritas en el archivo</string>
@@ -738,7 +727,7 @@
     <string name="st_dup_skip">Omitir</string>
     <string name="st_dup_keep">Conservar ambos</string>
     <string name="st_dup_overwrite">Sobrescribir</string>
-    <string name="st_dup_info">Se aplica cuando un enlace ya está en la cola, se está descargando o ya se descargó (mismo enlace, mismo vídeo o canción, o mismo nombre de archivo y tamaño en la misma carpeta).\n\nPreguntar muestra un cuadro de diálogo antes de iniciar la descarga.\nOmitir no lo descarga de nuevo.\nConservar ambos lo descarga otra vez con otro nombre.\nSobrescribir elimina el archivo anterior y su entrada cuando termina la nueva descarga; si la app no tiene permiso para eliminar el archivo anterior, se conserva el nuevo a su lado.\n\nEn la pestaña Enlaces, los duplicados aparecen sin marcar salvo que el ajuste sea Conservar ambos o Sobrescribir.</string>
+    <string name="st_dup_info">Se aplica cuando un enlace ya está en la cola, se está descargando o ya se descargó (mismo enlace, mismo vídeo o canción, o mismo nombre de archivo y tamaño en la misma carpeta).\n\nPreguntar muestra un cuadro de diálogo antes de iniciar la descarga.\nOmitir no lo descarga de nuevo.\nConservar ambos lo descarga otra vez con otro nombre.\nSobrescribir elimina el archivo anterior y su entrada cuando termina la nueva descarga; si la app no tiene permiso para eliminar el archivo anterior, se conserva el nuevo a su lado.\n\nEn la página de revisión de enlaces, los duplicados aparecen sin marcar salvo que el ajuste sea Conservar ambos o Sobrescribir.</string>
     <!-- storage -->
     <string name="st_storage_header">Almacenamiento</string>
     <string name="st_storage_title">Almacenamiento usado por Grappin</string>
@@ -981,4 +970,72 @@
     <string name="kw_about_checkupdate">actualizar actualizacion nueva version ultima descargar</string>
     <string name="kw_about_autoupdate">automatica auto segundo plano diaria notificacion</string>
     <string name="kw_about_betaupdates">beta preliminar vista previa prueba prelanzamiento</string>
+
+    <!-- Downloads screen: segments, search, selection, empty state -->
+    <string name="dl_summary_idle">Nada en curso</string>
+    <string name="dl_summary_eta">%1$d activas · %2$s · termina a las %3$s</string>
+    <string name="dl_segment_active">En curso · %1$d</string>
+    <string name="dl_segment_done">Terminadas · %1$d</string>
+    <string name="filter_active">Activas</string>
+    <string name="filter_paused">En pausa</string>
+    <string name="filter_failed">Con error</string>
+    <string name="dl_search">Buscar</string>
+    <string name="dl_search_hint">Buscar un archivo</string>
+    <string name="dl_search_clear">Borrar la búsqueda</string>
+    <string name="dl_sort_desc">Ordenar: %1$s</string>
+    <string name="dl_sort_newest">Más recientes primero</string>
+    <string name="dl_sort_name">Nombre</string>
+    <string name="dl_sort_size">Tamaño</string>
+    <string name="dl_pause_all">Pausar todo</string>
+    <string name="dl_select_exit">Salir de la selección</string>
+    <string name="dl_select_all">Seleccionar todo</string>
+    <string name="dl_select">Seleccionar</string>
+    <string name="dl_row_actions">Mostrar opciones</string>
+    <string name="a11y_selected">Seleccionado</string>
+    <string name="a11y_not_selected">No seleccionado</string>
+    <string name="dl_day_today">Hoy</string>
+    <string name="dl_day_yesterday">Ayer</string>
+    <string name="dl_no_match">Ninguna descarga coincide con tu búsqueda o tus filtros.</string>
+    <string name="dl_done_empty">Todavía no se ha descargado nada.</string>
+    <string name="review_title">Revisar enlaces</string>
+    <string name="dl_cd_pause">Pausar %1$s</string>
+    <string name="dl_cd_resume">Reanudar %1$s</string>
+    <string name="dl_cd_play">Reproducir %1$s</string>
+    <string name="dl_cd_open">Abrir %1$s</string>
+    <string name="dl_or">O bien</string>
+    <string name="dl_clip_label">Enlace copiado</string>
+    <string name="dl_analyse_link">Analizar este enlace</string>
+    <string name="dl_paste_links">Pegar enlaces</string>
+    <string name="dl_paste_links_sub">Un enlace, una página entera o un bloque de texto</string>
+    <string name="dl_browse_server">Explorar un servidor</string>
+    <string name="dl_browse_server_sub">FTP, FTPS o SFTP</string>
+    <string name="dl_share_to_app">Compartir con Grappin</string>
+    <string name="dl_share_to_app_sub">Desde el navegador u otra app</string>
+    <string name="dl_last_session">Última sesión</string>
+    <string name="dl_avg_speed">%1$s de media</string>
+    <plurals name="review_banner">
+        <item quantity="one">%d enlace listo para revisar</item>
+        <item quantity="many">%d de enlaces listos para revisar</item>
+        <item quantity="other">%d enlaces listos para revisar</item>
+    </plurals>
+    <plurals name="dl_delete_many_title">
+        <item quantity="one">¿Quitar %d descarga?</item>
+        <item quantity="many">¿Quitar %d de descargas?</item>
+        <item quantity="other">¿Quitar %d descargas?</item>
+    </plurals>
+    <string name="dl_summary_full">%1$d activas · %2$s · quedan %3$s · fin %4$s</string>
+    <string name="dl_summary_left">%1$d activas · %2$s · quedan %3$s</string>
+    <string name="dl_summary_paused">%1$d en pausa</string>
+    <string name="dl_summary_failed">%1$d con error</string>
+    <string name="dl_drag_handle">Reordenar</string>
+    <string name="dl_sort_package">Agrupar por paquete</string>
+    <string name="dl_dur_sec">%1$d s</string>
+    <string name="dl_dur_min">%1$d min</string>
+    <string name="dl_dur_hour_min">%1$d h %2$d min</string>
+    <string name="dl_server_other">Otra dirección…</string>
+    <plurals name="dl_selected_count">
+        <item quantity="one">%d seleccionado</item>
+        <item quantity="many">%d de seleccionados</item>
+        <item quantity="other">%d seleccionados</item>
+    </plurals>
 </resources>
