@@ -9,7 +9,14 @@ import app.grappin.data.PlaylistEntity
 import app.grappin.player.ContinuousPlayback
 import app.grappin.player.DiskScan
 import app.grappin.player.Library
+import app.grappin.player.FavoriteEntry
 import app.grappin.player.LibraryItem
+import app.grappin.player.LibraryTabs
+import app.grappin.player.LibraryView
+import app.grappin.player.MediaTags
+import app.grappin.player.ResumeInfo
+import app.grappin.player.TagResolver
+import app.grappin.data.FavoriteEntity
 import app.grappin.player.MediaKind
 import app.grappin.player.MediaScanner
 import app.grappin.player.PlayQueue
@@ -52,6 +59,7 @@ import app.grappin.util.Priority
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.collectLatest
@@ -182,8 +190,6 @@ sealed interface ImportState {
     data class Failed(val message: String) : ImportState
 }
 
-data class LibraryView(val items: List<app.grappin.player.LibraryItem> = emptyList(), val groups: List<app.grappin.player.LibraryGroup> = emptyList(), val total: Int = 0)
-data class ResumeInfo(val item: app.grappin.player.LibraryItem, val positionMs: Long, val durationMs: Long)
 data class PlaylistView(val id: Long, val name: String, val locations: List<String>, val items: List<app.grappin.player.LibraryItem?>)
 
 /** The tabs, in the order of the navigation bar. The analysed links awaiting review are a full-screen page ([Screen.Review]), not a tab. */
@@ -199,6 +205,9 @@ sealed interface Screen {
     data object Review : Screen
     data class RuleEditor(val id: String?) : Screen
     data class Playlist(val id: Long) : Screen
+    /** The favourites and the recent plays: read-only variants of the playlist page. */
+    data object Favorites : Screen
+    data object Recents : Screen
     /** The in-app browser used to sign in to a site; [label] is the name shown in the title. */
     data class SignIn(val startUrl: String, val label: String) : Screen
 }
@@ -273,28 +282,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val librarySearch: StateFlow<String> = librarySearchFlow.asStateFlow()
     private val completedDownloads = downloads.map { l -> l.filter { it.status == DownloadStatus.COMPLETED } }.distinctUntilChanged()
 
+    private val _tags = MutableStateFlow<Map<String, MediaTags>>(emptyMap())
+    private val tagResolver = TagResolver(app, c.db.playerDao())
+
     /** Every playable file: completed downloads (with availability) plus media files still on disk. Unfiltered. */
-    val library: StateFlow<List<LibraryItem>> = combine(completedDownloads, _scan) { done, scan ->
+    val library: StateFlow<List<LibraryItem>> = combine(completedDownloads, _scan, _tags) { done, scan, tags ->
         val here = scan.locations
-        val fromDb = Library.fromDownloads(done, scan.durations) { l -> l in here || PlaybackFiles.exists(app, l) }
-        Library.merge(fromDb, Library.fromDisk(scan.media, fromDb.map { it.location }.toSet()))
+        val fromDb = Library.fromDownloads(done, scan.durations, tags) { l -> l in here || PlaybackFiles.exists(app, l) }
+        Library.merge(fromDb, Library.fromDisk(scan.media, fromDb.map { it.location }.toSet(), tags))
     }.flowOn(kotlinx.coroutines.Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** What the Player tab shows: filtered, searched and sorted (and grouped when the toggle is on). */
-    val libraryView: StateFlow<LibraryView> = combine(library, c.playerPrefs.flow, librarySearchFlow) { all, p, q ->
-        val shown = Library.apply(all, p.libraryQuery(q))
-        LibraryView(shown, if (p.groupByPackage) Library.group(shown) else emptyList(), all.count { it.available })
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LibraryView())
-
     val positions: StateFlow<Map<String, PlaybackStateEntity>> = c.db.playerDao().observeStates()
-        .map { l -> l.associateBy { it.location } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+        .map { l -> l.associateBy { it.location } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    /** The last played item (when nothing plays): offered as "Resume". */
-    val resumeCard: StateFlow<ResumeInfo?> = combine(library, positions) { lib, pos ->
-        val last = pos.values.filter { it.playedAt > 0 }.sortedByDescending { it.playedAt }
-        val byLoc = lib.filter { it.available }.associateBy { it.location }
-        last.firstNotNullOfOrNull { s -> byLoc[s.location]?.let { ResumeInfo(it, s.positionMs, s.durationMs.takeIf { d -> d > 0 } ?: it.durationMs) } }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    /** The list of the open tab (searched, sorted, grouped): it does not depend on the playback positions, which are saved every few seconds. */
+    private val listView: Flow<LibraryView> = combine(library, c.playerPrefs.flow, librarySearchFlow) { all, p, q -> LibraryTabs.list(all, p, q) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+    private val videosInProgress: Flow<Int> = combine(library, positions) { lib, pos -> LibraryTabs.videosInProgress(lib, pos) }
+        .distinctUntilChanged().flowOn(kotlinx.coroutines.Dispatchers.Default)
+
+    /** What the Player tab shows: the current tab's media, searched and sorted (music also grouped), with the counts of the tabs. */
+    val libraryView: StateFlow<LibraryView> = combine(listView, videosInProgress) { v, n -> v.copy(counts = v.counts.copy(videosInProgress = n)) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LibraryView())
+
+    /** The most recently played unfinished video: the "Continue" card of the Videos tab. */
+    val continueVideo: StateFlow<ResumeInfo?> = combine(library, positions) { lib, pos -> LibraryTabs.continueVideo(lib, pos) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** The last played item when it is resumable music: the compact "Resume" row of the Music tab. */
+    val resumeAudio: StateFlow<ResumeInfo?> = combine(library, positions) { lib, pos -> LibraryTabs.resumeAudio(lib, pos) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** The "Recents" list: last played first, 50 at most. */
+    val recents: StateFlow<List<LibraryItem>> = combine(library, positions) { lib, pos -> LibraryTabs.recents(lib, pos) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val favoriteRows: StateFlow<List<FavoriteEntity>> = c.db.playerDao().observeFavorites()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val favoriteLocations: StateFlow<Set<String>> = favoriteRows.map { l -> l.mapTo(LinkedHashSet()) { it.location } as Set<String> }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    /** The favourites, newest first; one whose file is gone stays in the list (dimmed, removable), like a playlist entry. */
+    val favoriteItems: StateFlow<List<FavoriteEntry>> = combine(library, favoriteRows) { lib, favs -> LibraryTabs.favorites(lib, favs.map { it.location }) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val playlists: StateFlow<List<PlaylistView>> = combine(
         c.db.playerDao().observePlaylists(), c.db.playerDao().observePlaylistItems(), library,
@@ -333,7 +363,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val mediaGate = Semaphore(2)
 
     init {
-        c.player.libraryOrder = { Library.playOrder(library.value, c.playerPrefs.current.libraryQuery()) }
+        c.player.libraryOrder = { video -> LibraryTabs.continuationOrder(library.value, c.playerPrefs.current, video, startedOrder) }
         c.player.decorate = { q ->
             if (q.kind != MediaKind.VIDEO) q else {
                 val name = library.value.firstOrNull { it.id == q.id }?.fileName
@@ -373,7 +403,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Looks at Downloads/Grappin again (durations, files without a download row, deleted files). */
-    fun refreshLibrary() { viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { _scan.value = scanner.scan() } }
+    private var refreshJob: kotlinx.coroutines.Job? = null
+    @Volatile private var refreshGen = 0
+    /** Files (location + stamp) whose tags were completely resolved by the last finished pass: an unchanged scan does not start another one. */
+    private var taggedSignature: Set<String>? = null
+
+    /**
+     * Scans the disk (the list appears at once), then reads the artist / album tags the scan could not provide (cached in batches, see
+     * [TagResolver]; the tags are published as they are found). Only one refresh runs: a new one cancels the previous one, so an older
+     * pass can never publish over a newer scan, and an unchanged library is not read again.
+     */
+    fun refreshLibrary() {
+        refreshJob?.cancel()
+        val gen = ++refreshGen
+        refreshJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val scan = scanner.scan()
+            if (gen != refreshGen) return@launch
+            _scan.value = scan
+            val signature = scan.media.mapTo(HashSet()) { it.location + "|" + it.stamp }
+            if (signature == taggedSignature) return@launch
+            tagResolver.resolve(scan.media) { found -> kotlinx.coroutines.yield(); if (gen == refreshGen) _tags.value = found }
+            taggedSignature = signature
+        }
+    }
 
     fun selectTab(t: Tab) {
         if (t == Tab.PLAYER) refreshLibrary()
@@ -1191,6 +1243,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (cur.loaded && cur.mediaId == id) { c.player.toggle(); return }
         viewModelScope.launch {
             val queue = QueueBuilder.build(downloads.value, id, packageRows.value.associate { it.name to it.position }) ?: return@launch
+            startedOrder = emptyList()
             val start = queue.start ?: return@launch
             val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PlaybackFiles.exists(getApplication(), start.location) }
             if (!ok) { messages.tryEmit(str(R.string.player_file_missing, start.title)); return@launch }
@@ -1219,41 +1272,60 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** A library row: the queue is the whole library (filter and sort respected) starting at that item. */
+    /**
+     * The order the current queue was started from (the visible list, or a group / playlist longer than one queue window); empty when it
+     * was started elsewhere. Continuation and "shuffle off" follow it, never the tab that happens to be open.
+     */
+    @Volatile private var startedOrder: List<LibraryItem> = emptyList()
+
+    /** What the open tab shows, flattened in display order (groups one after the other) and filtered by the active search. */
+    private fun visibleOrder(): List<LibraryItem> = Library.playOrder(library.value, c.playerPrefs.current.libraryQuery(librarySearchFlow.value))
+
+    /** A queue started on purpose says whether it is shuffled, so the shuffle button never contradicts it nor silently shuffles later taps. */
+    private fun setShuffle(on: Boolean) { if (c.playerPrefs.current.shuffle != on) c.playerPrefs.update { it.copy(shuffle = on) } }
+
+    /** A library row or tile: plays what is shown, in the shown order, from that item (shuffle off). A long list is cut to one queue window. */
     fun playLibraryItem(id: Long, startOver: Boolean = false) {
         val cur = c.player.state.value
         if (!startOver && cur.loaded && cur.mediaId == id) { c.player.toggle(); return }
         viewModelScope.launch {
-            val order = Library.playOrder(library.value, c.playerPrefs.current.libraryQuery())
-            startQueue(ContinuousPlayback.fromLibrary(order, id, c.playerPrefs.current.shuffle), startOver)
+            var order = visibleOrder()
+            // The "Continue" card can be hidden from the search results: then the order is the whole list of its kind.
+            if (order.none { it.id == id }) order = Library.playOrder(library.value, c.playerPrefs.current.libraryQuery())
+            setShuffle(false)
+            startedOrder = order
+            startQueue(ContinuousPlayback.fromLibrary(order, id, shuffle = false), startOver)
         }
     }
 
-    /** "Play all" / "Shuffle all": shuffle also becomes the persisted shuffle state. */
+    /** "Lecture aléatoire": shuffles the visible list into this one queue (the shuffle button reflects it). */
     fun playAll(shuffle: Boolean) {
-        c.playerPrefs.update { it.copy(shuffle = shuffle) }
         viewModelScope.launch {
-            val order = Library.playOrder(library.value, c.playerPrefs.current.libraryQuery())
+            val order = visibleOrder()
+            setShuffle(shuffle)
+            startedOrder = order
             startQueue(ContinuousPlayback.all(order, shuffle), startOver = true)
         }
     }
 
-    /** Plays a group (package) of the library, or a playlist's items, as the queue. */
-    fun playItems(items: List<LibraryItem?>, shuffle: Boolean = c.playerPrefs.current.shuffle, startId: Long? = null) {
+    /** Plays a group, a playlist, the favourites or the recents as the queue: in order from [startId] (or the first item), or shuffled. */
+    fun playItems(items: List<LibraryItem?>, shuffle: Boolean = false, startId: Long? = null) {
         viewModelScope.launch {
             val usable = items.filterNotNull().filter { it.available }
-            val q = if (startId != null) {
-                val at = usable.indexOfFirst { it.id == startId }
-                if (at < 0) null else PlayQueue(usable.map { it.toQueueItem() }, at)
-            } else ContinuousPlayback.all(usable, shuffle)
+            val q = if (startId != null) ContinuousPlayback.fromList(usable, startId) else ContinuousPlayback.all(usable, shuffle)
+            setShuffle(shuffle && startId == null)
+            // Short lists end by going on with the library, as before; one cut to a window goes on with the rest of itself.
+            startedOrder = if (usable.size > ContinuousPlayback.QUEUE_WINDOW) usable else emptyList()
             startQueue(q, startOver = startId == null)
         }
     }
 
-    fun resumeLast(startOver: Boolean) {
-        val r = resumeCard.value ?: return
-        playLibraryItem(r.item.id, startOver)
+    fun toggleFavorite(location: String) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            if (location in favoriteLocations.value) c.db.playerDao().removeFavorite(location) else c.db.playerDao().addFavorite(location, System.currentTimeMillis())
+        }
     }
+    fun removeFavorite(location: String) { viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().removeFavorite(location) } }
 
     fun playNext(item: LibraryItem) { viewModelScope.launch { c.player.playNext(item.toQueueItem()); messages.tryEmit(str(R.string.queue_added_next, item.title)) } }
     fun addToQueue(item: LibraryItem) { viewModelScope.launch { c.player.addToQueue(item.toQueueItem()); messages.tryEmit(str(R.string.queue_added, item.title)) } }

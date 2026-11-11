@@ -110,25 +110,31 @@ object ExampleData {
 
     // ------------------------------------------------------------------ Player tab
 
-    private fun track(id: Long, title: String, pkg: String, kind: MediaKind, durSec: Long, art: String, ageMin: Long) = LibraryItem(
+    private fun track(
+        id: Long, title: String, pkg: String, kind: MediaKind, durSec: Long, art: String, ageMin: Long, artist: String? = null, album: String? = null,
+    ) = LibraryItem(
         id = id, location = "content://example/$id", title = title, fileName = title + if (kind == MediaKind.VIDEO) ".mp4" else ".mp3",
         packageName = pkg, kind = kind, thumbnailUrl = "art:$art", addedAt = now - ageMin * 60_000L, durationMs = durSec * 1000,
+        artist = artist, album = album,
     )
 
     val library = listOf(
-        track(4, "Weekend Mix", "Lumen Sessions", MediaKind.AUDIO, 3494, "mix", 4),
+        track(4, "Weekend Mix", "Lumen Sessions", MediaKind.AUDIO, 3494, "mix", 4, "Mira Vale", "Late Drive"),
         track(5, "Ocean Timelapse 4K", "Northwind Studio", MediaKind.VIDEO, 372, "ocean", 35),
-        track(6, "Ambient Study 01", "Lumen Sessions", MediaKind.AUDIO, 1268, "aurora", 60 * 3),
+        track(6, "Ambient Study 01", "Lumen Sessions", MediaKind.AUDIO, 1268, "aurora", 60 * 3, "Solenne", "Ambient Study"),
         track(7, "Coastline Sketch", "Northwind Studio", MediaKind.VIDEO, 541, "dunes", 60 * 5),
-        track(8, "Studio Session 12", "Lumen Sessions", MediaKind.AUDIO, 2415, "grid", 60 * 26),
+        track(8, "Studio Session 12", "Lumen Sessions", MediaKind.AUDIO, 2415, "grid", 60 * 26, "Solenne", "Studio Sessions"),
         track(9, "Field Recording: Harbor", "Lumen Sessions", MediaKind.AUDIO, 786, "peaks", 60 * 30),
         track(10, "Drone Footage Reel", "Northwind Studio", MediaKind.VIDEO, 224, "peaks", 60 * 50),
     )
     val positions = mapOf(
+        library[1].location to PlaybackStateEntity(library[1].location, positionMs = 246_000, durationMs = library[1].durationMs, playedAt = now - 3_600_000L),
+        library[6].location to PlaybackStateEntity(library[6].location, positionMs = 27_000, durationMs = library[6].durationMs, playedAt = now - 3 * 86_400_000L),
         library[2].location to PlaybackStateEntity(library[2].location, positionMs = 612_000, durationMs = library[2].durationMs, playedAt = now - 86_400_000L),
         library[4].location to PlaybackStateEntity(library[4].location, positionMs = 1_480_000, durationMs = library[4].durationMs, playedAt = now - 2 * 86_400_000L),
     )
     val playlist = listOf(library[0], library[2], library[4], library[5])
+    val favorites = listOf(library[0], library[2], library[5])
 
     // ------------------------------------------------------------------ Settings
 

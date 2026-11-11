@@ -237,49 +237,6 @@ private fun TransportRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = fals
     }
 }
 
-/** Shuffle, speed, repeat and sleep timer. */
-@Composable
-private fun OptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier) {
-    val g = grappin
-    val sleep by vm.playerSleep.collectAsStateWithLifecycle()
-    var speedSheet by remember { mutableStateOf(false) }
-    var sleepSheet by remember { mutableStateOf(false) }
-    val ink = if (onDark) Color.White else g.ink
-    val on = if (onDark) g.amber else g.accent
-    val off = if (onDark) Color.White.copy(alpha = 0.8f) else g.muted
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        PlayerIconButton(Icons.Filled.Shuffle, stringResource(R.string.player_shuffle), { vm.playerToggleShuffle() }, tint = if (st.shuffle) on else off, enabled = st.loaded, iconSize = 24.dp)
-        Box(
-            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(99.dp))
-                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.player_speed)) { speedSheet = true }
-                .padding(horizontal = 14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(PlayerFormat.speed(st.speed), style = Tnum.copy(color = if (st.speed != 1f) on else ink, fontSize = 15.sp, fontWeight = FontWeight.Bold))
-        }
-        PlayerIconButton(
-            if (st.repeat == Repeat.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-            stringResource(when (st.repeat) { Repeat.OFF -> R.string.player_repeat_off; Repeat.ALL -> R.string.player_repeat_all; Repeat.ONE -> R.string.player_repeat_one }),
-            { vm.playerCycleRepeat() }, tint = if (st.repeat != Repeat.OFF) on else off, enabled = st.loaded, iconSize = 24.dp,
-        )
-        Row(
-            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(99.dp))
-                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.player_sleep)) { sleepSheet = true }
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(Icons.Filled.Timer, stringResource(R.string.player_sleep), Modifier.size(24.dp), tint = if (sleep.active) on else off)
-            if (sleep.active) SleepLabel(sleep, on)
-        }
-    }
-    if (speedSheet) ChoiceSheet(
-        stringResource(R.string.player_speed),
-        PlaybackSpeeds.all.map { s -> ChoiceOption(PlayerFormat.speed(s), st.speed == s) { vm.playerSetSpeed(s); speedSheet = false } },
-        onDismiss = { speedSheet = false },
-    )
-    if (sleepSheet) SleepSheet(vm) { sleepSheet = false }
-}
-
 @Composable
 internal fun SleepSheet(vm: PlayerHost, onDismissed: () -> Unit) {
     val sleep by vm.playerSleep.collectAsStateWithLifecycle()
@@ -298,51 +255,9 @@ internal fun SleepSheet(vm: PlayerHost, onDismissed: () -> Unit) {
 }
 
 
-/** Queue, continuous playback, subtitles, audio track, equalizer and picture-in-picture. */
-@Composable
-private fun ExtrasRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier) {
-    val g = grappin
-    val ctx = LocalContext.current
-    val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
-    val tracks by vm.playerTracks.collectAsStateWithLifecycle()
-    var subSheet by remember { mutableStateOf(false) }
-    var audioSheet by remember { mutableStateOf(false) }
-    var eqSheet by remember { mutableStateOf(false) }
-    val on = if (onDark) g.amber else g.accent
-    val off = if (onDark) Color.White.copy(alpha = 0.8f) else g.muted
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        PlayerIconButton(Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.queue_open), { vm.openQueue() }, tint = off, enabled = st.loaded, iconSize = 24.dp)
-        PlayerIconButton(
-            Icons.Filled.PlaylistPlay, stringResource(R.string.player_continuous) + ": " + stringResource(if (prefs.continuous) R.string.sum_on else R.string.sum_off),
-            { vm.updatePlayerPrefs { it.copy(continuous = !it.continuous) } }, tint = if (prefs.continuous) on else off, iconSize = 24.dp,
-        )
-        if (st.isVideo && tracks.text.isNotEmpty()) PlayerIconButton(Icons.Filled.ClosedCaption, stringResource(R.string.player_subtitles), { subSheet = true }, tint = if (tracks.textEnabled) on else off, iconSize = 24.dp)
-        if (st.isVideo && tracks.audio.size > 1) PlayerIconButton(Icons.Filled.Audiotrack, stringResource(R.string.player_audio_track), { audioSheet = true }, tint = off, iconSize = 24.dp)
-        PlayerIconButton(Icons.Filled.Equalizer, stringResource(R.string.player_equalizer), { eqSheet = true }, tint = if (prefs.eq.enabled) on else off, iconSize = 24.dp)
-        if (st.isVideo && android.os.Build.VERSION.SDK_INT >= 26 && prefs.pip) PlayerIconButton(
-            Icons.Filled.PictureInPictureAlt, stringResource(R.string.player_pip),
-            { ctx.findActivity()?.let { a -> (a as? app.grappin.MainActivity)?.enterPip() } }, tint = off, iconSize = 24.dp,
-        )
-    }
-    if (subSheet) ChoiceSheet(
-        stringResource(R.string.player_subtitles),
-        buildList {
-            add(ChoiceOption(stringResource(R.string.player_subtitles_off), !tracks.textEnabled) { vm.selectSubtitle(null); subSheet = false })
-            tracks.text.forEach { t -> add(ChoiceOption(t.label, tracks.textEnabled && t.selected) { vm.selectSubtitle(t); subSheet = false }) }
-        },
-        onDismiss = { subSheet = false },
-    )
-    if (audioSheet) ChoiceSheet(
-        stringResource(R.string.player_audio_track),
-        tracks.audio.map { t -> ChoiceOption(t.label, t.selected) { vm.selectAudioTrack(t); audioSheet = false } },
-        onDismiss = { audioSheet = false },
-    )
-    if (eqSheet) EqualizerSheet(vm) { eqSheet = false }
-}
-
 /** Remaining time of a running sleep timer, ticking once a second. */
 @Composable
-private fun SleepLabel(sleep: SleepTimer, color: Color, long: Boolean = false, modifier: Modifier = Modifier) {
+internal fun SleepLabel(sleep: SleepTimer, color: Color, long: Boolean = false, modifier: Modifier = Modifier) {
     var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
     LaunchedEffect(sleep) {
         while (sleep.deadlineMs != null) { now = android.os.SystemClock.elapsedRealtime(); kotlinx.coroutines.delay(1000) }
@@ -541,14 +456,17 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
                         PlayerArtwork(st, Modifier.fillMaxWidth().aspectRatio(1f, matchHeightConstraintsFirst = false).clip(RoundedCornerShape(28.dp)), 96.dp)
                     }
                 }
-                Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(st.title, color = g.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(st.title, color = g.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    FavoriteButton(vm, st)
                 }
                 SeekBar(vm, Modifier.padding(top = 8.dp))
                 TransportRow(vm, st, modifier = Modifier.padding(top = 4.dp))
-                OptionsRow(vm, st, modifier = Modifier.padding(top = 4.dp))
-                ExtrasRow(vm, st, modifier = Modifier.padding(bottom = 8.dp))
+                PlayerOptionsRow(vm, st, modifier = Modifier.padding(top = 6.dp))
+                UpNextBar(vm, st, Modifier.padding(top = 8.dp, bottom = 8.dp))
             }
         }
     }
@@ -574,8 +492,7 @@ private fun BoxScope.VideoOverlay(
                     Spacer(Modifier.weight(1f))
                     TransportRow(vm, st, onDark = true)
                     SeekBar(vm, onDark = true)
-                    OptionsRow(vm, st, onDark = true)
-                    ExtrasRow(vm, st, onDark = true)
+                    PlayerOptionsRow(vm, st, onDark = true)
                 }
             } else {
                 PlayerIconButton(

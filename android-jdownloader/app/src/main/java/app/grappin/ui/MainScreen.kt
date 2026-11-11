@@ -136,6 +136,8 @@ fun MainScreen(vm: MainViewModel) {
                     Screen.Review -> ProvideBottomInset(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) { GrabberScreen(vm, Modifier.fillMaxSize()) }
                     is Screen.RuleEditor -> AutoRuleEditorScreen(vm, top.id)
                     is Screen.Playlist -> PlaylistScreen(vm, top.id)
+                    Screen.Favorites -> FavoritesScreen(vm)
+                    Screen.Recents -> RecentsScreen(vm)
                     is Screen.SignIn -> SignInScreen(vm, top.startUrl, top.label)
                 }
             }

@@ -204,8 +204,54 @@ data class PlaybackStateEntity(
     @ColumnInfo(defaultValue = "0") val playedAt: Long = 0,
 )
 
+/** v10: a favourite, identified by the file location like playlist items (it survives the download row being cleared). */
+@Entity(tableName = "favorites")
+data class FavoriteEntity(
+    @PrimaryKey val location: String,
+    val addedAt: Long = System.currentTimeMillis(),
+)
+
+/**
+ * v10: artist / album tags read from a media file, so the files are not opened again at every launch.
+ * [stamp] is "size:modified" of the file when it was read; a different stamp means the file changed and must be read again.
+ * Blank columns mean "read, nothing usable in the file".
+ */
+@Entity(tableName = "media_tags")
+data class MediaTagsEntity(
+    @PrimaryKey val location: String,
+    val stamp: String,
+    val artist: String? = null,
+    val album: String? = null,
+    val albumArtist: String? = null,
+)
+
+/** The favourites statements, as constants so the JVM tests run exactly what Room runs. */
+object FavoritesSql {
+    const val OBSERVE = "SELECT * FROM favorites ORDER BY addedAt DESC, location ASC"
+    const val ADD = "INSERT OR IGNORE INTO favorites (location, addedAt) VALUES (:location, :addedAt)"
+    const val REMOVE = "DELETE FROM favorites WHERE location = :location"
+}
+
 @Dao
 abstract class PlayerDao {
+    @Query(FavoritesSql.OBSERVE)
+    abstract fun observeFavorites(): Flow<List<FavoriteEntity>>
+
+    @Query(FavoritesSql.ADD)
+    abstract suspend fun addFavorite(location: String, addedAt: Long)
+
+    @Query(FavoritesSql.REMOVE)
+    abstract suspend fun removeFavorite(location: String)
+
+    @Query("SELECT * FROM media_tags")
+    abstract suspend fun mediaTags(): List<MediaTagsEntity>
+
+    @Upsert
+    abstract suspend fun saveMediaTags(rows: List<MediaTagsEntity>)
+
+    @Query("DELETE FROM media_tags WHERE location IN (:locations)")
+    abstract suspend fun deleteMediaTags(locations: List<String>)
+
     @Query("SELECT * FROM playlists ORDER BY name COLLATE NOCASE ASC, id ASC")
     abstract fun observePlaylists(): Flow<List<PlaylistEntity>>
 
@@ -370,7 +416,7 @@ interface DownloadDao {
     suspend fun moveStatuses(from: List<DownloadStatus>, to: DownloadStatus)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class], version = 9, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class], version = 10, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -479,5 +525,17 @@ val MIGRATION_8_9_SQL: List<String> = listOf(
 val MIGRATION_8_9 = object : Migration(8, 9) {
     override fun migrate(db: SupportSQLiteDatabase) {
         MIGRATION_8_9_SQL.forEach { db.execSQL(it) }
+    }
+}
+
+/** v9 -> v10: favourites and the artist / album tag cache: two new tables, nothing existing is touched. */
+val MIGRATION_9_10_SQL: List<String> = listOf(
+    "CREATE TABLE IF NOT EXISTS favorites (location TEXT NOT NULL, addedAt INTEGER NOT NULL, PRIMARY KEY(location))",
+    "CREATE TABLE IF NOT EXISTS media_tags (location TEXT NOT NULL, stamp TEXT NOT NULL, artist TEXT, album TEXT, albumArtist TEXT, PRIMARY KEY(location))",
+)
+
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_9_10_SQL.forEach { db.execSQL(it) }
     }
 }

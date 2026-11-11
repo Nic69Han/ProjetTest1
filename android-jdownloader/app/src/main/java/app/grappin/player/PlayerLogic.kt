@@ -13,6 +13,21 @@ object PlayerFormat {
         return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
     }
 
+    /**
+     * A length for summaries: "52 min", "1 h 32", "14 h" (from 10 hours on the minutes are dropped). Under a minute reads "1 min" (never "0 min").
+     * Same units in every language ("h" and "min" are understood everywhere the app ships).
+     */
+    fun hoursMinutes(ms: Long): String {
+        val totalMin = ((ms.coerceAtLeast(0) + 59_999) / 60_000).coerceAtLeast(1)
+        val h = totalMin / 60
+        val m = totalMin % 60
+        return when {
+            h == 0L -> "$m min"
+            h >= 10 || m == 0L -> "$h h"
+            else -> "$h h " + String.format(Locale.US, "%02d", m)
+        }
+    }
+
     /** "-m:ss" of what is left; "-:--" while the duration is unknown. */
     fun remaining(positionMs: Long, durationMs: Long): String =
         if (durationMs <= 0) "-:--" else "-" + clock((durationMs - positionMs).coerceAtLeast(0))

@@ -626,26 +626,13 @@
     <string name="queue_added_next">« %1$s » sera lu ensuite</string>
     <string name="queue_added">« %1$s » ajouté à la file d’attente</string>
     <string name="pl_added">Ajouté à la playlist</string>
-    <string name="lib_resume">Reprendre</string>
-    <string name="lib_resume_at">Reprendre à %1$s</string>
     <string name="lib_start_over">Depuis le début</string>
-    <string name="lib_play_again">Relire</string>
-    <string name="lib_play_all">Tout lire</string>
     <string name="lib_shuffle_all">Lecture aléatoire</string>
-    <string name="lib_filter_all">Tout</string>
-    <string name="lib_filter_videos">Vidéos</string>
-    <string name="lib_filter_music">Musique</string>
     <string name="lib_search_hint">Rechercher dans la bibliothèque</string>
     <string name="lib_sort">Trier</string>
-    <string name="lib_sort_date">Date d’ajout</string>
     <string name="lib_sort_title">Titre</string>
     <string name="lib_sort_duration">Durée</string>
-    <string name="lib_sort_package">Paquet</string>
-    <string name="lib_group_on">Grouper par paquet</string>
-    <string name="lib_group_off">Afficher en une seule liste</string>
-    <string name="lib_empty">Rien à lire pour l’instant. Les audios et vidéos téléchargés apparaissent ici.</string>
     <string name="lib_no_match">Aucun résultat pour « %1$s »</string>
-    <string name="lib_title">Bibliothèque</string>
     <string name="lib_unavailable">Fichier indisponible</string>
     <string name="lib_playing">En lecture</string>
     <string name="lib_paused">En pause</string>
@@ -658,8 +645,7 @@
     <string name="menu_play_next">Lire ensuite</string>
     <string name="menu_add_queue">Ajouter à la file d’attente</string>
     <string name="menu_add_playlist">Ajouter à une playlist…</string>
-    <string name="menu_group_play">Lire le paquet</string>
-    <string name="pl_title">Playlists</string>
+    <string name="menu_group_play">Lire le groupe</string>
     <string name="pl_new">Nouvelle playlist</string>
     <string name="pl_name">Nom de la playlist</string>
     <string name="pl_rename">Renommer</string>
@@ -1062,4 +1048,50 @@
         <item quantity="many">%d de sélectionnés</item>
         <item quantity="other">%d sélectionnés</item>
     </plurals>
+    <string name="lib_in_progress">%1$d en cours</string>
+    <string name="lib_tab_music">Musique</string>
+    <string name="lib_tab_videos">Vidéos</string>
+    <string name="lib_tab_lists">Listes</string>
+    <string name="lib_sort_recent">Récents</string>
+    <string name="lib_sort_recent_videos">Récentes</string>
+    <string name="lib_sort_artist">Par artiste</string>
+    <string name="lib_sort_album">Par album</string>
+    <string name="lib_sort_folder">Par dossier</string>
+    <string name="lib_unknown_artist">Artiste inconnu</string>
+    <string name="lib_unknown_album">Album inconnu</string>
+    <string name="lib_continue">Continuer</string>
+    <string name="lib_all_videos">Toutes les vidéos</string>
+    <string name="lib_remaining">Reste %1$s</string>
+    <string name="lib_resume_video">Reprendre %1$s</string>
+    <string name="lib_empty_music">Pas encore de musique. Les audios que vous téléchargez apparaissent ici.</string>
+    <string name="lib_empty_videos">Pas encore de vidéos. Les vidéos que vous téléchargez apparaissent ici.</string>
+    <string name="lib_favorites">Favoris</string>
+    <string name="lib_recents">Récents</string>
+    <string name="lib_my_lists">Mes listes</string>
+    <string name="fav_add">Ajouter aux favoris</string>
+    <string name="fav_remove">Retirer des favoris</string>
+    <string name="lib_favorites_empty">Aucun favori pour l’instant. Utilisez « Ajouter aux favoris » dans le menu d’un titre.</string>
+    <string name="lib_recents_empty">Rien n’a encore été lu.</string>
+    <string name="player_repeat">Répéter</string>
+    <string name="player_speed_short">Vitesse</string>
+    <string name="player_plus">Plus</string>
+    <string name="player_next_none">Fin de la file d’attente</string>
+    <string name="player_queue_position">%1$d sur %2$d</string>
+    <plurals name="lib_tracks">
+        <item quantity="one">%1$d titre</item>
+        <item quantity="many">%1$d de titres</item>
+        <item quantity="other">%1$d titres</item>
+    </plurals>
+    <plurals name="lib_videos_count">
+        <item quantity="one">%1$d vidéo</item>
+        <item quantity="many">%1$d de vidéos</item>
+        <item quantity="other">%1$d vidéos</item>
+    </plurals>
+    <plurals name="lib_lists_count">
+        <item quantity="one">%1$d liste</item>
+        <item quantity="many">%1$d de listes</item>
+        <item quantity="other">%1$d listes</item>
+    </plurals>
+    <string name="lib_resume">Reprendre</string>
+    <string name="lib_resume_at">Reprendre à %1$s</string>
 </resources>

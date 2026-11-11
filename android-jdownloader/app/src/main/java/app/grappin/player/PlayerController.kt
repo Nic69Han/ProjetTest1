@@ -98,7 +98,7 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
     private val _tracks = MutableStateFlow(TrackChoices())
     val tracks: StateFlow<TrackChoices> = _tracks.asStateFlow()
     /** The library in play order (set by the view model): what continuous playback continues with. */
-    var libraryOrder: () -> List<LibraryItem> = { emptyList() }
+    var libraryOrder: (video: Boolean) -> List<LibraryItem> = { emptyList() }
     /** Adds side-car subtitles to a queue item before it is handed to the player. */
     var decorate: (QueueItem) -> QueueItem = { it }
     private var lastSavedFor: String? = null
@@ -186,7 +186,8 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
             loaded = true,
             mediaId = item.mediaId.toLongOrNull(),
             title = md.title?.toString() ?: itemMd?.title?.toString().orEmpty(),
-            subtitle = md.artist?.toString() ?: itemMd?.artist?.toString().orEmpty(),
+            // The file's own tag when it is a real one; else the library's value (artist, or package), the same text the lists show.
+            subtitle = MediaTags.clean(md.artist?.toString()) ?: itemMd?.artist?.toString().orEmpty(),
             isVideo = itemMd?.extras?.getBoolean(EXTRA_VIDEO, false) == true,
             thumbnailUrl = itemMd?.artworkUri?.toString(),
             artworkData = md.artworkData,
@@ -291,6 +292,9 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
         persist(loc, pos, c.duration.takeIf { it > 0 } ?: curDuration)
     }
 
+    /** Whether the item playing is a video: music continues with music, videos with videos, whatever tab is open. */
+    private fun currentIsVideo() = controller?.currentMediaItem?.mediaMetadata?.extras?.getBoolean(EXTRA_VIDEO, false) == true
+
     /** When the last queue entry is playing and repeat is off, appends the rest of the library (a chunk at a time). */
     private fun maybeContinue() {
         val c = controller ?: return
@@ -300,7 +304,7 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
         val key = "$lastId/$n/${prefs.current.shuffle}"
         if (key == continuationKey) return
         continuationKey = key
-        val more = ContinuousPlayback.continuation(libraryOrder(), ids(c), lastId, prefs.current.shuffle).take(CONTINUATION_CHUNK)
+        val more = ContinuousPlayback.continuation(libraryOrder(currentIsVideo()), ids(c), lastId, prefs.current.shuffle).take(CONTINUATION_CHUNK)
         if (more.isNotEmpty()) c.addMediaItems(more.map { mediaItem(it.toQueueItem()) })
     }
 
@@ -356,7 +360,7 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
         val c = controller
         if (c != null && c.mediaItemCount > 2) {
             val snap = QueueSnapshot(ids(c), c.currentMediaItemIndex)
-            val target = if (on) QueueOps.shuffleUpcoming(snap) else QueueOps.restoreUpcoming(snap, libraryOrder().map { it.id })
+            val target = if (on) QueueOps.shuffleUpcoming(snap) else QueueOps.restoreUpcoming(snap, libraryOrder(currentIsVideo()).map { it.id })
             val cur = c.currentMediaItemIndex
             val byId = (cur + 1 until c.mediaItemCount).associate { c.getMediaItemAt(it).mediaId to c.getMediaItemAt(it) }
             val reordered = target.ids.drop(cur + 1).mapNotNull { byId[it.toString()] }

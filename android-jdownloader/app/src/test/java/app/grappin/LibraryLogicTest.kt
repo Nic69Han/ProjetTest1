@@ -44,7 +44,7 @@ class LibraryLogicTest {
         assertEquals(listOf("A", "B"), g.map { it.name })
         assertEquals(listOf(3, 1), g.map { it.count })
         assertEquals(500L, g[0].durationMs)
-        val order = Library.playOrder(lib, LibraryQuery(groupByPackage = true)).map { it.id }
+        val order = Library.playOrder(lib, LibraryQuery(groupBy = LibraryGroupBy.FOLDER)).map { it.id }
         assertEquals(listOf(2L, 3L, 5L, 1L), order)
     }
 
@@ -162,5 +162,48 @@ class LibraryLogicTest {
         assertEquals(listOf(1L, 2L), s.ids.take(2)); assertEquals(setOf(3L, 4L, 5L, 6L), s.ids.drop(2).toSet()); assertEquals(1, s.current)
         val r = QueueOps.restoreUpcoming(s, listOf(6, 5, 4, 3, 2, 1))
         assertEquals(listOf(1L, 2L, 6L, 5L, 4L, 3L), r.ids)
+    }
+
+    // ---- artist and album
+
+    private fun tagged(id: Long, title: String, artist: String? = null, album: String? = null, albumArtist: String? = null) =
+        item(id, title).copy(artist = artist, album = album, albumArtist = albumArtist)
+
+    @Test fun artistGroupsIgnoreCaseAccentsAndPunctuationAndPutUnknownLast() {
+        val items = listOf(
+            tagged(1, "a", "stromae"), tagged(2, "b"), tagged(3, "c", "Stromae"), tagged(4, "d", "Éric"), tagged(5, "e", "ERIC"),
+            tagged(6, "f", "  "), tagged(7, "g", "Abba"), tagged(8, "h", null, albumArtist = "Zed"),
+        ).map { it.copy(artist = MediaTags.clean(it.artist)) }
+        val g = Library.groupByArtist(items)
+        assertEquals(listOf("Abba", "Éric", "stromae", "Zed", ""), g.map { it.name }) // shown under the first spelling met
+        assertEquals(listOf(listOf(7L), listOf(4L, 5L), listOf(1L, 3L), listOf(8L), listOf(2L, 6L)), g.map { grp -> grp.items.map { it.id } })
+        assertTrue(g.last().unknown); assertFalse(g.first().unknown)
+        assertEquals(g.size, g.map { it.key }.toSet().size)
+    }
+
+    @Test fun albumGroupsUseAlbumAndAlbumArtistAndPutUnknownLast() {
+        val items = listOf(
+            tagged(1, "a", "Ann", "Hits", "Ann"), tagged(2, "b", "Bob", "Hits", "Bob"), tagged(3, "c", "Ann", "hits", "ann"),
+            tagged(4, "d", "Guest", "Duets", "Host"), tagged(5, "e", "Host", "Duets", "Host"), tagged(6, "f", "Ann", null), tagged(7, "g"),
+            tagged(8, "h", "Cy", "Solo"),
+        )
+        val g = Library.groupByAlbum(items)
+        // Same album name, different album artist: two groups. Track artists differing inside one album stay together.
+        assertEquals(listOf("Duets", "Hits", "Hits", "Solo", ""), g.map { it.name })
+        assertEquals(listOf(listOf(4L, 5L), listOf(1L, 3L), listOf(2L), listOf(8L), listOf(6L, 7L)), g.map { grp -> grp.items.map { it.id } })
+        assertEquals(listOf("Host", "Ann", "Bob", "Cy", null), g.map { it.subtitle })
+        assertTrue(g.last().unknown)
+        assertEquals(g.size, g.map { it.key }.toSet().size)
+    }
+
+    @Test fun groupsDispatchAndSearchMatchesArtistAndAlbum() {
+        val items = listOf(tagged(1, "Song", "Stromae", "Racine Carrée"), tagged(2, "Other", "Abba", "Arrival"))
+        assertTrue(Library.groups(items, LibraryGroupBy.NONE).isEmpty())
+        assertEquals(2, Library.groups(items, LibraryGroupBy.ARTIST).size)
+        assertEquals(1, Library.groups(items, LibraryGroupBy.FOLDER).size) // both are in package "P"
+        assertEquals(listOf(1L), Library.apply(items, LibraryQuery(search = "stromae")).map { it.id })
+        assertEquals(listOf(1L), Library.apply(items, LibraryQuery(search = "racine carree")).map { it.id })
+        assertEquals(listOf(2L), Library.apply(items, LibraryQuery(search = "ARRIVAL abba")).map { it.id })
+        assertEquals(emptyList<Long>(), Library.apply(items, LibraryQuery(search = "stromae arrival")).map { it.id })
     }
 }

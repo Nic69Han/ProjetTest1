@@ -40,7 +40,7 @@ import app.grappin.player.EqSettings
 import app.grappin.ui.settings.settingsSwitchColors
 
 @Composable
-private fun presetLabel(name: String) = when (name) {
+internal fun presetLabel(name: String) = when (name) {
     EqPresets.FLAT -> stringResource(R.string.eq_flat)
     EqPresets.BASS -> stringResource(R.string.eq_bass)
     EqPresets.VOCAL -> stringResource(R.string.eq_vocal)

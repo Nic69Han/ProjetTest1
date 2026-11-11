@@ -586,26 +586,13 @@
     <string name="queue_added">已将“%1$s”添加到队列</string>
     <string name="pl_added">已添加到播放列表</string>
     <string name="tab_player">播放器</string>
-    <string name="lib_resume">继续</string>
-    <string name="lib_resume_at">从 %1$s 继续</string>
     <string name="lib_start_over">从头开始</string>
-    <string name="lib_play_again">再次播放</string>
-    <string name="lib_play_all">全部播放</string>
     <string name="lib_shuffle_all">随机播放全部</string>
-    <string name="lib_filter_all">全部</string>
-    <string name="lib_filter_videos">视频</string>
-    <string name="lib_filter_music">音乐</string>
     <string name="lib_search_hint">搜索媒体库</string>
     <string name="lib_sort">排序</string>
-    <string name="lib_sort_date">添加日期</string>
     <string name="lib_sort_title">标题</string>
     <string name="lib_sort_duration">时长</string>
-    <string name="lib_sort_package">下载包</string>
-    <string name="lib_group_on">按下载包分组</string>
-    <string name="lib_group_off">显示为单个列表</string>
-    <string name="lib_empty">还没有可播放的内容。已完成的音频和视频下载会显示在这里。</string>
     <string name="lib_no_match">没有与“%1$s”匹配的内容</string>
-    <string name="lib_title">媒体库</string>
     <string name="lib_unavailable">文件不可用</string>
     <string name="lib_playing">播放中</string>
     <string name="lib_paused">已暂停</string>
@@ -616,8 +603,7 @@
     <string name="menu_play_next">下一首播放</string>
     <string name="menu_add_queue">添加到队列</string>
     <string name="menu_add_playlist">添加到播放列表…</string>
-    <string name="menu_group_play">播放下载包</string>
-    <string name="pl_title">播放列表</string>
+    <string name="menu_group_play">播放此分组</string>
     <string name="pl_new">新建播放列表</string>
     <string name="pl_name">播放列表名称</string>
     <string name="pl_rename">重命名</string>
@@ -1004,4 +990,44 @@
     <plurals name="dl_selected_count">
         <item quantity="other">已选 %d 项</item>
     </plurals>
+    <string name="lib_in_progress">%1$d 个进行中</string>
+    <string name="lib_tab_music">音乐</string>
+    <string name="lib_tab_videos">视频</string>
+    <string name="lib_tab_lists">列表</string>
+    <string name="lib_sort_recent">最近添加</string>
+    <string name="lib_sort_recent_videos">最近添加</string>
+    <string name="lib_sort_artist">按艺术家</string>
+    <string name="lib_sort_album">按专辑</string>
+    <string name="lib_sort_folder">按文件夹</string>
+    <string name="lib_unknown_artist">未知艺术家</string>
+    <string name="lib_unknown_album">未知专辑</string>
+    <string name="lib_continue">继续观看</string>
+    <string name="lib_all_videos">全部视频</string>
+    <string name="lib_remaining">剩余 %1$s</string>
+    <string name="lib_resume_video">继续播放 %1$s</string>
+    <string name="lib_empty_music">还没有音乐。下载的音频会显示在这里。</string>
+    <string name="lib_empty_videos">还没有视频。下载的视频会显示在这里。</string>
+    <string name="lib_favorites">收藏</string>
+    <string name="lib_recents">最近播放</string>
+    <string name="lib_my_lists">我的列表</string>
+    <string name="fav_add">添加到收藏</string>
+    <string name="fav_remove">从收藏中移除</string>
+    <string name="lib_favorites_empty">还没有收藏。在曲目菜单中选择“添加到收藏”。</string>
+    <string name="lib_recents_empty">还没有播放过任何内容。</string>
+    <string name="player_repeat">循环</string>
+    <string name="player_speed_short">速度</string>
+    <string name="player_plus">更多</string>
+    <string name="player_next_none">队列已到末尾</string>
+    <string name="player_queue_position">第 %1$d / %2$d 首</string>
+    <plurals name="lib_tracks">
+        <item quantity="other">%1$d 首曲目</item>
+    </plurals>
+    <plurals name="lib_videos_count">
+        <item quantity="other">%1$d 个视频</item>
+    </plurals>
+    <plurals name="lib_lists_count">
+        <item quantity="other">%1$d 个列表</item>
+    </plurals>
+    <string name="lib_resume">继续播放</string>
+    <string name="lib_resume_at">从 %1$s 继续</string>
 </resources>

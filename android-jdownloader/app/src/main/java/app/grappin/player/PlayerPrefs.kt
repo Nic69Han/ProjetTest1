@@ -22,14 +22,35 @@ data class PlayerPrefs(
     val repeat: Repeat = Repeat.OFF,
     val eq: EqSettings = EqSettings(),
     // Library view
-    val filter: LibraryFilter = LibraryFilter.ALL,
+    /** The tab of the library tab, remembered across launches. */
+    val tab: LibraryTab = LibraryTab.MUSIC,
+    /** Music order and grouping (see [MusicSortChoice]) and the order of the videos. */
     val sort: LibrarySort = LibrarySort.DATE_ADDED,
-    val groupByPackage: Boolean = false,
+    val groupBy: LibraryGroupBy = LibraryGroupBy.NONE,
+    val videoSort: LibrarySort = LibrarySort.DATE_ADDED,
 ) {
     val seekMs: Long get() = seekSeconds * 1000L
-    fun libraryQuery(search: String = "") = LibraryQuery(filter, search, sort, groupByPackage)
+    val musicChoice: MusicSortChoice get() = MusicSortChoice.of(sort, groupBy)
+
+    /** The query of the music or the video list (whatever tab is open). */
+    fun queryFor(video: Boolean, search: String = "") =
+        if (video) LibraryQuery(LibraryFilter.VIDEOS, search, videoSort, LibraryGroupBy.NONE)
+        else LibraryQuery(LibraryFilter.MUSIC, search, LibraryPrefsRules.sanitize(sort, groupBy).first, groupBy)
+
+    /** The query of what the open tab shows; the lists tab has no list of its own and counts as music. */
+    fun libraryQuery(search: String = "") = queryFor(tab == LibraryTab.VIDEOS, search)
 
     companion object { val SEEK_CHOICES = listOf(5, 10, 15, 30) }
+}
+
+/** Rules for stored library preferences. */
+object LibraryPrefsRules {
+    /**
+     * An old "sort by package" without grouping has no entry in the sort menu any more: it becomes "recent" so the menu shows what is applied.
+     * (With a grouping on, the stored sort only orders the items inside the groups and stays.)
+     */
+    fun sanitize(sort: LibrarySort, groupBy: LibraryGroupBy): Pair<LibrarySort, LibraryGroupBy> =
+        if (sort == LibrarySort.PACKAGE && groupBy == LibraryGroupBy.NONE) LibrarySort.DATE_ADDED to groupBy else sort to groupBy
 }
 
 object PlayerPrefsReset {
@@ -48,7 +69,13 @@ class PlayerPrefsRepository(context: Context) {
 
     private fun <E : Enum<E>> parse(values: Array<E>, key: String, default: E): E = values.firstOrNull { it.name == prefs.getString(key, null) } ?: default
 
-    private fun load() = PlayerPrefs(
+    private fun load(): PlayerPrefs {
+        val p = loadRaw()
+        val (sort, group) = LibraryPrefsRules.sanitize(p.sort, p.groupBy)
+        return p.copy(sort = sort, groupBy = group)
+    }
+
+    private fun loadRaw() = PlayerPrefs(
         continuous = prefs.getBoolean("continuous", true),
         backgroundVideoAudio = prefs.getBoolean("bgVideoAudio", true),
         resume = prefs.getBoolean("resume", true),
@@ -62,9 +89,12 @@ class PlayerPrefsRepository(context: Context) {
             preset = prefs.getString("eqPreset", EqPresets.FLAT) ?: EqPresets.FLAT,
             levelsMb = (prefs.getString("eqLevels", "") ?: "").split(',').mapNotNull { it.trim().toIntOrNull() },
         ),
-        filter = parse(LibraryFilter.entries.toTypedArray(), "libFilter", LibraryFilter.ALL),
+        // The tab replaces the old All / Videos / Music filter: someone who had Videos selected lands on the Videos tab.
+        tab = parse(LibraryTab.entries.toTypedArray(), "libTab", if (prefs.getString("libFilter", null) == "VIDEOS") LibraryTab.VIDEOS else LibraryTab.MUSIC),
         sort = parse(LibrarySort.entries.toTypedArray(), "libSort", LibrarySort.DATE_ADDED),
-        groupByPackage = prefs.getBoolean("libGroup", false),
+        // The old "group by package" switch became the "by folder" grouping.
+        groupBy = parse(LibraryGroupBy.entries.toTypedArray(), "libGroupBy", if (prefs.getBoolean("libGroup", false)) LibraryGroupBy.FOLDER else LibraryGroupBy.NONE),
+        videoSort = parse(LibrarySort.entries.toTypedArray(), "libVideoSort", LibrarySort.DATE_ADDED).let { if (it in VideoSorts) it else LibrarySort.DATE_ADDED },
     )
 
     fun update(block: (PlayerPrefs) -> PlayerPrefs) {
@@ -74,7 +104,7 @@ class PlayerPrefsRepository(context: Context) {
             .putFloat("defaultSpeed", PlaybackSpeeds.clamp(n.defaultSpeed)).putBoolean("pip", n.pip).putInt("seekSeconds", n.seekSeconds)
             .putBoolean("shuffle", n.shuffle).putString("repeat", n.repeat.name)
             .putBoolean("eqOn", n.eq.enabled).putString("eqPreset", n.eq.preset).putString("eqLevels", n.eq.levelsMb.joinToString(","))
-            .putString("libFilter", n.filter.name).putString("libSort", n.sort.name).putBoolean("libGroup", n.groupByPackage)
+            .putString("libTab", n.tab.name).putString("libSort", n.sort.name).putString("libGroupBy", n.groupBy.name).putString("libVideoSort", n.videoSort.name)
             .apply()
         _flow.value = load()
     }

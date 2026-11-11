@@ -1,7 +1,11 @@
 package app.grappin.ui
 
 import androidx.media3.common.Player
+import app.grappin.player.FavoriteEntry
 import app.grappin.player.LibraryItem
+import app.grappin.player.LibraryView
+import app.grappin.player.QueueEntry
+import app.grappin.player.ResumeInfo
 import app.grappin.player.PlayerPrefs
 import app.grappin.player.PlayerProgress
 import app.grappin.player.PlayerState
@@ -25,7 +29,12 @@ interface PlayerHost {
     val playerSurface: StateFlow<Player?>
     val libraryView: StateFlow<LibraryView>
     val librarySearch: StateFlow<String>
-    val resumeCard: StateFlow<ResumeInfo?>
+    val continueVideo: StateFlow<ResumeInfo?>
+    val resumeAudio: StateFlow<ResumeInfo?>
+    val recents: StateFlow<List<LibraryItem>>
+    val favoriteLocations: StateFlow<Set<String>>
+    val favoriteItems: StateFlow<List<FavoriteEntry>>
+    val playerQueue: StateFlow<List<QueueEntry>>
     val playlists: StateFlow<List<PlaylistView>>
     val positions: StateFlow<Map<String, PlaybackStateEntity>>
 
@@ -48,7 +57,8 @@ interface PlayerHost {
     fun playLibraryItem(id: Long, startOver: Boolean = false) {}
     fun playAll(shuffle: Boolean) {}
     fun playItems(items: List<LibraryItem?>) {}
-    fun resumeLast(startOver: Boolean) {}
+    fun toggleFavorite(location: String) {}
+    fun removeFavorite(location: String) {}
     fun playNext(item: LibraryItem) {}
     fun addToQueue(item: LibraryItem) {}
     fun addToPlaylist(id: Long, locations: List<String>) {}
@@ -66,7 +76,12 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override val playerSurface get() = vm.playerSurface
     override val libraryView get() = vm.libraryView
     override val librarySearch get() = vm.librarySearch
-    override val resumeCard get() = vm.resumeCard
+    override val continueVideo get() = vm.continueVideo
+    override val resumeAudio get() = vm.resumeAudio
+    override val recents get() = vm.recents
+    override val favoriteLocations get() = vm.favoriteLocations
+    override val favoriteItems get() = vm.favoriteItems
+    override val playerQueue get() = vm.playerQueue
     override val playlists get() = vm.playlists
     override val positions get() = vm.positions
 
@@ -89,7 +104,8 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override fun playLibraryItem(id: Long, startOver: Boolean) = vm.playLibraryItem(id, startOver)
     override fun playAll(shuffle: Boolean) = vm.playAll(shuffle)
     override fun playItems(items: List<LibraryItem?>) = vm.playItems(items)
-    override fun resumeLast(startOver: Boolean) = vm.resumeLast(startOver)
+    override fun toggleFavorite(location: String) = vm.toggleFavorite(location)
+    override fun removeFavorite(location: String) = vm.removeFavorite(location)
     override fun playNext(item: LibraryItem) = vm.playNext(item)
     override fun addToQueue(item: LibraryItem) = vm.addToQueue(item)
     override fun addToPlaylist(id: Long, locations: List<String>) = vm.addToPlaylist(id, locations)

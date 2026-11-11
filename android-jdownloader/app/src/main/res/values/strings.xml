@@ -616,26 +616,13 @@
     <string name="queue_added">“%1$s” added to the queue</string>
     <string name="pl_added">Added to the playlist</string>
     <string name="tab_player">Player</string>
-    <string name="lib_resume">Resume</string>
-    <string name="lib_resume_at">Resume at %1$s</string>
     <string name="lib_start_over">Start over</string>
-    <string name="lib_play_again">Play again</string>
-    <string name="lib_play_all">Play all</string>
     <string name="lib_shuffle_all">Shuffle all</string>
-    <string name="lib_filter_all">All</string>
-    <string name="lib_filter_videos">Videos</string>
-    <string name="lib_filter_music">Music</string>
     <string name="lib_search_hint">Search your library</string>
     <string name="lib_sort">Sort</string>
-    <string name="lib_sort_date">Date added</string>
     <string name="lib_sort_title">Title</string>
     <string name="lib_sort_duration">Duration</string>
-    <string name="lib_sort_package">Package</string>
-    <string name="lib_group_on">Group by package</string>
-    <string name="lib_group_off">Show as one list</string>
-    <string name="lib_empty">Nothing to play yet. Completed audio and video downloads appear here.</string>
     <string name="lib_no_match">No match for “%1$s”</string>
-    <string name="lib_title">Library</string>
     <string name="lib_unavailable">File unavailable</string>
     <string name="lib_playing">Playing</string>
     <string name="lib_paused">Paused</string>
@@ -647,8 +634,7 @@
     <string name="menu_play_next">Play next</string>
     <string name="menu_add_queue">Add to queue</string>
     <string name="menu_add_playlist">Add to playlist…</string>
-    <string name="menu_group_play">Play package</string>
-    <string name="pl_title">Playlists</string>
+    <string name="menu_group_play">Play group</string>
     <string name="pl_new">New playlist</string>
     <string name="pl_name">Playlist name</string>
     <string name="pl_rename">Rename</string>
@@ -1045,4 +1031,47 @@
         <item quantity="one">%d selected</item>
         <item quantity="other">%d selected</item>
     </plurals>
+    <string name="lib_in_progress">%1$d in progress</string>
+    <string name="lib_tab_music">Music</string>
+    <string name="lib_tab_videos">Videos</string>
+    <string name="lib_tab_lists">Lists</string>
+    <string name="lib_sort_recent">Recent</string>
+    <string name="lib_sort_recent_videos">Recent</string>
+    <string name="lib_sort_artist">By artist</string>
+    <string name="lib_sort_album">By album</string>
+    <string name="lib_sort_folder">By folder</string>
+    <string name="lib_unknown_artist">Unknown artist</string>
+    <string name="lib_unknown_album">Unknown album</string>
+    <string name="lib_continue">Continue</string>
+    <string name="lib_all_videos">All videos</string>
+    <string name="lib_remaining">%1$s left</string>
+    <string name="lib_resume_video">Resume %1$s</string>
+    <string name="lib_empty_music">No music yet. Audio you download appears here.</string>
+    <string name="lib_empty_videos">No videos yet. Videos you download appear here.</string>
+    <string name="lib_favorites">Favorites</string>
+    <string name="lib_recents">Recent</string>
+    <string name="lib_my_lists">My lists</string>
+    <string name="fav_add">Add to favorites</string>
+    <string name="fav_remove">Remove from favorites</string>
+    <string name="lib_favorites_empty">No favorites yet. Use “Add to favorites” in the menu of a title.</string>
+    <string name="lib_recents_empty">Nothing played yet.</string>
+    <string name="player_repeat">Repeat</string>
+    <string name="player_speed_short">Speed</string>
+    <string name="player_plus">More</string>
+    <string name="player_next_none">End of the queue</string>
+    <string name="player_queue_position">%1$d of %2$d</string>
+    <plurals name="lib_tracks">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
+    <plurals name="lib_videos_count">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <plurals name="lib_lists_count">
+        <item quantity="one">%1$d list</item>
+        <item quantity="other">%1$d lists</item>
+    </plurals>
+    <string name="lib_resume">Resume</string>
+    <string name="lib_resume_at">Resume at %1$s</string>
 </resources>

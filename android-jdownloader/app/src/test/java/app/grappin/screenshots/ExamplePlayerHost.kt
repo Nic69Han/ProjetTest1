@@ -2,45 +2,64 @@ package app.grappin.screenshots
 
 import androidx.media3.common.Player
 import app.grappin.data.PlaybackStateEntity
+import app.grappin.player.FavoriteEntry
+import app.grappin.player.LibraryItem
+import app.grappin.player.LibraryTabs
+import app.grappin.player.LibraryView
 import app.grappin.player.PlayerPrefs
 import app.grappin.player.PlayerProgress
 import app.grappin.player.PlayerState
+import app.grappin.player.QueueEntry
 import app.grappin.player.Repeat
+import app.grappin.player.ResumeInfo
 import app.grappin.player.SleepTimer
 import app.grappin.player.TrackChoices
-import app.grappin.ui.LibraryView
 import app.grappin.ui.PlayerHost
 import app.grappin.ui.PlaylistView
-import app.grappin.ui.ResumeInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** A player that is "playing" the first example track; every action does nothing. */
-class ExamplePlayerHost private constructor(state: PlayerState) : PlayerHost {
+/** A player that is "playing" the first example track; every action does nothing. The lists are built by the real library logic. */
+class ExamplePlayerHost private constructor(
+    state: PlayerState, prefs: PlayerPrefs, sleep: SleepTimer, search: String, pos: Map<String, PlaybackStateEntity>,
+    override val playerQueue: StateFlow<List<QueueEntry>>,
+) : PlayerHost {
     override val playerState: StateFlow<PlayerState> = MutableStateFlow(state)
     override val playerProgress: StateFlow<PlayerProgress> = MutableStateFlow(PlayerProgress(positionMs = 1_450_000, durationMs = ExampleData.library[0].durationMs, bufferedMs = 0))
-    override val playerSleep: StateFlow<SleepTimer> = MutableStateFlow(SleepTimer())
+    override val playerSleep: StateFlow<SleepTimer> = MutableStateFlow(sleep)
     override val playerTracks: StateFlow<TrackChoices> = MutableStateFlow(TrackChoices())
-    override val playerPrefs: StateFlow<PlayerPrefs> = MutableStateFlow(PlayerPrefs())
+    override val playerPrefs: StateFlow<PlayerPrefs> = MutableStateFlow(prefs)
     override val playerSurface: StateFlow<Player?> = MutableStateFlow(null)
-    override val libraryView: StateFlow<LibraryView> = MutableStateFlow(LibraryView(ExampleData.library, emptyList(), ExampleData.library.size))
-    override val librarySearch: StateFlow<String> = MutableStateFlow("")
-    override val resumeCard: StateFlow<ResumeInfo?> = MutableStateFlow(null)
+    override val libraryView: StateFlow<LibraryView> = MutableStateFlow(LibraryTabs.view(ExampleData.library, prefs, search, pos))
+    override val librarySearch: StateFlow<String> = MutableStateFlow(search)
+    override val continueVideo: StateFlow<ResumeInfo?> = MutableStateFlow(LibraryTabs.continueVideo(ExampleData.library, pos))
+    override val resumeAudio: StateFlow<ResumeInfo?> = MutableStateFlow(LibraryTabs.resumeAudio(ExampleData.library, pos))
+    override val recents: StateFlow<List<LibraryItem>> = MutableStateFlow(LibraryTabs.recents(ExampleData.library, pos))
+    override val favoriteLocations: StateFlow<Set<String>> = MutableStateFlow(ExampleData.favorites.map { it.location }.toSet())
+    override val favoriteItems: StateFlow<List<FavoriteEntry>> = MutableStateFlow(ExampleData.favorites.map { FavoriteEntry(it.location, it) })
     override val playlists: StateFlow<List<PlaylistView>> = MutableStateFlow(
-        listOf(PlaylistView(1, "Focus Mix", ExampleData.playlist.map { it.location }, ExampleData.playlist)),
+        listOf(
+            PlaylistView(1, "Focus Mix", ExampleData.playlist.map { it.location }, ExampleData.playlist),
+            PlaylistView(2, "Road trip", listOf(ExampleData.library[2].location, ExampleData.library[4].location), listOf(ExampleData.library[2], ExampleData.library[4])),
+        ),
     )
-    override val positions: StateFlow<Map<String, PlaybackStateEntity>> = MutableStateFlow(ExampleData.positions)
+    override val positions: StateFlow<Map<String, PlaybackStateEntity>> = MutableStateFlow(pos)
 
     companion object {
         val idleState = PlayerState()
 
-        fun nowPlaying(playing: Boolean = true): ExamplePlayerHost {
+        fun nowPlaying(playing: Boolean = true, prefs: PlayerPrefs = PlayerPrefs(), sleep: SleepTimer = SleepTimer(), search: String = "", loaded: Boolean = true, positions: Map<String, PlaybackStateEntity> = ExampleData.positions): ExamplePlayerHost {
             val t = ExampleData.library[0]
+            val lib = ExampleData.library
+            // The queue is the library rotated so that the example track is the third entry: "up next" is the entry after it.
+            val order = listOf(lib[5], lib[6], lib[0], lib[2], lib[4], lib[3], lib[1])
             return ExamplePlayerHost(
-                PlayerState(
-                    loaded = true, mediaId = t.id, title = t.title, subtitle = t.packageName, isVideo = false, thumbnailUrl = t.thumbnailUrl,
+                if (!loaded) PlayerState() else PlayerState(
+                    loaded = true, mediaId = t.id, title = t.title, subtitle = t.subtitle, isVideo = false, thumbnailUrl = t.thumbnailUrl,
                     isPlaying = playing, hasPrevious = true, hasNext = true, repeat = Repeat.ALL, shuffle = true, index = 2, count = 7, location = t.location,
                 ),
+                prefs, sleep, search, positions,
+                MutableStateFlow(order.mapIndexed { i, e -> QueueEntry(i, e.id, e.title, e.subtitle, e.kind == app.grappin.player.MediaKind.VIDEO, e.thumbnailUrl) }),
             )
         }
     }
