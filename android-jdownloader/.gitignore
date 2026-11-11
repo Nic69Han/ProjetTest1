@@ -14,3 +14,4 @@
 *.jks
 # Paparazzi working output; the exported PNGs live in marketing/
 /app/src/test/snapshots/
+.kotlin/

@@ -36,6 +36,7 @@ import app.grappin.BuildConfig
 import app.grappin.R
 import app.grappin.backup.RestoreMode
 import app.grappin.backup.preview
+import app.grappin.data.AppSettings
 import app.grappin.data.FIGTREE_NOTICE
 import app.grappin.data.Licenses
 import app.grappin.data.ThemeMode
@@ -43,7 +44,10 @@ import app.grappin.ui.ImportState
 import app.grappin.ui.MainViewModel
 import app.grappin.ui.SegmentedControl
 import app.grappin.ui.grappin
+import app.grappin.update.ReleaseStage
 import app.grappin.update.UpdateStore
+import app.grappin.update.UpdateUiState
+import app.grappin.update.Version
 
 @Composable
 fun AppearancePage(vm: MainViewModel, onBack: () -> Unit) {
@@ -197,40 +201,98 @@ private fun CheckRow(title: String, desc: String?, checked: Boolean, onChange: (
 fun AboutPage(vm: MainViewModel, onBack: () -> Unit) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val update by vm.updateState.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val noBrowser = stringResource(R.string.st_about_link_failed, AUTHOR_URL)
     var showLicenses by remember { mutableStateOf(false) }
     var showRar by remember { mutableStateOf(false) }
+    AboutContent(
+        s, update, BuildConfig.VERSION_NAME, onBack,
+        onAuto = { c -> vm.updateSettings { it.copy(appAutoUpdate = c) } },
+        onBeta = { c -> vm.updateSettings { it.copy(betaUpdates = c) } },
+        onCheck = { if (update.available != null && update.lastResult == UpdateStore.Result.AVAILABLE) vm.showUpdateSheet() else vm.checkForUpdates() },
+        onAuthor = { openAuthorPage(ctx) { vm.messages.tryEmit(noBrowser) } },
+        onLicenses = { showLicenses = true }, onRar = { showRar = true },
+    )
+    if (showLicenses) LicensesDialog { showLicenses = false }
+    if (showRar) InfoSheet(stringResource(R.string.st_rar_licence_title), stringResource(R.string.st_rar_licence_text)) { showRar = false }
+}
+
+/** The About page drawn from plain data (also used by the screenshot tests). */
+@Composable
+fun AboutContent(
+    s: AppSettings, update: UpdateUiState, versionName: String, onBack: () -> Unit,
+    onAuto: (Boolean) -> Unit, onBeta: (Boolean) -> Unit, onCheck: () -> Unit, onAuthor: () -> Unit, onLicenses: () -> Unit, onRar: () -> Unit,
+) {
+    val installed = remember(versionName) { Version.parse(versionName) }
     SettingsPageScaffold(stringResource(R.string.settings_about), onBack) {
         SettingsGroup {
-            row { ValueRow(stringResource(R.string.st_app_version), BuildConfig.VERSION_NAME, null) }
+            row { VersionRow(stringResource(R.string.st_app_version), versionName, stageBadge(installed), id = SettingId.ABOUT_VERSION) }
+            row {
+                ActionRow(
+                    stringResource(R.string.st_about_author), onAuthor,
+                    id = SettingId.ABOUT_AUTHOR, sub = AUTHOR_URL.removePrefix("https://"),
+                    onClickLabel = stringResource(R.string.st_about_open_github),
+                )
+            }
             row { NoteRow(stringResource(R.string.st_about_free, Licenses.APP_LICENSE)) }
         }
         SettingsGroup(header = stringResource(R.string.st_sec_updates)) {
             row {
                 SwitchRow(
-                    stringResource(R.string.upd_auto), s.appAutoUpdate, { c -> vm.updateSettings { it.copy(appAutoUpdate = c) } },
+                    stringResource(R.string.upd_auto), s.appAutoUpdate, onAuto,
                     sub = stringResource(R.string.upd_auto_sub), id = SettingId.UPDATE_AUTO,
                 )
             }
             row {
                 SwitchRow(
-                    stringResource(R.string.upd_beta), s.betaUpdates, { c -> vm.updateSettings { it.copy(betaUpdates = c) } },
+                    stringResource(R.string.upd_beta), s.betaUpdates, onBeta,
                     sub = stringResource(R.string.upd_beta_sub), id = SettingId.UPDATE_BETA,
                 )
             }
             row {
+                ValueRow(
+                    stringResource(R.string.upd_app_channel),
+                    stringResource(if (s.betaUpdates) R.string.upd_channel_beta else R.string.upd_channel_stable), null, id = SettingId.UPDATE_CHANNEL,
+                )
+            }
+            row {
                 ActionRow(
-                    stringResource(R.string.upd_check), { if (update.available != null && update.lastResult == UpdateStore.Result.AVAILABLE) vm.showUpdateSheet() else vm.checkForUpdates() },
+                    stringResource(R.string.upd_check), onCheck,
                     id = SettingId.UPDATE_CHECK, sub = updateStatusLine(update), enabled = !update.checking,
                 )
             }
         }
         SettingsGroup(footer = stringResource(R.string.settings_legal_notice)) {
-            row { ActionRow(stringResource(R.string.settings_licenses), { showLicenses = true }, id = SettingId.ABOUT_LICENSES) }
-            row { ActionRow(stringResource(R.string.st_rar_licence_title), { showRar = true }, id = SettingId.ABOUT_RAR) }
+            row { ActionRow(stringResource(R.string.settings_licenses), onLicenses, id = SettingId.ABOUT_LICENSES) }
+            row { ActionRow(stringResource(R.string.st_rar_licence_title), onRar, id = SettingId.ABOUT_RAR) }
         }
     }
-    if (showLicenses) LicensesDialog { showLicenses = false }
-    if (showRar) InfoSheet(stringResource(R.string.st_rar_licence_title), stringResource(R.string.st_rar_licence_text)) { showRar = false }
+}
+
+/** The credit's link target: a constant of the code, not a translated string. */
+private const val AUTHOR_URL = "https://github.com/Nic69Han"
+
+/** Opens the author's profile in the browser; without a browser the address is copied and [onNoBrowser] tells the user. */
+private fun openAuthorPage(ctx: android.content.Context, onNoBrowser: () -> Unit) {
+    try {
+        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(AUTHOR_URL)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: android.content.ActivityNotFoundException) {
+        runCatching {
+            val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("GitHub", AUTHOR_URL))
+        }
+        onNoBrowser()
+    }
+}
+
+/** "Bêta" / "Alpha" / "RC" for a pre-release build, null for a stable one. */
+@Composable
+fun stageBadge(v: Version?): String? = when (v?.stage) {
+    null, ReleaseStage.STABLE -> null
+    ReleaseStage.ALPHA -> stringResource(R.string.upd_stage_alpha)
+    ReleaseStage.BETA -> stringResource(R.string.upd_stage_beta)
+    ReleaseStage.RC -> stringResource(R.string.upd_stage_rc)
+    ReleaseStage.OTHER -> stringResource(R.string.upd_stage_pre)
 }
 
 @Composable

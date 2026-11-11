@@ -1,11 +1,23 @@
 package app.grappin.update
 
+/** The kind of build a version names: no pre-release part, alpha/beta/rc (the project's scheme), or any other pre-release tag. */
+enum class ReleaseStage { STABLE, ALPHA, BETA, RC, OTHER }
+
 /**
  * A semantic version (X.Y.Z with an optional -pre-release part). Build metadata after "+" is ignored.
  * Pre-releases sort below the release they precede (1.2.0-beta.1 < 1.2.0), as in semver.org.
  */
 data class Version(val major: Int, val minor: Int, val patch: Int, val pre: String? = null) : Comparable<Version> {
     val isPrerelease: Boolean get() = pre != null
+
+    val stage: ReleaseStage
+        get() = when (pre?.substringBefore('.')?.lowercase()) {
+            null -> ReleaseStage.STABLE
+            "alpha" -> ReleaseStage.ALPHA
+            "beta" -> ReleaseStage.BETA
+            "rc" -> ReleaseStage.RC
+            else -> ReleaseStage.OTHER
+        }
 
     override fun compareTo(other: Version): Int {
         if (major != other.major) return major.compareTo(other.major)

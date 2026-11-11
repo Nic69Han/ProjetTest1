@@ -12,6 +12,30 @@ object UpdateLogic {
         else -> UpdateVerdict.OLDER
     }
 
+    /**
+     * Channel rules. The user's explicit choice (key [BETA_CHOICE_KEY], written only when the switch is toggled; the legacy "betaUpdates"
+     * key was written by every settings save and says nothing about intent, so it is ignored) wins. A build that is itself a pre-release
+     * records "beta on" the first time it runs without a choice ([initialBetaChoice]), which makes the choice sticky: installing the
+     * following stable release keeps the tester on the beta channel until they turn it off. A beta user is still offered a newer STABLE
+     * release (1.1.0 over 1.1.0-rc.2): [decide] only drops pre-releases when [beta] is off, and the stable one sorts higher.
+     */
+    const val BETA_CHOICE_KEY = "betaUpdatesChoice"
+
+    /** The explicit choice found in a SharedPreferences dump (old-format dumps without the key give null). */
+    fun storedBetaChoice(prefs: Map<String, *>): Boolean? = prefs[BETA_CHOICE_KEY] as? Boolean
+
+    /** A pre-release build with no choice records "beta" once; anything else records nothing. */
+    fun initialBetaChoice(stored: Boolean?, installed: Version?): Boolean? = if (stored == null && installed?.isPrerelease == true) true else null
+
+    /** The beta setting in force: the stored choice, else off. */
+    fun effectiveBeta(stored: Boolean?): Boolean = stored ?: false
+
+    /** What a settings save must write for the choice: the new value when the switch changed, nothing otherwise. */
+    fun betaChoiceToStore(previous: Boolean, new: Boolean): Boolean? = if (new != previous) new else null
+
+    /** The update sheet of a stable release tells a beta-channel user that they stay on the beta channel. */
+    fun staysOnBetaNote(candidatePrerelease: Boolean, beta: Boolean): Boolean = beta && !candidatePrerelease
+
     /** The newest release that [decide] calls NEWER, or null. */
     fun pick(releases: List<Release>, current: Version, beta: Boolean): Release? =
         releases.filter { decide(current, it.version, it.prerelease, beta) == UpdateVerdict.NEWER }.maxByOrNull { it.version }

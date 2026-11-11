@@ -3,16 +3,18 @@ name: Grappin release
 # Builds the signed release APK and publishes it as a GitHub release in the PUBLIC repository Nic69Han/Grappin,
 # where the app looks for updates. Nothing is uploaded to this (private) repository.
 #
-#   git tag v1.0.0 && git push origin v1.0.0
+#   git tag v1.0.0 && git push origin v1.0.0          (stable: published as the latest release)
+#   git tag v1.1.0-beta.1 && git push origin v1.1.0-beta.1   (alpha / beta / rc: published as a pre-release, never "latest")
 #
-# or run it by hand (Actions > Grappin release > Run workflow) with the version "1.0.0".
+# The tag must equal the version in android-jdownloader/version.properties, and release-notes/<version>.md must exist
+# (see android-jdownloader/RELEASING.md). Or run it by hand (Actions > Grappin release > Run workflow) with the version "1.0.0".
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release, X.Y.Z (without the v)"
+        description: "Version to release, X.Y.Z or X.Y.Z-alpha|beta|rc.N (without the v)"
         type: string
         required: true
 
@@ -31,30 +33,6 @@ jobs:
     env:
       PUBLIC_REPO: Nic69Han/Grappin
     steps:
-      - name: Work out the version
-        id: ver
-        working-directory: .
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-          REF_NAME: ${{ github.ref_name }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$EVENT" = "workflow_dispatch" ]; then raw="$INPUT_VERSION"; else raw="$REF_NAME"; fi
-          version="${raw#v}"
-          if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::'$raw' is not a valid version: expected vX.Y.Z (for example v1.0.0)."
-            exit 1
-          fi
-          IFS=. read -r major minor patch <<< "$version"
-          if [ "$minor" -gt 99 ] || [ "$patch" -gt 99 ]; then
-            echo "::error::minor and patch must be at most 99 (versionCode = major*10000 + minor*100 + patch)."
-            exit 1
-          fi
-          code=$((major * 10000 + minor * 100 + patch))
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "Releasing Grappin $version (versionCode $code)"
-
       - name: Check the secrets
         working-directory: .
         env:
@@ -85,6 +63,33 @@ jobs:
       - name: Make wrapper executable
         run: chmod +x ./gradlew
 
+      - name: Work out the version
+        id: ver
+        working-directory: .
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then raw="$INPUT_VERSION"; else raw="$REF_NAME"; fi
+          out="$(android-jdownloader/scripts/release-tag.sh "$raw")"
+          version="$(echo "$out" | sed -n 's/^version=//p')"
+          prerelease="$(echo "$out" | sed -n 's/^prerelease=//p')"
+          # The tag must name the version that is in the source: bump version.properties BEFORE tagging.
+          file_version="$(sed -n 's/^version=//p' android-jdownloader/version.properties | tr -d '[:space:]')"
+          if [ "$file_version" != "$version" ]; then
+            echo "::error::The tag says $version but android-jdownloader/version.properties says '$file_version'. Bump version.properties, commit, then tag again."
+            exit 1
+          fi
+          # A release always needs its notes: the GitHub release shows release-notes/<version>.md.
+          notes="android-jdownloader/release-notes/$version.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::$notes is missing or empty. Write the release notes before tagging."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
       # The Gradle distribution host sometimes answers 5xx or drops the connection; retry the wrapper download
       # a few times so a transient outage does not fail the build before any code is compiled.
       - name: Download Gradle (with retries)
@@ -95,6 +100,24 @@ jobs:
             sleep $((i * 20))
           done
           exit 1
+
+      - name: Check the version with Gradle (the only implementation of the versionCode rule)
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          if ! info="$(./gradlew -q printVersion --no-daemon 2>gradle-err.txt)"; then
+            echo "::error::Gradle refused the version: $(grep -v '^Picked up' gradle-err.txt | grep -m1 -A1 -i 'invalid version\|went wrong' | tr '\n' ' ')"
+            cat gradle-err.txt >&2
+            exit 1
+          fi
+          echo "$info"
+          code="$(echo "$info" | sed -n 's/^versionCode=//p')"
+          printed="$(echo "$info" | sed -n 's/^version=//p')"
+          if [ -z "$code" ] || [ "$printed" != "$VERSION" ]; then
+            echo "::error::Gradle reports version '$printed' (code '$code'), expected $VERSION."
+            exit 1
+          fi
+          echo "Releasing Grappin $VERSION (versionCode $code)"
 
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
@@ -114,8 +137,7 @@ jobs:
           GRAPPIN_KEY_ALIAS: ${{ secrets.GRAPPIN_KEY_ALIAS }}
           GRAPPIN_KEY_PASSWORD: ${{ secrets.GRAPPIN_KEY_PASSWORD }}
           VERSION: ${{ steps.ver.outputs.version }}
-          VERSION_CODE: ${{ steps.ver.outputs.code }}
-        run: ./gradlew assembleRelease --no-daemon -PversionName="$VERSION" -PversionCode="$VERSION_CODE"
+        run: ./gradlew assembleRelease --no-daemon
 
       - name: Name the files and compute the checksum
         env:
@@ -145,24 +167,25 @@ jobs:
         env:
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          if [ -f "release-notes/$VERSION.md" ]; then
-            cp "release-notes/$VERSION.md" dist/notes.md
-          else
-            echo "Grappin $VERSION" > dist/notes.md
-          fi
+          # Checked non-empty in "Work out the version"; never publish an empty note.
+          test -s "release-notes/$VERSION.md" || { echo "::error::release-notes/$VERSION.md is missing or empty."; exit 1; }
+          cp "release-notes/$VERSION.md" dist/notes.md
 
       - name: Publish the release in the public repository
         env:
           GH_TOKEN: ${{ secrets.GRAPPIN_PUBLIC_TOKEN }}
           VERSION: ${{ steps.ver.outputs.version }}
+          PRERELEASE: ${{ steps.ver.outputs.prerelease }}
         run: |
           if gh release view "v$VERSION" --repo "$PUBLIC_REPO" > /dev/null 2>&1; then
             echo "::error::The release v$VERSION already exists in $PUBLIC_REPO. Use a new version number."
             exit 1
           fi
+          # A pre-release is flagged as such and never becomes "latest" (the stable channel of the app reads /releases/latest).
+          if [ "$PRERELEASE" = "true" ]; then channel_flag=(--prerelease --latest=false); else channel_flag=(--latest); fi
           gh release create "v$VERSION" \
             "dist/Grappin-$VERSION.apk" "dist/Grappin-$VERSION.apk.sha256" \
-            --repo "$PUBLIC_REPO" --title "Grappin $VERSION" --notes-file dist/notes.md --latest
+            --repo "$PUBLIC_REPO" --title "Grappin $VERSION" --notes-file dist/notes.md "${channel_flag[@]}"
 
       - name: Delete the keystore
         if: always()

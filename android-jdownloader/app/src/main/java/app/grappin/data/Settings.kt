@@ -3,6 +3,8 @@ package app.grappin.data
 import android.content.Context
 import app.grappin.engine.media.DefaultAudioFormat
 import app.grappin.engine.media.EngineChannel
+import app.grappin.update.UpdateLogic
+import app.grappin.update.Version
 import app.grappin.engine.media.MediaOptions
 import app.grappin.engine.media.MediaPreset
 import app.grappin.R
@@ -134,7 +136,7 @@ fun exampleAutoRules(context: Context): List<AutoRule> = listOf(
 
 class SettingsRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    private val _flow = MutableStateFlow(load())
+    private val _flow = MutableStateFlow(run { recordStickyBeta(); load() })
     val flow: StateFlow<AppSettings> = _flow.asStateFlow()
     val current: AppSettings get() = _flow.value
 
@@ -185,8 +187,16 @@ class SettingsRepository(private val context: Context) {
         ftpEncoding = FtpEncoding.entries.firstOrNull { it.name == prefs.getString("ftpEncoding", null) } ?: FtpEncoding.AUTO,
         ftpSubfolders = prefs.getBoolean("ftpSubfolders", false),
         appAutoUpdate = prefs.getBoolean("appAutoUpdate", true),
-        betaUpdates = prefs.getBoolean("betaUpdates", false),
+        // Only the explicit choice is stored (see UpdateLogic); the legacy "betaUpdates" key is ignored.
+        betaUpdates = UpdateLogic.effectiveBeta(UpdateLogic.storedBetaChoice(prefs.all)),
     )
+
+    /** A pre-release build without a choice records "beta on" once, so that the next stable release keeps the tester on the beta channel. */
+    private fun recordStickyBeta() {
+        UpdateLogic.initialBetaChoice(UpdateLogic.storedBetaChoice(prefs.all), installedVersion)?.let { prefs.edit().putBoolean(UpdateLogic.BETA_CHOICE_KEY, it).apply() }
+    }
+
+    private val installedVersion: Version? get() = Version.parse(app.grappin.BuildConfig.VERSION_NAME)
 
     fun update(block: (AppSettings) -> AppSettings) {
         val n = block(_flow.value)
@@ -235,7 +245,8 @@ class SettingsRepository(private val context: Context) {
             .putString("ftpEncoding", n.ftpEncoding.name)
             .putBoolean("ftpSubfolders", n.ftpSubfolders)
             .putBoolean("appAutoUpdate", n.appAutoUpdate)
-            .putBoolean("betaUpdates", n.betaUpdates)
+        UpdateLogic.betaChoiceToStore(_flow.value.betaUpdates, n.betaUpdates)?.let { ed.putBoolean(UpdateLogic.BETA_CHOICE_KEY, it) }
+        ed.remove("betaUpdates")   // legacy key
         ed.apply()
         _flow.value = load()
     }

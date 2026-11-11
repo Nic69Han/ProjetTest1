@@ -1,9 +1,44 @@
+import app.grappin.buildlogic.AppVersioning
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
     id("app.cash.paparazzi")
+}
+
+// ---- Version: the single source of truth is version.properties (X.Y.Z or X.Y.Z-alpha|beta|rc.N), see RELEASING.md.
+// CI may override the name with -PversionName=...; it goes through the same validation. versionCode is always derived from
+// the version (AppVersioning in buildSrc), never passed in, so it cannot disagree with the name.
+val appVersion: AppVersioning.Parsed = run {
+    val file = rootProject.file("version.properties")
+    val fromFile = if (file.isFile) Properties().apply { file.inputStream().use { load(it) } }.getProperty("version")?.trim().orEmpty() else ""
+    val override = (project.findProperty("versionName") as String?)?.trim().orEmpty()
+    val raw = override.ifEmpty { fromFile }
+    if (raw.isEmpty()) throw GradleException("No version: set version=X.Y.Z in ${file.path} (or pass -PversionName=X.Y.Z).")
+    try { AppVersioning.parse(raw) } catch (e: IllegalArgumentException) {
+        throw GradleException((e.message ?: "Invalid version") + " Source: " + (if (override.isNotEmpty()) "-PversionName" else "version.properties") + ".")
+    }
+}
+val appVersionCode: Int = AppVersioning.versionCode(appVersion)
+
+// Local/debug builds are named "<version>+debug.<short git sha>" ("+debug" without git). The "+..." part is SemVer build metadata:
+// it is ignored when versions are compared, so the updater sees a debug build as exactly <version>.
+// versionCode is the SAME as the release code of that version (not lower, not a special range). Android only refuses to install a
+// LOWER code over a higher one; an equal or higher code installs as an update. In practice a debug build never replaces an installed
+// release anyway: they are signed with different keys, so Android asks to uninstall first (INSTALL_FAILED_UPDATE_INCOMPATIBLE).
+val debugSuffix: String = run {
+    val sha = try {
+        val r = providers.exec {
+            commandLine("git", "rev-parse", "--short", "HEAD")
+            workingDir = rootProject.projectDir
+            isIgnoreExitValue = true
+        }
+        if (r.result.get().exitValue == 0) r.standardOutput.asText.get().trim().takeIf { it.matches(Regex("[0-9a-f]{4,40}")) } else null
+    } catch (_: Exception) { null }   // git not installed
+    if (sha != null) "+debug.$sha" else "+debug"
 }
 
 android {
@@ -14,9 +49,8 @@ android {
         applicationId = "app.grappin"
         minSdk = 26
         targetSdk = 35
-        // Overridden by the release workflow: -PversionName=X.Y.Z -PversionCode=N
-        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
-        versionName = (project.findProperty("versionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersion.toString()
     }
 
     // Release signing: the keystore is never in the repository. The release workflow decodes it to a temporary file and
@@ -34,6 +68,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            versionNameSuffix = debugSuffix
+        }
         release {
             // R8 stays off: the rules needed by youtubedl-android, media3, sshj and BouncyCastle are risky to get right
             // without a device to test on, and the APK is dominated by native libraries anyway.
@@ -71,10 +108,22 @@ android {
             isUniversalApk = allAbis
         }
     }
+    // Only the shared version rules are compiled into the tests (not the whole buildSrc): AppVersioning is unit-tested next to Version
+    sourceSets.getByName("test").java.srcDir(rootProject.file("buildSrc/src/main/kotlin/app/grappin/buildlogic"))
     testOptions {
         unitTests.isReturnDefaultValues = true
         // Paparazzi (screenshots) needs the merged resources on the test classpath
         unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// `./gradlew -q printVersion` prints what the release workflow needs (one implementation of the rules, no copy in shell).
+tasks.register("printVersion") {
+    val name = appVersion.toString(); val code = appVersionCode; val pre = appVersion.isPrerelease
+    doLast {
+        println("version=$name")
+        println("versionCode=$code")
+        println("prerelease=$pre")
     }
 }
 

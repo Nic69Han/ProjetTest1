@@ -1074,4 +1074,19 @@
     </plurals>
     <string name="lib_resume">Resume</string>
     <string name="lib_resume_at">Resume at %1$s</string>
+    <string name="st_about_author">Designed and built by NiChaN</string>
+    <string name="st_about_open_github">Open NiChaN’s GitHub profile</string>
+    <string name="st_about_link_failed">No browser found. Address copied: %1$s</string>
+    <string name="upd_stage_alpha">Alpha</string>
+    <string name="upd_stage_beta">Beta</string>
+    <string name="upd_stage_rc">RC</string>
+    <string name="upd_stage_pre">Pre-release</string>
+    <string name="upd_app_channel">Channel</string>
+    <string name="upd_channel_stable">Stable</string>
+    <string name="upd_channel_beta">Beta</string>
+    <string name="upd_prerelease_note">%1$s · early version, may be less stable</string>
+    <string name="kw_about_author">author nichan creator developer designed built made by credits pseudonym github profile</string>
+    <string name="kw_about_version">version build number beta alpha rc stable pre-release installed</string>
+    <string name="kw_about_channel">channel stable beta alpha rc pre-release</string>
+    <string name="upd_stays_beta">You stay on the beta channel. You can turn it off in Settings › Updates.</string>
 </resources>

@@ -294,12 +294,31 @@ fun ValueRow(title: String, value: String, onClick: (() -> Unit)?, id: String? =
     }
 }
 
+/** The version row: the full version name (wraps, never truncated) and, for a pre-release, a small stage badge ("Beta", "Alpha", "RC"). */
+@Composable
+fun VersionRow(title: String, version: String, badge: String?, id: String? = null) {
+    val g = grappin
+    Row(
+        Modifier.fillMaxWidth().settingTarget(id).heightIn(min = 60.dp).padding(horizontal = RowPad, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowTexts(title, version, Modifier.weight(1f).padding(end = 8.dp))
+        if (badge != null) {
+            Text(
+                badge, color = g.onChipSelected, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(g.chipSelected).padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
 /** A tappable row that starts an action (no value). */
 @Composable
-fun ActionRow(title: String, onClick: () -> Unit, id: String? = null, sub: String? = null, enabled: Boolean = true) {
+fun ActionRow(title: String, onClick: () -> Unit, id: String? = null, sub: String? = null, enabled: Boolean = true, onClickLabel: String? = null) {
     Row(
         Modifier.fillMaxWidth().settingTarget(id).heightIn(min = if (sub != null) 60.dp else 56.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = RowPad, vertical = 6.dp),
+            .clickable(enabled = enabled, onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
+            .padding(horizontal = RowPad, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RowTexts(title, sub, Modifier.weight(1f).padding(end = 8.dp).alpha(if (enabled) 1f else 0.5f))

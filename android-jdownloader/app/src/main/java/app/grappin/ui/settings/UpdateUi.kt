@@ -2,7 +2,10 @@
 
 package app.grappin.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,6 +46,7 @@ import app.grappin.update.ApkInstaller
 import app.grappin.update.InstallState
 import app.grappin.update.ReleaseNotes
 import app.grappin.update.UpdateError
+import app.grappin.update.UpdateLogic
 import app.grappin.update.UpdateStore
 import app.grappin.update.UpdateUiState
 import app.grappin.util.Format
@@ -90,6 +94,17 @@ fun UpdateSheet(vm: MainViewModel) {
                 stringResource(R.string.upd_version_line, release.version.toString()) + if (release.apk.size > 0) " · " + Format.size(release.apk.size) else "",
                 color = g.muted, fontSize = 15.sp,
             )
+            if (release.prerelease) {
+                Text(
+                    stringResource(R.string.upd_prerelease_note, stageBadge(release.version) ?: stringResource(R.string.upd_stage_pre)),
+                    color = g.onChipSelected, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(g.chipSelected).padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            if (UpdateLogic.staysOnBetaNote(release.prerelease, settings.betaUpdates)) {
+                Text(stringResource(R.string.upd_stays_beta), color = g.muted, fontSize = 13.sp)
+            }
             Text(stringResource(R.string.upd_notes_title), color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
                 Text(notes.ifBlank { stringResource(R.string.upd_no_notes) }, color = g.ink, fontSize = 15.sp, lineHeight = 22.sp)

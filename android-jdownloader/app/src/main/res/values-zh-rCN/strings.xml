@@ -1030,4 +1030,19 @@
     </plurals>
     <string name="lib_resume">继续播放</string>
     <string name="lib_resume_at">从 %1$s 继续</string>
+    <string name="st_about_author">由 NiChaN 设计并开发</string>
+    <string name="st_about_open_github">打开 NiChaN 的 GitHub 主页</string>
+    <string name="st_about_link_failed">未找到浏览器。已复制地址：%1$s</string>
+    <string name="upd_stage_alpha">内测版</string>
+    <string name="upd_stage_beta">测试版</string>
+    <string name="upd_stage_rc">候选版</string>
+    <string name="upd_stage_pre">预发布版</string>
+    <string name="upd_app_channel">渠道</string>
+    <string name="upd_channel_stable">稳定版</string>
+    <string name="upd_channel_beta">测试版</string>
+    <string name="upd_prerelease_note">%1$s · 抢先版本，可能不够稳定</string>
+    <string name="kw_about_author">作者 开发者 设计 制作 致谢 nichan github 主页 笔名</string>
+    <string name="kw_about_version">版本 构建 测试版 内测 候选 稳定 预发布 已安装</string>
+    <string name="kw_about_channel">渠道 稳定版 测试版 内测版 候选版 预发布</string>
+    <string name="upd_stays_beta">你仍在测试版渠道。可在“设置 › 更新”中关闭。</string>
 </resources>

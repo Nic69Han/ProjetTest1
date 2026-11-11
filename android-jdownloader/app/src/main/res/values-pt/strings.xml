@@ -1070,4 +1070,19 @@
     </plurals>
     <string name="lib_resume">Retomar</string>
     <string name="lib_resume_at">Retomar em %1$s</string>
+    <string name="st_about_author">Concebido e desenvolvido por NiChaN</string>
+    <string name="st_about_open_github">Abrir o perfil do GitHub de NiChaN</string>
+    <string name="st_about_link_failed">Nenhum navegador encontrado. Endereço copiado: %1$s</string>
+    <string name="upd_stage_alpha">Alfa</string>
+    <string name="upd_stage_beta">Beta</string>
+    <string name="upd_stage_rc">RC</string>
+    <string name="upd_stage_pre">Versão preliminar</string>
+    <string name="upd_app_channel">Canal</string>
+    <string name="upd_channel_stable">Estável</string>
+    <string name="upd_channel_beta">Beta</string>
+    <string name="upd_prerelease_note">%1$s · versão antecipada, pode ser menos estável</string>
+    <string name="kw_about_author">autor nichan criador desenvolvedor concebido desenvolvido creditos pseudonimo github perfil</string>
+    <string name="kw_about_version">versao compilacao beta alfa rc estavel preliminar instalada</string>
+    <string name="kw_about_channel">canal estavel beta alfa rc preliminar</string>
+    <string name="upd_stays_beta">Você continua no canal beta. Pode desativá-lo em Definições › Atualizações.</string>
 </resources>

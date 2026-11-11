@@ -179,6 +179,71 @@ class UpdateTest {
         assertNull(UpdateLogic.pick(emptyList(), v("1.0.0"), beta = true))
     }
 
+    // ------------------------------------------------------------------ channels
+
+    @Test fun oldFormatPrefsNeverCarryAChoice() {
+        // Every old install stored "betaUpdates" (false) on any settings save: it is not an explicit choice and is ignored.
+        val legacy: Map<String, Any?> = mapOf("betaUpdates" to false, "appAutoUpdate" to true)
+        assertNull(UpdateLogic.storedBetaChoice(legacy))
+        assertEquals(true, UpdateLogic.storedBetaChoice(mapOf(UpdateLogic.BETA_CHOICE_KEY to true)))
+        assertEquals(false, UpdateLogic.storedBetaChoice(mapOf(UpdateLogic.BETA_CHOICE_KEY to false)))
+        assertNull(UpdateLogic.storedBetaChoice(mapOf(UpdateLogic.BETA_CHOICE_KEY to "yes")))
+        // ... so a pre-release build upgraded from such prefs records beta on, a stable build records nothing and stays stable
+        assertEquals(true, UpdateLogic.initialBetaChoice(UpdateLogic.storedBetaChoice(legacy), v("1.1.0-beta.1")))
+        assertNull(UpdateLogic.initialBetaChoice(UpdateLogic.storedBetaChoice(legacy), v("1.0.0")))
+        assertFalse(UpdateLogic.effectiveBeta(UpdateLogic.storedBetaChoice(legacy)))
+    }
+
+    @Test fun aPrereleaseBuildRecordsBetaOnceAndAnExplicitChoiceIsNeverOverwritten() {
+        assertEquals(true, UpdateLogic.initialBetaChoice(null, v("1.1.0-rc.2")))
+        assertEquals(true, UpdateLogic.initialBetaChoice(null, v("1.1.0-alpha.1")))
+        assertNull(UpdateLogic.initialBetaChoice(false, v("1.1.0-beta.1")))   // the tester turned it off: respected
+        assertNull(UpdateLogic.initialBetaChoice(true, v("1.1.0-beta.1")))    // already recorded
+        assertNull(UpdateLogic.initialBetaChoice(null, null))
+    }
+
+    @Test fun betaChoiceSticksWhenTheStableReleaseIsInstalled() {
+        // beta build runs once: choice recorded (true). The user then installs 1.1.0: the stored choice is still true, no new write.
+        val stored = UpdateLogic.initialBetaChoice(null, v("1.1.0-rc.2"))
+        assertTrue(UpdateLogic.effectiveBeta(stored))
+        assertNull(UpdateLogic.initialBetaChoice(stored, v("1.1.0")))
+        assertTrue(UpdateLogic.effectiveBeta(stored))
+        // a stable-only user without a choice stays on stable
+        assertFalse(UpdateLogic.effectiveBeta(UpdateLogic.initialBetaChoice(null, v("1.0.0"))))
+    }
+
+    @Test fun onlyAToggleOfTheSwitchWritesTheChoice() {
+        assertNull(UpdateLogic.betaChoiceToStore(previous = false, new = false))   // another setting saved
+        assertNull(UpdateLogic.betaChoiceToStore(previous = true, new = true))
+        assertEquals(true, UpdateLogic.betaChoiceToStore(previous = false, new = true))
+        assertEquals(false, UpdateLogic.betaChoiceToStore(previous = true, new = false))
+    }
+
+    @Test fun theStableReleaseSheetTellsABetaUserTheyStayOnBeta() {
+        assertTrue(UpdateLogic.staysOnBetaNote(candidatePrerelease = false, beta = true))
+        assertFalse(UpdateLogic.staysOnBetaNote(candidatePrerelease = true, beta = true))
+        assertFalse(UpdateLogic.staysOnBetaNote(candidatePrerelease = false, beta = false))
+    }
+
+    @Test fun aBetaUserIsOfferedANewerStableAndNewerBetasButNotOlderOnes() {
+        val all = listOf(rel("1.1.0-rc.2", pre = true), rel("1.1.0"), rel("1.1.0-beta.3", pre = true), rel("1.0.0"))
+        assertEquals("1.1.0", UpdateLogic.pick(all, v("1.1.0-rc.2"), beta = true)!!.version.toString())
+        assertEquals("1.1.0", UpdateLogic.pick(all, v("1.1.0-beta.1"), beta = true)!!.version.toString())
+        assertEquals("1.1.0-rc.2", UpdateLogic.pick(listOf(rel("1.1.0-rc.2", pre = true), rel("1.1.0-beta.3", pre = true)), v("1.1.0-beta.1"), beta = true)!!.version.toString())
+        assertEquals(UpdateVerdict.NEWER, UpdateLogic.decide(v("1.1.0-rc.2"), v("1.1.0"), false, true))
+        assertEquals(UpdateVerdict.NEWER, UpdateLogic.decide(v("1.1.0-beta.1"), v("1.1.0-beta.2"), true, true))
+        assertEquals(UpdateVerdict.OLDER, UpdateLogic.decide(v("1.1.0-rc.1"), v("1.1.0-beta.9"), true, true))
+        assertNull(UpdateLogic.pick(listOf(rel("1.1.0-beta.1", pre = true)), v("1.1.0-rc.1"), beta = true))
+    }
+
+    @Test fun aStableUserWithBetaOffNeverSeesPrereleases() {
+        val all = listOf(rel("1.2.0-rc.1", pre = true), rel("1.1.0"), rel("1.2.0-beta.1", pre = true))
+        assertEquals("1.1.0", UpdateLogic.pick(all, v("1.0.0"), beta = false)!!.version.toString())
+        assertNull(UpdateLogic.pick(listOf(rel("1.2.0-rc.1", pre = true)), v("1.1.0"), beta = false))
+        // the tag alone marks a pre-release even if GitHub's flag was forgotten
+        assertNull(UpdateLogic.pick(listOf(rel("1.2.0-rc.1", pre = false)), v("1.1.0"), beta = false))
+    }
+
     // ------------------------------------------------------------------ the HTTP answers
 
     @Test fun interpretsTheGithubAnswers() {
