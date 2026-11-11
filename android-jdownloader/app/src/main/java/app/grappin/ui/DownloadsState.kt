@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -51,19 +52,29 @@ class DownloadsStateHolder(
     /** Today's date, re-read every [dayTickMs] so "Today" / "Yesterday" follow midnight. */
     private val day: Flow<LocalDate> = flow { while (true) { emit(today()); delay(dayTickMs) } }.distinctUntilChanged()
 
+    /** One snapshot of everything the user chose that shapes the lists; both halves of the view are computed from it. */
+    private data class Choices(val query: String, val status: StatusFilter, val type: FileCategory?, val sort: DoneSort)
+
+    private val choices: Flow<Choices> = combine(appliedQuery, raw.map { Triple(it.status, it.type, it.sort) }.distinctUntilChanged()) { q, (st, type, sort) ->
+        Choices(q, st, type, sort)
+    }
+
     private val inProgress = combine(
-        downloads.map { l -> l.filter { it.status != DownloadStatus.COMPLETED } }, packages, appliedQuery,
-        raw.map { it.status }.distinctUntilChanged(),
-    ) { rows, pk, q, st -> DownloadsLogic.inProgressView(rows, pk, q, st) }
+        downloads.map { l -> l.filter { it.status != DownloadStatus.COMPLETED } }, packages, choices,
+    ) { rows, pk, c -> c to DownloadsLogic.inProgressView(rows, pk, c.query, c.status) }
 
     // The completed rows are compared first, the (costly) index is only built for a list that really changed.
     private val doneIndex = downloads.map { l -> l.filter { it.status == DownloadStatus.COMPLETED } }.distinctUntilChanged().map { DoneIndex(it) }
 
-    private val done = combine(
-        doneIndex, packages, appliedQuery, raw.map { it.type to it.sort }.distinctUntilChanged(), day,
-    ) { idx, pk, q, (type, sort), d -> DownloadsLogic.doneView(idx, q, type, sort, d, zone(), pk) }
+    private val done = combine(doneIndex, packages, choices, day) { idx, pk, c, d ->
+        c to DownloadsLogic.doneView(idx, c.query, c.type, c.sort, d, zone(), pk)
+    }
 
-    val view: StateFlow<DownloadsView> = combine(inProgress, done, packages) { a, b, pk -> DownloadsView(a, b, pk.associateBy { it.name }) }
+    // The two halves are computed on their own and may catch up with a new choice at different moments: only a pair that was
+    // built from the same choices is emitted, so the screen never shows a frame mixing the new search with the old Done list.
+    val view: StateFlow<DownloadsView> = combine(inProgress, done, packages) { a, b, pk -> Triple(a, b, pk) }
+        .filter { (a, b, _) -> a.first == b.first }
+        .map { (a, b, pk) -> DownloadsView(a.second, b.second, pk.associateBy { it.name }) }
         .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), DownloadsView())
 
