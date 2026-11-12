@@ -49,6 +49,7 @@ android {
         applicationId = "app.grappin"
         minSdk = 26
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = appVersionCode
         versionName = appVersion.toString()
     }
@@ -99,12 +100,14 @@ android {
     // One APK per ABI (the native yt-dlp/python/ffmpeg bundles are large) + a universal APK.
     // By default only the arm64-v8a APK is built (almost every phone sold since ~2017).
     // Pass -PallAbis=true to also build armeabi-v7a, x86, x86_64 and the universal APK.
+    // Pass -PemulatorAbi=true to build only x86_64 (what the CI emulator runs; a quarter of the native payload, see TESTING.md).
     val allAbis = (project.findProperty("allAbis") as String?)?.toBoolean() == true
+    val emulatorAbi = (project.findProperty("emulatorAbi") as String?)?.toBoolean() == true
     splits {
         abi {
             isEnable = true
             reset()
-            if (allAbis) include("armeabi-v7a", "arm64-v8a", "x86", "x86_64") else include("arm64-v8a")
+            if (allAbis) include("armeabi-v7a", "arm64-v8a", "x86", "x86_64") else if (emulatorAbi) include("x86_64") else include("arm64-v8a")
             isUniversalApk = allAbis
         }
     }
@@ -216,4 +219,14 @@ dependencies {
     testImplementation("org.apache.sshd:sshd-sftp:2.13.1")
     testImplementation("org.slf4j:slf4j-nop:2.0.13")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+
+    // On-device smoke tests (src/androidTest, run by `connectedDebugAndroidTest`; never shipped). Compose UI test comes from the BOM above.
+    androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test:core-ktx:1.6.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit-ktx:1.2.1")
+    // Local server for the download end-to-end tests (same version as OkHttp)
+    androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

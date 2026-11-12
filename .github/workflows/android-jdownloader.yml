@@ -91,3 +91,100 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  # On-device smoke tests (android-jdownloader/app/src/androidTest) on an x86_64 emulator, in parallel with `build`.
+  # Nothing here is uploaded on success; on failure the test reports and the last logcat lines are kept (see TESTING.md).
+  device-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: android-jdownloader
+    env:
+      # Keep in step with the `api-level` / `target` / `arch` inputs below: they form the AVD cache key.
+      EMULATOR_API: "34"
+    steps:
+      - uses: actions/checkout@v4
+
+      # Hardware acceleration for the emulator on GitHub's Linux runners (KVM is present but not world-accessible by default),
+      # as documented by reactivecircus/android-emulator-runner.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Make wrapper executable
+        run: chmod +x ./gradlew
+
+      # Same retry as the build job: the Gradle distribution host sometimes answers 5xx.
+      - name: Download Gradle (with retries)
+        run: |
+          for i in 1 2 3 4 5; do
+            ./gradlew --version --no-daemon && exit 0
+            echo "Gradle download failed (attempt $i), retrying in $((i * 20)) s"
+            sleep $((i * 20))
+          done
+          exit 1
+
+      # AVD cache: the first run (or a run after the key changes) creates the AVD and boots it once to save a quick-boot snapshot.
+      - name: AVD cache
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-${{ runner.os }}-api${{ env.EMULATOR_API }}-google_apis-x86_64-v1
+
+      - name: Create AVD and generate snapshot for caching
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disk-size: 6000M
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Generated AVD snapshot for caching."
+
+      # Only x86_64 is built (-PemulatorAbi=true, see app/build.gradle.kts): the emulator cannot run the arm64-only default
+      # APK, and building the three other ABIs (-PallAbis=true) would multiply the native yt-dlp / python / ffmpeg payload for nothing.
+      # On failure the logcat tail is saved next to the reports (the emulator is gone once this step ends).
+      - name: Instrumented tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disk-size: 6000M
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          working-directory: android-jdownloader
+          script: ./gradlew :app:connectedDebugAndroidTest -PemulatorAbi=true --no-daemon || { mkdir -p app/build/device-logs; adb logcat -d -t 5000 > app/build/device-logs/logcat-tail.txt; exit 1; }
+
+      # Failure only (nothing is kept on success). Non-blocking, like the APK upload of the build job.
+      - name: Upload device test reports (failure only)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: device-test-reports
+          path: |
+            android-jdownloader/app/build/reports/androidTests/
+            android-jdownloader/app/build/outputs/androidTest-results/
+            android-jdownloader/app/build/device-logs/
+          if-no-files-found: ignore
+          retention-days: 7
