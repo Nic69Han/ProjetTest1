@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -51,8 +52,17 @@ class GrappinTileService : TileService() {
     override fun onClick() {
         super.onClick()
         scope.launch {
-            val action = ComfortActions.toggleAll(this@GrappinTileService)
-            if (action == TileAction.OPEN_APP) openApp()
+            val toggle = ComfortActions.toggleAll(this@GrappinTileService)
+            when (toggle.action) {
+                TileAction.OPEN_APP -> openApp()
+                TileAction.RESUME_ALL -> {
+                    // Resuming starts the download service. When Android refuses to start it from here the engine raises
+                    // foregroundStartBlocked: bring the app to the front instead, from where it can resume (never a silent failure).
+                    delay(RESUME_CHECK_MS)
+                    if ((application as GrappinApp).container.engine.foregroundStartBlocked.value) openApp()
+                }
+                TileAction.PAUSE_ALL -> Unit
+            }
         }
     }
 
@@ -72,7 +82,7 @@ class GrappinTileService : TileService() {
         tile.state = if (TileLogic.lit(kind)) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = getString(R.string.app_name)
         tile.icon = Icon.createWithResource(this, R.drawable.ic_stat_download)
-        if (Build.VERSION.SDK_INT >= 29) tile.subtitle = subtitle(kind, s)
+        tile.subtitle = subtitle(kind, s)
         tile.updateTile()
     }
 
@@ -82,6 +92,8 @@ class GrappinTileService : TileService() {
         TileKind.WAITING -> getString(R.string.cf_tile_waiting)
         TileKind.IDLE -> getString(R.string.cf_tile_idle)
     }
+
+    private companion object { const val RESUME_CHECK_MS = 800L }
 
     override fun onDestroy() {
         scope.cancel()

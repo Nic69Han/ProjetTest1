@@ -32,6 +32,9 @@ object ComfortIntents {
     const val EXTRA_OPEN_DONE = "app.grappin.comfort.OPEN_DONE"
     /** Long: id of the finished download to play in the built-in player. */
     const val EXTRA_PLAY = "app.grappin.comfort.PLAY"
+    /** Long: id of the finished download to open with the system viewer / to share. */
+    const val EXTRA_OPEN_FILE = "app.grappin.comfort.OPEN_FILE"
+    const val EXTRA_SHARE_FILE = "app.grappin.comfort.SHARE_FILE"
     /** Boolean: show the Downloads tab (the failures are listed there). */
     const val EXTRA_SHOW_DOWNLOADS = "app.grappin.comfort.SHOW_DOWNLOADS"
 }

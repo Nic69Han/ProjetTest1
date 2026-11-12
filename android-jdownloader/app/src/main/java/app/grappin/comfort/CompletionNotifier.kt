@@ -5,25 +5,22 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.FileProvider
+import kotlinx.coroutines.delay
 import app.grappin.MainActivity
 import app.grappin.R
 import app.grappin.data.DownloadEntity
 import app.grappin.engine.DownloadNotices
 import app.grappin.player.QueueBuilder
 import app.grappin.ui.DownloadsLogic
-import app.grappin.util.FileNames
-import java.io.File
 
 /**
  * Posts the "file completed" notifications (one per file, grouped under an "N files completed" summary) and the single
  * "N failures" one. Every decision is made by the pure [CompletionGrouping] / [NotifyPolicy]; this class only talks to Android.
  * Nothing here can throw at the caller: a refused POST_NOTIFICATIONS (Android 13+) simply means nothing is shown.
  */
-class CompletionNotifier(private val context: Context, private val mimeOf: (String) -> String) {
+class CompletionNotifier(private val context: Context) {
     private val nm get() = context.getSystemService(NotificationManager::class.java)
     @Volatile private var lastAlertAt: Long? = null
 
@@ -50,23 +47,40 @@ class CompletionNotifier(private val context: Context, private val mimeOf: (Stri
     // Intent.filterEquals ignores extras: each (download, purpose) needs its own request code or they would overwrite each other.
     private fun code(id: Long, purpose: Int) = ((id.toInt() and 0x0FFFFFFF) shl 3) or purpose
 
-    private fun uriOf(location: String): Uri =
-        if (location.startsWith("content://")) Uri.parse(location) else FileProvider.getUriForFile(context, context.packageName + ".fileprovider", File(location))
+    /** Ids of the completed-file notifications believed to be on the shade (touched only from the coordinator's single thread). */
+    private val shown = HashSet<Long>()
 
-    fun notifyCompleted(d: DownloadEntity) = runCatching {
-        if (!allowed()) return@runCatching
-        val location = d.savedUri ?: return@runCatching
-        ensureChannel()
+    /**
+     * Posts one burst: every child, then ONE summary with the total. Paced ([CompletionBatching.PACE_MS]) so that ten files stay under
+     * the system's limit of about five notifications per second. The shade is read once per burst (not per file).
+     */
+    suspend fun postBatch(rows: List<DownloadEntity>) {
+        if (rows.isEmpty() || !allowed()) return
+        runCatching { ensureChannel() }
+        runCatching {
+            val live = nm.activeNotifications.filter { it.notification.group == GROUP_DONE && it.id != SUMMARY_ID }.map { it.id }.toSet()
+            shown.retainAll { childId(it) in live }
+        }
         val now = System.currentTimeMillis()
-        val others = runCatching { nm.activeNotifications.count { it.notification.group == GROUP_DONE && it.id != SUMMARY_ID && it.id != childId(d.id) } }.getOrDefault(0)
-        val plan = CompletionGrouping.plan(others + 1, lastAlertAt?.let { now - it })
-        if (plan.alert) lastAlertAt = now
+        val plan = CompletionBatching.plan(shown, rows.map { it.id }, lastAlertAt?.let { now - it })
+        if (plan.children.any { it.alert }) lastAlertAt = now
+        val byId = rows.associateBy { it.id }
+        var first = true
+        for (child in plan.children) {
+            if (!first) delay(CompletionBatching.PACE_MS)
+            first = false
+            val d = byId[child.id] ?: continue
+            runCatching { nm.notify(childId(d.id), child(d, child.alert)) }
+            shown += d.id
+        }
+        plan.summaryCount?.let { count ->
+            delay(CompletionBatching.PACE_MS)
+            runCatching { postSummary(count) }
+        }
+    }
 
+    private fun child(d: DownloadEntity, alert: Boolean): android.app.Notification {
         val name = d.fileName.ifBlank { d.url }
-        val playable = QueueBuilder.toItem(d) != null
-        val mime = mimeOf(FileNames.sanitize(d.fileName))
-        val uri = uriOf(location)
-
         val b = NotificationCompat.Builder(context, CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_stat_download)
             .setContentTitle(name)
@@ -74,22 +88,15 @@ class CompletionNotifier(private val context: Context, private val mimeOf: (Stri
             .setContentIntent(appIntent(code(d.id, 0)) { putExtra(ComfortIntents.EXTRA_OPEN_DONE, d.id) })
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setWhen(d.completedAt ?: now).setShowWhen(true)
+            .setWhen(d.completedAt ?: System.currentTimeMillis()).setShowWhen(true)
             .setGroup(GROUP_DONE)
             // Only the first file of a burst makes a sound: the others are muted children of the group.
-            .setGroupAlertBehavior(if (plan.alert) NotificationCompat.GROUP_ALERT_ALL else NotificationCompat.GROUP_ALERT_SUMMARY)
-        if (playable) {
-            b.addAction(0, context.getString(R.string.cf_notif_play), appIntent(code(d.id, 1)) { putExtra(ComfortIntents.EXTRA_PLAY, d.id) })
-        } else {
-            val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            b.addAction(0, context.getString(R.string.cf_notif_open), PendingIntent.getActivity(context, code(d.id, 2), view, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-        }
-        val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        val chooser = Intent.createChooser(send, name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        b.addAction(0, context.getString(R.string.cf_notif_share), PendingIntent.getActivity(context, code(d.id, 3), chooser, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-
-        nm.notify(childId(d.id), b.build())
-        if (plan.summary) postSummary(plan.count) else nm.cancel(SUMMARY_ID)
+            .setGroupAlertBehavior(if (alert) NotificationCompat.GROUP_ALERT_ALL else NotificationCompat.GROUP_ALERT_SUMMARY)
+        // The actions go through MainActivity, which checks that the file is still there (and says so) before opening / sharing / playing it.
+        if (QueueBuilder.toItem(d) != null) b.addAction(0, context.getString(R.string.cf_notif_play), appIntent(code(d.id, 1)) { putExtra(ComfortIntents.EXTRA_PLAY, d.id) })
+        else b.addAction(0, context.getString(R.string.cf_notif_open), appIntent(code(d.id, 2)) { putExtra(ComfortIntents.EXTRA_OPEN_FILE, d.id) })
+        b.addAction(0, context.getString(R.string.cf_notif_share), appIntent(code(d.id, 3)) { putExtra(ComfortIntents.EXTRA_SHARE_FILE, d.id) })
+        return b.build()
     }
 
     private fun postSummary(count: Int) {
@@ -132,6 +139,7 @@ class CompletionNotifier(private val context: Context, private val mimeOf: (Stri
         runCatching {
             nm.activeNotifications.filter { it.notification.group == GROUP_DONE }.forEach { nm.cancel(it.id) }
             nm.cancel(FAILED_ID)
+            shown.clear()
         }
     }
 

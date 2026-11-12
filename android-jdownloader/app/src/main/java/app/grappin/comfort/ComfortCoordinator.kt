@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class, kotlinx.coroutines.FlowPreview::class)
+
 package app.grappin.comfort
 
 import android.app.Application
@@ -5,80 +7,76 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import app.grappin.AppContainer
 import app.grappin.comfort.widget.GrappinWidget
+import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadStatus
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 
 /**
  * Starts the process-lifetime observers of the comfort features (started once from GrappinApp.onCreate):
- *  - completion / failure notifications, from the status changes of the downloads table;
- *  - the home screen widget, redrawn through [WidgetThrottle].
- * The quick settings tile observes the downloads itself while it is visible.
+ *  - completion / failure notifications, from the status changes of the downloads table ([NotifyProcessor]);
+ *  - the home screen widget, published through [WidgetPublisher].
+ * Everything that keeps state runs on ONE thread ([serial]). The quick settings tile observes the downloads itself while visible.
  */
 object ComfortCoordinator {
     @Volatile private var started = false
+    @Volatile private var publisher: WidgetPublisher? = null
 
     fun start(app: Application, container: AppContainer, scope: CoroutineScope) {
         if (started) return
         started = true
+        val serial = CoroutineScope(scope.coroutineContext + SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
         val dao = container.db.downloadDao()
         val prefs = ComfortPrefs.get(app)
-        val notifier = CompletionNotifier(app) { container.fileStore.guessMime(it) }
+        val notifier = CompletionNotifier(app)
 
         // ---- notifications
-        scope.launch {
+        val processor = NotifyProcessor(object : NotifyPorts {
+            override fun shouldNotify() = NotifyPolicy.shouldNotify(prefs.notifyEach.value, notifier.allowed(), ComfortState.viewingDownloads.value)
+            override suspend fun rows(ids: List<Long>): List<DownloadEntity> = ids.mapNotNull { dao.get(it) }
+            override suspend fun postBatch(rows: List<DownloadEntity>) = notifier.postBatch(rows)
+            override fun updateFailed(count: Int) = notifier.updateFailed(count)
+            override fun clearAll() = notifier.clearAll()
+        })
+        serial.launch { processor.run() }
+        serial.launch {
             var previous: Map<Long, DownloadStatus>? = null
-            val reportedFailures = HashSet<Long>()
-            dao.observeAll().collect { rows ->
-                val t = StatusDiff.diff(previous, rows)
-                previous = StatusDiff.statuses(rows)
-                if (t.completed.isEmpty() && t.failed.isEmpty()) return@collect
-                // In-app feedback is enough while the Downloads list is in front of the user: no notification then.
-                val on = NotifyPolicy.shouldNotify(prefs.notifyEach.value, notifier.allowed(), ComfortState.viewingDownloads.value)
-                if (!on) return@collect
-                val byId = rows.associateBy { it.id }
-                t.completed.mapNotNull { byId[it] }.forEach { notifier.notifyCompleted(it) }
-                if (t.failed.isNotEmpty()) {
-                    reportedFailures += t.failed
-                    notifier.updateFailed(NotifyPolicy.failedToAnnounce(reportedFailures, rows))
-                }
+            // Only (id, status): the full rows change at every progress tick, the statuses only when something starts or ends.
+            dao.observeIdStatuses().map { l -> l.associate { it.id to it.status } }.distinctUntilChanged().collect { now ->
+                val t = StatusDiff.diff(previous, now)
+                previous = now
+                processor.events.trySend(NotifyEvent.Statuses(now))
+                t.completed.forEach { processor.events.trySend(NotifyEvent.Completed(it)) }
+                t.failed.forEach { processor.events.trySend(NotifyEvent.Failed(it)) }
             }
         }
         // Looking at the list makes the notifications (and the failures already reported) obsolete.
-        scope.launch {
-            ComfortState.viewingDownloads.filter { it }.collect { notifier.clearAll() }
-        }
+        serial.launch { ComfortState.viewingDownloads.filter { it }.collect { processor.events.trySend(NotifyEvent.Viewed) } }
 
         // ---- widget
-        scope.launch { observeWidget(app, container) }
-    }
-
-    @OptIn(FlowPreview::class)
-    private suspend fun observeWidget(app: Application, container: AppContainer) {
-        val dao = container.db.downloadDao()
-        var last: WidgetModel? = null
-        var lastAt = 0L
-        var pending: Job? = null
-        kotlinx.coroutines.coroutineScope {
+        val pub = WidgetPublisher(serial, WidgetFeed.displayed, System::currentTimeMillis) {
+            // No widget on the home screen: nothing to draw (a new one is drawn by its own first update).
+            val has = runCatching { GlanceAppWidgetManager(app).getGlanceIds(GrappinWidget::class.java).isNotEmpty() }.getOrDefault(false)
+            if (has) runCatching { GrappinWidget().updateAll(app) }
+        }
+        publisher = pub
+        serial.launch {
             combine(dao.observeAll(), container.engine.speeds, container.engine.waitingForNetwork) { rows, speeds, waiting ->
                 WidgetLogic.model(ComfortStats.snapshot(rows, speeds.values.sum(), waiting))
-            }.sample(500).collect { model ->
-                val wait = WidgetThrottle.delayMs(last, lastAt, System.currentTimeMillis(), model) ?: run { pending?.cancel(); return@collect }
-                pending?.cancel()
-                pending = launch {
-                    if (wait > 0) delay(wait)
-                    last = model; lastAt = System.currentTimeMillis()
-                    // No widget on the home screen: nothing to draw (a new one is drawn by its own first update).
-                    val has = runCatching { GlanceAppWidgetManager(app).getGlanceIds(GrappinWidget::class.java).isNotEmpty() }.getOrDefault(false)
-                    if (has) runCatching { GrappinWidget().updateAll(app) }
-                }
-            }
+            }.sample(500).collect { pub.offer(it) }
         }
+    }
+
+    /** The Pause / Resume button was tapped: show its result at once (the real state replaces it a moment later). */
+    fun showToggleResult(toggle: ComfortActions.Toggle) {
+        val model = WidgetLogic.model(WidgetToggle.expectedAfter(toggle.before, toggle.action))
+        publisher?.forceNow(model) ?: run { WidgetFeed.displayed.value = model }
     }
 }

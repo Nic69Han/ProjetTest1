@@ -46,22 +46,22 @@ data class Transitions(val completed: List<Long> = emptyList(), val failed: List
 
 object StatusDiff {
     /**
-     * Rows that just turned COMPLETED or FAILED. [previous] is null for the very first read (the rows that were already finished
-     * when the app started must not notify) and rows that were not there before are ignored too (an import, a duplicate...).
+     * Ids that just turned COMPLETED or FAILED between two reads of (id, status). [previous] is null for the very first read (the rows
+     * that were already finished when the app started must not notify) and ids that were not there before are ignored too (an import,
+     * a duplicate...). Whether a completed row has a file to open is checked by the caller, on the full row of the ids returned here.
      */
-    fun diff(previous: Map<Long, DownloadStatus>?, rows: List<DownloadEntity>): Transitions {
+    fun diff(previous: Map<Long, DownloadStatus>?, current: Map<Long, DownloadStatus>): Transitions {
         if (previous == null) return Transitions()
         val done = ArrayList<Long>(); val failed = ArrayList<Long>()
-        for (d in rows) {
-            val before = previous[d.id] ?: continue
-            if (before == d.status) continue
-            if (d.status == DownloadStatus.COMPLETED && d.savedUri != null) done += d.id
-            else if (d.status == DownloadStatus.FAILED) failed += d.id
+        for ((id, status) in current) {
+            val before = previous[id] ?: continue
+            if (before == status) continue
+            if (status == DownloadStatus.COMPLETED) done += id
+            else if (status == DownloadStatus.FAILED) failed += id
         }
+        done.sort(); failed.sort()
         return Transitions(done, failed)
     }
-
-    fun statuses(rows: List<DownloadEntity>): Map<Long, DownloadStatus> = rows.associate { it.id to it.status }
 }
 
 /** How a finished file is announced: alone, or with a summary when several are on the shade; sound only once per burst. */
@@ -86,6 +86,43 @@ object CompletionGrouping {
         listOfNotNull(if (sizeBytes > 0) Format.size(sizeBytes) else null, packageName.takeIf { it.isNotBlank() }).joinToString(" · ")
 }
 
+/** Posting a burst of finished files: all the children, then ONE summary with the total, paced under the system's rate limit. */
+object CompletionBatching {
+    /** A burst is cut after this much quiet, or after [MAX_WAIT_MS] whatever happens. */
+    const val QUIET_MS = 400L
+    const val MAX_WAIT_MS = 1_500L
+    /** Gap between two notify() calls: Android drops what an app posts above about five per second. */
+    const val PACE_MS = 250L
+
+    data class Child(val id: Long, val alert: Boolean)
+    data class Plan(val children: List<Child>, /** Total in the group for the single summary; null = no summary (fewer than two). */ val summaryCount: Int?)
+
+    /** [onShade] = ids of the completed-file notifications already shown; [batch] = the new ones (first = oldest). */
+    fun plan(onShade: Set<Long>, batch: List<Long>, sinceLastAlertMs: Long?): Plan {
+        val alert = sinceLastAlertMs == null || sinceLastAlertMs >= CompletionGrouping.QUIET_WINDOW_MS
+        val children = batch.distinct().mapIndexed { i, id -> Child(id, alert && i == 0) }
+        val total = (onShade + batch).size
+        return Plan(children, total.takeIf { it >= 2 })
+    }
+
+    /** Number of notify() calls a plan needs (children + summary). */
+    fun calls(p: Plan): Int = p.children.size + if (p.summaryCount != null) 1 else 0
+}
+
+/** Collects what arrives on [source] in bursts: waits for a first item, then until [quietMs] passes without news or [maxWaitMs] elapses. */
+suspend fun <T> collectBurst(source: kotlinx.coroutines.channels.ReceiveChannel<T>, quietMs: Long, maxWaitMs: Long, now: () -> Long): List<T> {
+    val out = ArrayList<T>()
+    out += source.receive()
+    val start = now()
+    while (true) {
+        val left = minOf(quietMs, maxWaitMs - (now() - start))
+        if (left <= 0) break
+        val more = kotlinx.coroutines.withTimeoutOrNull(left) { source.receive() } ?: break
+        out += more
+    }
+    return out
+}
+
 object NotifyPolicy {
     /**
      * [viewingDownloads]: the app is on screen showing the Downloads tab (no other page above it): the list already tells the user,
@@ -101,7 +138,7 @@ object NotifyPolicy {
      * Number of failures to announce ("N échecs"): the rows reported since the user last looked at the Downloads tab that are still
      * failed (a retried one no longer counts). Zero removes the notification.
      */
-    fun failedToAnnounce(reported: Set<Long>, rows: List<DownloadEntity>): Int = rows.count { it.status == DownloadStatus.FAILED && it.id in reported }
+    fun failedToAnnounce(reported: Set<Long>, statuses: Map<Long, DownloadStatus>): Int = reported.count { statuses[it] == DownloadStatus.FAILED }
 }
 
 // ------------------------------------------------------------------ quick settings tile
@@ -155,6 +192,15 @@ object WidgetLogic {
             TileKind.PAUSED -> WidgetModel(kind, s.paused, "", null, WidgetButton.RESUME)
             TileKind.IDLE -> WidgetModel(kind, 0, "", null, WidgetButton.NONE)
         }
+    }
+}
+
+object WidgetToggle {
+    /** The picture right after a tap on Pause / Resume (the real state follows within a second or two): the button flips at once. */
+    fun expectedAfter(s: ComfortSnapshot, action: TileAction): ComfortSnapshot = when (action) {
+        TileAction.PAUSE_ALL -> s.copy(active = 0, queued = 0, paused = s.paused + s.active + s.queued, speed = 0, waitingForNetwork = false)
+        TileAction.RESUME_ALL -> s.copy(queued = s.queued + s.paused, paused = 0)
+        TileAction.OPEN_APP -> s
     }
 }
 
@@ -221,6 +267,9 @@ class OnboardingState(private val readSeen: () -> Int, private val writeSeen: (I
     }
 
     fun reopen() { _visible.value = true }
+
+    /** Hides the introduction without recording it as seen (a shared link arrived on first launch: it comes back next time). */
+    fun postpone() { _visible.value = false }
 }
 
 // ------------------------------------------------------------------ sharing the app

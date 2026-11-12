@@ -32,33 +32,33 @@ class ComfortLogicTest {
 
     // ---------------------------------------------------------------- completion notifications
 
+    private fun st(vararg p: Pair<Long, DownloadStatus>) = mapOf(*p)
+
     @Test fun theFirstReadNeverNotifies() {
-        val rows = listOf(row(1, DownloadStatus.COMPLETED, "content://x/1"), row(2, DownloadStatus.FAILED))
-        assertEquals(emptyList<Long>(), StatusDiff.diff(null, rows).completed)
-        assertEquals(emptyList<Long>(), StatusDiff.diff(null, rows).failed)
+        val now = st(1L to DownloadStatus.COMPLETED, 2L to DownloadStatus.FAILED)
+        assertEquals(emptyList<Long>(), StatusDiff.diff(null, now).completed)
+        assertEquals(emptyList<Long>(), StatusDiff.diff(null, now).failed)
     }
 
     @Test fun aRowThatTurnsCompletedOrFailedIsReportedOnce() {
-        val before = StatusDiff.statuses(listOf(row(1, DownloadStatus.DOWNLOADING), row(2, DownloadStatus.DOWNLOADING), row(3, DownloadStatus.COMPLETED, "u")))
-        val after = listOf(row(1, DownloadStatus.COMPLETED, "content://x/1"), row(2, DownloadStatus.FAILED), row(3, DownloadStatus.COMPLETED, "u"))
+        val before = st(1L to DownloadStatus.DOWNLOADING, 2L to DownloadStatus.DOWNLOADING, 3L to DownloadStatus.COMPLETED)
+        val after = st(1L to DownloadStatus.COMPLETED, 2L to DownloadStatus.FAILED, 3L to DownloadStatus.COMPLETED)
         val t = StatusDiff.diff(before, after)
         assertEquals(listOf(1L), t.completed)
         assertEquals(listOf(2L), t.failed)
-        // The same rows read again: nothing new.
-        val again = StatusDiff.diff(StatusDiff.statuses(after), after)
+        val again = StatusDiff.diff(after, after)
         assertTrue(again.completed.isEmpty() && again.failed.isEmpty())
     }
 
-    @Test fun rowsWithoutAFileOrNewToTheTableAreIgnored() {
-        val before = StatusDiff.statuses(listOf(row(1, DownloadStatus.DOWNLOADING)))
-        // 1 completed without a saved location (a skipped duplicate): nothing to open; 9 is new (an import): not "just finished".
-        val after = listOf(row(1, DownloadStatus.COMPLETED, null), row(9, DownloadStatus.COMPLETED, "u"))
+    @Test fun rowsNewToTheTableArePingedNeverAsFinished() {
+        val before = st(1L to DownloadStatus.DOWNLOADING)
+        val after = st(1L to DownloadStatus.DOWNLOADING, 9L to DownloadStatus.COMPLETED) // 9 is an import
         assertTrue(StatusDiff.diff(before, after).completed.isEmpty())
     }
 
     @Test fun pausingOrQueueingIsNotAnEvent() {
-        val before = StatusDiff.statuses(listOf(row(1, DownloadStatus.DOWNLOADING), row(2, DownloadStatus.QUEUED)))
-        val after = listOf(row(1, DownloadStatus.PAUSED), row(2, DownloadStatus.CANCELED))
+        val before = st(1L to DownloadStatus.DOWNLOADING, 2L to DownloadStatus.QUEUED)
+        val after = st(1L to DownloadStatus.PAUSED, 2L to DownloadStatus.CANCELED)
         val t = StatusDiff.diff(before, after)
         assertTrue(t.completed.isEmpty() && t.failed.isEmpty())
     }
@@ -94,9 +94,10 @@ class ComfortLogicTest {
     }
 
     @Test fun failuresAreCountedFromTheReportedOnesThatAreStillFailed() {
-        val rows = listOf(row(1, DownloadStatus.FAILED), row(2, DownloadStatus.FAILED), row(3, DownloadStatus.QUEUED), row(4, DownloadStatus.FAILED))
-        assertEquals(2, NotifyPolicy.failedToAnnounce(setOf(1L, 3L, 4L), rows)) // 3 was retried
-        assertEquals(0, NotifyPolicy.failedToAnnounce(emptySet(), rows))
+        val statuses = st(1L to DownloadStatus.FAILED, 2L to DownloadStatus.FAILED, 3L to DownloadStatus.QUEUED, 4L to DownloadStatus.FAILED)
+        assertEquals(2, NotifyPolicy.failedToAnnounce(setOf(1L, 3L, 4L), statuses)) // 3 was retried
+        assertEquals(0, NotifyPolicy.failedToAnnounce(emptySet(), statuses))
+        assertEquals(0, NotifyPolicy.failedToAnnounce(setOf(7L), statuses)) // 7 was deleted
     }
 
     // ---------------------------------------------------------------- tile

@@ -3,6 +3,8 @@ package app.grappin.comfort.widget
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,6 +29,8 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -34,6 +38,8 @@ import androidx.glance.unit.ColorProvider
 import app.grappin.MainActivity
 import app.grappin.R
 import app.grappin.comfort.ComfortActions
+import app.grappin.comfort.ComfortCoordinator
+import app.grappin.comfort.WidgetFeed
 import app.grappin.comfort.TileKind
 import app.grappin.comfort.WidgetButton
 import app.grappin.comfort.WidgetLogic
@@ -48,8 +54,13 @@ import app.grappin.i18n.AppLocale
  */
 class GrappinWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val model = WidgetLogic.model(ComfortActions.snapshot(context))
-        provideContent { WidgetContent(model) }
+        // Cold process: the feed is still empty, so the first picture is read from the database. After that the composition follows the
+        // feed (published, throttled, by the ComfortCoordinator), so a Glance session that is still running redraws by itself.
+        val seed = WidgetLogic.model(ComfortActions.snapshot(context))
+        provideContent {
+            val model by WidgetFeed.displayed.collectAsState()
+            WidgetContent(model ?: seed)
+        }
     }
 }
 
@@ -60,9 +71,9 @@ class GrappinWidgetReceiver : GlanceAppWidgetReceiver() {
 /** The Pause / Resume button: same decision as the quick settings tile. */
 class ToggleAllAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        ComfortActions.toggleAll(context)
-        // The new state reaches the widget through the coordinator (throttled); this one draws the click's result right away.
-        GrappinWidget().update(context, glanceId)
+        val toggle = ComfortActions.toggleAll(context)
+        // The button flips right away (the feed is read by the composition); the real state replaces it a moment later.
+        ComfortCoordinator.showToggleResult(toggle)
     }
 }
 
@@ -101,7 +112,9 @@ private fun WidgetContent(m: WidgetModel) {
             Button(
                 text = res.getString(if (m.button == WidgetButton.PAUSE) R.string.cf_widget_pause else R.string.cf_widget_resume),
                 onClick = actionRunCallback<ToggleAllAction>(),
-                modifier = GlanceModifier.fillMaxWidth(),
+                modifier = GlanceModifier.fillMaxWidth().semantics {
+                    contentDescription = res.getString(if (m.button == WidgetButton.PAUSE) R.string.cf_widget_pause_cd else R.string.cf_widget_resume_cd)
+                },
                 colors = ButtonDefaults.buttonColors(backgroundColor = ColorProvider(Amber), contentColor = ColorProvider(OnAmber)),
             )
         }

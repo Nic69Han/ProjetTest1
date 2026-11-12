@@ -43,7 +43,7 @@
     <string name="cf_ob2_denied">Notificações desativadas. Você pode ativá-las nas configurações do Android.</string>
     <string name="cf_ob2_notneeded">As notificações já estão ativadas nesta versão do Android.</string>
     <string name="cf_ob3_title">Seus arquivos ficam organizados</string>
-    <string name="cf_ob3_body">Cada arquivo é salvo na pasta Downloads, em uma subpasta Grappin, e fica visível em qualquer gerenciador de arquivos.</string>
+    <string name="cf_ob3_body">Por padrão, cada arquivo é salvo na pasta Downloads, em uma subpasta Grappin, e fica visível em qualquer gerenciador de arquivos.</string>
     <string name="cf_ob3_path">Downloads/Grappin</string>
     <string name="cf_ob3_media">Alguns sites precisam do mecanismo de mídia, incluído no Grappin: não há nada para instalar.</string>
     <string name="cf_share_title">Compartilhar o Grappin</string>
@@ -63,6 +63,12 @@
     <string name="cf_share_apk_failed">Não foi possível preparar o arquivo do aplicativo.</string>
     <string name="cf_about_replay">Rever a apresentação</string>
     <string name="cf_about_replay_sub">As três páginas de boas-vindas</string>
+    <string name="cf_file_missing">Arquivo não encontrado</string>
+    <string name="cf_kw_notify">notificação notificar aviso concluído terminado arquivo som</string>
+    <string name="cf_kw_tile">bloco configurações rápidas painel pausa retomar atalho</string>
+    <string name="cf_kw_widget">widget tela inicial velocidade pausa atalho</string>
+    <string name="cf_kw_share">compartilhar aplicativo amigo enviar link qr code apk convidar</string>
+    <string name="cf_kw_replay">apresentação introdução boas-vindas tutorial</string>
     <plurals name="cf_notif_done_summary">
         <item quantity="one">%d arquivo concluído</item>
         <item quantity="many">%d arquivos concluídos</item>

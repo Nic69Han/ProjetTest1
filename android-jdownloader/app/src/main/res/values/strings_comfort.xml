@@ -43,7 +43,7 @@
     <string name="cf_ob2_denied">Notifications are off. You can turn them on in Android settings.</string>
     <string name="cf_ob2_notneeded">Notifications are already on for this version of Android.</string>
     <string name="cf_ob3_title">Your files are filed for you</string>
-    <string name="cf_ob3_body">Every file is saved in your Downloads folder, in a Grappin sub-folder, and stays visible from any file manager.</string>
+    <string name="cf_ob3_body">By default, every file is saved in your Downloads folder, in a Grappin sub-folder, and stays visible from any file manager.</string>
     <string name="cf_ob3_path">Downloads/Grappin</string>
     <string name="cf_ob3_media">Some sites need the media engine, which is included in Grappin: there is nothing to install.</string>
     <string name="cf_share_title">Share Grappin</string>
@@ -63,6 +63,12 @@
     <string name="cf_share_apk_failed">The app file could not be prepared for sharing.</string>
     <string name="cf_about_replay">Replay the introduction</string>
     <string name="cf_about_replay_sub">The three welcome pages</string>
+    <string name="cf_file_missing">File not found</string>
+    <string name="cf_kw_notify">notification notify alert done finished complete file sound</string>
+    <string name="cf_kw_tile">tile quick settings panel pause resume shortcut</string>
+    <string name="cf_kw_widget">widget home screen speed pause shortcut</string>
+    <string name="cf_kw_share">share app friend send link qr code apk invite</string>
+    <string name="cf_kw_replay">introduction onboarding welcome tour tutorial presentation intro</string>
     <plurals name="cf_notif_done_summary">
         <item quantity="one">%d file completed</item>
         <item quantity="other">%d files completed</item>

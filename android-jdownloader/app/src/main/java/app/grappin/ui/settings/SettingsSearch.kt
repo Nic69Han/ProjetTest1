@@ -128,5 +128,12 @@ object SettingsSearch {
         SettingEntry(SettingId.UPDATE_BETA, SettingsPage.ABOUT, R.string.upd_beta, keywordsRes = R.string.kw_about_betaupdates),
         SettingEntry(SettingId.ABOUT_LICENSES, SettingsPage.ABOUT, R.string.settings_licenses, keywordsRes = R.string.kw_about_licenses),
         SettingEntry(SettingId.ABOUT_RAR, SettingsPage.ABOUT, R.string.st_rar_licence_title, keywordsRes = R.string.kw_about_rar),
+
+        // Comfort features (ids in app.grappin.comfort.ComfortIds, strings in strings_comfort.xml).
+        SettingEntry(app.grappin.comfort.ComfortIds.NOTIFY_EACH, SettingsPage.DOWNLOADS, R.string.cf_set_notify, keywordsRes = R.string.cf_kw_notify),
+        SettingEntry(app.grappin.comfort.ComfortIds.ADD_TILE, SettingsPage.DOWNLOADS, R.string.cf_set_tile, keywordsRes = R.string.cf_kw_tile),
+        SettingEntry(app.grappin.comfort.ComfortIds.ADD_WIDGET, SettingsPage.DOWNLOADS, R.string.cf_set_widget, keywordsRes = R.string.cf_kw_widget),
+        SettingEntry(app.grappin.comfort.ComfortIds.SHARE, SettingsPage.ABOUT, R.string.cf_share_title, keywordsRes = R.string.cf_kw_share),
+        SettingEntry(app.grappin.comfort.ComfortIds.REPLAY, SettingsPage.ABOUT, R.string.cf_about_replay, keywordsRes = R.string.cf_kw_replay),
     )
 }

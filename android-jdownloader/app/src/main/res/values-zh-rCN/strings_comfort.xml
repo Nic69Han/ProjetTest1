@@ -43,7 +43,7 @@
     <string name="cf_ob2_denied">通知已关闭。你可以在 Android 设置中开启。</string>
     <string name="cf_ob2_notneeded">此 Android 版本已默认开启通知。</string>
     <string name="cf_ob3_title">文件自动归档</string>
-    <string name="cf_ob3_body">每个文件都保存在“下载”文件夹的 Grappin 子文件夹中，任何文件管理器都能看到。</string>
+    <string name="cf_ob3_body">默认情况下，每个文件都保存在“下载”文件夹的 Grappin 子文件夹中，任何文件管理器都能看到。</string>
     <string name="cf_ob3_path">下载/Grappin</string>
     <string name="cf_ob3_media">某些网站需要媒体引擎，Grappin 已内置，无需另外安装。</string>
     <string name="cf_share_title">分享 Grappin</string>
@@ -63,6 +63,12 @@
     <string name="cf_share_apk_failed">无法准备要分享的应用文件。</string>
     <string name="cf_about_replay">重新查看介绍</string>
     <string name="cf_about_replay_sub">三页欢迎介绍</string>
+    <string name="cf_file_missing">找不到文件</string>
+    <string name="cf_kw_notify">通知 提醒 完成 文件 声音</string>
+    <string name="cf_kw_tile">图块 快捷设置 面板 暂停 继续 快捷方式</string>
+    <string name="cf_kw_widget">小组件 主屏幕 速度 暂停 快捷方式</string>
+    <string name="cf_kw_share">分享 应用 朋友 发送 链接 二维码 安装包 邀请</string>
+    <string name="cf_kw_replay">介绍 欢迎 教程 引导 演示</string>
     <plurals name="cf_notif_done_summary">
         <item quantity="other">已完成 %d 个文件</item>
     </plurals>

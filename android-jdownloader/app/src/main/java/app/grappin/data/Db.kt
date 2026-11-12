@@ -366,6 +366,10 @@ interface DownloadDao {
     @Query("SELECT id, status FROM downloads")
     suspend fun idStatuses(): List<IdStatus>
 
+    /** Same projection as a live flow (the completion notifications only need to see statuses change). */
+    @Query("SELECT id, status FROM downloads")
+    fun observeIdStatuses(): Flow<List<IdStatus>>
+
     @Query("SELECT * FROM downloads WHERE status = :status ORDER BY id ASC")
     suspend fun byStatus(status: DownloadStatus): List<DownloadEntity>
 

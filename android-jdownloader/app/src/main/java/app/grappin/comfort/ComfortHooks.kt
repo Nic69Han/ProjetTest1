@@ -16,7 +16,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.LifecycleOwner
+import android.widget.Toast
+import app.grappin.GrappinApp
+import app.grappin.R
+import app.grappin.player.PlaybackFiles
+import app.grappin.ui.FileActions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.lifecycleScope
 import app.grappin.engine.AppForeground
 import app.grappin.ui.MainViewModel
@@ -43,28 +51,53 @@ object ComfortHooks {
         }
     }
 
-    /** Taps on the notifications (open the Done list on a row, play a file, show the failures). */
-    fun handleIntent(owner: LifecycleOwner, vm: MainViewModel, intent: Intent?) {
+    /** Taps on the notifications (open the Done list on a row, play / open / share a file, show the failures) and shared links. */
+    fun handleIntent(activity: AppCompatActivity, vm: MainViewModel, intent: Intent?) {
         if (intent == null) return
+        // A link shared to Grappin on first launch: the introduction would hide the review page, so it waits for the next launch.
+        if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) ComfortState.onboarding(activity).postpone()
         if (intent.hasExtra(ComfortIntents.EXTRA_OPEN_DONE)) {
             val id = intent.getLongExtra(ComfortIntents.EXTRA_OPEN_DONE, CompletionNotifier.NO_ROW)
             intent.removeExtra(ComfortIntents.EXTRA_OPEN_DONE)
             showDownloads(vm, Segment.DONE)
-            if (id >= 0) ComfortState.focus(id)
-        }
-        if (intent.hasExtra(ComfortIntents.EXTRA_PLAY)) {
-            val id = intent.getLongExtra(ComfortIntents.EXTRA_PLAY, CompletionNotifier.NO_ROW)
-            intent.removeExtra(ComfortIntents.EXTRA_PLAY)
-            showDownloads(vm, Segment.DONE)
-            owner.lifecycleScope.launch {
-                // Cold start: the list of downloads is still loading.
-                val ready = withTimeoutOrNull(4_000) { vm.downloads.first { rows -> rows.any { it.id == id } } }
-                if (ready != null) vm.playDownload(id)
+            if (id >= 0) {
+                ComfortState.focus(id)
+                // Never left stuck: the row flashes once it is composed, and the request lapses after a while whatever happens.
+                activity.lifecycleScope.launch { delay(FOCUS_TIMEOUT_MS); if (ComfortState.focusDownload.value == id) ComfortState.focus(null) }
             }
+        }
+        for (key in listOf(ComfortIntents.EXTRA_PLAY, ComfortIntents.EXTRA_OPEN_FILE, ComfortIntents.EXTRA_SHARE_FILE)) {
+            if (!intent.hasExtra(key)) continue
+            val id = intent.getLongExtra(key, CompletionNotifier.NO_ROW)
+            intent.removeExtra(key)
+            showDownloads(vm, Segment.DONE)
+            activity.lifecycleScope.launch { fileAction(activity, vm, key, id) }
         }
         if (intent.getBooleanExtra(ComfortIntents.EXTRA_SHOW_DOWNLOADS, false)) {
             intent.removeExtra(ComfortIntents.EXTRA_SHOW_DOWNLOADS)
             showDownloads(vm, Segment.IN_PROGRESS)
+        }
+    }
+
+    private const val FOCUS_TIMEOUT_MS = 6_000L
+
+    /** Play / open / share the file of a finished download; a deleted row or file says so ("Fichier introuvable") instead of doing nothing. */
+    private suspend fun fileAction(activity: AppCompatActivity, vm: MainViewModel, key: String, id: Long) {
+        val row = (activity.application as GrappinApp).container.db.downloadDao().get(id)
+        val location = row?.savedUri
+        val there = location != null && withContext(Dispatchers.IO) { PlaybackFiles.exists(activity, location) }
+        if (row == null || location == null || !there) {
+            Toast.makeText(activity, R.string.cf_file_missing, Toast.LENGTH_SHORT).show()
+            return
+        }
+        when (key) {
+            ComfortIntents.EXTRA_OPEN_FILE -> FileActions.open(activity, location, row.fileName)
+            ComfortIntents.EXTRA_SHARE_FILE -> FileActions.share(activity, location, row.fileName)
+            else -> {
+                // Cold start: the view model's list of downloads is still loading.
+                val ready = withTimeoutOrNull(4_000) { vm.downloads.first { rows -> rows.any { it.id == id } } }
+                if (ready != null) vm.playDownload(id)
+            }
         }
     }
 
@@ -102,6 +135,9 @@ fun ScrollToFocusedDownload(listState: LazyListState, doneShown: Boolean) {
         if (focus != null && doneShown) {
             delay(120)
             listState.animateScrollToItem(0)
+            // The row flashes if it is composed by now (see comfortFocus); either way the request ends here, never left stuck.
+            delay(3_500)
+            ComfortState.focus(null)
         }
     }
 }

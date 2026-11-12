@@ -3,17 +3,12 @@ package app.grappin.comfort
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,7 +47,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -71,7 +70,11 @@ import app.grappin.ui.grappin
 import app.grappin.util.Format
 import kotlinx.coroutines.launch
 
-/** The first-launch introduction, laid over the app until it is finished or skipped (see [ComfortState.onboarding]). */
+/**
+ * The first-launch introduction, shown in its own full-screen window (a Dialog) until it is finished or skipped (see
+ * [ComfortState.onboarding]). A separate window means the app underneath can neither be touched nor focused by TalkBack, and
+ * Back is handled by the window itself, whatever the app underneath registers.
+ */
 @Composable
 fun OnboardingHost() {
     val ctx = LocalContext.current
@@ -84,15 +87,22 @@ fun OnboardingHost() {
         askedAndRefused = prefs.notificationsRefused,
     )
     var perm by remember { mutableStateOf(current()) }
+    // Coming back from the system settings (or the permission dialog): the page shows the real state.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { perm = current() }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) prefs.notificationsRefused = true
         perm = current()
     }
-    AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
-        // Opaque and tap-proof: nothing of the app underneath can be touched meanwhile.
-        Box(Modifier.fillMaxSize().background(grappin.ground).pointerInput(Unit) { detectTapGestures { } }) {
+    if (!visible) return
+    val pager = rememberPagerState { OnboardingLogic.PAGE_COUNT }
+    val scope = rememberCoroutineScope()
+    Dialog(
+        onDismissRequest = { if (pager.currentPage > 0) scope.launch { pager.animateScrollToPage(OnboardingLogic.previous(pager.currentPage)) } else state.finish() },
+        properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Box(Modifier.fillMaxSize().background(grappin.ground)) {
             OnboardingScreen(
-                permission = perm,
+                pager = pager, permission = perm,
                 onAllow = { if (Build.VERSION.SDK_INT >= 33) launcher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                 onFinish = { state.finish() },
             )
@@ -102,10 +112,8 @@ fun OnboardingHost() {
 
 /** Three short pages; swipe or use the button; "Passer" leaves at any time. */
 @Composable
-fun OnboardingScreen(permission: NotifPermission, onAllow: () -> Unit, onFinish: () -> Unit) {
-    val pager = rememberPagerState { OnboardingLogic.PAGE_COUNT }
+fun OnboardingScreen(pager: PagerState, permission: NotifPermission, onAllow: () -> Unit, onFinish: () -> Unit) {
     val scope = rememberCoroutineScope()
-    BackHandler { if (pager.currentPage > 0) scope.launch { pager.animateScrollToPage(OnboardingLogic.previous(pager.currentPage)) } else onFinish() }
     OnboardingChrome(
         page = pager.currentPage,
         onSkip = onFinish,

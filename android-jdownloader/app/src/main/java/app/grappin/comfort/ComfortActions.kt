@@ -18,14 +18,18 @@ object ComfortActions {
      * Pause everything that runs, or resume everything that was paused (only the paused rows: failed ones are not retried behind the
      * user's back). Returns what was decided; [TileAction.OPEN_APP] means there was nothing to toggle and nothing was done.
      */
-    suspend fun toggleAll(context: Context): TileAction {
+    suspend fun toggleAll(context: Context): Toggle {
         val c = container(context)
-        val action = TileLogic.action(snapshot(context))
+        val before = snapshot(context)
+        val action = TileLogic.action(before)
         when (action) {
             TileAction.PAUSE_ALL -> c.engine.stopAll()
             TileAction.RESUME_ALL -> c.db.downloadDao().byStatus(DownloadStatus.PAUSED).forEach { c.engine.resume(it.id) }
             TileAction.OPEN_APP -> Unit
         }
-        return action
+        return Toggle(action, before)
     }
+
+    /** What [toggleAll] decided, and the picture it decided on. */
+    class Toggle(val action: TileAction, val before: ComfortSnapshot)
 }
