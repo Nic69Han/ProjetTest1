@@ -1,7 +1,8 @@
 name: Grappin release
 
 # Builds the signed release APK and publishes it as a GitHub release in the PUBLIC repository Nic69Han/Grappin,
-# where the app looks for updates. Nothing is uploaded to this (private) repository.
+# where the app looks for updates. Nothing is uploaded to this (private) repository except the R8 mapping.txt of the build
+# (private artifact, 400 days), which is what turns an obfuscated stack trace of that version back into readable names.
 #
 #   git tag v1.0.0 && git push origin v1.0.0          (stable: published as the latest release)
 #   git tag v1.1.0-beta.1 && git push origin v1.1.0-beta.1   (alpha / beta / rc: published as a pre-release, never "latest")
@@ -138,6 +139,26 @@ jobs:
           GRAPPIN_KEY_PASSWORD: ${{ secrets.GRAPPIN_KEY_PASSWORD }}
           VERSION: ${{ steps.ver.outputs.version }}
         run: ./gradlew assembleRelease --no-daemon
+
+      # The release is minified (R8, proguard-rules.pro): fail rather than ship an unminified APK by accident, and keep the mapping
+      # that de-obfuscates this version's crash traces (private artifact only; it is NOT published with the release).
+      - name: Check the R8 mapping
+        run: |
+          if [ ! -s app/build/outputs/mapping/release/mapping.txt ]; then
+            echo "::error::mapping.txt is missing, the release was not minified."
+            exit 1
+          fi
+
+      # NOT continue-on-error: a release whose crash traces cannot be de-obfuscated is worse than a failed release. Kept as a private
+      # workflow artifact for 400 days (the longest a private repository allows) rather than on a draft release, so it is never one
+      # click from being published together with the APK.
+      - name: Keep the R8 mapping (private)
+        uses: actions/upload-artifact@v4
+        with:
+          name: grappin-mapping-${{ steps.ver.outputs.version }}
+          path: android-jdownloader/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 400
 
       - name: Name the files and compute the checksum
         env:

@@ -560,7 +560,9 @@ Le keystore se crée une fois (`keytool -genkeypair -v -keystore grappin-release
 et se conserve précieusement : **perdre la clé empêche toute mise à jour future** de l'application déjà installée.
 En local, sans ces variables d'environnement (`GRAPPIN_KEYSTORE_FILE`, `GRAPPIN_KEYSTORE_PASSWORD`, `GRAPPIN_KEY_ALIAS`,
 `GRAPPIN_KEY_PASSWORD`), `./gradlew assembleRelease` fonctionne quand même mais signe avec la clé de debug
-(`-PversionName=` et `-PversionCode=` sont facultatifs). La minification (R8) reste désactivée.
+(`-PversionName=` et `-PversionCode=` sont facultatifs). L'APK de release est **minifié** (R8 + réduction des ressources, règles dans
+`app/proguard-rules.pro`) : il fait environ 15 Mo de moins que le debug ; le fichier `mapping.txt` du build (dans
+`app/build/outputs/mapping/release/`, conservé 400 jours par le workflow de release) sert à relire une trace de plantage de cette version.
 
 **Téléphones avec un build de test** : l'APK de debug (GitHub Actions) et l'APK de release n'ont pas la même signature,
 Android refuse donc de mettre à jour l'un par l'autre. Il faut **désinstaller Grappin une seule fois** (les téléchargements

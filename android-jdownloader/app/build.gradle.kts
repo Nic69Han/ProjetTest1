@@ -73,12 +73,30 @@ android {
             versionNameSuffix = debugSuffix
         }
         release {
-            // R8 stays off: the rules needed by youtubedl-android, media3, sshj and BouncyCastle are risky to get right
-            // without a device to test on, and the APK is dominated by native libraries anyway.
-            isMinifyEnabled = false
+            // R8 (code shrinking, obfuscation) + resource shrinking. The keep rules and the reason for each block are in
+            // proguard-rules.pro; mapping.txt (to read a stack trace) is produced in app/build/outputs/mapping/release/.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
+        // The release build (same R8 and resource shrinking, same rules) signed with the debug key: this is
+        // the variant the CI runs the on-device test suite against (-PminifiedTests=true, see testBuildType below), so a missing
+        // keep rule fails a test instead of a user. It is never published. Run it by hand: ./gradlew :app:assembleMinifiedDebug
+        create("minifiedDebug") {
+            initWith(getByName("release"))
+            // NOT debuggable on purpose: AGP turns obfuscation and optimisation off for debuggable builds, which would test nothing.
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+            versionNameSuffix = debugSuffix
+            matchingFallbacks += listOf("release")
+            // What the test APK calls by its original name (see the file); the release build does not get it.
+            proguardFiles("proguard-androidtest-keep.pro", "proguard-androidtest-pinned.pro")
+            testProguardFiles("proguard-androidtest-rules.pro")
+        }
     }
+    // -PminifiedTests=true: connectedAndroidTest / assembleAndroidTest run against the minified app instead of the debug one.
+    if ((project.findProperty("minifiedTests") as String?)?.toBoolean() == true) testBuildType = "minifiedDebug"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -120,6 +138,55 @@ android {
         unitTests.isReturnDefaultValues = true
         // Paparazzi (screenshots) needs the merged resources on the test classpath
         unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// ---- Keep rules of the minified test variant (app/proguard-androidtest-keep.pro), generated with R8's TraceReferences.
+// The instrumented tests call app and library members by their original names; R8 cannot see them from the app build. TraceReferences
+// lists exactly the members the DEBUG test APK references in the UNMINIFIED app and libraries, as `-keep,allowobfuscation` member rules
+// (AGP applies the app's mapping to the test APK, so names may still be obfuscated, members must only survive).
+// The file is committed; CI regenerates it and fails on a diff (see TESTING.md). Run: ./gradlew :app:generateAndroidTestKeepRules
+// Needs the SDK's cmdline-tools (their lib/r8.jar), as on GitHub's runners.
+afterEvaluate {
+    val sdk = android.sdkDirectory
+    val keepFile = layout.projectDirectory.file("proguard-androidtest-keep.pro")
+    val rawOut = layout.buildDirectory.file("tmp/trace-references/keep.pro")
+    val libClasses = configurations.getByName("debugRuntimeClasspath").incoming.artifactView {
+        attributes.attribute(Attribute.of("artifactType", String::class.java), "android-classes-jar")
+    }.files
+    val appClasses = layout.buildDirectory.file("intermediates/runtime_app_classes_jar/debug/bundleDebugClassesToRuntimeJar/classes.jar")
+    val testApk = layout.buildDirectory.file("outputs/apk/androidTest/debug/app-debug-androidTest.apk")
+    tasks.register<JavaExec>("generateAndroidTestKeepRules") {
+        group = "verification"
+        description = "Regenerates proguard-androidtest-keep.pro: what the instrumented tests reference in the app and its libraries (R8 TraceReferences)."
+        dependsOn("assembleDebugAndroidTest", "bundleDebugClassesToRuntimeJar")
+        inputs.files(libClasses)
+        inputs.file(appClasses)
+        outputs.file(keepFile)
+        val r8 = File(sdk, "cmdline-tools/latest/lib/r8.jar")
+        classpath(r8)
+        mainClass.set("com.android.tools.r8.tracereferences.TraceReferences")
+        argumentProviders.add(CommandLineArgumentProvider {
+            val args = mutableListOf("--keep-rules", "--allowobfuscation",
+                "--lib", File(sdk, "platforms/android-35/android.jar").path,
+                "--source", testApk.get().asFile.path, "--target", appClasses.get().asFile.path)
+            libClasses.files.sortedBy { it.path }.forEach { args += listOf("--target", it.path) }
+            // Classes of the test-only libraries (android.test, ...) that android.jar does not have are not an error here.
+            args += listOf("--map-diagnostics", "error", "info", "--output", rawOut.get().asFile.path)
+            args
+        })
+        doFirst {
+            if (!r8.isFile) throw GradleException("R8 not found: install the Android SDK cmdline-tools (expected $r8).")
+            rawOut.get().asFile.parentFile.mkdirs()
+        }
+        doLast {
+            val rules = rawOut.get().asFile.readLines().filter { it.isNotBlank() }
+            keepFile.asFile.writeText(
+                "# GENERATED by `./gradlew :app:generateAndroidTestKeepRules` (R8 TraceReferences): do not edit. CI regenerates it and fails on a diff.\n" +
+                "# Added ONLY to the `minifiedDebug` build (see build.gradle.kts), never to release: what the instrumented tests reference by\n" +
+                "# their original names in the app and its libraries. `allowobfuscation`: AGP applies the app's mapping to the test APK, so\n" +
+                "# the members only have to survive shrinking and inlining.\n" + rules.joinToString("\n") + "\n")
+        }
     }
 }
 

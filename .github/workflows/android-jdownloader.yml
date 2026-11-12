@@ -94,9 +94,24 @@ jobs:
 
   # On-device smoke tests (android-jdownloader/app/src/androidTest) on an x86_64 emulator, in parallel with `build`.
   # Nothing here is uploaded on success; on failure the test reports and the last logcat lines are kept (see TESTING.md).
+  # Two legs run side by side (same wall-clock time, twice the runner minutes): the debug build, and the MINIFIED build, i.e. the
+  # release configuration (R8 + resource shrinking + proguard-rules.pro) signed with the debug key (-PminifiedTests=true, build type
+  # `minifiedDebug`). The release workflow ships the minified APK, so the same suite must pass against it, or a missing keep rule
+  # would only show on a user's phone.
   device-tests:
+    name: device-tests (${{ matrix.variant }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: debug
+            task: connectedDebugAndroidTest
+            gradle_flags: ""
+          - variant: minified
+            task: connectedMinifiedDebugAndroidTest
+            gradle_flags: "-PminifiedTests=true"
     permissions:
       contents: read
     defaults:
@@ -136,7 +151,7 @@ jobs:
           done
           exit 1
 
-      # AVD cache: the first run (or a run after the key changes) creates the AVD and boots it once to save a quick-boot snapshot.
+      # AVD cache (one key per matrix leg: two legs saving the same key at the same time fail with "Unable to reserve cache"): the first run (or a run after the key changes) creates the AVD and boots it once to save a quick-boot snapshot.
       - name: AVD cache
         uses: actions/cache@v4
         id: avd-cache
@@ -144,7 +159,7 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ runner.os }}-api${{ env.EMULATOR_API }}-google_apis-x86_64-v1
+          key: avd-${{ runner.os }}-api${{ env.EMULATOR_API }}-google_apis-x86_64-${{ matrix.variant }}-v1
 
       - name: Create AVD and generate snapshot for caching
         if: steps.avd-cache.outputs.cache-hit != 'true'
@@ -158,6 +173,14 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
           script: echo "Generated AVD snapshot for caching."
+
+      # Minified leg only: app/proguard-androidtest-keep.pro is GENERATED (R8 TraceReferences over the debug test APK and the unminified
+      # app); regenerate it and fail if the committed file is stale, so the keep rules always match what the tests reference.
+      - name: Check the generated test keep rules
+        if: matrix.variant == 'minified'
+        run: |
+          ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" ./gradlew :app:generateAndroidTestKeepRules -PemulatorAbi=true --no-daemon
+          git diff --exit-code -- app/proguard-androidtest-keep.pro || { echo "::error::app/proguard-androidtest-keep.pro is stale: run ./gradlew :app:generateAndroidTestKeepRules -PemulatorAbi=true and commit it."; exit 1; }
 
       # Only x86_64 is built (-PemulatorAbi=true, see app/build.gradle.kts): the emulator cannot run the arm64-only default
       # APK, and building the three other ABIs (-PallAbis=true) would multiply the native yt-dlp / python / ffmpeg payload for nothing.
@@ -173,13 +196,14 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           working-directory: android-jdownloader
-          script: ./gradlew :app:connectedDebugAndroidTest -PemulatorAbi=true --no-daemon || { mkdir -p app/build/device-logs; adb logcat -d -t 5000 > app/build/device-logs/logcat-tail.txt; exit 1; }
+          script: ./gradlew :app:${{ matrix.task }} -PemulatorAbi=true ${{ matrix.gradle_flags }} --no-daemon || { mkdir -p app/build/device-logs; adb logcat -d -t 5000 > app/build/device-logs/logcat-tail.txt; exit 1; }
 
       # Failure only: the failing tests' stack traces in the job log, so a failure can be read without the artifact (quota).
       - name: Print failing test traces (failure only)
         if: failure()
         continue-on-error: true
         run: |
+          {
           python3 - <<'PY'
           import glob
           import xml.etree.ElementTree as ET
@@ -210,6 +234,15 @@ jobs:
             grep -E "AndroidRuntime|FATAL|StrictMode|app\.grappin.*(E|W) " app/build/device-logs/logcat-tail.txt | tail -n 80 || true
             echo "::endgroup::"
           fi
+          } > "$RUNNER_TEMP/failure-traces.txt" 2>&1
+          # The minified build is obfuscated: translate the stack traces back with R8's retrace and the mapping of that build.
+          mapping=app/build/outputs/mapping/minifiedDebug/mapping.txt
+          retrace="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/retrace"
+          if [ "${{ matrix.variant }}" = "minified" ] && [ -f "$mapping" ] && [ -x "$retrace" ]; then
+            "$retrace" "$mapping" "$RUNNER_TEMP/failure-traces.txt" || cat "$RUNNER_TEMP/failure-traces.txt"
+          else
+            cat "$RUNNER_TEMP/failure-traces.txt"
+          fi
 
       # Failure only (nothing is kept on success). Non-blocking, like the APK upload of the build job.
       - name: Upload device test reports (failure only)
@@ -217,7 +250,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: device-test-reports
+          name: device-test-reports-${{ matrix.variant }}
           path: |
             android-jdownloader/app/build/reports/androidTests/
             android-jdownloader/app/build/outputs/androidTest-results/
