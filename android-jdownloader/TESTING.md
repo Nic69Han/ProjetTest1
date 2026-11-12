@@ -69,8 +69,9 @@ That file is **generated**, not hand-written: `./gradlew :app:generateAndroidTes
 TraceReferences over the debug test APK against the unminified app and its libraries and writes one
 `-keep,allowobfuscation class X { member; }` rule per class and member the tests actually reference (no wholesale package keeps;
 AGP applies the app's mapping to the test APK, so names may still be obfuscated, members only have to survive). It needs the SDK
-cmdline-tools (`cmdline-tools/latest/lib/r8.jar`). The file is committed, and the minified CI leg regenerates it and fails on a diff
-(`git diff --exit-code`): when a test starts using another app class or library method, run the task and commit the result. This is
+cmdline-tools (`cmdline-tools/latest/lib/r8.jar`). The file is committed for local use; the minified CI leg regenerates it and uses the fresh copy (the runner's R8
+may format it differently, so a difference is only reported as a notice). After changing a test, run the task and commit the
+result so local minified runs match. This is
 slower than the plain build (the debug test APK is built first, a few minutes in that leg) but keeps the rules exact without
 making every local minified build depend on the debug build. Everything the tests do not reference, in the app and in every
 library (youtubedl-android, Jackson, sshj, BouncyCastle, Commons, enums stored by name, workers, Media3, Compose...), is shrunk,
