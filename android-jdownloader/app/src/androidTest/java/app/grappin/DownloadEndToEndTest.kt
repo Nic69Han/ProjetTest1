@@ -44,7 +44,8 @@ class DownloadEndToEndTest {
     private lateinit var scenario: ActivityScenario<MainActivity>
     private lateinit var vm: MainViewModel
     private val dao get() = DeviceTest.container.db.downloadDao()
-    private val url get() = server.url("/$fileName").toString()
+    /** Built once in [setUp], on the instrumentation thread: MockWebServer.url() resolves the host name (a DNS lookup), which StrictMode forbids on the main thread. */
+    private lateinit var url: String
 
     @Before fun setUp() {
         server = MockWebServer().apply {
@@ -53,6 +54,7 @@ class DownloadEndToEndTest {
             }
             start()
         }
+        url = server.url("/$fileName").toString()
         // The activity keeps the process in the foreground (the download service is a foreground service) and owns the view model.
         scenario = ActivityScenario.launch(MainActivity::class.java)
         scenario.onActivity { vm = ViewModelProvider(it)[MainViewModel::class.java] }

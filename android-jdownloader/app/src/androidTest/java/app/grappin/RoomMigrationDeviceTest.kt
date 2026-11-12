@@ -64,7 +64,7 @@ class RoomMigrationDeviceTest {
         steps.zipWithNext().forEach { (a, b) -> assertEquals("gap between v${a.endVersion} and v${b.startVersion}", a.endVersion, b.startVersion) }
     }
 
-    @Test fun v1DatabaseMigratesToCurrentSchemaAndEveryTableIsQueryable() = runBlocking {
+    @Test fun v1DatabaseMigratesToCurrentSchemaAndEveryTableIsQueryable() = runBlocking<Unit> {
         createV1()
         val db = open()
         try {
@@ -104,8 +104,9 @@ class RoomMigrationDeviceTest {
         } finally { db.close() }
     }
 
-    @Test fun freshDatabaseValidatesAndReopensWithoutMigrating() = runBlocking {
+    @Test fun freshDatabaseValidatesAndReopensWithoutMigrating() = runBlocking<Unit> {
         // No old file: Room creates the current schema itself, then a second open validates what it wrote.
+        // Test methods must return void: runBlocking<Unit>: a method returning the database would make JUnit reject the whole class (initializationError).
         open().also { it.openHelper.writableDatabase; tables.forEach { t -> count(it, t) }; it.close() }
         open().also { assertEquals(0, it.downloadDao().getAll().size); it.close() }
     }

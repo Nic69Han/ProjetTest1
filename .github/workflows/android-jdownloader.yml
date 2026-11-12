@@ -175,6 +175,42 @@ jobs:
           working-directory: android-jdownloader
           script: ./gradlew :app:connectedDebugAndroidTest -PemulatorAbi=true --no-daemon || { mkdir -p app/build/device-logs; adb logcat -d -t 5000 > app/build/device-logs/logcat-tail.txt; exit 1; }
 
+      # Failure only: the failing tests' stack traces in the job log, so a failure can be read without the artifact (quota).
+      - name: Print failing test traces (failure only)
+        if: failure()
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          files = sorted(glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True))
+          print(f"{len(files)} result file(s)")
+          shown = 0
+          for f in files:
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception as e:
+                  print(f"cannot parse {f}: {e}")
+                  continue
+              for tc in root.iter("testcase"):
+                  for kind in ("failure", "error"):
+                      for node in tc.findall(kind):
+                          if shown >= 15:
+                              continue
+                          shown += 1
+                          text = (node.get("message") or "") + "\n" + (node.text or "")
+                          lines = text.strip().splitlines()
+                          print(f"::group::{tc.get('classname')}.{tc.get('name')} ({kind})")
+                          print("\n".join(lines[:60]) + (f"\n... ({len(lines) - 60} more lines)" if len(lines) > 60 else ""))
+                          print("::endgroup::")
+          print(f"{shown} failing test(s) shown")
+          PY
+          if [ -f app/build/device-logs/logcat-tail.txt ]; then
+            echo "::group::logcat tail (errors and crashes)"
+            grep -E "AndroidRuntime|FATAL|StrictMode|app\.grappin.*(E|W) " app/build/device-logs/logcat-tail.txt | tail -n 80 || true
+            echo "::endgroup::"
+          fi
+
       # Failure only (nothing is kept on success). Non-blocking, like the APK upload of the build job.
       - name: Upload device test reports (failure only)
         if: failure()
