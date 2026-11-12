@@ -569,6 +569,12 @@
   public boolean set(java.lang.Object);
   public boolean setException(java.lang.Throwable);
 }
+-keep,allowobfuscation class androidx.core.graphics.Insets {
+  int bottom;
+  int left;
+  int right;
+  int top;
+}
 -keep,allowobfuscation class androidx.core.os.ConfigurationCompat {
   public static void setLocales(android.content.res.Configuration,androidx.core.os.LocaleListCompat);
 }
@@ -578,6 +584,14 @@
 -keep,allowobfuscation class androidx.core.view.ViewConfigurationCompat {
   public static float getScaledHorizontalScrollFactor(android.view.ViewConfiguration,android.content.Context);
   public static float getScaledVerticalScrollFactor(android.view.ViewConfiguration,android.content.Context);
+}
+-keep,allowobfuscation class androidx.core.view.WindowInsetsCompat {
+  public androidx.core.graphics.Insets getInsets(int);
+  public static androidx.core.view.WindowInsetsCompat toWindowInsetsCompat(android.view.WindowInsets,android.view.View);
+}
+-keep,allowobfuscation class androidx.core.view.WindowInsetsCompat$Type {
+  public static int displayCutout();
+  public static int systemBars();
 }
 -keep,allowobfuscation class androidx.lifecycle.Lifecycle {
   public void addObserver(androidx.lifecycle.LifecycleObserver);
@@ -653,6 +667,15 @@
 }
 -keep,allowobfuscation class app.grappin.MainActivity {
 }
+-keep,allowobfuscation class app.grappin.comfort.ComfortState {
+  public app.grappin.comfort.OnboardingState onboarding(android.content.Context);
+  app.grappin.comfort.ComfortState INSTANCE;
+}
+-keep,allowobfuscation class app.grappin.comfort.OnboardingState {
+  public void finish();
+  public kotlinx.coroutines.flow.StateFlow getVisible();
+  public void reopen();
+}
 -keep,allowobfuscation class app.grappin.data.AppDatabase {
   public app.grappin.data.DownloadDao downloadDao();
   public app.grappin.data.PlayerDao playerDao();
@@ -663,11 +686,14 @@
   public static androidx.room.migration.Migration[] getALL_MIGRATIONS();
 }
 -keep,allowobfuscation interface app.grappin.data.DownloadDao {
+  public java.lang.Object delete(long,kotlin.coroutines.Continuation);
   public java.lang.Object get(long,kotlin.coroutines.Continuation);
   public java.lang.Object getAll(kotlin.coroutines.Continuation);
   public java.lang.Object getPackages(kotlin.coroutines.Continuation);
+  public java.lang.Object insertAll(java.util.List,kotlin.coroutines.Continuation);
 }
 -keep,allowobfuscation class app.grappin.data.DownloadEntity {
+  public <init>(long,java.lang.String,java.lang.String,java.lang.String,java.lang.String,long,long,boolean,int,java.lang.String,app.grappin.data.DownloadStatus,java.lang.String,java.lang.String,long,java.lang.String,app.grappin.data.DownloadKind,java.lang.String,java.lang.String,int,long,java.lang.String,java.lang.String,java.lang.Long,java.lang.String,java.lang.String,java.lang.Boolean,java.lang.String,java.lang.String,java.lang.String,java.lang.String,boolean,boolean,java.lang.Long,java.lang.String,java.lang.Long,java.lang.Long,java.lang.Long,java.lang.String,java.lang.String,java.lang.String,int,int,kotlin.jvm.internal.DefaultConstructorMarker);
   public long getDownloadedBytes();
   public java.lang.String getError();
   public java.lang.String getFileName();
@@ -902,6 +928,7 @@
   public static java.lang.String joinToString$default(java.lang.Iterable,java.lang.CharSequence,java.lang.CharSequence,java.lang.CharSequence,int,java.lang.CharSequence,kotlin.jvm.functions.Function1,int,java.lang.Object);
   public static java.util.List plus(java.util.Collection,java.lang.Iterable);
   public static java.util.List plus(java.util.Collection,java.lang.Object);
+  public static java.util.List reversed(java.lang.Iterable);
   public static java.lang.Object single(java.util.List);
   public static java.util.List sorted(java.lang.Iterable);
   public static java.util.List sortedWith(java.lang.Iterable,java.util.Comparator);
@@ -1131,6 +1158,7 @@
   public static java.lang.Integer toIntOrNull(java.lang.String);
 }
 -keep,allowobfuscation class kotlin.text.StringsKt__StringsJVMKt {
+  public static java.lang.String decodeToString(byte[]);
   public static boolean equals(java.lang.String,java.lang.String,boolean);
   public static java.lang.String replace$default(java.lang.String,java.lang.String,java.lang.String,boolean,int,java.lang.Object);
   public static boolean startsWith$default(java.lang.String,java.lang.String,boolean,int,java.lang.Object);
@@ -1140,6 +1168,8 @@
   public static boolean contains$default(java.lang.CharSequence,java.lang.CharSequence,boolean,int,java.lang.Object);
   public static boolean contains(java.lang.CharSequence,java.lang.CharSequence,boolean);
   public static int indexOf$default(java.lang.CharSequence,char,int,boolean,int,java.lang.Object);
+  public static java.util.List lines(java.lang.CharSequence);
+  public static java.lang.String removePrefix(java.lang.String,java.lang.CharSequence);
   public static java.util.List split$default(java.lang.CharSequence,char[],boolean,int,int,java.lang.Object);
   public static java.lang.String substringBefore$default(java.lang.String,char,java.lang.String,int,java.lang.Object);
   public static java.lang.CharSequence trim(java.lang.CharSequence);
