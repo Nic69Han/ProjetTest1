@@ -69,16 +69,20 @@ jobs:
               done
 
       # The phone APK (arm64-v8a), uploaded on its own so the download is a single ~80 MB file.
+      # Non-blocking: a full artifact storage quota must not turn a passing build red (tests and build already ran).
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: grappin-arm64-apk
           path: android-jdownloader/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           if-no-files-found: error
           compression-level: 0
+          retention-days: 7
 
       # Only when the workflow is run by hand with "all_abis" ticked.
       - uses: actions/upload-artifact@v4
         if: env.ALL_ABIS == 'true'
+        continue-on-error: true
         with:
           name: grappin-other-apks
           path: |
@@ -86,3 +90,4 @@ jobs:
             !android-jdownloader/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           if-no-files-found: error
           compression-level: 0
+          retention-days: 7
