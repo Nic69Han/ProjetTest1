@@ -473,9 +473,11 @@ class InPlaceOutputTest {
         lateinit var job: kotlinx.coroutines.Job
         ms.renamer = { job.cancel(); it }
         runBlocking {
-            job = launch(kotlinx.coroutines.Dispatchers.Default) {
+            // LAZY: `job` must be assigned before the renamer (which cancels it) can run on another thread.
+            job = launch(kotlinx.coroutines.Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 app.grappin.engine.InPlaceFinish.run(ms, "Pack", "movie.mkv", e, ExistsPolicy.RENAME, keepBoth = { false }, ask = { null }) { completed++ }
             }
+            job.start()
             job.join()
         }
         assertEquals("completed exactly once", 1, completed)
