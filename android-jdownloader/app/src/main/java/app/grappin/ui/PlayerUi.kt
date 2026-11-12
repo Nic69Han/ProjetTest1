@@ -31,6 +31,11 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -276,7 +281,10 @@ internal fun SleepLabel(sleep: SleepTimer, color: Color, long: Boolean = false, 
 fun MiniPlayer(vm: MainViewModel, hazeState: HazeState, modifier: Modifier = Modifier) = MiniPlayer(remember(vm) { VmPlayerHost(vm) }, hazeState, modifier)
 
 @Composable
-fun MiniPlayer(vm: PlayerHost, hazeState: HazeState, modifier: Modifier = Modifier) {
+fun MiniPlayer(vm: PlayerHost, hazeState: HazeState, modifier: Modifier = Modifier) = CappedFontScale { MiniPlayerBody(vm, hazeState, modifier) }
+
+@Composable
+private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modifier) {
     val st by vm.playerState.collectAsStateWithLifecycle()
     val g = grappin
     val haptic = rememberHaptic()
@@ -430,19 +438,21 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
                 VideoOverlay(vm, st, controls, { controls = !controls }, fullscreen = true, onFullscreen = { fullscreen = false }, fill = fill, onFill = { fill = it })
             }
         } else {
-            Column(
-                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    PlayerIconButton(Icons.Filled.KeyboardArrowDown, stringResource(R.string.player_collapse), onCollapse, iconSize = 30.dp)
-                    Text(
-                        stringResource(R.string.player_now_playing), color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
-                    )
-                    PlayerIconButton(Icons.Filled.Close, stringResource(R.string.player_stop), { vm.playerStop() })
+            // Not fullscreen: the page. Portrait stacks the picture over the controls; landscape puts them side by side. Whatever
+            // does not fit (small screen, big font) scrolls instead of being cut off, and everything keeps clear of the system bars.
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+                val landscape = maxWidth > maxHeight
+                val header: @Composable () -> Unit = {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        PlayerIconButton(Icons.Filled.KeyboardArrowDown, stringResource(R.string.player_collapse), onCollapse, iconSize = 30.dp)
+                        Text(
+                            stringResource(R.string.player_now_playing), color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                        )
+                        PlayerIconButton(Icons.Filled.Close, stringResource(R.string.player_stop), { vm.playerStop() })
+                    }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                val media: @Composable () -> Unit = {
                     if (st.isVideo) {
                         val aspect = (if (st.videoAspect > 0f) st.videoAspect else 16f / 9f).coerceIn(0.4f, 2.4f)
                         Box(
@@ -453,20 +463,45 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
                             VideoOverlay(vm, st, controls, { controls = !controls }, fullscreen = false, onFullscreen = { fullscreen = true }, fill = fill, onFill = { fill = it })
                         }
                     } else {
-                        PlayerArtwork(st, Modifier.fillMaxWidth().aspectRatio(1f, matchHeightConstraintsFirst = false).clip(RoundedCornerShape(28.dp)), 96.dp)
+                        PlayerArtwork(st, Modifier.aspectRatio(1f).clip(RoundedCornerShape(28.dp)), 96.dp)
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(st.title, color = g.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val controlsBlock: @Composable () -> Unit = {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(st.title, color = g.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        FavoriteButton(vm, st)
                     }
-                    FavoriteButton(vm, st)
+                    SeekBar(vm, Modifier.padding(top = 8.dp))
+                    TransportRow(vm, st, modifier = Modifier.padding(top = 4.dp).testTag("player_transport"))
+                    PlayerOptionsRow(vm, st, modifier = Modifier.padding(top = 6.dp).testTag("player_options"))
+                    UpNextBar(vm, st, Modifier.padding(top = 8.dp, bottom = 8.dp))
                 }
-                SeekBar(vm, Modifier.padding(top = 8.dp))
-                TransportRow(vm, st, modifier = Modifier.padding(top = 4.dp))
-                PlayerOptionsRow(vm, st, modifier = Modifier.padding(top = 6.dp))
-                UpNextBar(vm, st, Modifier.padding(top = 8.dp, bottom = 8.dp))
+                if (landscape) {
+                    Row(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { media() }
+                        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                            header()
+                            Spacer(Modifier.height(8.dp))
+                            controlsBlock()
+                        }
+                    }
+                } else {
+                    // The picture takes what the controls leave; they need more room when the font is large.
+                    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                    val reserved = 400.dp * (1f + (fontScale - 1f).coerceAtLeast(0f) * 0.6f)
+                    val mediaHeight = (maxHeight - reserved).coerceIn(150.dp, maxOf(150.dp, maxWidth - 48.dp))
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        header()
+                        Box(Modifier.fillMaxWidth().height(mediaHeight).padding(vertical = 12.dp), contentAlignment = Alignment.Center) { media() }
+                        controlsBlock()
+                    }
+                }
             }
         }
     }
@@ -484,7 +519,7 @@ private fun BoxScope.VideoOverlay(
     AnimatedVisibility(visible, Modifier.matchParentSize(), enter = fadeIn(), exit = fadeOut()) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) {
             if (fullscreen) {
-                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp)) {
+                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PlayerIconButton(Icons.Filled.FullscreenExit, stringResource(R.string.player_exit_fullscreen), onFullscreen, tint = Color.White)
                         Text(st.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))

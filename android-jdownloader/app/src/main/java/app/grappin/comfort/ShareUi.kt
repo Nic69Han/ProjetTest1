@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import app.grappin.ui.sheetBody
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,7 +102,7 @@ fun ShareSheetContent(
     onLink: () -> Unit, onQr: () -> Unit, onApk: () -> Unit, onBack: () -> Unit,
 ) {
     val g = grappin
-    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().sheetBody().padding(start = 24.dp, end = 24.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (stage) {
             ShareStage.OPTIONS -> {
                 Text(

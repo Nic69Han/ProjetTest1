@@ -2,6 +2,8 @@
 
 package app.grappin.ui
 
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -91,7 +93,7 @@ fun ScreenFrame(
     trailing: @Composable RowScope.() -> Unit = {}, content: LazyListScope.() -> Unit,
 ) {
     val g = grappin
-    Column(Modifier.fillMaxSize().background(g.ground).imePadding()) {
+    Column(Modifier.fillMaxSize().background(g.ground)) {
         Row(
             Modifier.fillMaxWidth().padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()).height(56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -103,7 +105,7 @@ fun ScreenFrame(
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 20.dp, end = 20.dp, top = 0.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 32.dp,
+                start = 20.dp, end = 20.dp, top = 0.dp, bottom = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding() + 32.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

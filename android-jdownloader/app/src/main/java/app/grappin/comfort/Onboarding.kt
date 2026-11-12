@@ -20,7 +20,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -93,6 +107,10 @@ fun OnboardingHost() {
         if (!granted) prefs.notificationsRefused = true
         perm = current()
     }
+    // The insets are read here, in the activity's own composition (the window the rest of the app already lives in), and applied
+    // as padding inside the dialog. A Dialog window does not reliably get the system-bar insets (on Android 15 with the
+    // three-button bar the main button ended up under the navigation bar), so nothing inside the dialog reads insets itself.
+    val insets = WindowInsets.safeDrawing
     if (!visible) return
     val pager = rememberPagerState { OnboardingLogic.PAGE_COUNT }
     val scope = rememberCoroutineScope()
@@ -100,7 +118,8 @@ fun OnboardingHost() {
         onDismissRequest = { if (pager.currentPage > 0) scope.launch { pager.animateScrollToPage(OnboardingLogic.previous(pager.currentPage)) } else state.finish() },
         properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Box(Modifier.fillMaxSize().background(grappin.ground)) {
+        EdgeToEdgeDialogWindow()
+        Box(Modifier.fillMaxSize().background(grappin.ground).windowInsetsPadding(insets)) {
             OnboardingScreen(
                 pager = pager, permission = perm,
                 onAllow = { if (Build.VERSION.SDK_INT >= 33) launcher.launch(Manifest.permission.POST_NOTIFICATIONS) },
@@ -110,6 +129,35 @@ fun OnboardingHost() {
     }
 }
 
+/** Makes the dialog's window cover the whole screen, cutout included, with transparent bars whose icons follow the app theme. */
+@Composable
+private fun EdgeToEdgeDialogWindow() {
+    val view = LocalView.current
+    val dark = grappin.dark
+    SideEffect {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.also { it.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        WindowCompat.getInsetsController(window, view).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+    }
+}
+
+/** Small screens (shorter than 700dp (screenHeightDp excludes the bars: a 640dp phone reports about 590)) and landscape get tighter spacing and a smaller picture. */
+private val LocalCompact = compositionLocalOf { false }
+
+@Composable
+private fun isLandscape(): Boolean = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+
+@Composable
+private fun isCompact(): Boolean = LocalConfiguration.current.let { it.screenHeightDp < 700 || it.screenWidthDp > it.screenHeightDp }
+
 /** Three short pages; swipe or use the button; "Passer" leaves at any time. */
 @Composable
 fun OnboardingScreen(pager: PagerState, permission: NotifPermission, onAllow: () -> Unit, onFinish: () -> Unit) {
@@ -118,31 +166,42 @@ fun OnboardingScreen(pager: PagerState, permission: NotifPermission, onAllow: ()
         page = pager.currentPage,
         onSkip = onFinish,
         onNext = { if (OnboardingLogic.isLast(pager.currentPage)) onFinish() else scope.launch { pager.animateScrollToPage(OnboardingLogic.next(pager.currentPage)) } },
-        modifier = Modifier.systemBarsPadding(),
     ) {
         HorizontalPager(pager, Modifier.fillMaxSize()) { i -> OnboardingPage(i, permission, onAllow) }
     }
 }
 
-/** Skip button on top, [content] in the middle, the page dots and the main button at the bottom. */
+/**
+ * Skip button on top, [content] in the middle, the page dots and the main button pinned at the bottom (they are never part of the
+ * scrolling page, so they cannot be pushed off the screen). It does not read any inset: the caller pads it.
+ */
 @Composable
 fun OnboardingChrome(page: Int, onSkip: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val g = grappin
-    Column(modifier.fillMaxSize().background(g.ground)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 56.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            if (!OnboardingLogic.isLast(page)) {
-                Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onSkip).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.cf_ob_skip), color = g.muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    val compact = isCompact()
+    val landscape = isLandscape()
+    val label = stringResource(if (OnboardingLogic.isLast(page)) R.string.cf_ob_start else R.string.cf_ob_next)
+    CompositionLocalProvider(LocalCompact provides compact) {
+        Column(modifier.fillMaxSize().background(g.ground)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = if (compact) 48.dp else 56.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                if (!OnboardingLogic.isLast(page)) {
+                    Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onSkip).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.cf_ob_skip), color = g.muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            PageDots(page)
-            BigPillButton(
-                stringResource(if (OnboardingLogic.isLast(page)) R.string.cf_ob_start else R.string.cf_ob_next), onNext,
-                amber = true,
-            )
+            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+            if (landscape) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PageDots(page)
+                    BigPillButton(label, onNext, Modifier.weight(1f).testTag("onboarding_primary"), amber = true)
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = if (compact) 8.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 16.dp)) {
+                    PageDots(page)
+                    BigPillButton(label, onNext, Modifier.testTag("onboarding_primary"), amber = true)
+                }
+            }
         }
     }
 }
@@ -159,31 +218,44 @@ private fun PageDots(page: Int) {
     }
 }
 
-/** One page: its picture, title and text (scrolls when the font is large). */
+/** One page: its picture, title and text. Scrolls when it does not fit (big font, short screen); side by side in landscape. */
 @Composable
 fun OnboardingPage(index: Int, permission: NotifPermission, onAllow: () -> Unit) {
-    val g = grappin
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-    val minH = maxHeight
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = minH).padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
-    ) {
+    val illustration: @Composable () -> Unit = {
         when (index) {
-            0 -> { ShareIllustration(); PageText(R.string.cf_ob1_title, R.string.cf_ob1_body) }
-            1 -> {
-                NotificationIllustration()
-                PageText(R.string.cf_ob2_title, R.string.cf_ob2_body)
-                PermissionBlock(permission, onAllow)
-            }
-            else -> {
-                FolderIllustration()
-                PageText(R.string.cf_ob3_title, R.string.cf_ob3_body)
-                MediaNote()
-            }
+            0 -> ShareIllustration()
+            1 -> NotificationIllustration()
+            else -> FolderIllustration()
         }
-        Spacer(Modifier.size(4.dp))
     }
+    val text: @Composable ColumnScope.() -> Unit = {
+        when (index) {
+            0 -> PageText(R.string.cf_ob1_title, R.string.cf_ob1_body)
+            1 -> { PageText(R.string.cf_ob2_title, R.string.cf_ob2_body); PermissionBlock(permission, onAllow) }
+            else -> { PageText(R.string.cf_ob3_title, R.string.cf_ob3_body); MediaNote() }
+        }
+    }
+    if (isLandscape()) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) { illustration() }
+            Column(
+                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+                content = text,
+            )
+        }
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val minH = maxHeight
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = minH).padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (LocalCompact.current) 8.dp else 14.dp, Alignment.CenterVertically),
+        ) {
+            illustration()
+            text()
+            Spacer(Modifier.size(4.dp))
+        }
     }
 }
 
@@ -191,7 +263,7 @@ fun OnboardingPage(index: Int, permission: NotifPermission, onAllow: () -> Unit)
 private fun ColumnScope.PageText(title: Int, body: Int) {
     val g = grappin
     Text(
-        stringResource(title), color = g.ink, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
+        stringResource(title), color = g.ink, fontSize = if (LocalCompact.current) 24.sp else 28.sp, lineHeight = if (LocalCompact.current) 30.sp else 34.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).semantics { heading() },
     )
     Text(stringResource(body), color = g.muted, fontSize = 16.sp, lineHeight = 23.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -243,9 +315,9 @@ private fun MediaNote() {
 private fun Stage(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val g = grappin
     Box(
-        modifier.fillMaxWidth().heightIn(min = 250.dp).clip(RoundedCornerShape(28.dp))
+        modifier.fillMaxWidth().heightIn(min = if (LocalCompact.current) 0.dp else 250.dp).clip(RoundedCornerShape(28.dp))
             .background(if (g.dark) g.navy.copy(alpha = 0.55f) else g.navy)
-            .padding(18.dp),
+            .padding(if (LocalCompact.current) 12.dp else 18.dp),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -309,7 +381,7 @@ private fun NotificationIllustration() {
     val g = grappin
     Stage {
         Column(Modifier.clearAndSetSemantics { }.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(64.dp).clip(CircleShape).background(g.amber), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(if (LocalCompact.current) 48.dp else 64.dp).clip(CircleShape).background(g.amber), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Notifications, null, Modifier.size(34.dp), tint = g.onAmber)
             }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(g.card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -337,14 +409,14 @@ private fun FolderIllustration() {
     val g = grappin
     Stage {
         Column(Modifier.clearAndSetSemantics { }.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Icon(Icons.Filled.Folder, null, Modifier.size(72.dp), tint = g.amber)
+            Icon(Icons.Filled.Folder, null, Modifier.size(if (LocalCompact.current) 44.dp else 72.dp), tint = g.amber)
             Text(
                 stringResource(R.string.cf_ob3_path), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x26FFFFFF)).padding(horizontal = 14.dp, vertical = 8.dp),
             )
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(g.card), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 listOf("clip.mp4", "album.zip", "report.pdf").forEach { name ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (LocalCompact.current) 5.dp else 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(g.accentSoft))
                         Text(name, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }

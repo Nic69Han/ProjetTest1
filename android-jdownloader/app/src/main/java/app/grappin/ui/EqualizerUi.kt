@@ -60,7 +60,7 @@ fun EqualizerSheet(vm: PlayerHost, onDismiss: () -> Unit) {
     val info by AudioFx.info.collectAsStateWithLifecycle()
     val eq = prefs.eq
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = g.card, contentColor = g.ink) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().sheetBody().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.player_equalizer), color = g.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f).semantics { heading() })
                 Switch(eq.enabled, { on -> vm.updatePlayerPrefs { it.copy(eq = it.eq.copy(enabled = on)) } }, colors = settingsSwitchColors(), modifier = Modifier.semantics { contentDescription = "" })

@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -915,7 +914,7 @@ private fun ServerChooser(servers: List<ServerSummary>, onDismiss: () -> Unit, o
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.dl_browse_server)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 servers.forEach { s ->
                     val folder = s.defaultFolder.trim().let { if (it.isEmpty()) "/" else if (it.startsWith("/")) it else "/$it" }
                     val url = "${s.protocol.scheme}://${s.host}${if (s.port != s.protocol.defaultPort) ":${s.port}" else ""}$folder"

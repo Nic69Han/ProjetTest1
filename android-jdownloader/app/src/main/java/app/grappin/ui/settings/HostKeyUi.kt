@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import app.grappin.ui.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,7 +26,7 @@ fun HostKeyDialog(q: HostKeyQuestion, onAnswer: (Boolean) -> Unit) {
         onDismissRequest = { onAnswer(false) },
         title = { Text(stringResource(if (changed) R.string.hk_title_changed else R.string.hk_title_new), color = if (changed) grappin.error else androidx.compose.ui.graphics.Color.Unspecified) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(if (changed) R.string.hk_message_changed else R.string.hk_message_new, q.host, q.port))
                 Text(stringResource(R.string.hk_fingerprint), color = grappin.muted, fontSize = 13.sp)
                 if (changed) Text(stringResource(R.string.hk_previous, q.previous!!.fingerprint), fontFamily = FontFamily.Monospace, fontSize = 13.sp)

@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -136,7 +135,7 @@ fun QueueScreen(vm: MainViewModel) {
         if (queue.isEmpty()) Text(stringResource(R.string.queue_empty), color = g.muted, modifier = Modifier.padding(24.dp))
         LazyColumn(
             state = listState, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp + navBarBottom()), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             itemsIndexed(queue, key = { _, e -> "q-${e.id}" }) { idx, e ->
                 ReorderableItem(reorder, key = "q-${e.id}") { dragging ->
@@ -182,7 +181,7 @@ fun PlaylistScreen(vm: MainViewModel, id: Long) {
         if (p.items.isEmpty()) Text(stringResource(R.string.pl_empty_detail), color = g.muted, modifier = Modifier.padding(24.dp))
         LazyColumn(
             state = listState, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp + navBarBottom()), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             itemsIndexed(p.items, key = { i, _ -> "pi-${p.locations[i]}" }) { idx, item ->
                 ReorderableItem(reorder, key = "pi-${p.locations[idx]}") { dragging ->
@@ -256,7 +255,7 @@ private fun ReadOnlyListScreen(vm: MainViewModel, host: PlayerHost, title: Strin
         if (entries.isEmpty()) Text(empty, color = g.muted, modifier = Modifier.padding(24.dp))
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp + navBarBottom()), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(entries, key = { "ro-${it.location}" }) { e ->
                 val i = e.item

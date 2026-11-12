@@ -82,7 +82,7 @@ fun RedownloadSheet(d: DownloadEntity, actions: DownloadsActions, onDismiss: () 
             onRedownload = { actions.redownload(d, check, tryAnyway = check is LinkCheck.Expired); onDismiss() },
             onRestore = { scope.launch { actions.restoreRequest(d)?.let { launcher.launch(IntentSenderRequest.Builder(it.intentSender).build()) } } },
             onRemove = { actions.delete(d.id, false); onDismiss() },
-            modifier = Modifier.navigationBarsPadding(),
+            modifier = Modifier.sheetBody(),
         )
     }
 }

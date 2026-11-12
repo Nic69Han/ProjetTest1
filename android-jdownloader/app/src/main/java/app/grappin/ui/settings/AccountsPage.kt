@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import app.grappin.ui.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -160,7 +160,7 @@ fun AccountsPage(vm: MainViewModel, onBack: () -> Unit) {
                 onDismissRequest = { vm.dismissCookieImport() },
                 title = { Text(stringResource(R.string.acc_import_title)) },
                 text = {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(stringResource(R.string.acc_import_choose), color = g.muted, fontSize = 13.sp)
                         st.sites.forEach { s ->
                             val on = s.key in chosen

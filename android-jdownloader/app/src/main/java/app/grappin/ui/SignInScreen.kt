@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -114,7 +115,7 @@ fun SignInScreen(vm: MainViewModel, startUrl: String, label: String) {
     val closeLabel = stringResource(R.string.acc_signin_close)
     val backLabel = stringResource(R.string.acc_signin_back)
     val urlLabel = stringResource(R.string.acc_signin_url, url)
-    Column(Modifier.fillMaxSize().background(g.ground).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(g.ground).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.back() }) { Icon(Icons.Filled.Close, closeLabel, tint = g.ink) }
             IconButton(onClick = { web?.goBack() }, enabled = canGoBack) {

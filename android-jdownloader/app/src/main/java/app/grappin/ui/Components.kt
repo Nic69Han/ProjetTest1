@@ -1,5 +1,10 @@
 package app.grappin.ui
 
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -269,7 +274,23 @@ fun frostedStyle(): HazeStyle {
 }
 
 @Composable
-fun FloatingNavBar(entries: List<NavEntry>, selected: Int, onSelect: (Int) -> Unit, hazeState: HazeState, modifier: Modifier = Modifier) {
+fun FloatingNavBar(entries: List<NavEntry>, selected: Int, onSelect: (Int) -> Unit, hazeState: HazeState, modifier: Modifier = Modifier) =
+    CappedFontScale { FloatingNavBarBody(entries, selected, onSelect, hazeState, modifier) }
+
+/**
+ * Bars of a fixed height (navigation bar, selection bar, mini-player) keep their labels inside at the largest font sizes: the text
+ * grows with the font scale only up to [max]. The rest of the screen follows the scale in full.
+ */
+@Composable
+fun CappedFontScale(max: Float = 1.3f, content: @Composable () -> Unit) {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, minOf(d.fontScale, max)), content = content,
+    )
+}
+
+@Composable
+private fun FloatingNavBarBody(entries: List<NavEntry>, selected: Int, onSelect: (Int) -> Unit, hazeState: HazeState, modifier: Modifier) {
     val g = grappin
     val shape = RoundedCornerShape(32.dp)
     val style = frostedStyle()
@@ -420,6 +441,17 @@ fun StatTile(label: String, value: String, unit: String?, modifier: Modifier = M
 }
 
 fun listContentPadding(top: Dp = 0.dp, bottom: Dp) = PaddingValues(start = 20.dp, end = 20.dp, top = top, bottom = bottom)
+
+/** The navigation bar's height at the bottom (0 with gesture navigation on some devices; 48dp or so with the three buttons). */
+@Composable
+fun navBarBottom(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+/**
+ * Content of a bottom sheet: it keeps clear of the keyboard, scrolls when it does not fit (small screen, big font) and its
+ * last row ends above the navigation bar. ModalBottomSheet may already have consumed some of these insets, which is harmless.
+ */
+@Composable
+fun Modifier.sheetBody(): Modifier = this.imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding()
 
 @Composable
 fun ProvideBottomInset(inset: Dp, content: @Composable () -> Unit) {

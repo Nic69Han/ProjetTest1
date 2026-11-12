@@ -2,6 +2,7 @@
 
 package app.grappin.ui
 
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,7 +47,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material.icons.filled.VerticalAlignTop
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -597,13 +597,17 @@ fun DeleteDialog(list: List<DownloadEntity>, onDismiss: () -> Unit, onConfirm: (
 
 /** Replaces the navigation bar while downloads are selected. An action that suits none of the selection is dimmed and inert. */
 @Composable
-fun SelectionBar(valid: Set<BulkAction>, onAction: (BulkAction) -> Unit, modifier: Modifier = Modifier, segment: Segment = Segment.IN_PROGRESS) {
+fun SelectionBar(valid: Set<BulkAction>, onAction: (BulkAction) -> Unit, modifier: Modifier = Modifier, segment: Segment = Segment.IN_PROGRESS) =
+    CappedFontScale { SelectionBarBody(valid, onAction, modifier, segment) }
+
+@Composable
+private fun SelectionBarBody(valid: Set<BulkAction>, onAction: (BulkAction) -> Unit, modifier: Modifier, segment: Segment) {
     val g = grappin
     val bg = if (g.dark) g.surface2 else g.chipSelected
     val fg = if (g.dark) g.ink else g.onChipSelected
     val shape = RoundedCornerShape(28.dp)
     Row(
-        modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = NavBarBottomGap).fillMaxWidth().height(72.dp)
+        modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = NavBarBottomGap).fillMaxWidth().height(72.dp).testTag("selection_bar")
             .shadow(if (g.dark) 0.dp else 14.dp, shape, ambientColor = g.ink.copy(alpha = 0.10f), spotColor = g.ink.copy(alpha = 0.2f))
             .clip(shape).background(bg).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

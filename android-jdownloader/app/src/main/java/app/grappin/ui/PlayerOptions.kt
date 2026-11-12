@@ -244,7 +244,7 @@ internal fun PlusSheetBody(vm: PlayerHost, st: PlayerState, actions: PlusActions
     val tracks by vm.playerTracks.collectAsStateWithLifecycle()
     val pipOk = st.isVideo && prefs.pip
     val moreRows = st.isVideo && (tracks.text.isNotEmpty() || tracks.audio.size > 1) || pipOk
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(modifier.fillMaxWidth().sheetBody().padding(bottom = 16.dp)) {
         Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             PlayerArtwork(st, Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)), 26.dp)
             Column(Modifier.weight(1f)) {

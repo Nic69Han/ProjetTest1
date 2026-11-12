@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import app.grappin.ui.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -116,7 +116,7 @@ private fun ServerDialog(existing: ServerSummary?, vm: MainViewModel, onDone: ()
         onDismissRequest = onDone,
         title = { Text(stringResource(if (existing == null) R.string.srv_add else R.string.srv_edit_title)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(label, { label = it }, singleLine = true, label = { Text(stringResource(R.string.srv_label)) }, modifier = Modifier.fillMaxWidth())
                 Text(stringResource(R.string.srv_protocol), color = grappin.muted, fontSize = 13.sp)
                 SegmentedControl(Protocols.map { it.scheme.uppercase() }, Protocols.indexOf(protocol), { protocol = Protocols[it] })

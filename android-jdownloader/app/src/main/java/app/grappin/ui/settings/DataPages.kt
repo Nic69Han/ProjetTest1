@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import app.grappin.ui.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -158,7 +158,7 @@ fun BackupPage(vm: MainViewModel, onBack: () -> Unit) {
                 onDismissRequest = { vm.dismissImport() },
                 title = { Text(stringResource(R.string.backup_import_title)) },
                 text = {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (st.data.createdAt.isNotEmpty()) Text(stringResource(R.string.backup_import_created, st.data.createdAt.substringBefore('T')), color = g.muted, fontSize = 13.sp)
                         Text(stringResource(R.string.backup_import_contains), fontWeight = FontWeight.Bold)
                         Text(lines.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
@@ -309,7 +309,7 @@ private fun LicensesDialog(onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.settings_licenses)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 Text(stringResource(R.string.settings_licenses_intro, Licenses.APP_LICENSE), style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 Licenses.all.forEach { l ->
