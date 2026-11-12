@@ -5,6 +5,8 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.hasClickAction
@@ -189,8 +191,11 @@ class SystemBarsClearanceTest {
         cleanup += { runCatching { runOnMain { DeviceTest.container.player.stop() } } }
         // The mini-player appears over the navigation bar: tapping its title opens the full player.
         compose.waitUntil(30_000) { shown(hasText(title)) }
-        compose.onNode(hasText(title)).performClick()
-        compose.waitUntil(10_000) { shown(hasTestTag("player_transport")) }
+        // Invoke the mini-player's own click action (not a touch at its centre): the bar may still be sliding in,
+        // and a touch can land on its play button instead of opening the player.
+        compose.waitForIdle()
+        compose.onNode(hasText(title) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(20_000) { shown(hasTestTag("player_transport")) }
         for (tag in listOf("player_transport", "player_options")) {
             compose.onNodeWithTag(tag).performScrollTo()
             compose.waitForIdle()
