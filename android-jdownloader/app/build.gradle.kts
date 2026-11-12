@@ -96,6 +96,9 @@ android {
         resources.excludes += "/META-INF/versions/**"
         // youtubedl-android ships yt-dlp/ffmpeg/python as native libs that must be extracted to disk to be executed.
         jniLibs { useLegacyPackaging = true }
+        // With minSdk >= 28 AGP stores dex uncompressed by default (faster first start, but +55 MB to download here):
+        // the APK is downloaded from GitHub, so keep it compressed.
+        dex { useLegacyPackaging = true }
     }
     // One APK per ABI (the native yt-dlp/python/ffmpeg bundles are large) + a universal APK.
     // By default only the arm64-v8a APK is built (almost every phone sold since ~2017).
