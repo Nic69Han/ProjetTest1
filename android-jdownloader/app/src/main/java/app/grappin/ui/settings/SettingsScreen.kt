@@ -71,6 +71,6 @@ private fun SettingsSubPage(page: SettingsPage, vm: MainViewModel, onBack: () ->
         SettingsPage.BACKUP -> BackupPage(vm, onBack)
         SettingsPage.ABOUT -> AboutPage(vm, onBack)
         // Full-screen pages: never on this stack.
-        SettingsPage.FILTERS, SettingsPage.RULES, SettingsPage.STATS -> Unit
+        SettingsPage.FILTERS, SettingsPage.RULES, SettingsPage.STATS, SettingsPage.SPACE -> Unit
     }
 }

@@ -59,6 +59,15 @@ fun MainScreen(vm: MainViewModel) {
     val hazeState = remember { HazeState() }
     val haptic = rememberHaptic()
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    // Automatic clean-up while the app is on screen: "Auto-free: 3 files (4.2 GB) moved to the trash" with "Undo".
+    val autoFreed by vm.autoFreed.collectAsStateWithLifecycle()
+    val undoLabel = stringResource(R.string.space_undo)
+    LaunchedEffect(autoFreed) {
+        val r = autoFreed ?: return@LaunchedEffect
+        val res = snackbar.showSnackbar(vm.autoFreeMessage(r), actionLabel = undoLabel, withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long)
+        if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.undoAutoFree(r.ids)
+        vm.autoFreedShown()
+    }
     LaunchedEffect(Unit) {
         vm.haptics.collect { h -> haptic(if (h == Haptic.DONE) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove) }
     }
@@ -114,7 +123,10 @@ fun MainScreen(vm: MainViewModel) {
         }
         // Above the "+" of the Downloads tab when that is what is on screen.
         val fabRoom = if (tab == Tab.DOWNLOADS && screens.isEmpty() && !selecting) 76.dp else 0.dp
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + miniExtra + 4.dp + fabRoom))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + miniExtra + 4.dp + fabRoom)) { data ->
+            // The action ("Undo") sits on the inverse surface: navy on the light one (dark theme), amber on the dark one (light theme).
+            androidx.compose.material3.Snackbar(data, actionColor = if (grappin.dark) grappin.navy else grappin.amber)
+        }
         if (!selecting) FloatingNavBar(
             entries = entries,
             selected = Tab.entries.indexOf(tab),
@@ -133,6 +145,7 @@ fun MainScreen(vm: MainViewModel) {
                     is Screen.FilterEditor -> FilterEditorScreen(vm, top.id)
                     Screen.Rules -> AutoRulesScreen(vm)
                     Screen.Stats -> StatsScreen(vm)
+                    Screen.Space -> SpaceScreen(vm)
                     Screen.Review -> ProvideBottomInset(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) { GrabberScreen(vm, Modifier.fillMaxSize()) }
                     is Screen.RuleEditor -> AutoRuleEditorScreen(vm, top.id)
                     is Screen.Playlist -> PlaylistScreen(vm, top.id)

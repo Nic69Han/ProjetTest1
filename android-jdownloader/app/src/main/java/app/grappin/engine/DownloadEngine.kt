@@ -10,6 +10,13 @@ import app.grappin.data.ExistsPolicy
 import app.grappin.dupes.DupAction
 import app.grappin.dupes.DupDecisions
 import app.grappin.R
+import app.grappin.space.GuardDecision
+import app.grappin.space.GuardLimits
+import app.grappin.space.Reservations
+import app.grappin.space.SpaceGuard
+import app.grappin.space.SpaceProbe
+import app.grappin.space.SpaceThrottle
+import app.grappin.space.WaitingItem
 import app.grappin.stats.PauseReason
 import app.grappin.util.Checksum
 import app.grappin.util.PackageOrder
@@ -59,6 +66,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
@@ -77,6 +85,9 @@ import java.util.concurrent.atomic.AtomicLongArray
 /** Non-retriable failure (HTTP 4xx, disk problems...). */
 class FatalDownloadException(message: String) : Exception(message)
 
+/** Not a failure: the free-space guard holds the download back (partial data kept, status WAITING_SPACE). */
+class InsufficientSpaceException : Exception("Waiting for free space")
+
 /** Live state of a yt-dlp download (not persisted; the row in Room only keeps bytes). */
 data class MediaProgress(val fraction: Float = 0f, val etaSec: Long = -1, val phase: MediaPhase = MediaPhase.PREPARING)
 
@@ -94,8 +105,15 @@ data class Overall(
     val totalBytes: Long = 0,
     val speed: Long = 0,
     val waitingForNetwork: Boolean = false,
+    /** Downloads held back by the free-space guard. */
+    val waitingSpace: Int = 0,
 ) {
-    /** Nothing running, nothing queued, not waiting for the network: the engine has no work left. */
+    /**
+     * Nothing running, nothing queued, not waiting for the network: the engine has no work left. Downloads held back by the free-space
+     * guard ([waitingSpace]) do NOT count as work: they wait for the user (or the auto-free) to make room, so the scheduled start must
+     * not hold its worker open for them. They resume through the periodic [app.grappin.space.WaitingScheduler] job, the app coming back
+     * to the foreground, or the next kick.
+     */
     val finished: Boolean get() = running == 0 && queued == 0 && !waitingForNetwork
 }
 
@@ -110,6 +128,7 @@ class DownloadEngine(
     private val post: PostProcessor,
     private val stats: StatsRecorder,
     private val remote: app.grappin.remote.RemoteService,
+    private val probe: SpaceProbe = SpaceProbe(context),
 ) {
     // Application-lifetime scope, on purpose: the engine lives as long as the process. Every per-download job it
     // launches is removed from [jobs] when it ends, and its entries in the maps below are dropped with it.
@@ -126,6 +145,13 @@ class DownloadEngine(
     private val _pausedBySystem = MutableStateFlow(false)
     /** True while downloads are held back because the system stopped the service (see [pauseForSystemLimit]). */
     val pausedBySystem: StateFlow<Boolean> = _pausedBySystem.asStateFlow()
+    private val spaceThrottle = SpaceThrottle()
+    private val reservations = Reservations()
+    private val _hasWaiting = MutableStateFlow(false)
+    /** True while at least one download is held back for space (drives the light periodic job that resumes them in the background). */
+    val hasWaiting: StateFlow<Boolean> = _hasWaiting.asStateFlow()
+    /** Called (at most when something waits and auto mode is on) when the guard finds the free space under the threshold. */
+    @Volatile var onNeedSpace: (() -> Unit)? = null
     private val fetcher = HttpChunkFetcher(client)
     private val limiter = RateLimiter { effectiveLimitKb() * 1024L }
 
@@ -178,6 +204,7 @@ class DownloadEngine(
             totalBytes = known.sumOf { it.totalBytes },
             speed = sp.values.sum(),
             waitingForNetwork = waiting,
+            waitingSpace = list.count { it.status == DownloadStatus.WAITING_SPACE },
         )
     }
 
@@ -185,7 +212,13 @@ class DownloadEngine(
         network.onChange = { kick() }
         settings.flow.drop(1).onEach { kick() }.launchIn(scope)
         // The system's 6 h dataSync budget starts afresh when the user brings the app back: resume what it paused.
-        AppForeground.resumed.onEach { if (it && systemSuspended) { setSuspended(false); kick() } }.launchIn(scope)
+        AppForeground.resumed.onEach {
+            if (it && systemSuspended) { setSuspended(false); kick() }
+            // Back on screen: the user may have freed space meanwhile.
+            else if (it && _hasWaiting.value) kick()
+        }.launchIn(scope)
+        // While something waits for space, look again now and then (the user deletes files, another app frees space).
+        scope.launch { _hasWaiting.collectLatest { w -> if (w) while (true) { delay(WAITING_RECHECK_MS); kick() } } }
         scope.launch {
             // Anything that was in flight when the process died goes back to the queue.
             dao.moveStatuses(listOf(DownloadStatus.DOWNLOADING, DownloadStatus.FINISHING), DownloadStatus.QUEUED)
@@ -200,6 +233,7 @@ class DownloadEngine(
 
     private suspend fun schedule() {
         val s = settings.current
+        releaseWaiting()
         val allowed = network.isAllowed(s.wifiOnly)
         val queued = orderedQueue()
         if (!allowed) {
@@ -218,6 +252,73 @@ class DownloadEngine(
             canLaunch = { !systemSuspended && dao.get(it)?.status == DownloadStatus.QUEUED },
             launch = { launchJob(it) },
         )
+    }
+
+    // ---------------------------------------------------------------- free-space guard
+
+    /**
+     * What the guard says about [item] now (asked before a transfer starts and every few seconds while one runs). The bytes the other
+     * running downloads still have to write are reserved in the same step, so two downloads launched in one pass see each other.
+     */
+    private fun guardFor(item: DownloadEntity): GuardDecision {
+        val remaining = SpaceGuard.remaining(item.totalBytes, item.downloadedBytes)
+        val threshold = settings.current.keepFreeBytes
+        val copy = SpaceGuard.copyBytes(item.totalBytes, item.isMedia)
+        return reservations.reserve(
+            item.id, remaining,
+            decide = { others -> SpaceGuard.decide(probe.freeBytes(), threshold, remaining, others, item.forceSpace, copy) },
+            goes = { it == GuardDecision.Go },
+        )
+    }
+
+    /** Called for every block written: at most every few seconds it reads the free space and stops the transfer (not as a failure) when it is too low. */
+    private suspend fun guardTick(id: Long) {
+        if (!spaceThrottle.due(id)) return
+        val item = dao.get(id) ?: return
+        when (guardFor(item)) {
+            GuardDecision.Go -> {}
+            is GuardDecision.Wait -> throw InsufficientSpaceException()
+            GuardDecision.TooBig -> throw FatalDownloadException(context.getString(R.string.space_err_full))
+        }
+    }
+
+    /** Waiting downloads that fit now go back to the queue (checked at every kick: new space, app resume, periodic recheck). */
+    private suspend fun releaseWaiting() {
+        val waiting = dao.byStatus(DownloadStatus.WAITING_SPACE)
+        if (waiting.isEmpty()) { _hasWaiting.value = false; return }
+        val running = reservations.total()
+        val pk = dao.getPackages().associate { it.name to PackageOrder(it.priority, it.position) }
+        val byId = waiting.associateBy { it.id }
+        val ordered = QueueOrder.sort(waiting.map { QueueEntry(it.id, it.packageName, it.priority, it.position) }, pk).mapNotNull { byId[it.id] }
+        val ids = SpaceGuard.releasable(
+            probe.freeBytes(), settings.current.keepFreeBytes, running,
+            ordered.map { WaitingItem(it.id, SpaceGuard.remaining(it.totalBytes, it.downloadedBytes), it.forceSpace, SpaceGuard.copyBytes(it.totalBytes, it.isMedia)) },
+        )
+        for (id in ids) dao.setStatus(id, DownloadStatus.QUEUED, null)
+        _hasWaiting.value = ids.size < waiting.size
+    }
+
+    /** The user forces these downloads: they ignore the threshold from now on (the physical limit stays). */
+    fun forceSpace(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        scope.launch {
+            val list = ids.toList()
+            dao.setForceSpace(list, true)
+            for (d in dao.getMany(list)) if (d.status == DownloadStatus.WAITING_SPACE) dao.setStatus(d.id, DownloadStatus.QUEUED, null)
+            kick()
+        }
+    }
+
+    /** Held back by the guard: partial data stays, nothing counts as an error. */
+    private suspend fun holdForSpace(id: Long) {
+        reservations.clear(id)
+        // A transfer that cannot resume restarts from zero anyway: its partial file would only take room (and make the wait last longer).
+        dao.get(id)?.let { d ->
+            if (!SpaceGuard.keepsPartial(d.isMedia, d.acceptRanges, d.totalBytes)) { partFile(id).delete(); dao.resetProgress(id) }
+        }
+        dao.setStatus(id, DownloadStatus.WAITING_SPACE, null)
+        _hasWaiting.value = true
+        onNeedSpace?.invoke()
     }
 
     /** Queued items in start order: priority, then package order, then file order. */
@@ -300,7 +401,7 @@ class DownloadEngine(
         if (set.isEmpty()) return
         scope.launch {
             launchControl.stopAll(
-                pauseQueued = { for (id in set) dao.get(id)?.takeIf { it.status == DownloadStatus.QUEUED }?.let { dao.setStatus(id, DownloadStatus.PAUSED, null) } },
+                pauseQueued = { for (id in set) dao.get(id)?.takeIf { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.WAITING_SPACE }?.let { dao.setStatus(id, DownloadStatus.PAUSED, null) } },
                 cancelRunning = {
                     val running = set.mapNotNull { jobs[it] }
                     for (id in set) { val j = jobs[id]; if (j != null) { stopReason[id] = DownloadStatus.PAUSED; j.cancel() } }
@@ -367,7 +468,7 @@ class DownloadEngine(
             // Queue first, then the running jobs, all inside the launch gate: a job that ends meanwhile kicks the scheduler,
             // but it cannot start anything from the queue until the stop is complete (and then finds only PAUSED rows).
             launchControl.stopAll(
-                pauseQueued = { dao.moveStatuses(listOf(DownloadStatus.QUEUED), DownloadStatus.PAUSED) },
+                pauseQueued = { dao.moveStatuses(listOf(DownloadStatus.QUEUED, DownloadStatus.WAITING_SPACE), DownloadStatus.PAUSED) },
                 cancelRunning = {
                     val running = jobs.values.toList()
                     jobs.keys.toList().forEach { stopReason[it] = DownloadStatus.PAUSED; jobs[it]?.cancel() }
@@ -475,6 +576,14 @@ class DownloadEngine(
     private suspend fun download(id: Long) {
         try {
             val entity = dao.get(id) ?: return
+            when (guardFor(entity)) {
+                GuardDecision.Go -> {}
+                is GuardDecision.Wait -> { holdForSpace(id); return }
+                GuardDecision.TooBig -> {
+                    dao.setForceSpace(listOf(id), false)
+                    throw FatalDownloadException(context.getString(R.string.space_err_full))
+                }
+            }
             dao.setStatus(id, DownloadStatus.DOWNLOADING, null)
             if (entity.isMedia) {
                 transferMedia(id)
@@ -489,6 +598,9 @@ class DownloadEngine(
                 onRestart = { _speeds.update { it + (id to 0L) } },
             )
             finish(id)
+        } catch (e: InsufficientSpaceException) {
+            // Not an error: the partial data stays and the download resumes by itself when there is room.
+            withContext(NonCancellable) { stopReason.remove(id); holdForSpace(id) }
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
                 val reason = stopReason.remove(id) ?: DownloadStatus.PAUSED
@@ -503,6 +615,8 @@ class DownloadEngine(
                 dao.get(id)?.let { stats.onFailed(it.url) }
             }
         } finally {
+            spaceThrottle.forget(id)
+            reservations.clear(id)
             _speeds.update { it - id }
             _media.update { it - id }
         }
@@ -550,7 +664,8 @@ class DownloadEngine(
 
         try {
             coroutineScope {
-                val ticker = launch { while (true) { delay(500); publish() } }
+                // Stops the yt-dlp process (the scope is cancelled) when the free space falls under the threshold while it runs.
+                val ticker = launch { while (true) { delay(500); publish(); guardTick(id) } }
                 try {
                     var attempt = 0
                     while (true) {
@@ -637,6 +752,7 @@ class DownloadEngine(
             val extra = if (names.size > 1) context.getString(R.string.dl_media_extra_files, names.size - 1) else null
             val note = listOfNotNull(p.note, dup.note, extra).joinToString(" · ").ifEmpty { null }
             dao.markCompleted(id, primarySize, p.location, note, p.name)
+            item.redownloadOf?.let { dao.delete(it) }
             diagnostics.delete(id)
             stats.onCompleted(item.url, p.name, primarySize)
         }
@@ -735,10 +851,10 @@ class DownloadEngine(
         return FileTransfer(
             DaoStore(id), partFile(id), fetcher,
             chunksFor = { if (it.isRemote) settings.current.ftpSegments else settings.current.chunks },
-            beforeWrite = { limiter.acquire(it) },
+            beforeWrite = { limiter.acquire(it); guardTick(id) },
             onBytes = { n -> stats.addBytes(statHost, n.toLong()) },
             onSpeed = { v -> _speeds.update { it + (id to v) } },
-            remoteSegment = { st, range, idx, done, channel -> runRemoteSegment(st.url, range, idx, done, channel, statHost) },
+            remoteSegment = { st, range, idx, done, channel -> runRemoteSegment(id, st.url, range, idx, done, channel, statHost) },
         )
     }
 
@@ -747,7 +863,7 @@ class DownloadEngine(
      * restart offset of what the segment already has. Same bookkeeping as an HTTP chunk: limiter, byte statistics, progress.
      */
     private suspend fun runRemoteSegment(
-        itemUrl: String, range: ChunkRange, idx: Int, done: AtomicLongArray, channel: java.nio.channels.FileChannel, statHost: String,
+        itemId: Long, itemUrl: String, range: ChunkRange, idx: Int, done: AtomicLongArray, channel: java.nio.channels.FileChannel, statHost: String,
     ) {
         val url = app.grappin.remote.RemoteUrls.parse(itemUrl) ?: throw FatalDownloadException("Not a valid link")
         val path = url.path.ifEmpty { "/" }
@@ -772,6 +888,7 @@ class DownloadEngine(
                                     val n = input.read(buf, 0, want)
                                     if (n < 0) break
                                     limiter.acquire(n)
+                                    guardTick(itemId)
                                     var written = 0
                                     val bb = ByteBuffer.wrap(buf, 0, n)
                                     while (bb.hasRemaining()) written += channel.write(bb, pos + written)
@@ -824,6 +941,8 @@ class DownloadEngine(
             part.delete()
             if (checksum != item.checksum || integrity != null) dao.setChecksum(id, checksum, integrity)
             dao.markCompleted(id, size, saved.location, listOfNotNull(saved.note, dup.note).joinToString(" · ").ifEmpty { null }, saved.name)
+            // A re-download replaces the "not on the phone" row it came from only now that the file really is back.
+            item.redownloadOf?.let { dao.delete(it) }
             stats.onCompleted(item.url, saved.name, size)
         }
         // Checksum files and archives; a failure here never turns the finished download into a failed one.
@@ -832,5 +951,7 @@ class DownloadEngine(
 
     companion object {
         const val MAX_RETRIES = TransferRetry.MAX_RETRIES
+        /** While something waits for space, the free space is looked at this often. */
+        const val WAITING_RECHECK_MS = 30_000L
     }
 }

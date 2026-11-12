@@ -2,7 +2,6 @@ package app.grappin.update
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -107,13 +106,11 @@ object ApkVerifier {
         if (!UpdateLogic.sameSigner(installed, certs(archive))) throw UpdateException(UpdateError.SIGNATURE)
     }
 
-    @Suppress("DEPRECATION")
-    private fun flags() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+    private fun flags() = PackageManager.GET_SIGNING_CERTIFICATES
 
     /** SHA-256 digests of the certificates that signed the package. */
-    @Suppress("DEPRECATION")
     private fun certs(info: android.content.pm.PackageInfo): Set<String> {
-        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.signingInfo?.apkContentsSigners else info.signatures
+        val sigs = info.signingInfo?.apkContentsSigners
         return sigs.orEmpty().map { s -> MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet()
     }
 }

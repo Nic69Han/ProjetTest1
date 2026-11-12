@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -141,6 +142,17 @@ interface DownloadsActions {
     fun movePackage(name: String, toTop: Boolean) {}
     fun reorderPackages(names: List<String>) {}
     fun savePackageSettings(name: String, folder: String?, password: String?, comment: String?) {}
+
+    // Space: the guard, pinned files, files that are no longer on the phone
+    fun openSpace() {}
+    fun setPinned(ids: Collection<Long>, pinned: Boolean) {}
+    fun forceSpace(ids: Collection<Long>) {}
+    fun reconcileFiles() {}
+    fun redownload(d: DownloadEntity, check: app.grappin.space.LinkCheck, tryAnyway: Boolean) {}
+    suspend fun checkLink(d: DownloadEntity): app.grappin.space.LinkCheck = app.grappin.space.LinkCheck.Checking
+    suspend fun fileState(d: DownloadEntity): app.grappin.space.FileState = app.grappin.space.FileState.Gone
+    suspend fun restoreRequest(d: DownloadEntity): android.app.PendingIntent? = null
+    suspend fun commitRestore(d: DownloadEntity): Boolean = false
 }
 
 class VmDownloadsActions(private val vm: MainViewModel) : DownloadsActions {
@@ -183,6 +195,16 @@ class VmDownloadsActions(private val vm: MainViewModel) : DownloadsActions {
     override fun movePackage(name: String, toTop: Boolean) = vm.movePackage(name, toTop)
     override fun reorderPackages(names: List<String>) = vm.reorderPackages(names)
     override fun savePackageSettings(name: String, folder: String?, password: String?, comment: String?) = vm.savePackageSettings(name, folder, password, comment)
+
+    override fun openSpace() = vm.openSpace()
+    override fun setPinned(ids: Collection<Long>, pinned: Boolean) = vm.setPinned(ids, pinned)
+    override fun forceSpace(ids: Collection<Long>) = vm.forceSpace(ids)
+    override fun reconcileFiles() = vm.reconcileFiles()
+    override fun redownload(d: DownloadEntity, check: app.grappin.space.LinkCheck, tryAnyway: Boolean) = vm.redownload(d, check, tryAnyway)
+    override suspend fun checkLink(d: DownloadEntity) = vm.checkLink(d)
+    override suspend fun fileState(d: DownloadEntity) = vm.fileState(d)
+    override suspend fun restoreRequest(d: DownloadEntity) = vm.restoreRequest(d)
+    override suspend fun commitRestore(d: DownloadEntity) = vm.commitRestore(d)
 }
 
 /** A link found in the clipboard: [display] is host and path only; [text] (the links, one per line) is only used to analyse them. */
@@ -203,7 +225,7 @@ private class ClipReader {
         val desc = runCatching { cm.primaryClipDescription }.getOrNull() ?: run { lastStamp = Long.MIN_VALUE; cached = null; return null }
         if (!desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) && !desc.hasMimeType("text/uri-list")) return null
         if (desc.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true) return null
-        val stamp = if (Build.VERSION.SDK_INT >= 26) desc.timestamp else Long.MIN_VALUE
+        val stamp = desc.timestamp
         if (stamp != Long.MIN_VALUE && stamp == lastStamp) return cached
         val item = runCatching { cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) }.getOrNull()
         val text = item?.text?.toString() ?: item?.uri?.toString()
@@ -229,6 +251,9 @@ fun DownloadsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val sessions by vm.sessions.collectAsStateWithLifecycle()
     val live by vm.liveSession.collectAsStateWithLifecycle()
     val servers by vm.servers.collectAsStateWithLifecycle()
+    val freeBytes by vm.freeBytes.collectAsStateWithLifecycle()
+    val guard by vm.waitingSummary.collectAsStateWithLifecycle()
+    val tooBig by vm.tooBig.collectAsStateWithLifecycle()
     val pending = remember(packages) { packages.sumOf { p -> p.items.count { !it.filtered } } }
     val lastSession = remember(sessions, live) { sessions.firstOrNull { it.id != live?.id } }
 
@@ -247,7 +272,7 @@ fun DownloadsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     }
     DownloadsContent(
         view, ui, speeds, waiting, mediaProgress, player.takeIf { it.loaded }?.mediaId, player.isPlaying, settings, pending, clip, lastSession, servers,
-        remember(vm) { VmDownloadsActions(vm) }, modifier,
+        remember(vm) { VmDownloadsActions(vm) }, modifier, freeBytes = freeBytes, guard = guard, tooBig = tooBig,
     )
 }
 
@@ -257,6 +282,10 @@ class RowHandlers(
     val actions: DownloadsActions,
     val onSheet: (DownloadEntity) -> Unit, val onDelete: (DownloadEntity) -> Unit,
     val onLong: (DownloadEntity) -> Unit, val onToggle: (DownloadEntity) -> Unit,
+    /** A finished download whose file is gone: opens the "Re-download" sheet. */
+    val onRedownload: (DownloadEntity) -> Unit = {},
+    /** A download waiting for space: "Download anyway" (asks first). */
+    val onForce: (DownloadEntity) -> Unit = {},
 )
 
 /** The Downloads tab drawn from plain data. */
@@ -266,6 +295,10 @@ fun DownloadsContent(
     playingId: Long?, playerPlaying: Boolean, settings: AppSettings, pendingLinks: Int, clip: ClipSuggestion?, lastSession: SessionData?,
     servers: List<ServerSummary>, actions: DownloadsActions, modifier: Modifier = Modifier,
     listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
+    /** Free bytes on the phone (-1 = unknown) and the "Not enough space" card (null = nothing waits). */
+    freeBytes: Long = -1L, guard: app.grappin.space.WaitingSummary? = null,
+    /** Waiting downloads that cannot fit even after freeing everything suggested, with the bytes they need. */
+    tooBig: Map<Long, Long> = emptyMap(),
 ) {
     val g = grappin
     val haptic = rememberHaptic()
@@ -282,14 +315,18 @@ fun DownloadsContent(
     var deleteFor by remember { mutableStateOf<List<DownloadEntity>?>(null) }
     var settingsFor by remember { mutableStateOf<String?>(null) }
     var checksumFor by remember { mutableStateOf<DownloadEntity?>(null) }
+    var redownloadFor by remember { mutableStateOf<Long?>(null) }
+    var forceFor by remember { mutableStateOf<List<DownloadEntity>?>(null) }
 
     val visibleRows = if (segment == Segment.IN_PROGRESS) view.inProgress.rows else view.done.rows
     val selectedRows = remember(visibleRows, ui.selection) { if (ui.selection.isEmpty()) emptyList() else visibleRows.filter { it.id in ui.selection } }
     val sheetRow = sheetFor?.let { id -> visibleRows.firstOrNull { it.id == id } }
     val showSearch = segment == Segment.DONE || searchOpen || ui.query.isNotEmpty()
     val handlers = remember(actions) {
-        RowHandlers(actions, { sheetFor = it.id }, { deleteFor = listOf(it) }, { actions.startSelection(it.id) }, { actions.toggleSelection(it.id) })
+        RowHandlers(actions, { sheetFor = it.id }, { deleteFor = listOf(it) }, { actions.startSelection(it.id) }, { actions.toggleSelection(it.id) }, { redownloadFor = it.id }, { forceFor = listOf(it) })
     }
+    // The Done list is shown: look once (batched, off the main thread) for finished files that are gone.
+    LaunchedEffect(segment) { if (segment == Segment.DONE) actions.reconcileFiles() }
 
     // ---- drag-to-reorder (files inside a package, packages): an order shown while dragging until the database follows
     var pkgOrder by remember { mutableStateOf<List<String>?>(null) }
@@ -347,8 +384,9 @@ fun DownloadsContent(
             item(key = "header") {
                 if (selecting) Spacer(Modifier.height(58.dp)) // the real header is pinned above the list
                 else DownloadsHeader(
-                    view, segment, speeds.values.sum(), searchOpen,
+                    view, segment, speeds.values.sum(), searchOpen, freeBytes,
                     onStats = { actions.open(Screen.Stats) },
+                    onSpace = { actions.openSpace() },
                     onSearch = { searchOpen = !searchOpen; if (!searchOpen) actions.setQuery("") },
                     onPauseAll = { haptic(HapticFeedbackType.TextHandleMove); actions.stopAll() },
                     onStartAll = { haptic(HapticFeedbackType.TextHandleMove); actions.startAll() },
@@ -365,6 +403,12 @@ fun DownloadsContent(
                     { actions.setSegment(if (it == 0) Segment.IN_PROGRESS else Segment.DONE) },
                     Modifier.padding(top = 14.dp),
                 )
+            }
+            if (guard != null && segment == Segment.IN_PROGRESS && !selecting) {
+                item(key = "space-guard") {
+                    val ids = view.inProgress.rows.filter { it.status == DownloadStatus.WAITING_SPACE }
+                    GuardCard(guard, onFree = { actions.openSpace() }, onForce = { forceFor = ids }, modifier = Modifier.padding(top = 14.dp))
+                }
             }
             if (showSearch) {
                 item(key = "search") {
@@ -392,7 +436,7 @@ fun DownloadsContent(
 
             if (segment == Segment.IN_PROGRESS) {
                 inProgressSection(
-                    view.inProgress, groups, handlers, ui.selection, selecting, speeds, mediaProgress, packageDrag, reorderCtl, shownClip, lastSession,
+                    view.inProgress, groups, handlers, ui.selection, selecting, speeds, mediaProgress, tooBig, packageDrag, reorderCtl, shownClip, lastSession,
                     onPackageSettings = { settingsFor = it },
                     onAnalyseClip = { c -> dismissedClip = c.text.hashCode(); actions.addText(c.text, null, null, null) },
                     onDismissClip = { c -> dismissedClip = c.text.hashCode() },
@@ -445,7 +489,7 @@ fun DownloadsContent(
 
         if (selecting) {
             SelectionBar(
-                valid = DownloadsLogic.validBulk(selectedRows),
+                valid = DownloadsLogic.validBulk(selectedRows), segment = segment,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 onAction = { a ->
                     when (a) {
@@ -453,6 +497,7 @@ fun DownloadsContent(
                         BulkAction.RESUME -> actions.resumeMany(DownloadsLogic.bulkTargets(a, selectedRows).map { it.id })
                         BulkAction.MOVE_FIRST -> actions.moveFirst(DownloadsLogic.bulkTargets(a, selectedRows).map { it.id }.toSet())
                         BulkAction.DELETE -> deleteFor = selectedRows
+                        BulkAction.PIN, BulkAction.UNPIN -> { actions.setPinned(DownloadsLogic.bulkTargets(a, selectedRows).map { it.id }, a == BulkAction.PIN); actions.clearSelection() }
                     }
                     if (a != BulkAction.DELETE) haptic(HapticFeedbackType.TextHandleMove)
                 },
@@ -471,11 +516,16 @@ fun DownloadsContent(
     }
     sheetRow?.let { d ->
         // What the one-line row could not show (sizes, speed, ETA) is spelled out here.
-        val detail = if (d.status == DownloadStatus.COMPLETED) null else statusCandidates(d, mediaProgress[d.id], speeds[d.id] ?: 0L).first()
+        val detail = if (d.status == DownloadStatus.COMPLETED) null else statusCandidates(d, mediaProgress[d.id], speeds[d.id] ?: 0L, tooBig[d.id]).first()
         ItemSheet(
             d, view.packages[d.packageName], detail, actions, onDismiss = { sheetFor = null },
             onDelete = { deleteFor = listOf(d) }, onChecksum = { checksumFor = d }, onPackageSettings = { settingsFor = d.packageName },
+            onForce = { forceFor = listOf(d) },
         )
+    }
+    redownloadFor?.let { id -> visibleRows.firstOrNull { it.id == id }?.let { d -> RedownloadSheet(d, actions, onDismiss = { redownloadFor = null }) } }
+    forceFor?.let { list ->
+        ForceDialog(list, freeBytes, settings.keepFreeBytes, onDismiss = { forceFor = null }, onConfirm = { actions.forceSpace(list.map { it.id }); forceFor = null })
     }
     deleteFor?.let { list ->
         DeleteDialog(list, onDismiss = { deleteFor = null }, onConfirm = { alsoFile ->
@@ -519,7 +569,7 @@ private fun orderMatches(groups: List<PackageGroup>, pkgOrder: List<String>?, fi
 
 private fun LazyListScope.inProgressSection(
     v: InProgressView, groups: List<PackageGroup>, h: RowHandlers, selection: Set<Long>, selecting: Boolean,
-    speeds: Map<Long, Long>, mediaProgress: Map<Long, MediaProgress>, packageDrag: Boolean, ctl: ReorderCtl,
+    speeds: Map<Long, Long>, mediaProgress: Map<Long, MediaProgress>, tooBig: Map<Long, Long>, packageDrag: Boolean, ctl: ReorderCtl,
     clip: ClipSuggestion?, lastSession: SessionData?,
     onPackageSettings: (String) -> Unit, onAnalyseClip: (ClipSuggestion) -> Unit, onDismissClip: (ClipSuggestion) -> Unit,
     onPaste: () -> Unit, onBrowse: () -> Unit,
@@ -551,7 +601,7 @@ private fun LazyListScope.inProgressSection(
         itemsIndexed(regular, key = { _, d -> "f:" + d.id }) { i, d ->
             ReorderableItem(ctl.state, key = "f:" + d.id) {
                 InProgressRow(
-                    d, speeds[d.id] ?: 0L, mediaProgress[d.id], d.id in selection, selecting, first = i == 0, last = i == regular.lastIndex, h = h,
+                    d, speeds[d.id] ?: 0L, mediaProgress[d.id], d.id in selection, selecting, first = i == 0, last = i == regular.lastIndex, h = h, tooBigNeeded = tooBig[d.id],
                     handle = if (ctl.enabled) Modifier.draggableHandle(onDragStarted = { onDragStart(false) }, onDragStopped = { onDragStopFile(grp.name) }) else null,
                 )
             }
@@ -595,7 +645,8 @@ private fun LazyListScope.doneSection(
         }
         itemsIndexed(grp.rows, key = { _, d -> "f:" + d.id }) { i, d ->
             val current = playingId == d.id
-            DoneRow(d, d.id in selection, selecting, current, current && playerPlaying, first = i == 0, last = i == grp.rows.lastIndex, showTimeOfDay = grp.bucket != DayBucket.TODAY, h = h, modifier = Modifier.animateItem())
+            if (d.isRemoved) RemovedRow(d, d.id in selection, selecting, first = i == 0, last = i == grp.rows.lastIndex, h = h, modifier = Modifier.animateItem())
+            else DoneRow(d, d.id in selection, selecting, current, current && playerPlaying, first = i == 0, last = i == grp.rows.lastIndex, showTimeOfDay = grp.bucket != DayBucket.TODAY, h = h, modifier = Modifier.animateItem())
         }
     }
 }
@@ -630,16 +681,20 @@ fun durationText(seconds: Long): String = when {
 
 /** The summary line, longest form first: "3 active · 16.9 MB/s · 3.9 GB left · done at 9:22 PM" down to "3 active · 16.9 MB/s". */
 @Composable
-private fun summaryCandidates(view: DownloadsView, segment: Segment, speed: Long): List<String> {
+private fun summaryCandidates(view: DownloadsView, segment: Segment, speed: Long, freeBytes: Long): List<String> {
     val ctx = LocalContext.current
     if (segment == Segment.DONE) {
-        return listOf(pluralStringResource(R.plurals.files_count, view.done.total, view.done.total) + " · " + Format.size(view.done.totalBytes).nbsp())
+        val base = pluralStringResource(R.plurals.files_count, view.done.presentCount, view.done.presentCount) + " · " + Format.size(view.done.presentBytes).nbsp()
+        // "128 files · 18.4 GB · 6.8 GB free": the free space goes first when the line is too long.
+        return if (freeBytes >= 0) listOf(base + " · " + stringResource(R.string.dl_free_left, Format.size(freeBytes).nbsp()), base) else listOf(base)
     }
     val v = view.inProgress
+    val waitingText = if (v.waitingSpace > 0) stringResource(R.string.dl_summary_waiting_space, v.waitingSpace) else null
     if (v.running == 0 && speed <= 0) {
         val parts = buildList {
             if (v.paused > 0) add(stringResource(R.string.dl_summary_paused, v.paused))
             if (v.failedCount > 0) add(stringResource(R.string.dl_summary_failed, v.failedCount))
+            if (waitingText != null) add(waitingText)
         }
         return listOf(if (parts.isEmpty()) stringResource(R.string.dl_summary_idle) else parts.joinToString(" · "))
     }
@@ -647,12 +702,14 @@ private fun summaryCandidates(view: DownloadsView, segment: Segment, speed: Long
     val eta = DownloadsLogic.etaSeconds(v.remainingBytes, speed)
     val at = eta?.let { android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(System.currentTimeMillis() + it * 1000)).nbsp() }
     val sp = Format.speed(speed).nbsp()
-    return buildList {
+    val lines = buildList {
         if (at != null && left != null) add(stringResource(R.string.dl_summary_full, v.activeCount, sp, left, at))
         if (at != null) add(stringResource(R.string.dl_summary_eta, v.activeCount, sp, at))
         if (at == null && left != null) add(stringResource(R.string.dl_summary_left, v.activeCount, sp, left))
         add(stringResource(R.string.dl_subtitle, v.activeCount, sp))
     }
+    // The waiting count is part of the longest forms; the shortest line keeps it too, so the card above never contradicts the header.
+    return if (waitingText == null) lines else lines.map { "$it · $waitingText" } + lines.last()
 }
 
 /** Shows the first of [candidates] that fits the width (single line), so a long line loses whole elements instead of being cut mid-number. */
@@ -668,46 +725,49 @@ fun AdaptiveText(candidates: List<String>, style: TextStyle, color: androidx.com
 
 @Composable
 private fun DownloadsHeader(
-    view: DownloadsView, segment: Segment, speed: Long, searchOpen: Boolean,
-    onStats: () -> Unit, onSearch: () -> Unit, onPauseAll: () -> Unit, onStartAll: () -> Unit, onClearCompleted: () -> Unit,
+    view: DownloadsView, segment: Segment, speed: Long, searchOpen: Boolean, freeBytes: Long,
+    onStats: () -> Unit, onSpace: () -> Unit, onSearch: () -> Unit, onPauseAll: () -> Unit, onStartAll: () -> Unit, onClearCompleted: () -> Unit,
 ) {
     val g = grappin
     Column(Modifier.fillMaxWidth()) {
         // Buttons on their own row, aligned right; the title and the full-width summary line sit under them.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            HeaderButtons(view, segment, searchOpen, onStats, onSearch, onPauseAll, onStartAll, onClearCompleted)
+            HeaderButtons(view, segment, searchOpen, onStats, onSpace, onSearch, onPauseAll, onStartAll, onClearCompleted)
         }
         Text(stringResource(R.string.tab_downloads), style = GrappinType.LargeTitle.copy(fontSize = 32.sp, lineHeight = 38.sp), color = g.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Box(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = stringResource(R.string.stats_open), onClick = onStats),
             contentAlignment = Alignment.CenterStart,
-        ) { AdaptiveText(summaryCandidates(view, segment, speed), GrappinType.Subtitle, g.muted) }
+        ) { AdaptiveText(summaryCandidates(view, segment, speed, freeBytes), GrappinType.Subtitle, g.muted) }
     }
 }
 
 @Composable
 private fun HeaderButtons(
-    view: DownloadsView, segment: Segment, searchOpen: Boolean, onStats: () -> Unit,
+    view: DownloadsView, segment: Segment, searchOpen: Boolean, onStats: () -> Unit, onSpace: () -> Unit,
     onSearch: () -> Unit, onPauseAll: () -> Unit, onStartAll: () -> Unit, onClearCompleted: () -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
         if (segment == Segment.IN_PROGRESS) {
             // Nothing to search in an empty list.
             if (view.inProgress.total > 0) IconCircle(Icons.Filled.Search, stringResource(R.string.dl_search), onSearch, active = searchOpen)
-            if (view.inProgress.running > 0) IconCircle(Icons.Filled.Pause, stringResource(R.string.dl_pause_all), onPauseAll)
+            if (view.inProgress.running > 0 || view.inProgress.waitingSpace > 0) IconCircle(Icons.Filled.Pause, stringResource(R.string.dl_pause_all), onPauseAll)
             else if (view.inProgress.resumable) IconCircle(Icons.Filled.PlayArrow, stringResource(R.string.dl_start_all), onStartAll)
         }
         IconCircle(Icons.Filled.BarChart, stringResource(R.string.stats_open), onStats)
-        if (segment == Segment.DONE && view.done.total > 0) {
-            var menu by remember { mutableStateOf(false) }
-            Box {
-                IconCircle(Icons.Filled.MoreVert, stringResource(R.string.action_more), { menu = true })
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.dl_clear_completed)) }, leadingIcon = { Icon(Icons.Filled.Delete, null) },
-                        onClick = { menu = false; onClearCompleted() },
-                    )
-                }
+        // The menu is in both segments: "Space" is always reachable, "Clear completed" only where there is something to clear.
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            IconCircle(Icons.Filled.MoreVert, stringResource(R.string.action_more), { menu = true })
+            DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.space_title)) }, leadingIcon = { Icon(Icons.Filled.Storage, null) },
+                    onClick = { menu = false; onSpace() },
+                )
+                if (segment == Segment.DONE && view.done.total > 0) DropdownMenuItem(
+                    text = { Text(stringResource(R.string.dl_clear_completed)) }, leadingIcon = { Icon(Icons.Filled.Delete, null) },
+                    onClick = { menu = false; onClearCompleted() },
+                )
             }
         }
     }
@@ -716,7 +776,7 @@ private fun HeaderButtons(
 @Composable
 private fun CollapsedActions(view: DownloadsView, segment: Segment, searchOpen: Boolean, actions: DownloadsActions, onSearch: () -> Unit) {
     Box(Modifier.padding(end = 12.dp)) {
-        HeaderButtons(view, segment, searchOpen, { actions.open(Screen.Stats) }, onSearch, { actions.stopAll() }, { actions.startAll() }, { actions.clearCompleted() })
+        HeaderButtons(view, segment, searchOpen, { actions.open(Screen.Stats) }, { actions.openSpace() }, onSearch, { actions.stopAll() }, { actions.startAll() }, { actions.clearCompleted() })
     }
 }
 

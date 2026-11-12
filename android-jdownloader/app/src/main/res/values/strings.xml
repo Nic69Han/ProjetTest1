@@ -1089,4 +1089,116 @@
     <string name="kw_about_version">version build number beta alpha rc stable pre-release installed</string>
     <string name="kw_about_channel">channel stable beta alpha rc pre-release</string>
     <string name="upd_stays_beta">You stay on the beta channel. You can turn it off in Settings › Updates.</string>
+    <!-- Space: free-space guard, storage page, review and trash, pinned and vanished files, re-download -->
+    <string name="status_waiting_space">Waiting for space</string>
+    <string name="space_err_full">Not enough free space on the phone</string>
+    <string name="dl_summary_waiting_space">%d waiting for space</string>
+    <string name="space_card_title">Not enough space</string>
+    <string name="space_free_up">Free up space</string>
+    <string name="space_force">Force</string>
+    <string name="space_force_title">Download anyway?</string>
+    <string name="space_force_one">Download anyway</string>
+    <string name="space_title">Space</string>
+    <string name="space_phone">Phone</string>
+    <string name="space_free_label">free</string>
+    <string name="space_gauge_cd">Used by Grappin %1$s, other apps %2$s, free %3$s</string>
+    <string name="space_legend_grappin">Grappin %1$s</string>
+    <string name="space_legend_others">Others %1$s</string>
+    <string name="space_legend_free">Free</string>
+    <string name="space_guard_note">Downloads wait below %1$s free so the phone does not fill up.</string>
+    <string name="space_usage">Grappin uses</string>
+    <string name="space_type_video">Videos</string>
+    <string name="space_type_audio">Audio</string>
+    <string name="space_type_archives">Archives</string>
+    <string name="space_type_other">Other</string>
+    <string name="space_suggestions">Suggestions</string>
+    <string name="space_never_pinned">never a pinned file</string>
+    <string name="space_s_watched">Already watched or listened to the end</string>
+    <string name="space_s_extracted">Archives already extracted</string>
+    <string name="space_s_unopened">Not opened for 3 months</string>
+    <string name="space_s_duplicates">Duplicates</string>
+    <string name="space_none">Nothing to suggest right now.</string>
+    <string name="space_free_up_to">Free up to %1$s</string>
+    <string name="space_keep_free">Keep at least</string>
+    <string name="space_keep_free_sub">of free space on the phone</string>
+    <string name="space_gb">%d GB</string>
+    <string name="space_auto">Free up automatically</string>
+    <string name="space_auto_sub">Under the threshold, suggested files go to the trash and a notification lets you undo</string>
+    <string name="space_review_progress">%1$d of %2$d checked · %3$s</string>
+    <string name="space_review_note">Files go to Android\'s trash: you can get them back for 30 days. They stay in Grappin\'s history. Uninstalling Grappin empties what it put in the trash.</string>
+    <string name="space_activity_played">Played %1$s</string>
+    <string name="space_activity_opened">Opened %1$s</string>
+    <string name="space_activity_downloaded">Downloaded %1$s</string>
+    <string name="space_trash_canceled">Nothing was moved to the trash.</string>
+    <string name="dl_pinned">Pinned</string>
+    <string name="action_pin">Keep</string>
+    <string name="action_unpin">Stop keeping</string>
+    <string name="dl_removed_status">No longer on the phone</string>
+    <string name="dl_redownload">Re-download</string>
+    <string name="dl_cd_redownload">Re-download %1$s</string>
+    <string name="dl_free_left">%1$s free</string>
+    <string name="redl_checking">Checking the link…</string>
+    <string name="redl_valid_full">Link still valid · %1$s · about %2$s</string>
+    <string name="redl_valid_size">Link still valid · %1$s</string>
+    <string name="redl_valid_plain">Link still valid</string>
+    <string name="redl_expired">Link expired or not found</string>
+    <string name="redl_expired_reason">Link expired or not found · %1$s</string>
+    <string name="redl_trashed_on">Moved to the trash on %1$s</string>
+    <string name="redl_deleted_on">Deleted on %1$s</string>
+    <string name="redl_missing_on">Not found since %1$s</string>
+    <string name="redl_source">source %1$s</string>
+    <string name="redl_restore">Restore from the trash</string>
+    <string name="redl_remove">Remove from history</string>
+    <string name="redl_restored">Restored from the trash.</string>
+    <string name="redl_not_restored">Nothing was restored.</string>
+    <string name="redl_queued">Re-download queued.</string>
+    <string name="space_channel">Storage</string>
+    <string name="space_undo">Undo</string>
+    <string name="sum_space">Keep %1$s free</string>
+    <string name="kw_page_space">storage space disk memory free trash clean phone full suggestions</string>
+    <string name="kw_space_keepfree">free space threshold minimum keep wait stop full</string>
+    <string name="kw_space_autofree">automatic auto free trash clean notification undo</string>
+    <plurals name="space_card_body">
+        <item quantity="one">%1$d file (%2$s) is waiting. %3$s left, and Grappin keeps at least %4$s free.</item>
+        <item quantity="other">%1$d files (%2$s) are waiting. %3$s left, and Grappin keeps at least %4$s free.</item>
+    </plurals>
+    <plurals name="space_force_body">
+        <item quantity="one">%1$d file (%2$s) will download even though only %3$s is left and you asked to keep %4$s free. Grappin still refuses a file that cannot fit.</item>
+        <item quantity="other">%1$d files (%2$s) will download even though only %3$s is left and you asked to keep %4$s free. Grappin still refuses a file that cannot fit.</item>
+    </plurals>
+    <plurals name="space_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <plurals name="space_archives_n">
+        <item quantity="one">%d archive</item>
+        <item quantity="other">%d archives</item>
+    </plurals>
+    <plurals name="space_trash_button">
+        <item quantity="one">Move %d file to the trash</item>
+        <item quantity="other">Move %d files to the trash</item>
+    </plurals>
+    <plurals name="space_trashed">
+        <item quantity="one">%1$d file (%2$s) moved to the trash</item>
+        <item quantity="other">%1$d files (%2$s) moved to the trash</item>
+    </plurals>
+    <plurals name="space_auto_done">
+        <item quantity="one">Auto-free: %1$d file (%2$s) moved to the trash</item>
+        <item quantity="other">Auto-free: %1$d files (%2$s) moved to the trash</item>
+    </plurals>
+    <plurals name="space_auto_skipped">
+        <item quantity="one">%d skipped: Android needs your approval</item>
+        <item quantity="other">%d skipped: Android needs your approval</item>
+    </plurals>
+    <plurals name="space_auto_needs_you">
+        <item quantity="one">Space is low: %d suggested file needs your approval</item>
+        <item quantity="other">Space is low: %d suggested files need your approval</item>
+    </plurals>
+    <string name="redl_try_anyway">Try anyway</string>
+    <string name="redl_present">The file is back on the phone.</string>
+    <string name="redl_still_trashed">The file is still in the trash: restore it first.</string>
+    <string name="redl_refused">The link has expired, nothing was queued. Use \"Try anyway\" to queue it.</string>
+    <string name="redl_unknown">Could not check the file, nothing was changed. Try again.</string>
+    <string name="space_remaining">%1$s left</string>
+    <string name="status_too_big">Too big for this phone · needs %1$s</string>
 </resources>

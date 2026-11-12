@@ -28,7 +28,8 @@ enum class StatusFilter { ALL, ACTIVE, PAUSED, FAILED }
 /** PACKAGE groups the rows by package (newest first inside) instead of by day. */
 enum class DoneSort { NEWEST, NAME, SIZE, PACKAGE }
 
-enum class BulkAction { PAUSE, RESUME, MOVE_FIRST, DELETE }
+/** PIN / UNPIN ("Keep" / "Stop keeping") apply to finished files that are on the phone. */
+enum class BulkAction { PAUSE, RESUME, MOVE_FIRST, DELETE, PIN, UNPIN }
 
 enum class DayBucket { TODAY, YESTERDAY, OLDER }
 
@@ -73,6 +74,8 @@ data class InProgressView(
     /** Paused and failed (or canceled) downloads, whatever the search and the chips say (for the summary line). */
     val paused: Int = 0,
     val failedCount: Int = 0,
+    /** Downloads held back by the free-space guard (they also count among the active ones). */
+    val waitingSpace: Int = 0,
 ) {
     /** The rows shown, in display order, flattened once here (off the main thread) instead of on every recomposition. */
     val rows: List<DownloadEntity> = groups.flatMap { it.rows }
@@ -82,6 +85,9 @@ data class InProgressView(
 data class DoneView(
     val total: Int = 0,
     val totalBytes: Long = 0,
+    /** Files that are on the phone (the history also keeps the ones that are not) and their size. */
+    val presentCount: Int = 0,
+    val presentBytes: Long = 0,
     /** Counts for the type chips, among the downloads that match the search. */
     val typeCounts: Map<FileCategory, Int> = emptyMap(),
     val matching: Int = 0,
@@ -118,13 +124,16 @@ object DownloadsLogic {
 
     /** The status chip a (not completed) status falls under; null for COMPLETED. */
     fun statusOf(s: DownloadStatus): StatusFilter? = when (s) {
-        DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED, DownloadStatus.FINISHING -> StatusFilter.ACTIVE
+        DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED, DownloadStatus.FINISHING, DownloadStatus.WAITING_SPACE -> StatusFilter.ACTIVE
         DownloadStatus.PAUSED -> StatusFilter.PAUSED
         DownloadStatus.FAILED, DownloadStatus.CANCELED -> StatusFilter.FAILED
         DownloadStatus.COMPLETED -> null
     }
 
     fun isRunning(s: DownloadStatus) = s == DownloadStatus.DOWNLOADING || s == DownloadStatus.QUEUED
+
+    /** What "pause" can stop: running, queued and waiting for space (a paused one no longer resumes by itself). */
+    fun isPausable(s: DownloadStatus) = isRunning(s) || s == DownloadStatus.WAITING_SPACE
 
     // ------------------------------------------------------------------ search
 
@@ -172,6 +181,7 @@ object DownloadsLogic {
             resumable = rows.any { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED || it.status == DownloadStatus.CANCELED },
             paused = rows.count { it.status == DownloadStatus.PAUSED },
             failedCount = rows.count { it.status == DownloadStatus.FAILED || it.status == DownloadStatus.CANCELED },
+            waitingSpace = rows.count { it.status == DownloadStatus.WAITING_SPACE },
         )
     }
 
@@ -225,7 +235,8 @@ object DownloadsLogic {
                 .sortedWith(compareBy({ pos[it.title] ?: Long.MAX_VALUE }, { it.title }))
         } else if (rows.isEmpty()) emptyList() else listOf(DoneGroup("all", null, null, rows))
         return DoneView(
-            total = index.rows.size, totalBytes = index.rows.sumOf { sizeOf(it) },
+            total = index.rows.size, totalBytes = index.rows.filter { !it.isRemoved }.sumOf { sizeOf(it) },
+            presentCount = index.rows.count { !it.isRemoved }, presentBytes = index.rows.filter { !it.isRemoved }.sumOf { sizeOf(it) },
             typeCounts = counts, matching = idx.size, groups = groups,
         )
     }
@@ -235,18 +246,22 @@ object DownloadsLogic {
     /** What can be done to every kind of selection: an action is offered when it applies to at least one selected download. */
     fun validBulk(selected: Collection<DownloadEntity>): Set<BulkAction> = buildSet {
         if (selected.isEmpty()) return@buildSet
-        if (selected.any { isRunning(it.status) }) add(BulkAction.PAUSE)
+        if (selected.any { isPausable(it.status) }) add(BulkAction.PAUSE)
         if (selected.any { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED || it.status == DownloadStatus.CANCELED }) add(BulkAction.RESUME)
         if (selected.any { it.status != DownloadStatus.COMPLETED }) add(BulkAction.MOVE_FIRST)
         add(BulkAction.DELETE)
+        if (selected.any { it.status == DownloadStatus.COMPLETED && !it.isRemoved && !it.pinned }) add(BulkAction.PIN)
+        if (selected.any { it.status == DownloadStatus.COMPLETED && it.pinned }) add(BulkAction.UNPIN)
     }
 
     /** The selected downloads an action really applies to (the others are left alone). */
     fun bulkTargets(action: BulkAction, selected: Collection<DownloadEntity>): List<DownloadEntity> = when (action) {
-        BulkAction.PAUSE -> selected.filter { isRunning(it.status) }
+        BulkAction.PAUSE -> selected.filter { isPausable(it.status) }
         BulkAction.RESUME -> selected.filter { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED || it.status == DownloadStatus.CANCELED }
         BulkAction.MOVE_FIRST -> selected.filter { it.status != DownloadStatus.COMPLETED }
         BulkAction.DELETE -> selected.toList()
+        BulkAction.PIN -> selected.filter { it.status == DownloadStatus.COMPLETED && !it.isRemoved && !it.pinned }
+        BulkAction.UNPIN -> selected.filter { it.status == DownloadStatus.COMPLETED && it.pinned }
     }
 
     /**

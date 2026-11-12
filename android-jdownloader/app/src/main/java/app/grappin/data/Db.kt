@@ -17,7 +17,21 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
-enum class DownloadStatus { QUEUED, DOWNLOADING, FINISHING, PAUSED, COMPLETED, FAILED, CANCELED }
+/**
+ * [WAITING_SPACE] (v11): held back by the free-space guard. Not a failure: the partial data is kept and the download goes back to
+ * QUEUED by itself once the space is there (or at once when the user forces it).
+ */
+enum class DownloadStatus { QUEUED, DOWNLOADING, FINISHING, PAUSED, COMPLETED, FAILED, CANCELED, WAITING_SPACE }
+
+/** Why a completed download is no longer on the phone (column [DownloadEntity.removedReason]). */
+object RemovedReason {
+    /** Put in Android's trash from Grappin (restorable for a while). */
+    const val TRASHED = "TRASHED"
+    /** Deleted by the user or the system. */
+    const val DELETED = "DELETED"
+    /** Found missing when the list was checked (deleted or moved by another app). */
+    const val MISSING = "MISSING"
+}
 
 /** FILE = direct HTTP download (also stored as null for rows created before DB v3); MEDIA = yt-dlp download. */
 enum class DownloadKind { FILE, MEDIA }
@@ -72,8 +86,28 @@ data class DownloadEntity(
     val replacesIds: String? = null,
     /** v9: strong ETag (else Last-Modified) seen on the first response; sent as If-Range when the transfer is resumed. Null = server sent none. */
     val validator: String? = null,
+    /** v11: kept by the user ("Keep"): never suggested for removal, never freed automatically. */
+    @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
+    /** v11: this download ignores the "keep N GB free" threshold (the physical limit still applies). */
+    @ColumnInfo(defaultValue = "0") val forceSpace: Boolean = false,
+    /** v11: when the file stopped being on the phone (null = it is there); the row stays in the history. */
+    val removedAt: Long? = null,
+    /** v11: one of [RemovedReason]; null while [removedAt] is null. */
+    val removedReason: String? = null,
+    /** v11: last time the user opened or played the file from Grappin (null = never since it was downloaded). */
+    val lastOpenedAt: Long? = null,
+    /** v11: when the archive was successfully extracted (every part of the set gets it); null = not extracted by Grappin. */
+    val extractedAt: Long? = null,
+    /**
+     * v11: set on a re-download: the id of the "no longer on the phone" row it replaces. That old row is hidden from the lists while this
+     * download is queued, running or paused, comes back by itself if this one fails or is cancelled (or deleted), and is deleted when
+     * this one completes.
+     */
+    val redownloadOf: Long? = null,
 ) {
     val isMedia: Boolean get() = kind == DownloadKind.MEDIA
+    /** A finished download whose file is not on the phone any more. */
+    val isRemoved: Boolean get() = status == DownloadStatus.COMPLETED && removedAt != null
 }
 
 /** v4: per-package settings and order. A package is identified by its name (as in [DownloadEntity.packageName]). */
@@ -153,6 +187,10 @@ interface SessionDao {
     @Query("SELECT id, startedAt FROM sessions")
     suspend fun keys(): List<SessionKey>
 
+    /** Average speed (bytes/s) of the most recent session with a measured speed, or null. */
+    @Query("SELECT avgSpeed FROM sessions WHERE avgSpeed > 0 ORDER BY startedAt DESC, id DESC LIMIT 1")
+    suspend fun lastAvgSpeed(): Long?
+
     @Query("DELETE FROM sessions WHERE id IN (:ids)")
     suspend fun deleteIds(ids: List<Long>)
 }
@@ -161,6 +199,18 @@ interface SessionDao {
 object PruneSql {
     const val STATS_BEFORE = "DELETE FROM daily_stats WHERE day < :day"
     const val PLAYBACK_IN = "DELETE FROM playback_state WHERE location IN (:locations)"
+}
+
+/** The v11 statements, as constants so the JVM tests run exactly what Room runs. */
+object DownloadSql {
+    const val SET_PINNED = "UPDATE downloads SET pinned = :pinned WHERE id IN (:ids)"
+    const val SET_FORCE_SPACE = "UPDATE downloads SET forceSpace = :force WHERE id IN (:ids)"
+    const val MARK_REMOVED = "UPDATE downloads SET removedAt = :at, removedReason = :reason WHERE id IN (:ids) AND status = 'COMPLETED'"
+    const val CLEAR_REMOVED = "UPDATE downloads SET removedAt = NULL, removedReason = NULL WHERE id IN (:ids)"
+    const val TOUCH_OPENED = "UPDATE downloads SET lastOpenedAt = :now WHERE savedUri = :uri AND status = 'COMPLETED'"
+    /** Every row except an old "not on the phone" row whose re-download is in progress (see [DownloadEntity.redownloadOf]). */
+    const val OBSERVE_VISIBLE = "SELECT * FROM downloads d WHERE NOT EXISTS (SELECT 1 FROM downloads n WHERE n.redownloadOf = d.id AND n.status NOT IN ('FAILED', 'CANCELED')) ORDER BY d.id ASC"
+    const val MARK_EXTRACTED = "UPDATE downloads SET extractedAt = :now WHERE id IN (:ids)"
 }
 
 /** Id and status of a download row: all the sweep of working files needs. */
@@ -286,6 +336,12 @@ abstract class PlayerDao {
     @Query("SELECT location FROM playback_state")
     abstract suspend fun playbackLocations(): List<String>
 
+    @Query("SELECT * FROM playback_state")
+    abstract suspend fun states(): List<PlaybackStateEntity>
+
+    @Query("SELECT location FROM favorites")
+    abstract suspend fun favoriteLocations(): List<String>
+
     @Query(PruneSql.PLAYBACK_IN)
     abstract suspend fun deletePlaybackStates(locations: List<String>)
 
@@ -298,7 +354,7 @@ abstract class PlayerDao {
 
 @Dao
 interface DownloadDao {
-    @Query("SELECT * FROM downloads ORDER BY id ASC")
+    @Query(DownloadSql.OBSERVE_VISIBLE)
     fun observeAll(): Flow<List<DownloadEntity>>
 
     @Query("SELECT * FROM downloads WHERE id = :id")
@@ -414,9 +470,31 @@ interface DownloadDao {
 
     @Query("UPDATE downloads SET status = :to, error = NULL WHERE status IN (:from)")
     suspend fun moveStatuses(from: List<DownloadStatus>, to: DownloadStatus)
+
+    // ---- v11: pin, free-space guard, files no longer on the phone, last opened, extracted
+    @Query(DownloadSql.SET_PINNED)
+    suspend fun setPinned(ids: List<Long>, pinned: Boolean)
+
+    @Query(DownloadSql.SET_FORCE_SPACE)
+    suspend fun setForceSpace(ids: List<Long>, force: Boolean)
+
+    @Query(DownloadSql.MARK_REMOVED)
+    suspend fun markRemoved(ids: List<Long>, at: Long, reason: String)
+
+    @Query(DownloadSql.CLEAR_REMOVED)
+    suspend fun clearRemoved(ids: List<Long>)
+
+    @Query(DownloadSql.TOUCH_OPENED)
+    suspend fun touchOpened(uri: String, now: Long)
+
+    @Query(DownloadSql.MARK_EXTRACTED)
+    suspend fun markExtracted(ids: List<Long>, now: Long)
+
+    @Query("SELECT * FROM downloads WHERE id IN (:ids)")
+    suspend fun getMany(ids: List<Long>): List<DownloadEntity>
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class], version = 10, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class], version = 11, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -540,7 +618,29 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
     }
 }
 
+/**
+ * v10 -> v11: space management. Seven columns on downloads (pinned and force-space flags default to 0, the others are nullable, including the link of a re-download to the row it replaces), and
+ * the new status WAITING_SPACE needs no schema change (the status is stored as text). Existing rows keep their meaning: nothing
+ * is pinned, nothing is marked as removed, no archive is known to be extracted, and "last opened" is empty (the suggestions then
+ * count from the completion date).
+ */
+val MIGRATION_10_11_SQL: List<String> = listOf(
+    "ALTER TABLE downloads ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE downloads ADD COLUMN forceSpace INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE downloads ADD COLUMN removedAt INTEGER",
+    "ALTER TABLE downloads ADD COLUMN removedReason TEXT",
+    "ALTER TABLE downloads ADD COLUMN lastOpenedAt INTEGER",
+    "ALTER TABLE downloads ADD COLUMN extractedAt INTEGER",
+    "ALTER TABLE downloads ADD COLUMN redownloadOf INTEGER",
+)
+
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_10_11_SQL.forEach { db.execSQL(it) }
+    }
+}
+
 /** Every migration, oldest first: the one list the app registers with Room (see GrappinApp) and the on-device migration test replays. */
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
-    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
 )

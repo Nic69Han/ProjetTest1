@@ -3,6 +3,7 @@
 package app.grappin.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,6 +28,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -36,7 +41,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.AlertDialog
@@ -56,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -66,6 +74,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -179,6 +188,7 @@ private fun statusLabel(s: DownloadStatus): String = stringResource(
         DownloadStatus.COMPLETED -> R.string.status_completed
         DownloadStatus.FAILED -> R.string.status_failed
         DownloadStatus.CANCELED -> R.string.status_canceled
+        DownloadStatus.WAITING_SPACE -> R.string.status_waiting_space
     }
 )
 
@@ -200,8 +210,19 @@ fun String.nbsp(): String = replace(' ', '\u00A0')
  * ("Merging…") is one short form.
  */
 @Composable
-fun statusCandidates(d: DownloadEntity, mp: MediaProgress?, speed: Long): List<String> {
+fun statusCandidates(d: DownloadEntity, mp: MediaProgress?, speed: Long, tooBigNeeded: Long? = null): List<String> {
     if (d.status == DownloadStatus.FINISHING) return listOf(stringResource(R.string.status_finishing))
+    if (d.status == DownloadStatus.WAITING_SPACE) {
+        // "Too big for this phone · needs 8.4 GB" when even freeing everything would not be enough; else
+        // "Waiting for space · 41% · 1.7 GB left", shorter forms when it does not fit; never an error wording.
+        if (tooBigNeeded != null) return listOf(stringResource(R.string.status_too_big, Format.size(tooBigNeeded).nbsp()))
+        val head = statusLabel(d.status)
+        val pct = if (d.totalBytes > 0 && d.downloadedBytes > 0) "${(fractionOf(d, mp) * 100).toInt()}%" else null
+        val left = if (d.totalBytes > 0) stringResource(R.string.space_remaining, Format.size((d.totalBytes - d.downloadedBytes).coerceAtLeast(0)).nbsp()) else null
+        return listOf(
+            listOfNotNull(head, pct, left).joinToString(" · "), listOfNotNull(head, left).joinToString(" · "), head,
+        ).distinct()
+    }
     val running = d.status == DownloadStatus.DOWNLOADING
     val head = if (!running) statusLabel(d.status) else null
     val frac = fractionOf(d, mp)
@@ -240,12 +261,13 @@ fun statusCandidates(d: DownloadEntity, mp: MediaProgress?, speed: Long): List<S
 @Composable
 fun InProgressRow(
     d: DownloadEntity, speed: Long, mp: MediaProgress?, selected: Boolean, selecting: Boolean, first: Boolean, last: Boolean,
-    h: RowHandlers, handle: Modifier?, modifier: Modifier = Modifier,
+    h: RowHandlers, handle: Modifier?, modifier: Modifier = Modifier, tooBigNeeded: Long? = null,
 ) {
     val g = grappin
     val haptic = rememberHaptic()
     val running = d.status == DownloadStatus.DOWNLOADING
-    val pausing = running || d.status == DownloadStatus.QUEUED
+    val waitingSpace = d.status == DownloadStatus.WAITING_SPACE
+    val pausing = running || d.status == DownloadStatus.QUEUED || waitingSpace
     val category = remember(d.fileName, d.mimeType) { FileCategory.classify(d.fileName, d.mimeType) }
     val prio = Priority.fromRank(d.priority)
     val name = d.fileName.ifBlank { d.url }
@@ -255,9 +277,11 @@ fun InProgressRow(
     val toggleIcon = if (pausing) Icons.Filled.Pause else if (d.status == DownloadStatus.PAUSED) Icons.Filled.PlayArrow else Icons.Filled.Refresh
     val toggle = { haptic(HapticFeedbackType.TextHandleMove); if (pausing) actions.pause(d.id) else actions.resume(d.id) }
     val deleteLabel = stringResource(R.string.action_delete)
-    val swipe = remember(d.status, toggleLabel, deleteLabel, g.errorStrong) {
+    val forceLabel = stringResource(R.string.space_force)
+    val swipe = remember(d.status, toggleLabel, deleteLabel, forceLabel, g.errorStrong) {
         buildList {
             if (!finishing) add(SwipeAction(toggleLabel, toggleIcon, SwipeNeutral, toggle))
+            if (waitingSpace) add(SwipeAction(forceLabel, Icons.Filled.FlashOn, SwipeAmber) { h.onForce(d) })
             add(SwipeAction(deleteLabel, Icons.Filled.Delete, g.errorStrong) { h.onDelete(d) })
         }
     }
@@ -278,7 +302,8 @@ fun InProgressRow(
                 paused = !running && !finishing, selected = selected,
             )
             AdaptiveText(
-                statusCandidates(d, mp, speed), TextStyle(fontFamily = Figtree, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"), g.muted,
+                statusCandidates(d, mp, speed, tooBigNeeded), TextStyle(fontFamily = Figtree, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                if (tooBigNeeded != null) g.onErrorSoft else if (waitingSpace) g.onBannerMuted else g.muted,
             )
         }
         if (selecting || finishing) Spacer(Modifier.width(8.dp))
@@ -381,10 +406,14 @@ fun DoneRow(
                 if (showTimeOfDay) android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(t))
                 else android.text.format.DateUtils.getRelativeTimeSpanString(t, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS, android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE).toString()
             }
-            Text(
-                listOfNotNull(Format.size(DownloadsLogic.sizeOf(d)).nbsp(), whenText, d.packageName.takeIf { it.isNotBlank() }).joinToString(" · "),
-                color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                // A pinned file is never suggested for removal: a small pin before the status text.
+                if (d.pinned) Icon(Icons.Filled.PushPin, null, Modifier.size(13.dp), tint = g.accent)
+                Text(
+                    listOfNotNull(if (d.pinned) stringResource(R.string.dl_pinned) else null, Format.size(DownloadsLogic.sizeOf(d)).nbsp(), whenText, d.packageName.takeIf { it.isNotBlank() }).joinToString(" · "),
+                    color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
             when (d.integrity) {
                 Integrity.VERIFIED -> Tag(stringResource(R.string.integrity_verified), g.successSoft, g.onSuccessSoft)
                 Integrity.MISMATCH -> Tag(stringResource(R.string.integrity_mismatch), g.errorSoft, g.onErrorSoft)
@@ -408,20 +437,81 @@ fun DoneRow(
     }
 }
 
+/**
+ * A finished download whose file is no longer on the phone (trashed by Grappin, deleted or moved elsewhere): dimmed, with a
+ * crossed-out cloud tile, "No longer on the phone · size" and a "Re-download" button that opens the re-download sheet.
+ */
+@Composable
+fun RemovedRow(
+    d: DownloadEntity, selected: Boolean, selecting: Boolean, first: Boolean, last: Boolean, h: RowHandlers, modifier: Modifier = Modifier,
+) {
+    val g = grappin
+    val haptic = rememberHaptic()
+    val name = d.fileName.ifBlank { d.url }
+    val deleteLabel = stringResource(R.string.redl_remove)
+    val swipe = remember(deleteLabel, g.errorStrong) { listOf(SwipeAction(deleteLabel, Icons.Filled.Delete, g.errorStrong) { h.onDelete(d) }) }
+    RowShell(
+        shape = cardShape(first, last), swipe = swipe, selected = selected, selecting = selecting, divider = !last, background = g.card,
+        onClick = { if (selecting) h.onToggle(d) else h.onRedownload(d) }, onLongClick = { if (!selecting) { haptic(HapticFeedbackType.LongPress); h.onLong(d) } },
+        modifier = modifier,
+    ) {
+        if (selected) LeadingTile(FileCategory.OTHER, true)
+        else {
+            val dash = if (g.dark) Color(0xFF3A3F52) else g.muted.copy(alpha = 0.5f)
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(g.field).drawBehind {
+                    drawRoundRect(dash, cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 5f))))
+                },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.CloudOff, null, Modifier.size(20.dp), tint = g.muted) }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(name, color = g.muted, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val status = stringResource(R.string.dl_removed_status)
+            val size = Format.size(DownloadsLogic.sizeOf(d)).nbsp()
+            val style = TextStyle(fontFamily = Figtree, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            // "No longer on the phone · 1.8 GB" on one line when it fits; else the size goes under the status (no dangling separator).
+            androidx.compose.foundation.layout.BoxWithConstraints {
+                val one = measurer.measure("$status · $size", style, softWrap = false, maxLines = 1).size.width <= constraints.maxWidth
+                Text(if (one) "$status · $size" else "$status\n$size", style = style, color = g.muted, maxLines = 2)
+            }
+        }
+        if (!selecting) {
+            val cd = stringResource(R.string.dl_cd_redownload, name)
+            // A 36dp pill inside a 44dp touch area.
+            Box(
+                Modifier.padding(end = 8.dp).widthIn(max = 150.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp))
+                    .clickable(role = Role.Button, onClick = { h.onRedownload(d) }).semantics { contentDescription = cd },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, if (g.dark) Color(0xFF3A3F52) else g.muted.copy(alpha = 0.5f), RoundedCornerShape(18.dp)).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Filled.CloudDownload, null, Modifier.size(16.dp), tint = g.ink)
+                    Text(stringResource(R.string.dl_redownload), color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
 private val SwipeNeutral = Color(0xFF4A5170)
+private val SwipeAmber = Color(0xFF8A5A00)
 
 // ------------------------------------------------------------------ single-item sheet
 
 @Composable
 fun ItemSheet(
     d: DownloadEntity, pkg: PackageEntity?, detail: String?, actions: DownloadsActions, onDismiss: () -> Unit, onDelete: () -> Unit, onChecksum: () -> Unit,
-    onPackageSettings: () -> Unit,
+    onPackageSettings: () -> Unit, onForce: () -> Unit = {},
 ) {
     val g = grappin
     val ctx = LocalContext.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val done = d.status == DownloadStatus.COMPLETED
-    val pausing = d.status == DownloadStatus.DOWNLOADING || d.status == DownloadStatus.QUEUED
+    val pausing = d.status == DownloadStatus.DOWNLOADING || d.status == DownloadStatus.QUEUED || d.status == DownloadStatus.WAITING_SPACE
     val failed = d.status == DownloadStatus.FAILED
     val failedMedia = d.isMedia && failed
     val playable = remember(d.status, d.savedUri, d.fileName, d.mimeType) { done && QueueBuilder.toItem(d) != null }
@@ -437,10 +527,13 @@ fun ItemSheet(
             detail?.let { Text(it, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp)) }
             pkg?.comment?.takeIf { it.isNotBlank() }?.let { Text(it, color = g.muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp)) }
             if (playable) SheetRow(Icons.Filled.PlayArrow, stringResource(R.string.player_play), then { actions.playDownload(d.id) })
-            if (done) d.savedUri?.let { uri ->
+            if (done && !d.isRemoved) d.savedUri?.let { uri ->
                 SheetRow(Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.action_open), then { FileActions.open(ctx, uri, d.fileName) })
                 SheetRow(Icons.Filled.Share, stringResource(R.string.action_share), then { FileActions.share(ctx, uri, d.fileName) })
             }
+            // Keep / Stop keeping: a pinned file is never suggested for removal nor freed automatically.
+            if (done && !d.isRemoved) SheetRow(Icons.Filled.PushPin, stringResource(if (d.pinned) R.string.action_unpin else R.string.action_pin), then { actions.setPinned(listOf(d.id), !d.pinned) })
+            if (d.status == DownloadStatus.WAITING_SPACE) SheetRow(Icons.Filled.FlashOn, stringResource(R.string.space_force_one), then(onForce))
             if (!done) {
                 when {
                     pausing -> SheetRow(Icons.Filled.Pause, stringResource(R.string.action_pause), then { actions.pause(d.id) })
@@ -486,7 +579,7 @@ fun DeleteDialog(list: List<DownloadEntity>, onDismiss: () -> Unit, onConfirm: (
         text = {
             Column {
                 Text(if (list.size == 1) list[0].fileName else list.take(3).joinToString("\n") { it.fileName } + if (list.size > 3) "\n…" else "", maxLines = 5, overflow = TextOverflow.Ellipsis)
-                if (list.any { it.status == DownloadStatus.COMPLETED && it.savedUri != null }) {
+                if (list.any { it.status == DownloadStatus.COMPLETED && it.savedUri != null && !it.isRemoved }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RoundCheck(alsoFile, { alsoFile = it }, description = stringResource(R.string.dl_delete_file))
                         Text(stringResource(R.string.dl_delete_file))
@@ -503,7 +596,7 @@ fun DeleteDialog(list: List<DownloadEntity>, onDismiss: () -> Unit, onConfirm: (
 
 /** Replaces the navigation bar while downloads are selected. An action that suits none of the selection is dimmed and inert. */
 @Composable
-fun SelectionBar(valid: Set<BulkAction>, onAction: (BulkAction) -> Unit, modifier: Modifier = Modifier) {
+fun SelectionBar(valid: Set<BulkAction>, onAction: (BulkAction) -> Unit, modifier: Modifier = Modifier, segment: Segment = Segment.IN_PROGRESS) {
     val g = grappin
     val bg = if (g.dark) g.surface2 else g.chipSelected
     val fg = if (g.dark) g.ink else g.onChipSelected
@@ -514,9 +607,15 @@ fun SelectionBar(valid: Set<BulkAction>, onAction: (BulkAction) -> Unit, modifie
             .clip(shape).background(bg).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BarItem(Icons.Filled.Pause, stringResource(R.string.action_pause), BulkAction.PAUSE in valid, fg) { onAction(BulkAction.PAUSE) }
-        BarItem(Icons.Filled.PlayArrow, stringResource(R.string.action_resume), BulkAction.RESUME in valid, fg) { onAction(BulkAction.RESUME) }
-        BarItem(Icons.Filled.VerticalAlignTop, stringResource(R.string.move_top), BulkAction.MOVE_FIRST in valid, fg) { onAction(BulkAction.MOVE_FIRST) }
+        if (segment == Segment.DONE) {
+            // Finished files: Keep / Stop keeping / Delete (pausing and queue order mean nothing here).
+            BarItem(Icons.Filled.PushPin, stringResource(R.string.action_pin), BulkAction.PIN in valid, fg) { onAction(BulkAction.PIN) }
+            BarItem(Icons.Outlined.PushPin, stringResource(R.string.action_unpin), BulkAction.UNPIN in valid, fg) { onAction(BulkAction.UNPIN) }
+        } else {
+            BarItem(Icons.Filled.Pause, stringResource(R.string.action_pause), BulkAction.PAUSE in valid, fg) { onAction(BulkAction.PAUSE) }
+            BarItem(Icons.Filled.PlayArrow, stringResource(R.string.action_resume), BulkAction.RESUME in valid, fg) { onAction(BulkAction.RESUME) }
+            BarItem(Icons.Filled.VerticalAlignTop, stringResource(R.string.move_top), BulkAction.MOVE_FIRST in valid, fg) { onAction(BulkAction.MOVE_FIRST) }
+        }
         BarItem(Icons.Filled.Delete, stringResource(R.string.action_delete), BulkAction.DELETE in valid, Color(0xFFFF9A9E)) { onAction(BulkAction.DELETE) }
     }
 }
@@ -531,4 +630,59 @@ private fun RowScope.BarItem(icon: ImageVector, label: String, enabled: Boolean,
         Icon(icon, null, Modifier.size(22.dp), tint = color)
         Text(label, color = color, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp))
     }
+}
+
+// ------------------------------------------------------------------ free-space guard
+
+/**
+ * "Not enough space": how many downloads wait, their size, what is free and the threshold. "Free up space" opens the Space page;
+ * "Force" asks first (see [ForceDialog]) and then lets every waiting download ignore the threshold.
+ */
+@Composable
+fun GuardCard(s: app.grappin.space.WaitingSummary, onFree: () -> Unit, onForce: () -> Unit, modifier: Modifier = Modifier) {
+    val g = grappin
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(g.bannerBg).border(1.dp, g.bannerBorder, shape).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(g.amber.copy(alpha = if (g.dark) 0.22f else 0.5f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Storage, null, Modifier.size(22.dp), tint = if (g.dark) g.amber else g.onBanner)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(stringResource(R.string.space_card_title), color = g.onBanner, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.semantics { heading() })
+                Text(
+                    pluralStringResource(R.plurals.space_card_body, s.count, s.count, Format.size(s.bytes).nbsp(), Format.size(s.freeBytes.coerceAtLeast(0)).nbsp(), stringResource(R.string.space_gb, (s.thresholdBytes / app.grappin.space.GuardLimits.GB).toInt())),
+                    color = g.onBannerMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(g.amber).clickable(role = Role.Button, onClick = onFree).padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(stringResource(R.string.space_free_up), color = g.onAmber, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, textAlign = TextAlign.Center) }
+            Box(
+                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, if (g.dark) Color(0xFF6B5326) else g.onBannerMuted.copy(alpha = 0.7f), RoundedCornerShape(22.dp))
+                    .clickable(role = Role.Button, onClick = onForce).padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(stringResource(R.string.space_force), color = g.onBanner, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        }
+    }
+}
+
+/** Asked before "Force": says how little space would stay free, and that a file that cannot fit at all is still refused. */
+@Composable
+fun ForceDialog(list: List<DownloadEntity>, freeBytes: Long, thresholdBytes: Long, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val bytes = list.sumOf { d -> app.grappin.space.SpaceGuard.remaining(d.totalBytes, d.downloadedBytes).coerceAtLeast(0) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.space_force_title)) },
+        text = {
+            Text(pluralStringResource(R.plurals.space_force_body, list.size, list.size, Format.size(bytes).nbsp(), Format.size(freeBytes.coerceAtLeast(0)).nbsp(), stringResource(R.string.space_gb, (thresholdBytes / app.grappin.space.GuardLimits.GB).toInt())))
+        },
+        confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.space_force)) } },
+        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) } },
+    )
 }

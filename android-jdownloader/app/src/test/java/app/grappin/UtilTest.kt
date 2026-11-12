@@ -109,6 +109,21 @@ class MiscTest {
         assertEquals("dir/f.txt", ZipPaths.safeEntryPath("dir\\f.txt"))
     }
 
+    @Test fun sizeFormattingKeepsTheEnglishUnitsAndTheFrenchOnesCountOctets() {
+        assertEquals("?", Format.size(-1, java.util.Locale.US))
+        assertEquals("999 B", Format.size(999, java.util.Locale.US))
+        assertEquals("1.0 KB", Format.size(1024, java.util.Locale.US))
+        assertEquals("1.8 GB", Format.size((1.8 * 1024 * 1024 * 1024).toLong(), java.util.Locale.US))
+        assertEquals("1.5 TB", Format.size((1.5 * 1024L * 1024 * 1024 * 1024).toLong(), java.util.Locale.US))
+        // French: Ko / Mo / Go / To, comma as the decimal separator.
+        assertEquals("999 o", Format.size(999, java.util.Locale.FRANCE))
+        assertEquals("1,8 Go", Format.size((1.8 * 1024 * 1024 * 1024).toLong(), java.util.Locale.FRANCE))
+        assertEquals("612,0 Mo", Format.size(612L * 1024 * 1024, java.util.Locale.FRANCE))
+        assertEquals("4,2 Mo/s".replace(" Mo/s", ""), Format.sizeParts((4.2 * 1024 * 1024).toLong(), java.util.Locale.FRANCE).first)
+        assertEquals("Mo", Format.sizeParts((4.2 * 1024 * 1024).toLong(), java.util.Locale.FRANCE).second)
+        assertEquals("0" to "B", Format.sizeParts(0, java.util.Locale.US))
+    }
+
     @Test fun etaFormat() {
         assertEquals("01:40", Format.eta(1000, 10))
         assertEquals("--:--", Format.eta(1000, 0))

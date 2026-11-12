@@ -192,9 +192,18 @@ class DownloadsLogicTest {
         assertEquals(emptySet<BulkAction>(), DownloadsLogic.validBulk(emptyList()))
         assertEquals(setOf(BulkAction.PAUSE, BulkAction.MOVE_FIRST, BulkAction.DELETE), DownloadsLogic.validBulk(listOf(running, queued)))
         assertEquals(setOf(BulkAction.RESUME, BulkAction.MOVE_FIRST, BulkAction.DELETE), DownloadsLogic.validBulk(listOf(paused, failed)))
-        assertEquals(setOf(BulkAction.DELETE), DownloadsLogic.validBulk(listOf(done)))
+        // A finished file on the phone can be kept (pinned); a pinned one can stop being kept.
+        assertEquals(setOf(BulkAction.DELETE, BulkAction.PIN), DownloadsLogic.validBulk(listOf(done)))
+        assertEquals(setOf(BulkAction.DELETE, BulkAction.UNPIN), DownloadsLogic.validBulk(listOf(done.copy(pinned = true))))
+        assertEquals(setOf(BulkAction.DELETE, BulkAction.PIN, BulkAction.UNPIN), DownloadsLogic.validBulk(listOf(done, done.copy(id = 9, pinned = true))))
+        // A file that is no longer on the phone cannot be pinned.
+        assertEquals(setOf(BulkAction.DELETE), DownloadsLogic.validBulk(listOf(done.copy(removedAt = 1L, removedReason = "TRASHED"))))
         assertEquals(setOf(BulkAction.MOVE_FIRST, BulkAction.DELETE), DownloadsLogic.validBulk(listOf(finishing)))
-        assertEquals(BulkAction.entries.toSet(), DownloadsLogic.validBulk(listOf(running, paused)))
+        assertEquals(setOf(BulkAction.PAUSE, BulkAction.RESUME, BulkAction.MOVE_FIRST, BulkAction.DELETE), DownloadsLogic.validBulk(listOf(running, paused)))
+        // A download waiting for space can be paused (it would otherwise resume by itself) and is "active" for the chips.
+        val waiting = dl(7, "g", DownloadStatus.WAITING_SPACE)
+        assertEquals(setOf(BulkAction.PAUSE, BulkAction.MOVE_FIRST, BulkAction.DELETE), DownloadsLogic.validBulk(listOf(waiting)))
+        assertEquals(StatusFilter.ACTIVE, DownloadsLogic.statusOf(DownloadStatus.WAITING_SPACE))
         val mixed = listOf(running, paused, failed, done)
         assertEquals(listOf(1L), DownloadsLogic.bulkTargets(BulkAction.PAUSE, mixed).map { it.id })
         assertEquals(listOf(3L, 4L), DownloadsLogic.bulkTargets(BulkAction.RESUME, mixed).map { it.id })

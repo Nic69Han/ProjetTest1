@@ -39,7 +39,7 @@ class MainActivity : AppCompatActivity() {
         // Keep the picture-in-picture parameters (aspect ratio, actions, auto-enter) in step with the player.
         lifecycleScope.launch {
             kotlinx.coroutines.flow.combine(vm.playerState, vm.playerPrefs) { s, p -> s to p }.collect {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) pipParams()?.let { p -> runCatching { setPictureInPictureParams(p) } }
+                runCatching { setPictureInPictureParams(pipParams()) }
             }
         }
         if (savedInstanceState == null) handleIntent(intent)
@@ -92,8 +92,7 @@ class MainActivity : AppCompatActivity() {
         return android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this, icon), title, title, pi)
     }
 
-    private fun pipParams(): android.app.PictureInPictureParams? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+    private fun pipParams(): android.app.PictureInPictureParams {
         val st = vm.playerState.value
         val b = android.app.PictureInPictureParams.Builder()
         val aspect = (if (st.videoAspect > 0f) st.videoAspect else 16f / 9f).coerceIn(0.43f, 2.3f)
@@ -111,14 +110,14 @@ class MainActivity : AppCompatActivity() {
 
     /** Enters picture-in-picture now (the button in the player). */
     fun enterPip() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vm.playerState.value.isVideo) pipParams()?.let { runCatching { enterPictureInPictureMode(it) } }
+        if (vm.playerState.value.isVideo) runCatching { enterPictureInPictureMode(pipParams()) }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         // Before Android 12 there is no auto-enter: do it when the user leaves while a video is playing.
         val st = vm.playerState.value
-        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O until Build.VERSION_CODES.S && vm.playerPrefs.value.pip && st.isVideo && st.isPlaying) enterPip()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && vm.playerPrefs.value.pip && st.isVideo && st.isPlaying) enterPip()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
@@ -158,6 +157,12 @@ class MainActivity : AppCompatActivity() {
             intent.removeExtra(app.grappin.update.UpdateNotifier.EXTRA_SHOW_UPDATE)
             vm.selectTab(Tab.SETTINGS)
             vm.showUpdateSheet()
+        }
+        // Tap on the auto-free notification: the Space page.
+        if (intent?.getBooleanExtra(app.grappin.space.SpaceNotices.EXTRA_OPEN_SPACE, false) == true) {
+            intent.removeExtra(app.grappin.space.SpaceNotices.EXTRA_OPEN_SPACE)
+            vm.selectTab(Tab.DOWNLOADS)
+            vm.openSpace()
         }
         if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)

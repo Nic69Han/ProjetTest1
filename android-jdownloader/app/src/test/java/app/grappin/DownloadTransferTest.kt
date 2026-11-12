@@ -110,6 +110,37 @@ class DownloadTransferTest {
         ).run(onRetry)
     }
 
+    // ------------------------------------------------------------------ free-space guard
+
+    @Test fun aGuardThatStopsTheTransferKeepsThePartialDataAndIsNotARetry() {
+        val body = bytes(300_000, 5)
+        val f = FileServer(body, "\"e\""); serve(f)
+        val row = Row(body.size.toLong(), chunkCount = 1)
+        val part = tmp.newFile("guard.part")
+        var writes = 0
+        var retries = 0
+        try {
+            runBlocking {
+                FileTransfer(
+                    row.store, part, fetcher, chunksFor = { 1 }, progressIntervalMs = 50, backoff = {},
+                    beforeWrite = { if (++writes == 4) throw app.grappin.engine.InsufficientSpaceException() },
+                ).run(onRetry = { _, _ -> retries++ })
+            }
+            fail("the guard must stop the transfer")
+        } catch (e: app.grappin.engine.InsufficientSpaceException) {
+            // expected: the engine turns it into the WAITING_SPACE status
+        }
+        assertEquals("not a failure: no retry", 0, retries)
+        assertTrue("partial data is kept on the row", row.downloaded in 1 until body.size.toLong())
+        assertTrue("and in the part file", part.exists())
+        // Later, with room again, the same row resumes from where it stopped and completes the file.
+        val before = row.downloaded
+        transfer(row, part, 1)
+        assertEquals(body.size.toLong(), row.downloaded)
+        assertArrayEquals(body, part.readBytes())
+        assertTrue("the second run started at the saved offset", f.requests.last().getHeader("Range")!!.startsWith("bytes=$before-"))
+    }
+
     // ------------------------------------------------------------------ validators
 
     @Test fun strongEtagPreferredWeakEtagNeverUsed() {

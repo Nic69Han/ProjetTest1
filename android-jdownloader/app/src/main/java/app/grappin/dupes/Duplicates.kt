@@ -19,11 +19,13 @@ data class KnownDownload(
     val isMedia: Boolean,
     /** Where the finished file is, when it is. */
     val savedUri: String?,
+    /** Expected / verified hash as "algo:hex", when known. */
+    val checksum: String? = null,
 ) {
     val completed: Boolean get() = status == DownloadStatus.COMPLETED
     /** Waiting or running: it will produce the file by itself. */
     val pending: Boolean get() = when (status) {
-        DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.FINISHING, DownloadStatus.PAUSED -> true
+        DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.FINISHING, DownloadStatus.PAUSED, DownloadStatus.WAITING_SPACE -> true
         else -> false
     }
 }
@@ -87,6 +89,31 @@ object DuplicateFinder {
         if (key != null) add(DupKind.SAME_MEDIA, index.byMedia[key])
         if (c.sizeBytes > 0) add(DupKind.SAME_FILE, index.byFile[Triple(c.dest, c.sizeBytes, c.fileName)])
         return if (out.isEmpty()) null else DupInfo(out.values.toList())
+    }
+}
+
+/**
+ * Groups the finished downloads that really are copies of each other, for the space suggestions: the SAME FILE only, i.e. the same
+ * folder, name and size, and an equal checksum when both have one. The same link or the same media behind another link is NOT enough
+ * here (an mp3 and an mp4 of one video, a "latest.zip" link downloaded months apart, one link saved in two folders are different
+ * files); [DuplicateFinder] still uses those weaker rules to warn before a new download, where nothing is deleted.
+ */
+object DuplicateGroups {
+    /** Groups of two or more ids; [known] should only hold the downloads whose file is still on the phone, one row per file. */
+    fun groups(known: List<KnownDownload>): List<List<Long>> {
+        val done = known.filter { it.completed && it.sizeBytes > 0 }
+        val parent = HashMap<Long, Long>()
+        fun find(x: Long): Long { var r = x; while (parent.getOrPut(r) { r } != r) r = parent.getValue(r); return r }
+        for (same in done.groupBy { Triple(it.dest, it.sizeBytes, it.fileName) }.values) {
+            if (same.size < 2) continue
+            for (i in same.indices) for (j in i + 1 until same.size) {
+                val a = same[i].checksum; val b = same[j].checksum
+                if (a != null && b != null && a != b) continue // two different hashes: two different files
+                val x = find(same[i].id); val y = find(same[j].id)
+                if (x != y) parent[x] = y
+            }
+        }
+        return done.map { it.id }.groupBy { find(it) }.values.filter { it.size > 1 }
     }
 }
 

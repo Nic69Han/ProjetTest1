@@ -54,6 +54,9 @@ object SettingsSummaries {
         res(if (s.wifiOnly) R.string.sum_wifi else R.string.sum_any_network),
     )
 
+    /** "Keep 2 GB free": the guard threshold. */
+    fun space(s: AppSettings) = Summary(res(R.string.sum_space, res(R.string.space_gb, s.keepFreeGb)))
+
     /** "Off", "23:00 → 07:00", or only one end when the other is off. */
     fun scheduler(sch: ScheduleSettings): Summary {
         val start = Scheduler.formatMinute(sch.startMinute)

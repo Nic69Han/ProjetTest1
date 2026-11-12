@@ -95,7 +95,15 @@ data class AppSettings(
     val appAutoUpdate: Boolean = true,
     /** Also offer pre-releases (early versions). */
     val betaUpdates: Boolean = false,
+    // ---- storage (Settings > Space)
+    /** "Keep at least N GB free": downloads wait instead of taking the phone below this (one of [app.grappin.space.GuardLimits.CHOICES_GB]). */
+    val keepFreeGb: Int = app.grappin.space.GuardLimits.DEFAULT_GB,
+    /** Under the threshold, move the suggested files that are safe to remove (watched, extracted, duplicates) to the trash by itself. */
+    val autoFree: Boolean = false,
 ) {
+    /** The threshold in bytes. */
+    val keepFreeBytes: Long get() = app.grappin.space.GuardLimits.bytes(keepFreeGb)
+
     /** Preset a new media item starts with. */
     val defaultPreset: MediaPreset
         get() = if (mediaAudioDefault) mediaAudioFormat.preset else MediaPreset.forHeight(mediaMaxHeight)
@@ -189,6 +197,8 @@ class SettingsRepository(private val context: Context) {
         appAutoUpdate = prefs.getBoolean("appAutoUpdate", true),
         // Only the explicit choice is stored (see UpdateLogic); the legacy "betaUpdates" key is ignored.
         betaUpdates = UpdateLogic.effectiveBeta(UpdateLogic.storedBetaChoice(prefs.all)),
+        keepFreeGb = app.grappin.space.GuardLimits.normalizeGb(prefs.getInt("keepFreeGb", app.grappin.space.GuardLimits.DEFAULT_GB)),
+        autoFree = prefs.getBoolean("autoFree", false),
     )
 
     /** A pre-release build without a choice records "beta on" once, so that the next stable release keeps the tester on the beta channel. */
@@ -245,6 +255,8 @@ class SettingsRepository(private val context: Context) {
             .putString("ftpEncoding", n.ftpEncoding.name)
             .putBoolean("ftpSubfolders", n.ftpSubfolders)
             .putBoolean("appAutoUpdate", n.appAutoUpdate)
+            .putInt("keepFreeGb", app.grappin.space.GuardLimits.normalizeGb(n.keepFreeGb))
+            .putBoolean("autoFree", n.autoFree)
         UpdateLogic.betaChoiceToStore(_flow.value.betaUpdates, n.betaUpdates)?.let { ed.putBoolean(UpdateLogic.BETA_CHOICE_KEY, it) }
         ed.remove("betaUpdates")   // legacy key
         ed.apply()

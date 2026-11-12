@@ -1045,4 +1045,107 @@
     <string name="kw_about_version">版本 构建 测试版 内测 候选 稳定 预发布 已安装</string>
     <string name="kw_about_channel">渠道 稳定版 测试版 内测版 候选版 预发布</string>
     <string name="upd_stays_beta">你仍在测试版渠道。可在“设置 › 更新”中关闭。</string>
+    <!-- Space: free-space guard, storage page, review and trash, pinned and vanished files, re-download -->
+    <string name="status_waiting_space">等待空间</string>
+    <string name="space_err_full">手机可用空间不足</string>
+    <string name="dl_summary_waiting_space">%d 个等待空间</string>
+    <string name="space_card_title">空间不足</string>
+    <string name="space_free_up">释放空间</string>
+    <string name="space_force">强制下载</string>
+    <string name="space_force_title">仍要下载吗？</string>
+    <string name="space_force_one">仍然下载</string>
+    <string name="space_title">存储空间</string>
+    <string name="space_phone">手机</string>
+    <string name="space_free_label">可用</string>
+    <string name="space_gauge_cd">Grappin 占用 %1$s，其他应用 %2$s，可用 %3$s</string>
+    <string name="space_legend_grappin">Grappin %1$s</string>
+    <string name="space_legend_others">其他 %1$s</string>
+    <string name="space_legend_free">可用</string>
+    <string name="space_guard_note">可用空间低于 %1$s 时下载会等待，以免手机被塞满。</string>
+    <string name="space_usage">Grappin 占用</string>
+    <string name="space_type_video">视频</string>
+    <string name="space_type_audio">音频</string>
+    <string name="space_type_archives">压缩包</string>
+    <string name="space_type_other">其他</string>
+    <string name="space_suggestions">建议</string>
+    <string name="space_never_pinned">绝不包含已固定的文件</string>
+    <string name="space_s_watched">已完整看完或听完</string>
+    <string name="space_s_extracted">已解压的压缩包</string>
+    <string name="space_s_unopened">3 个月未打开</string>
+    <string name="space_s_duplicates">重复文件</string>
+    <string name="space_none">目前没有可建议的内容。</string>
+    <string name="space_free_up_to">最多可释放 %1$s</string>
+    <string name="space_keep_free">至少保留</string>
+    <string name="space_keep_free_sub">手机可用空间</string>
+    <string name="space_gb">%d GB</string>
+    <string name="space_auto">自动释放空间</string>
+    <string name="space_auto_sub">低于阈值时，建议的文件会移入回收站，并通过通知让你撤销</string>
+    <string name="space_review_progress">已勾选 %1$d / %2$d · %3$s</string>
+    <string name="space_review_note">文件会移入 Android 回收站，30 天内可以恢复，并保留在 Grappin 的历史记录中。卸载 Grappin 会清空它放入回收站的文件。</string>
+    <string name="space_activity_played">播放于 %1$s</string>
+    <string name="space_activity_opened">打开于 %1$s</string>
+    <string name="space_activity_downloaded">下载于 %1$s</string>
+    <string name="space_trash_canceled">没有文件被移入回收站。</string>
+    <string name="dl_pinned">已固定</string>
+    <string name="action_pin">保留</string>
+    <string name="action_unpin">取消保留</string>
+    <string name="dl_removed_status">已不在手机上</string>
+    <string name="dl_redownload">重新下载</string>
+    <string name="dl_cd_redownload">重新下载 %1$s</string>
+    <string name="dl_free_left">可用 %1$s</string>
+    <string name="redl_checking">正在检查链接…</string>
+    <string name="redl_valid_full">链接仍然有效 · %1$s · 约 %2$s</string>
+    <string name="redl_valid_size">链接仍然有效 · %1$s</string>
+    <string name="redl_valid_plain">链接仍然有效</string>
+    <string name="redl_expired">链接已过期或找不到</string>
+    <string name="redl_expired_reason">链接已过期或找不到 · %1$s</string>
+    <string name="redl_trashed_on">于 %1$s 移入回收站</string>
+    <string name="redl_deleted_on">于 %1$s 删除</string>
+    <string name="redl_missing_on">自 %1$s 起找不到</string>
+    <string name="redl_source">来源 %1$s</string>
+    <string name="redl_restore">从回收站恢复</string>
+    <string name="redl_remove">从历史记录中移除</string>
+    <string name="redl_restored">已从回收站恢复。</string>
+    <string name="redl_not_restored">没有恢复任何文件。</string>
+    <string name="redl_queued">已加入重新下载队列。</string>
+    <string name="space_channel">存储</string>
+    <string name="space_undo">撤销</string>
+    <string name="sum_space">保留 %1$s 可用</string>
+    <string name="kw_page_space">存储 空间 磁盘 内存 可用 回收站 清理 手机 已满 建议</string>
+    <string name="kw_space_keepfree">可用空间 阈值 最低 保留 等待 暂停 已满</string>
+    <string name="kw_space_autofree">自动 释放 回收站 清理 通知 撤销</string>
+    <plurals name="space_card_body">
+        <item quantity="other">%1$d 个文件（%2$s）正在等待。剩余 %3$s，Grappin 至少保留 %4$s 可用空间。</item>
+    </plurals>
+    <plurals name="space_force_body">
+        <item quantity="other">尽管只剩 %3$s，且你要求保留 %4$s 可用空间，仍将下载 %1$d 个文件（%2$s）。放不下的文件 Grappin 依然会拒绝。</item>
+    </plurals>
+    <plurals name="space_files">
+        <item quantity="other">%d 个文件</item>
+    </plurals>
+    <plurals name="space_archives_n">
+        <item quantity="other">%d 个压缩包</item>
+    </plurals>
+    <plurals name="space_trash_button">
+        <item quantity="other">将 %d 个文件移入回收站</item>
+    </plurals>
+    <plurals name="space_trashed">
+        <item quantity="other">已将 %1$d 个文件（%2$s）移入回收站</item>
+    </plurals>
+    <plurals name="space_auto_done">
+        <item quantity="other">自动释放：已将 %1$d 个文件（%2$s）移入回收站</item>
+    </plurals>
+    <plurals name="space_auto_skipped">
+        <item quantity="other">已跳过 %d 个：Android 需要你的许可</item>
+    </plurals>
+    <plurals name="space_auto_needs_you">
+        <item quantity="other">空间不足：%d 个建议清理的文件需要你的许可</item>
+    </plurals>
+    <string name="redl_try_anyway">仍然尝试</string>
+    <string name="redl_present">文件已回到手机上。</string>
+    <string name="redl_still_trashed">文件仍在回收站中，请先恢复。</string>
+    <string name="redl_refused">链接已过期，未加入队列。点击“仍然尝试”可强制加入。</string>
+    <string name="redl_unknown">无法检查该文件，未做任何更改。请重试。</string>
+    <string name="space_remaining">剩余 %1$s</string>
+    <string name="status_too_big">超出本手机容量 · 需要 %1$s</string>
 </resources>

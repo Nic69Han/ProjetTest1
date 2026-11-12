@@ -105,6 +105,11 @@ object SettingsSearch {
 
         SettingEntry("page.stats", SettingsPage.STATS, R.string.stats_title, keywordsRes = R.string.kw_page_stats),
 
+        // The Space page is a full-screen page: its rows are not flashed, the entries open the page.
+        SettingEntry("page.space", SettingsPage.SPACE, R.string.space_title, keywordsRes = R.string.kw_page_space),
+        SettingEntry(SettingId.KEEP_FREE, SettingsPage.SPACE, R.string.space_keep_free, keywordsRes = R.string.kw_space_keepfree),
+        SettingEntry(SettingId.AUTO_FREE, SettingsPage.SPACE, R.string.space_auto, keywordsRes = R.string.kw_space_autofree),
+
         SettingEntry(SettingId.BACKUP_EXPORT, SettingsPage.BACKUP, R.string.backup_export, keywordsRes = R.string.kw_backup_export),
         SettingEntry(SettingId.BACKUP_IMPORT, SettingsPage.BACKUP, R.string.backup_import, keywordsRes = R.string.kw_backup_import),
 

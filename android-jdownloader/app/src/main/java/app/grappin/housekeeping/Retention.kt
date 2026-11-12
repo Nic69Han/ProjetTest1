@@ -41,7 +41,7 @@ object Retention {
     fun keptIds(rows: Collection<Pair<Long, DownloadStatus>>, forClear: Boolean = false): Set<Long> =
         rows.filter { (_, s) ->
             when (s) {
-                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.FINISHING, DownloadStatus.PAUSED -> true
+                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.FINISHING, DownloadStatus.PAUSED, DownloadStatus.WAITING_SPACE -> true
                 DownloadStatus.FAILED -> !forClear
                 DownloadStatus.COMPLETED, DownloadStatus.CANCELED -> false
             }

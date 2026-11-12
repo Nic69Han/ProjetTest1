@@ -47,7 +47,7 @@ android {
 
     defaultConfig {
         applicationId = "app.grappin"
-        minSdk = 26
+        minSdk = 30
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = appVersionCode

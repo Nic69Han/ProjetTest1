@@ -118,6 +118,7 @@ fun SettingsHomeContent(
         }
         SettingsGroup(header = stringResource(R.string.st_group_data)) {
             row(nav(SettingsPage.STATS, statsSummary))
+            row(nav(SettingsPage.SPACE, SettingsSummaries.space(s)))
             row(nav(SettingsPage.BACKUP, SettingsSummaries.backup(s)))
         }
         SettingsGroup {

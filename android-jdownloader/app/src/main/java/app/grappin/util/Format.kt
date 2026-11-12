@@ -3,14 +3,26 @@ package app.grappin.util
 import java.util.Locale
 
 object Format {
-    fun size(bytes: Long): String {
+    /**
+     * The language of the app: the in-app (per-app) language when the user picked one, else the default locale. Units and decimal
+     * separators follow it, not the phone's language, so "Go" shows up when the app is set to French.
+     */
+    fun appLocale(): Locale = runCatching {
+        androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().takeIf { !it.isEmpty }?.get(0)
+    }.getOrNull() ?: Locale.getDefault()
+
+    /** Unit names of [locale]: French counts in octets (Ko, Mo, Go), the other languages keep B, KB, MB, GB. */
+    private fun units(locale: Locale): Array<String> =
+        if (locale.language == "fr") arrayOf("o", "Ko", "Mo", "Go", "To") else arrayOf("B", "KB", "MB", "GB", "TB")
+
+    fun size(bytes: Long, locale: Locale = appLocale()): String {
+        val u = units(locale)
         if (bytes < 0) return "?"
-        if (bytes < 1024) return "$bytes B"
-        val units = arrayOf("KB", "MB", "GB", "TB")
+        if (bytes < 1024) return "$bytes ${u[0]}"
         var v = bytes / 1024.0
-        var i = 0
-        while (v >= 1024 && i < units.size - 1) { v /= 1024; i++ }
-        return String.format(Locale.getDefault(), "%.1f %s", v, units[i])
+        var i = 1
+        while (v >= 1024 && i < u.size - 1) { v /= 1024; i++ }
+        return String.format(locale, "%.1f %s", v, u[i])
     }
 
     fun speed(bytesPerSec: Long): String = size(bytesPerSec) + "/s"
@@ -35,13 +47,13 @@ object Format {
     }
 
     /** (value, unit) of a size, e.g. 12.4 / "MB" - for stat tiles that style the unit separately. */
-    fun sizeParts(bytes: Long): Pair<String, String> {
-        if (bytes <= 0) return "0" to "B"
-        if (bytes < 1024) return "$bytes" to "B"
-        val units = arrayOf("KB", "MB", "GB", "TB")
+    fun sizeParts(bytes: Long, locale: Locale = appLocale()): Pair<String, String> {
+        val u = units(locale)
+        if (bytes <= 0) return "0" to u[0]
+        if (bytes < 1024) return "$bytes" to u[0]
         var v = bytes / 1024.0
-        var i = 0
-        while (v >= 1024 && i < units.size - 1) { v /= 1024; i++ }
-        return String.format(Locale.getDefault(), "%.1f", v) to units[i]
+        var i = 1
+        while (v >= 1024 && i < u.size - 1) { v /= 1024; i++ }
+        return String.format(locale, "%.1f", v) to u[i]
     }
 }

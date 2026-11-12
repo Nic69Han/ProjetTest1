@@ -11,6 +11,10 @@ import app.grappin.data.ALL_MIGRATIONS
 import app.grappin.data.AppDatabase
 import app.grappin.data.FtpEncoding
 import app.grappin.engine.AppForeground
+import app.grappin.space.SpaceController
+import app.grappin.space.SpaceProbe
+import app.grappin.space.SpaceScheduler
+import app.grappin.space.TrashManager
 import app.grappin.engine.PostProcessor
 import app.grappin.remote.DefaultRemoteConnector
 import app.grappin.remote.FtpConnector
@@ -90,7 +94,13 @@ class AppContainer(app: Application) {
     val stats = StatsRecorder(db)
     val playerPrefs = PlayerPrefsRepository(app)
     val player = PlayerController(app, playerPrefs, db.playerDao())
-    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats, remote)
+    val spaceProbe = SpaceProbe(app)
+    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats, remote, spaceProbe)
+    /** Storage management: suggestions, trash and restore, auto mode, the check of vanished files, re-download. */
+    val space = SpaceController(
+        app, db, settings, fileStore, TrashManager(app), spaceProbe, engine, resolver, remote, ytdlp, post,
+        playingLocation = { player.state.value.location },
+    )
     private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     /** In-app updates from the public releases (check, download, verify, install). */
     val updates = UpdateManager(app, client, settings, network, updateScope)
@@ -129,6 +139,13 @@ class GrappinApp : Application(), ImageLoaderFactory {
             .onEach { (on, wifi) -> runCatching { UpdateScheduler.apply(this, on, wifi) } }
             .launchIn(appScope)
         container.updates.checkAtLaunch()
+        // Auto mode (off by default): a daily check through WorkManager, and the guard asks for a clean-up when a download has to wait.
+        container.settings.flow.map { it.autoFree }.distinctUntilChanged()
+            .onEach { on -> runCatching { SpaceScheduler.apply(this, on) } }
+            .launchIn(appScope)
+        // Something waits for space: a light periodic job resumes it even when the app is closed and auto mode is off.
+        container.engine.hasWaiting.onEach { w -> runCatching { app.grappin.space.WaitingScheduler.apply(this, w) } }.launchIn(appScope)
+        container.engine.onNeedSpace = { appScope.launch { runCatching { container.space.autoFreeIfNeeded() } } }
         // Orphaned working files, oversized logs and old rows are removed now and then every day.
         container.housekeeper.start(appScope)
         // Decrypts the stored accounts off the main thread so that the first request and the Accounts page do not wait for it.

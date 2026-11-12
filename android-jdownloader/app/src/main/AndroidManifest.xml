@@ -81,6 +81,11 @@
                 android:value="true" />
         </service>
 
+        <!-- "Undo" of the automatic clean-up notification. -->
+        <receiver
+            android:name=".space.AutoFreeUndoReceiver"
+            android:exported="false" />
+
         <!-- Progress of the update install session (the system fills in the PendingIntent). -->
         <receiver
             android:name=".update.InstallResultReceiver"

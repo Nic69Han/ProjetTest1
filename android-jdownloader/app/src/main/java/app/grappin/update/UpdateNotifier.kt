@@ -22,7 +22,7 @@ object UpdateNotifier {
     fun notifyAvailable(context: Context, release: Release) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_ID) == null) {
+        if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, context.getString(R.string.upd_channel), NotificationManager.IMPORTANCE_DEFAULT)
                     .apply { description = context.getString(R.string.upd_channel_desc) },

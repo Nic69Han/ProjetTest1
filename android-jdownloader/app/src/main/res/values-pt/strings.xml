@@ -1085,4 +1085,125 @@
     <string name="kw_about_version">versao compilacao beta alfa rc estavel preliminar instalada</string>
     <string name="kw_about_channel">canal estavel beta alfa rc preliminar</string>
     <string name="upd_stays_beta">Você continua no canal beta. Pode desativá-lo em Definições › Atualizações.</string>
+    <!-- Space: free-space guard, storage page, review and trash, pinned and vanished files, re-download -->
+    <string name="status_waiting_space">A aguardar espaço</string>
+    <string name="space_err_full">Não há espaço livre suficiente no telefone</string>
+    <string name="dl_summary_waiting_space">%d a aguardar espaço</string>
+    <string name="space_card_title">Espaço insuficiente</string>
+    <string name="space_free_up">Libertar espaço</string>
+    <string name="space_force">Forçar</string>
+    <string name="space_force_title">Transferir mesmo assim?</string>
+    <string name="space_force_one">Transferir mesmo assim</string>
+    <string name="space_title">Espaço</string>
+    <string name="space_phone">Telefone</string>
+    <string name="space_free_label">livres</string>
+    <string name="space_gauge_cd">Usado pelo Grappin %1$s, outras aplicações %2$s, livre %3$s</string>
+    <string name="space_legend_grappin">Grappin %1$s</string>
+    <string name="space_legend_others">Outros %1$s</string>
+    <string name="space_legend_free">Livre</string>
+    <string name="space_guard_note">As transferências aguardam abaixo de %1$s livres para não encher o telefone.</string>
+    <string name="space_usage">O Grappin ocupa</string>
+    <string name="space_type_video">Vídeos</string>
+    <string name="space_type_audio">Áudio</string>
+    <string name="space_type_archives">Arquivos compactados</string>
+    <string name="space_type_other">Outros</string>
+    <string name="space_suggestions">Sugestões</string>
+    <string name="space_never_pinned">nunca um ficheiro fixado</string>
+    <string name="space_s_watched">Já vistos ou ouvidos até ao fim</string>
+    <string name="space_s_extracted">Arquivos já extraídos</string>
+    <string name="space_s_unopened">Sem abrir há 3 meses</string>
+    <string name="space_s_duplicates">Duplicados</string>
+    <string name="space_none">Nada a sugerir por agora.</string>
+    <string name="space_free_up_to">Libertar até %1$s</string>
+    <string name="space_keep_free">Manter pelo menos</string>
+    <string name="space_keep_free_sub">de espaço livre no telefone</string>
+    <string name="space_gb">%d GB</string>
+    <string name="space_auto">Libertar automaticamente</string>
+    <string name="space_auto_sub">Abaixo do limite, as sugestões vão para o lixo e uma notificação permite anular</string>
+    <string name="space_review_progress">%1$d de %2$d selecionados · %3$s</string>
+    <string name="space_review_note">Os ficheiros vão para o lixo do Android: pode recuperá-los durante 30 dias. Continuam no histórico do Grappin. Desinstalar o Grappin esvazia o que ele pôs no lixo.</string>
+    <string name="space_activity_played">Reproduzido %1$s</string>
+    <string name="space_activity_opened">Aberto %1$s</string>
+    <string name="space_activity_downloaded">Transferido %1$s</string>
+    <string name="space_trash_canceled">Nada foi movido para o lixo.</string>
+    <string name="dl_pinned">Fixado</string>
+    <string name="action_pin">Manter</string>
+    <string name="action_unpin">Deixar de manter</string>
+    <string name="dl_removed_status">Já não está no telefone</string>
+    <string name="dl_redownload">Transferir de novo</string>
+    <string name="dl_cd_redownload">Transferir %1$s de novo</string>
+    <string name="dl_free_left">%1$s livres</string>
+    <string name="redl_checking">A verificar a ligação…</string>
+    <string name="redl_valid_full">Ligação ainda válida · %1$s · cerca de %2$s</string>
+    <string name="redl_valid_size">Ligação ainda válida · %1$s</string>
+    <string name="redl_valid_plain">Ligação ainda válida</string>
+    <string name="redl_expired">Ligação expirada ou não encontrada</string>
+    <string name="redl_expired_reason">Ligação expirada ou não encontrada · %1$s</string>
+    <string name="redl_trashed_on">Movido para o lixo em %1$s</string>
+    <string name="redl_deleted_on">Eliminado em %1$s</string>
+    <string name="redl_missing_on">Não encontrado desde %1$s</string>
+    <string name="redl_source">origem %1$s</string>
+    <string name="redl_restore">Restaurar do lixo</string>
+    <string name="redl_remove">Remover do histórico</string>
+    <string name="redl_restored">Restaurado do lixo.</string>
+    <string name="redl_not_restored">Nada foi restaurado.</string>
+    <string name="redl_queued">Transferência adicionada à fila.</string>
+    <string name="space_channel">Armazenamento</string>
+    <string name="space_undo">Anular</string>
+    <string name="sum_space">Manter %1$s livres</string>
+    <string name="kw_page_space">armazenamento espaco disco memoria livre lixo limpar telefone cheio sugestoes</string>
+    <string name="kw_space_keepfree">espaco livre limite minimo manter aguardar parar cheio</string>
+    <string name="kw_space_autofree">automatico auto libertar lixo limpar notificacao anular</string>
+    <plurals name="space_card_body">
+        <item quantity="one">%1$d ficheiro (%2$s) está a aguardar. Restam %3$s e o Grappin mantém pelo menos %4$s livres.</item>
+        <item quantity="many">%1$d ficheiros (%2$s) estão a aguardar. Restam %3$s e o Grappin mantém pelo menos %4$s livres.</item>
+        <item quantity="other">%1$d ficheiros (%2$s) estão a aguardar. Restam %3$s e o Grappin mantém pelo menos %4$s livres.</item>
+    </plurals>
+    <plurals name="space_force_body">
+        <item quantity="one">%1$d ficheiro (%2$s) será transferido mesmo havendo só %3$s e ter pedido para manter %4$s livres. O Grappin continua a recusar um ficheiro que não cabe.</item>
+        <item quantity="many">%1$d ficheiros (%2$s) serão transferidos mesmo havendo só %3$s e ter pedido para manter %4$s livres. O Grappin continua a recusar um ficheiro que não cabe.</item>
+        <item quantity="other">%1$d ficheiros (%2$s) serão transferidos mesmo havendo só %3$s e ter pedido para manter %4$s livres. O Grappin continua a recusar um ficheiro que não cabe.</item>
+    </plurals>
+    <plurals name="space_files">
+        <item quantity="one">%d ficheiro</item>
+        <item quantity="many">%d ficheiros</item>
+        <item quantity="other">%d ficheiros</item>
+    </plurals>
+    <plurals name="space_archives_n">
+        <item quantity="one">%d arquivo compactado</item>
+        <item quantity="many">%d arquivos compactados</item>
+        <item quantity="other">%d arquivos compactados</item>
+    </plurals>
+    <plurals name="space_trash_button">
+        <item quantity="one">Mover %d ficheiro para o lixo</item>
+        <item quantity="many">Mover %d ficheiros para o lixo</item>
+        <item quantity="other">Mover %d ficheiros para o lixo</item>
+    </plurals>
+    <plurals name="space_trashed">
+        <item quantity="one">%1$d ficheiro (%2$s) movido para o lixo</item>
+        <item quantity="many">%1$d ficheiros (%2$s) movidos para o lixo</item>
+        <item quantity="other">%1$d ficheiros (%2$s) movidos para o lixo</item>
+    </plurals>
+    <plurals name="space_auto_done">
+        <item quantity="one">Libertação automática: %1$d ficheiro (%2$s) movido para o lixo</item>
+        <item quantity="many">Libertação automática: %1$d ficheiros (%2$s) movidos para o lixo</item>
+        <item quantity="other">Libertação automática: %1$d ficheiros (%2$s) movidos para o lixo</item>
+    </plurals>
+    <plurals name="space_auto_skipped">
+        <item quantity="one">%d ignorado: o Android precisa da sua autorização</item>
+        <item quantity="many">%d ignorados: o Android precisa da sua autorização</item>
+        <item quantity="other">%d ignorados: o Android precisa da sua autorização</item>
+    </plurals>
+    <plurals name="space_auto_needs_you">
+        <item quantity="one">Pouco espaço: %d ficheiro sugerido precisa da sua autorização</item>
+        <item quantity="many">Pouco espaço: %d ficheiros sugeridos precisam da sua autorização</item>
+        <item quantity="other">Pouco espaço: %d ficheiros sugeridos precisam da sua autorização</item>
+    </plurals>
+    <string name="redl_try_anyway">Tentar mesmo assim</string>
+    <string name="redl_present">O ficheiro voltou ao telefone.</string>
+    <string name="redl_still_trashed">O ficheiro ainda está no lixo: restaure-o primeiro.</string>
+    <string name="redl_refused">A ligação expirou e nada foi adicionado. Use «Tentar mesmo assim» para a adicionar.</string>
+    <string name="redl_unknown">Não foi possível verificar o ficheiro e nada foi alterado. Tente novamente.</string>
+    <string name="space_remaining">restam %1$s</string>
+    <string name="status_too_big">Demasiado grande para este telefone · precisa de %1$s</string>
 </resources>

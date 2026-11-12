@@ -1109,4 +1109,116 @@
     <string name="kw_about_version">version numero build beta alpha rc stable preversion installee</string>
     <string name="kw_about_channel">canal stable beta alpha rc preversion</string>
     <string name="upd_stays_beta">Vous restez sur le canal bêta. Vous pouvez le désactiver dans Réglages › Mises à jour.</string>
+    <!-- Space: free-space guard, storage page, review and trash, pinned and vanished files, re-download -->
+    <string name="status_waiting_space">En attente d\'espace</string>
+    <string name="space_err_full">Pas assez d\'espace libre sur le téléphone</string>
+    <string name="dl_summary_waiting_space">%d en attente d\'espace</string>
+    <string name="space_card_title">Espace insuffisant</string>
+    <string name="space_free_up">Libérer de l\'espace</string>
+    <string name="space_force">Forcer</string>
+    <string name="space_force_title">Télécharger quand même ?</string>
+    <string name="space_force_one">Télécharger quand même</string>
+    <string name="space_title">Espace</string>
+    <string name="space_phone">Téléphone</string>
+    <string name="space_free_label">libres</string>
+    <string name="space_gauge_cd">Utilisé par Grappin %1$s, autres applis %2$s, libre %3$s</string>
+    <string name="space_legend_grappin">Grappin %1$s</string>
+    <string name="space_legend_others">Autres %1$s</string>
+    <string name="space_legend_free">Libre</string>
+    <string name="space_guard_note">Les téléchargements s\'arrêtent sous %1$s libres pour ne pas remplir le téléphone.</string>
+    <string name="space_usage">Grappin occupe</string>
+    <string name="space_type_video">Vidéos</string>
+    <string name="space_type_audio">Audio</string>
+    <string name="space_type_archives">Archives</string>
+    <string name="space_type_other">Autres</string>
+    <string name="space_suggestions">Suggestions</string>
+    <string name="space_never_pinned">jamais un fichier épinglé</string>
+    <string name="space_s_watched">Déjà vus ou écoutés en entier</string>
+    <string name="space_s_extracted">Archives déjà extraites</string>
+    <string name="space_s_unopened">Jamais ouverts depuis 3 mois</string>
+    <string name="space_s_duplicates">Doublons</string>
+    <string name="space_none">Rien à suggérer pour le moment.</string>
+    <string name="space_free_up_to">Libérer jusqu\'à %1$s</string>
+    <string name="space_keep_free">Garder au moins</string>
+    <string name="space_keep_free_sub">d\'espace libre sur le téléphone</string>
+    <string name="space_gb">%d Go</string>
+    <string name="space_auto">Libérer automatiquement</string>
+    <string name="space_auto_sub">Sous le seuil, les suggestions vont à la corbeille et une notification permet d\'annuler</string>
+    <string name="space_review_progress">%1$d sur %2$d cochés · %3$s</string>
+    <string name="space_review_note">Les fichiers vont dans la corbeille d\'Android : vous pouvez les récupérer pendant 30 jours. Ils restent dans l\'historique de Grappin. Désinstaller Grappin vide ce qu\'il a mis dans la corbeille.</string>
+    <string name="space_activity_played">Lu %1$s</string>
+    <string name="space_activity_opened">Ouvert %1$s</string>
+    <string name="space_activity_downloaded">Téléchargé %1$s</string>
+    <string name="space_trash_canceled">Rien n\'a été mis à la corbeille.</string>
+    <string name="dl_pinned">Épinglé</string>
+    <string name="action_pin">Garder</string>
+    <string name="action_unpin">Ne plus garder</string>
+    <string name="dl_removed_status">Plus sur le téléphone</string>
+    <string name="dl_redownload">Retélécharger</string>
+    <string name="dl_cd_redownload">Retélécharger %1$s</string>
+    <string name="dl_free_left">%1$s libres</string>
+    <string name="redl_checking">Vérification du lien…</string>
+    <string name="redl_valid_full">Lien toujours valide · %1$s · environ %2$s</string>
+    <string name="redl_valid_size">Lien toujours valide · %1$s</string>
+    <string name="redl_valid_plain">Lien toujours valide</string>
+    <string name="redl_expired">Lien expiré ou introuvable</string>
+    <string name="redl_expired_reason">Lien expiré ou introuvable · %1$s</string>
+    <string name="redl_trashed_on">Mis à la corbeille le %1$s</string>
+    <string name="redl_deleted_on">Supprimé le %1$s</string>
+    <string name="redl_missing_on">Introuvable depuis le %1$s</string>
+    <string name="redl_source">source %1$s</string>
+    <string name="redl_restore">Restaurer depuis la corbeille</string>
+    <string name="redl_remove">Retirer de l\'historique</string>
+    <string name="redl_restored">Restauré depuis la corbeille.</string>
+    <string name="redl_not_restored">Rien n\'a été restauré.</string>
+    <string name="redl_queued">Retéléchargement ajouté à la file.</string>
+    <string name="space_channel">Stockage</string>
+    <string name="space_undo">Annuler</string>
+    <string name="sum_space">Garder %1$s libres</string>
+    <string name="kw_page_space">stockage espace disque memoire libre corbeille nettoyer telephone plein suggestions</string>
+    <string name="kw_space_keepfree">espace libre seuil minimum garder attendre arret plein</string>
+    <string name="kw_space_autofree">automatique auto liberer corbeille nettoyer notification annuler</string>
+    <plurals name="space_card_body">
+        <item quantity="one">%1$d fichier (%2$s) attend. Il reste %3$s et Grappin garde au moins %4$s libres.</item>
+        <item quantity="other">%1$d fichiers (%2$s) attendent. Il reste %3$s et Grappin garde au moins %4$s libres.</item>
+    </plurals>
+    <plurals name="space_force_body">
+        <item quantity="one">%1$d fichier (%2$s) sera téléchargé alors qu\'il ne reste que %3$s et que vous avez demandé de garder %4$s libres. Grappin refuse toujours un fichier qui ne tient pas.</item>
+        <item quantity="other">%1$d fichiers (%2$s) seront téléchargés alors qu\'il ne reste que %3$s et que vous avez demandé de garder %4$s libres. Grappin refuse toujours un fichier qui ne tient pas.</item>
+    </plurals>
+    <plurals name="space_files">
+        <item quantity="one">%d fichier</item>
+        <item quantity="other">%d fichiers</item>
+    </plurals>
+    <plurals name="space_archives_n">
+        <item quantity="one">%d archive</item>
+        <item quantity="other">%d archives</item>
+    </plurals>
+    <plurals name="space_trash_button">
+        <item quantity="one">Mettre %d fichier à la corbeille</item>
+        <item quantity="other">Mettre %d fichiers à la corbeille</item>
+    </plurals>
+    <plurals name="space_trashed">
+        <item quantity="one">%1$d fichier (%2$s) mis à la corbeille</item>
+        <item quantity="other">%1$d fichiers (%2$s) mis à la corbeille</item>
+    </plurals>
+    <plurals name="space_auto_done">
+        <item quantity="one">Libération auto : %1$d fichier (%2$s) mis à la corbeille</item>
+        <item quantity="other">Libération auto : %1$d fichiers (%2$s) mis à la corbeille</item>
+    </plurals>
+    <plurals name="space_auto_skipped">
+        <item quantity="one">%d ignoré : Android demande votre accord</item>
+        <item quantity="other">%d ignorés : Android demande votre accord</item>
+    </plurals>
+    <plurals name="space_auto_needs_you">
+        <item quantity="one">Espace faible : %d fichier suggéré demande votre accord</item>
+        <item quantity="other">Espace faible : %d fichiers suggérés demandent votre accord</item>
+    </plurals>
+    <string name="redl_try_anyway">Essayer quand même</string>
+    <string name="redl_present">Le fichier est de retour sur le téléphone.</string>
+    <string name="redl_still_trashed">Le fichier est encore dans la corbeille : restaurez-le d\'abord.</string>
+    <string name="redl_refused">Le lien a expiré, rien n\'a été ajouté. Utilisez « Essayer quand même » pour l\'ajouter.</string>
+    <string name="redl_unknown">Impossible de vérifier le fichier, rien n\'a été modifié. Réessayez.</string>
+    <string name="space_remaining">reste %1$s</string>
+    <string name="status_too_big">Trop gros pour ce téléphone · il faut %1$s</string>
 </resources>

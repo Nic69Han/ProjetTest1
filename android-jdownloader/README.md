@@ -6,7 +6,7 @@ originale : elle n'utilise ni le nom, ni le logo, ni les ressources de JDownload
 avec ce projet.
 
 - Package : `app.grappin` — Kotlin, Jetpack Compose (Material 3), Room, OkHttp, coroutines/Flow
-- `minSdk 26`, `targetSdk`/`compileSdk 35`
+- `minSdk 30` (Android 11), `targetSdk`/`compileSdk 35`
 
 ## Fonctionnalités
 
@@ -38,7 +38,7 @@ avec ce projet.
   avec délai croissant sur erreur réseau / 5xx, reprise après redémarrage de l'application
   (état dans Room), option **Wi‑Fi uniquement**, limite de vitesse globale.
 - **Stockage** : les fichiers terminés sont copiés dans `Téléchargements/Grappin/<paquet>/` via
-  MediaStore (Android 10+) ; sur Android 8/9 ils vont dans le dossier externe propre à l'application.
+  MediaStore.
   Boutons **Ouvrir** et **Partager** sur les fichiers terminés (URI `content://` / FileProvider).
 - **Réglages** : organisés comme ceux d'iOS (voir « Réglages » ci-dessous).
 - Interface en **6 langues** : anglais (par défaut), français, espagnol, portugais (Brésil), portugais (Portugal) et chinois simplifié ; voir « Langues » ci-dessous.
@@ -71,7 +71,7 @@ tout ce qui se lit :
 - **En cours de lecture** (pochette, titre, progression, lecture/pause ; toucher ouvre le lecteur complet) ou, au repos, une carte
   **Reprendre** pour le dernier élément lu (« Reprendre à 12:30 » / « Depuis le début »).
 - **Bibliothèque** : tous les audios/vidéos terminés (base de données **et** fichiers encore présents dans Downloads/Grappin, trouvés via
-  MediaStore ou le dossier de l'app avant Android 10). Filtre Tout / Vidéos / Musique, recherche (sans accents ni casse), tri (date
+  MediaStore). Filtre Tout / Vidéos / Musique, recherche (sans accents ni casse), tri (date
   d'ajout, titre, durée, paquet), **regroupement par paquet** (comme des albums : pochette, nombre d'éléments, durée). Les fichiers
   supprimés ou déplacés sont masqués. **Tout lire** / **Lecture aléatoire**.
 - **Playlists** (Room, migration v5 → v6 sans perte) : créer, renommer, supprimer, ajouter depuis le menu « ⋮ » d'une ligne,
@@ -144,7 +144,7 @@ portugais du Brésil (`values-pt-rBR`), portugais du Portugal (`values-pt`) et c
   actif ; la ligne d'accueil affiche le choix courant avec son drapeau. La page est dans l'index de recherche (mots-clés dans chaque langue).
 - **Mécanisme** : langues par application (`AppCompatDelegate.setApplicationLocales`, AppCompat 1.7 ; `MainActivity` hérite donc d'`AppCompatActivity`,
   thème parent `Theme.AppCompat.*`). Android 13+ : `LocaleManager` via AppCompat, appliqué aussi aux services et notifications, et la langue
-  apparaît dans les réglages système « Langues des applications » (`res/xml/locales_config.xml`). Android 8–12 : AppCompat la mémorise
+  apparaît dans les réglages système « Langues des applications » (`res/xml/locales_config.xml`). Android 11–12 : AppCompat la mémorise
   (`AppLocalesMetadataHolderService`) et l'application aux activités ; l'`Application` et les services (notifications) l'appliquent via
   `AppLocale.wrap`. Le changement est immédiat (l'activité est recréée) et persiste.
 - **Chinois** : Figtree n'a pas de glyphes CJK ; Android bascule sur la police système pour les caractères manquants.
@@ -195,7 +195,7 @@ Interface reprise de maquettes « à la Apple » (sans aucune ressource Apple), 
   `Téléchargements/Grappin/<paquet>/<nom de l'archive>/`.
 - **Si le fichier existe déjà** : *Demander* / *Renommer automatiquement* (`nom (1).ext`, par défaut) / *Écraser* / *Ignorer*,
   pour les téléchargements normaux et médias enregistrés dans Téléchargements. « Demander » affiche une boîte de dialogue ; si
-  l'application est en arrière-plan, le fichier est renommé et une note est ajoutée sur la ligne. Sous Android 10+, Grappin ne peut
+  l'application est en arrière-plan, le fichier est renommé et une note est ajoutée sur la ligne. Grappin ne peut
   remplacer que les fichiers qu'il a créés lui-même ; sinon le nouveau fichier est renommé (avec une note).
 - **Priorités et ordre de la file** : priorité par paquet et par fichier (la plus haute, haute, normale, basse) et ordre manuel :
   **glisser-déposer** (appui long) pour réordonner les paquets et les fichiers de la section *En cours*, ou *Placer en premier /

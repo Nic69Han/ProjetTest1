@@ -14,9 +14,9 @@ import java.io.IOException
 
 /** Installs the verified APK with a PackageInstaller session; Android then asks the user to confirm. */
 object ApkInstaller {
-    fun canInstall(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
+    fun canInstall(context: Context): Boolean = context.packageManager.canRequestPackageInstalls()
 
-    /** The system page "Install unknown apps" of this app (Android 8+). */
+    /** The system page "Install unknown apps" of this app. */
     fun permissionIntent(context: Context): Intent =
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 

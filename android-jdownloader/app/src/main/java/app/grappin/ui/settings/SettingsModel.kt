@@ -2,7 +2,7 @@ package app.grappin.ui.settings
 
 import app.grappin.R
 
-/** The pages of the Settings tab. [FILTERS], [RULES] and [STATS] are the existing full-screen pages. */
+/** The pages of the Settings tab. [FILTERS], [RULES], [STATS] and [SPACE] are full-screen pages. */
 enum class SettingsPage(val titleRes: Int) {
     LANGUAGE(R.string.settings_language),
     APPEARANCE(R.string.settings_appearance),
@@ -18,12 +18,13 @@ enum class SettingsPage(val titleRes: Int) {
     MEDIA_EXTRAS(R.string.st_extras_title),
     PLAYER(R.string.tab_player),
     STATS(R.string.stats_title),
+    SPACE(R.string.space_title),
     BACKUP(R.string.settings_backup),
     ABOUT(R.string.settings_about),
     SITE_SUPPORT(R.string.st_support_title);
 
     /** Opened as a full-screen page above the tabs instead of inside the Settings tab. */
-    val isOverlay: Boolean get() = this == FILTERS || this == RULES || this == STATS
+    val isOverlay: Boolean get() = this == FILTERS || this == RULES || this == STATS || this == SPACE
 }
 
 /** One level of the Settings tab's back stack; [highlight] is the setting to scroll to and flash on arrival. */
@@ -82,6 +83,8 @@ object SettingId {
     const val BACKUP_IMPORT = "backup.import"
     const val STORAGE = "backup.storage"
     const val CLEAR_CACHE = "backup.clearCache"
+    const val KEEP_FREE = "space.keepFree"
+    const val AUTO_FREE = "space.autoFree"
     const val ABOUT_VERSION = "about.version"
     const val ABOUT_AUTHOR = "about.author"
     const val UPDATE_CHANNEL = "about.channel"

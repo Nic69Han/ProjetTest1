@@ -242,7 +242,7 @@ internal fun PlusSheetBody(vm: PlayerHost, st: PlayerState, actions: PlusActions
     val sleep by vm.playerSleep.collectAsStateWithLifecycle()
     val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
     val tracks by vm.playerTracks.collectAsStateWithLifecycle()
-    val pipOk = st.isVideo && android.os.Build.VERSION.SDK_INT >= 26 && prefs.pip
+    val pipOk = st.isVideo && prefs.pip
     val moreRows = st.isVideo && (tracks.text.isNotEmpty() || tracks.audio.size > 1) || pipOk
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {

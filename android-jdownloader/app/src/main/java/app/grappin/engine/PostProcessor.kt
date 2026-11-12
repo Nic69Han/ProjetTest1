@@ -29,6 +29,10 @@ class PostProcessor(
 ) {
     // Archive sets already handled; bounded (oldest forgotten first) so thousands of archives do not accumulate here.
     private val extracting = BoundedSet<String>(Retention.EXTRACTED_MEMORY)
+    private val activeParts: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Ids of the download rows whose archive is being extracted right now: their files must not be trashed meanwhile. */
+    fun extractingIds(): Set<Long> = activeParts.toSet()
 
     /** Destination folder under Downloads/Grappin: the file's own sub-folder (automatic rule), else the package's, else its name. */
     suspend fun packageDir(packageName: String, itemFolder: String? = null): String {
@@ -104,6 +108,7 @@ class PostProcessor(
         var success = false
         try {
             val parts = set.parts.map { (m, _) -> all.first { it.id == m.id } }
+            activeParts += parts.map { it.id }
             dao.setNote(firstId, context.getString(R.string.archive_extracting))
             val pkgRow = dao.getPackage(item.packageName)
             val passwords = ArchivePasswords.candidates(pkgRow?.password, ArchivePasswords.parseList(settings.current.archivePasswords))
@@ -117,6 +122,8 @@ class PostProcessor(
                 ExtractResult.Rar5Unsupported -> context.getString(R.string.archive_rar5)
                 is ExtractResult.Failed -> context.getString(R.string.archive_failed, result.message)
             }
+            // The reliable signal for "archive already extracted" (the note above is a translated sentence): one column per part.
+            if (result is ExtractResult.Success) dao.markExtracted(parts.map { it.id }, System.currentTimeMillis())
             if (result is ExtractResult.Success && settings.current.deleteArchiveAfterExtract) {
                 val deleted = note + " · " + context.getString(R.string.archive_deleted)
                 for ((i, p) in parts.withIndex()) {
@@ -127,6 +134,7 @@ class PostProcessor(
             success = result is ExtractResult.Success
         } finally {
             if (!success) extracting.remove(key)
+            activeParts.removeAll(set.parts.map { it.first.id }.toSet())
         }
     }
 
