@@ -1,5 +1,6 @@
 package app.grappin.comfort
 
+import app.grappin.engine.ProgressBoard
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -37,8 +38,9 @@ class GrappinTileService : TileService() {
         val c = (application as GrappinApp).container
         watching?.cancel()
         watching = scope.launch {
-            combine(c.db.downloadDao().observeAll(), c.engine.speeds, c.engine.waitingForNetwork) { rows, speeds, waiting ->
-                ComfortStats.snapshot(rows, speeds.values.sum(), waiting)
+            combine(c.db.downloadDao().observeAll(), c.engine.progress, c.engine.speeds, c.engine.waitingForNetwork) { rows, live, speeds, waiting ->
+                // The rows are written every few seconds; the live progress of the running ones is laid over them.
+                ComfortStats.snapshot(ProgressBoard.overlay(rows, live), speeds.values.sum(), waiting)
             }.collect { render(it) }
         }
     }

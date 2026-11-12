@@ -16,7 +16,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What a sweep removed (for the log and the tests of the Android side). */
-data class SweepReport(val tempEntries: Int = 0, val statsRows: Int = 0, val playbackRows: Int = 0)
+data class SweepReport(val tempEntries: Int = 0, val statsRows: Int = 0, val playbackRows: Int = 0, val pendingEntries: Int = 0)
 
 /**
  * Keeps the app's storage bounded for an app that stays installed for months: working files of downloads that no
@@ -65,9 +65,33 @@ class Housekeeper(
         removed += cookieFiles?.sweep(if (startup) 0L else COOKIE_TMP_GRACE_MS) ?: 0
         // Update APKs: at startup no download runs, so anything but the pending update's APK is a leftover (an installed update, a failed one).
         if (startup && updatesDir != null) removed += app.grappin.update.UpdateFiles.sweep(updatesDir, keepUpdateFiles())
+        val pending = runCatching { sweepPending() }.getOrDefault(0)
         val stats = runCatching { db.statsDao().deleteBefore(Retention.statsCutoffDay(LocalDate.now(ZoneId.systemDefault()))) }.getOrDefault(0)
         val playback = runCatching { purgePlaybackStates() }.getOrDefault(0)
-        SweepReport(removed, stats, playback)
+        SweepReport(removed, stats, playback, pending)
+    }
+
+    /**
+     * Unpublished MediaStore entries (IS_PENDING = 1) of this app that nothing needs: the row is gone, or the download has not been
+     * written for [Retention.PENDING_MAX_AGE_MS]. A row whose entry is deleted forgets its partial data (it restarts from zero).
+     */
+    private suspend fun sweepPending(): Int {
+        val entries = fileStore.listPending()
+        if (entries.isEmpty()) return 0
+        val dao = db.downloadDao()
+        val rows = dao.pendingRows()
+        val owners = rows.associate { it.pendingUri to it.status }
+        val stale = Retention.stalePending(entries.map { PendingInfo(it.uri, it.modifiedMs, it.addedMs) }, owners, System.currentTimeMillis())
+        var n = 0
+        // The entries that stay and belong to a download that waits (paused, queued, failed) are renewed: MediaStore would drop them after a week.
+        val doomed = stale.toHashSet()
+        for (e in entries) if (e.uri !in doomed && owners[e.uri] != null && owners[e.uri] != DownloadStatus.DOWNLOADING) fileStore.renew(e.uri)
+        for (uri in stale) {
+            if (!fileStore.delete(uri)) continue
+            n++
+            rows.filter { it.pendingUri == uri }.forEach { dao.clearPending(it.id) }
+        }
+        return n
     }
 
     private fun deleteOrphans(root: File, kept: Set<Long>, extension: String?, deleteUnknown: Boolean): Int {

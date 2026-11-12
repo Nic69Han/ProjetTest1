@@ -3,6 +3,9 @@ package app.grappin.housekeeping
 import app.grappin.data.DownloadStatus
 import java.time.LocalDate
 
+/** An unpublished (IS_PENDING = 1) MediaStore entry of the app, as far as the sweep needs to know; [modifiedMs] is when it was last written. */
+data class PendingInfo(val uri: String, val modifiedMs: Long, val addedMs: Long = modifiedMs)
+
 /** A temporary file or directory in a cache folder, as far as the sweep needs to know. */
 data class TempEntry(val name: String, val sizeBytes: Long, val lastModifiedMs: Long)
 
@@ -78,6 +81,39 @@ object Retention {
         }
         return doomed.toList()
     }
+
+    /** An unpublished entry no row owns is a leftover once it is this old (it may have been created a moment ago, its row not updated yet). */
+    const val PENDING_GRACE_MS = 60L * 60 * 1000
+
+    /**
+     * MediaStore deletes an unpublished entry about 7 days after its last renewal (DATE_EXPIRES). The app renews the entries it keeps: on
+     * every reopen, about hourly while a transfer runs, and by the daily sweep for the ones that wait. So the limit below ([PENDING_MAX_AGE_MS],
+     * 14 days) is the app's own, and it is longer than MediaStore's on purpose: it only applies to what the app stopped renewing.
+     * [PENDING_MAX_LIFE_MS] bounds the total life of an entry whose modification time keeps being bumped by the renewals.
+     */
+    const val PENDING_MAX_LIFE_MS = 60L * 24 * 3600 * 1000
+
+    /** An entry of a download that is not running is released after this long without being written (the download then restarts from zero). */
+    const val PENDING_MAX_AGE_MS = 14L * 24 * 3600 * 1000
+
+    /**
+     * Unpublished entries to delete. [owners] maps an entry's URI to the status of the download row that references it.
+     * No row (or a canceled one) = a leftover, once past [graceMs]; a running or finishing download keeps its entry whatever its age;
+     * any other row (paused, failed, queued) keeps it until it has not been written for [maxAgeMs].
+     */
+    fun stalePending(
+        entries: Collection<PendingInfo>, owners: Map<String, DownloadStatus>, nowMs: Long,
+        graceMs: Long = PENDING_GRACE_MS, maxAgeMs: Long = PENDING_MAX_AGE_MS,
+    ): List<String> = entries.filter { e ->
+        // No reliable timestamp (0): never judged by age.
+        if (e.modifiedMs <= 0) return@filter false
+        val age = nowMs - e.modifiedMs
+        when (owners[e.uri]) {
+            null, DownloadStatus.CANCELED -> age >= graceMs
+            DownloadStatus.DOWNLOADING, DownloadStatus.FINISHING -> false
+            else -> age >= maxAgeMs || (e.addedMs > 0 && nowMs - e.addedMs >= PENDING_MAX_LIFE_MS)
+        }
+    }.map { it.uri }
 
     /** Keys (day, host) of the statistics accumulators that belong to a day before [today]: once flushed they are dropped. */
     fun finishedPendingKeys(keys: Collection<Pair<String, String>>, today: String): List<Pair<String, String>> =

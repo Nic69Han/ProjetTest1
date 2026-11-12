@@ -76,7 +76,7 @@ class RoomMigrationDeviceTest {
             val rows = db.downloadDao().getAll()
             assertEquals(listOf("a.bin", "b.bin", "c.bin"), rows.map { it.fileName }.sorted())
             assertEquals(listOf(DownloadStatus.COMPLETED, DownloadStatus.QUEUED, DownloadStatus.PAUSED), rows.sortedBy { it.id }.map { it.status })
-            assertTrue(rows.all { it.priority == 2 && it.headers == null && it.kind == null && it.validator == null && it.mediaKey == null })
+            assertTrue(rows.all { it.priority == 2 && it.headers == null && it.kind == null && it.validator == null && it.mediaKey == null && it.pendingUri == null && it.sourceUrl == null && it.sourceKey == null })
             assertEquals(setOf("Pack A", "Pack B"), db.downloadDao().getPackages().map { it.name }.toSet())
 
             // Every DAO table, through Room's generated SQL.

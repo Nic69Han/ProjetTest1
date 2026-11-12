@@ -132,6 +132,7 @@ class DownloadEndToEndTest {
         val id = addAndStart().id
         awaitStatus(id, DownloadStatus.COMPLETED)
         val uri = assertSavedCorrectly(id)
+        assertNull("the pending reference is dropped once published", state(id)!!.pendingUri)
 
         // The app's own delete path (list > delete with "also delete the file"): row and file are both gone.
         scenario.onActivity { vm.delete(id, deleteFile = true) }
@@ -142,17 +143,24 @@ class DownloadEndToEndTest {
     @Test fun pauseThenResumeKeepsTheBytesCorrect() {
         throttle.set(true) // ~640 KB/s over the two chunks: several seconds, time enough to pause in the middle
         val id = addAndStart().id
-        DeviceTest.waitFor("some bytes persisted while downloading", 30_000) { state(id)?.let { it.status == DownloadStatus.DOWNLOADING && it.downloadedBytes > 0 } == true }
+        // Progress is live in memory (the row is written every 5 s and when the transfer stops), and the file is written in place:
+        // its pending MediaStore entry exists, is hidden (IS_PENDING = 1) and the row knows it.
+        DeviceTest.waitFor("some bytes downloaded", 30_000) { state(id)?.status == DownloadStatus.DOWNLOADING && (DeviceTest.container.engine.progress.value[id]?.bytes ?: 0L) > 0 }
+        val pending = state(id)!!.pendingUri
+        assertNotNull("row knows its pending entry while downloading", pending)
+        assertNull("not published yet", state(id)!!.savedUri)
         scenario.onActivity { vm.pause(id) }
         awaitStatus(id, DownloadStatus.PAUSED, 15_000)
         val atPause = state(id)!!
         assertTrue("paused mid-way, was ${atPause.downloadedBytes}/$size", atPause.downloadedBytes in 1 until size)
         assertNull("nothing saved yet", atPause.savedUri)
+        assertEquals("the pause persisted the progress and kept the same pending entry", pending, atPause.pendingUri)
 
         throttle.set(false)
         scenario.onActivity { vm.resume(id) }
         awaitStatus(id, DownloadStatus.COMPLETED)
         val uri = assertSavedCorrectly(id)
+        assertEquals("resumed in the same entry (no second copy)", pending, uri.toString())
         scenario.onActivity { vm.delete(id, deleteFile = true) }
         DeviceTest.waitFor("file $uri removed") { DeviceTest.storeRow(uri) == null }
     }

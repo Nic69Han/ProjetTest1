@@ -2,6 +2,7 @@
 
 package app.grappin.comfort
 
+import app.grappin.engine.ProgressBoard
 import android.app.Application
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
@@ -68,8 +69,8 @@ object ComfortCoordinator {
         }
         publisher = pub
         serial.launch {
-            combine(dao.observeAll(), container.engine.speeds, container.engine.waitingForNetwork) { rows, speeds, waiting ->
-                WidgetLogic.model(ComfortStats.snapshot(rows, speeds.values.sum(), waiting))
+            combine(dao.observeAll(), container.engine.progress, container.engine.speeds, container.engine.waitingForNetwork) { rows, live, speeds, waiting ->
+                WidgetLogic.model(ComfortStats.snapshot(ProgressBoard.overlay(rows, live), speeds.values.sum(), waiting))
             }.sample(500).collect { pub.offer(it) }
         }
     }

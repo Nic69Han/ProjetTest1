@@ -160,6 +160,20 @@ object DownloadsLogic {
     /** Seconds until done at [speed] bytes/s, or null when there is nothing left or no speed to estimate with. */
     fun etaSeconds(remainingBytes: Long, speed: Long): Long? = if (speed > 0 && remainingBytes > 0) remainingBytes / speed else null
 
+    /**
+     * [view] with the live progress of the running downloads applied (bytes and size of their rows, remaining bytes): only the rows that
+     * run are copied, nothing is searched, grouped or sorted again, and the Done list is not involved at all.
+     */
+    fun withLive(view: InProgressView, live: Map<Long, app.grappin.engine.LiveProgress>): InProgressView {
+        if (live.isEmpty()) return view
+        var changed = false
+        val groups = view.groups.map { g ->
+            val rows = app.grappin.engine.ProgressBoard.overlay(g.rows, live)
+            if (rows === g.rows) g else { changed = true; g.copy(rows = rows) }
+        }
+        return if (!changed) view else view.copy(groups = groups, remainingBytes = remainingBytes(groups.flatMap { it.rows }))
+    }
+
     /** [rows] are the downloads that are not completed. */
     fun inProgressView(rows: List<DownloadEntity>, packages: List<PackageEntity>, query: String, status: StatusFilter): InProgressView {
         val tk = tokens(query)

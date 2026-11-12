@@ -1,5 +1,6 @@
 package app.grappin
 
+import app.grappin.engine.FileOutput
 import app.grappin.engine.FileTransfer
 import app.grappin.engine.HttpChunkFetcher
 import app.grappin.engine.TransferState
@@ -84,6 +85,7 @@ class DownloadTransferTest {
         override suspend fun load(): TransferState? = state
         override suspend fun setChunkCount(n: Int) = sync { state = state.copy(chunkCount = n) }
         override suspend fun setProgress(bytes: Long, chunks: String) = sync { log += "progress:$bytes"; state = state.copy(downloadedBytes = bytes, chunkProgress = chunks) }
+        override suspend fun renewSource(url: String, headers: Map<String, String>, note: String?) = sync { log += "renew:$url"; state = state.copy(url = url, headers = headers) }
         override suspend fun setValidator(v: String?) = sync { log += "validator:$v"; state = state.copy(validator = v) }
         override suspend fun restartFresh(total: Long) = sync {
             log += "restartFresh:$total"
@@ -104,7 +106,7 @@ class DownloadTransferTest {
 
     private fun transfer(row: Row, part: File, chunks: Int, onRetry: suspend (Int, IOException) -> Unit = { _, _ -> }) = runBlocking {
         FileTransfer(
-            row.store, part, fetcher, chunksFor = { chunks },
+            row.store, FileOutput(part), fetcher, chunksFor = { chunks },
             minChunkSize = 1000, // small minimum so that a few KB make several chunks
             progressIntervalMs = 50, backoff = {},
         ).run(onRetry)
@@ -122,7 +124,7 @@ class DownloadTransferTest {
         try {
             runBlocking {
                 FileTransfer(
-                    row.store, part, fetcher, chunksFor = { 1 }, progressIntervalMs = 50, backoff = {},
+                    row.store, FileOutput(part), fetcher, chunksFor = { 1 }, progressIntervalMs = 50, backoff = {},
                     beforeWrite = { if (++writes == 4) throw app.grappin.engine.InsufficientSpaceException() },
                 ).run(onRetry = { _, _ -> retries++ })
             }

@@ -61,6 +61,8 @@ data class PluginItem(
     val downloadable: Boolean = true,
     /** Set for yt-dlp media: the item is downloaded by yt-dlp, [url] is the page to hand to it. */
     val media: PluginMedia? = null,
+    /** Stable id of the item inside the module ("<module>:<id>"): when [url] expires the same item is found again by it. Null = none. */
+    val key: String? = null,
 )
 
 data class PluginMedia(

@@ -140,6 +140,7 @@ class SoundCloudPlugin : SitePlugin {
                 url = redirect,
                 fileName = SoundCloudParser.buildFileName(t.artist, t.title, SoundCloudParser.fileExtension(redirect, t.originalFormat)),
                 category = FileCategory.AUDIO,
+                key = "soundcloud:${t.id}",
             )
         } catch (e: CancellationException) {
             throw e

@@ -64,9 +64,27 @@ class SpaceGuardTest {
         assertEquals(GuardDecision.Go, SpaceGuard.decide(free = 5 * GB + GB / 2, threshold = 1 * GB, remaining = 4 * GB, copy = 0))
     }
 
-    @Test fun copyBytesIsTheWholeKnownFile() {
-        assertEquals(4 * GB, SpaceGuard.copyBytes(4 * GB))
+    @Test fun aFileWrittenInPlaceNeedsNoFinishingCopy() {
+        // HTTP / FTP / SFTP downloads write straight into their final file: the download is the whole need.
+        assertEquals(0L, SpaceGuard.copyBytes(4 * GB))
         assertEquals(0L, SpaceGuard.copyBytes(-1))
+        assertEquals(0L, SpaceGuard.copyBytes(-1, media = true))
+    }
+
+    @Test fun aPlainFileNeedsOneTimeItsSizePlusTheMarginNotTwice() {
+        // 6 GB free, threshold 1 GB, file 4 GB: the old 2x rule (peak 8 GB) made this wait; in place it leaves 2 GB and goes.
+        assertEquals(GuardDecision.Go, SpaceGuard.decide(free = 6 * GB, threshold = 1 * GB, remaining = 4 * GB, copy = SpaceGuard.copyBytes(4 * GB)))
+        // Exactly 1x + threshold is enough; one byte less waits.
+        assertEquals(GuardDecision.Go, SpaceGuard.decide(free = 5 * GB, threshold = 1 * GB, remaining = 4 * GB, copy = SpaceGuard.copyBytes(4 * GB)))
+        assertEquals(GuardDecision.Wait(1), SpaceGuard.decide(free = 5 * GB - 1, threshold = 1 * GB, remaining = 4 * GB, copy = SpaceGuard.copyBytes(4 * GB)))
+        // A forced one only keeps the physical margin: 1x + margin.
+        assertEquals(GuardDecision.Go, SpaceGuard.decide(free = 4 * GB + GuardLimits.PHYSICAL_MARGIN, threshold = 1 * GB, remaining = 4 * GB, force = true, copy = SpaceGuard.copyBytes(4 * GB)))
+        assertEquals(GuardDecision.TooBig, SpaceGuard.decide(free = 4 * GB + GuardLimits.PHYSICAL_MARGIN - 1, threshold = 1 * GB, remaining = 4 * GB, force = true, copy = SpaceGuard.copyBytes(4 * GB)))
+    }
+
+    @Test fun aPlainFileNeedsExactlyItsRemainingBytes() {
+        assertEquals(4 * GB, SpaceGuard.needed(4 * GB, SpaceGuard.copyBytes(4 * GB)))
+        assertEquals(4 * GB + GuardLimits.PHYSICAL_MARGIN, SpaceGuard.freeNeeded(0, 4 * GB, SpaceGuard.copyBytes(4 * GB)))
     }
 
     // ---- force
@@ -148,7 +166,7 @@ class SpaceGuardTest {
 
     // ---- media downloads that merge video and audio need about 3x
     @Test fun aMediaDownloadCountsTwiceItsSizeOnTopOfTheDownloadForTheMerge() {
-        assertEquals(4 * GB, SpaceGuard.copyBytes(4 * GB, media = false))
+        assertEquals(0L, SpaceGuard.copyBytes(4 * GB, media = false))
         assertEquals(8 * GB, SpaceGuard.copyBytes(4 * GB, media = true))
         assertEquals(12 * GB, SpaceGuard.needed(4 * GB, SpaceGuard.copyBytes(4 * GB, media = true)))
         // 10 GB free and a 4 GB media file: the plain file goes, the media one waits (needs 12 GB at peak).
@@ -195,5 +213,25 @@ class SpaceGuardTest {
         assertTrue(app.grappin.engine.Overall(waitingSpace = 3).finished)
         assertFalse(app.grappin.engine.Overall(running = 1, waitingSpace = 3).finished)
         assertFalse(app.grappin.engine.Overall(queued = 1).finished)
+    }
+
+    // ---- a download an earlier version left half-way still finishes with a copy
+    @Test fun aLegacyPartialDownloadStillCountsItsFinishingCopy() {
+        assertEquals(4 * GB, SpaceGuard.copyBytes(4 * GB, media = false, legacyCopy = true))
+        assertEquals(0L, SpaceGuard.copyBytes(4 * GB, media = false, legacyCopy = false))
+        assertEquals("media keeps its own factor", 8 * GB, SpaceGuard.copyBytes(4 * GB, media = true, legacyCopy = true))
+        // 10 GB free, 4 GB file, 3 GB already down: the remaining 1 GB plus a 4 GB copy fits; with 2 GB free it must wait.
+        assertEquals(GuardDecision.Go, SpaceGuard.decide(free = 10 * GB, threshold = 1 * GB, remaining = 1 * GB, copy = SpaceGuard.copyBytes(4 * GB, false, true)))
+        assertTrue(SpaceGuard.decide(free = 4 * GB, threshold = 1 * GB, remaining = 1 * GB, copy = SpaceGuard.copyBytes(4 * GB, false, true)) is GuardDecision.Wait)
+    }
+
+    @Test fun theRowSaysWhetherItFinishesByCopy() {
+        fun row(pending: String?, done: Long, media: Boolean = false) = app.grappin.data.DownloadEntity(
+            packageName = "P", url = "u", fileName = "f", downloadedBytes = done, pendingUri = pending, kind = if (media) app.grappin.data.DownloadKind.MEDIA else null,
+        )
+        assertTrue(row(null, 10).finishesByCopy)
+        assertFalse("a fresh download writes in place", row(null, 0).finishesByCopy)
+        assertFalse("an in-place download", row("content://x", 10).finishesByCopy)
+        assertFalse("media has its own factor", row(null, 10, media = true).finishesByCopy)
     }
 }

@@ -30,6 +30,12 @@ class RemoteChangedException(val newTotal: Long, val kind: Kind = Kind.CHANGED) 
     enum class Kind { CHANGED, UNSATISFIABLE, DISAGREE }
 }
 
+/**
+ * HTTP 403 / 404 / 410 on a download link: for a link that expires (signed, time-limited) this means "renew me", for a dead link it is
+ * final. [FileTransfer] asks its [LinkRefresher] first; without one (or when it has no new link) this stays the plain fatal error.
+ */
+class LinkExpiredException(val code: Int) : FatalDownloadException("HTTP $code")
+
 /** A Range request was answered with 200 and no validator was involved: the server does not honour ranges. */
 class RangeIgnoredException : IOException("Server ignored Range request")
 
@@ -115,6 +121,7 @@ class HttpChunkFetcher(private val client: OkHttpClient, private val userAgent: 
                             RemoteChangedException.Kind.UNSATISFIABLE,
                         )
                         code == 408 || code == 429 || code >= 500 -> throw IOException("HTTP $code")
+                        code == 403 || code == 404 || code == 410 -> throw LinkExpiredException(code)
                         else -> throw FatalDownloadException("HTTP $code")
                     }
                     if (useRange) {

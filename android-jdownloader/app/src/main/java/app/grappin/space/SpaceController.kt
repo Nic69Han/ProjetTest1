@@ -134,7 +134,7 @@ class SpaceController(
             val free = probe.freeBytes()
             // What the biggest waiting download asks for: auto mode frees until that fits too (not only threshold + 1 GB).
             val waitingTarget = dao.byStatus(DownloadStatus.WAITING_SPACE).maxOfOrNull {
-                SpaceGuard.freeNeeded(s.keepFreeBytes, SpaceGuard.remaining(it.totalBytes, it.downloadedBytes), SpaceGuard.copyBytes(it.totalBytes, it.isMedia))
+                SpaceGuard.freeNeeded(s.keepFreeBytes, SpaceGuard.remaining(it.totalBytes, it.downloadedBytes), SpaceGuard.copyBytes(it.totalBytes, it.isMedia, it.finishesByCopy))
             } ?: 0L
             if (!AutoFree.needed(free, s.keepFreeBytes, waitingTarget)) return@withContext null
             val files = spaceFiles()

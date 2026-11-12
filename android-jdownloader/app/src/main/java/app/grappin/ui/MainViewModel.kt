@@ -190,6 +190,9 @@ data class GrabItem(
     val dupChecked: Boolean = false,
     /** FTP / SFTP folder links: the file's folder below the linked folder ("sub/dir"), kept as sub-folders of the package. */
     val relDir: String? = null,
+    /** The page (or site-module link) this file was found on, and its id inside it: lets the download renew an expired link. */
+    val sourceUrl: String? = null,
+    val sourceKey: String? = null,
 )
 
 /** The question shown while a batch with duplicates waits to be started (one duplicate at a time). */
@@ -276,7 +279,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The running download session (null when idle), the saved ones (newest first) and the persisted daily statistics. */
     val liveSession: StateFlow<SessionData?> = c.stats.current
     /** State of the Downloads screen (segment, search, filters, selection) and the lists derived from it. */
-    val downloadsUi = DownloadsStateHolder(viewModelScope, downloads, packageRows)
+    val downloadsUi = DownloadsStateHolder(viewModelScope, downloads, packageRows, c.engine.progress)
     val sessions: StateFlow<List<SessionData>> = c.db.sessionDao().observeAll()
         .map { l -> l.map { it.toData() } }
         .flowOn(Dispatchers.Default)
@@ -444,7 +447,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val tooBig: StateFlow<Map<Long, Long>> = downloads.map { rows ->
-        rows.filter { it.status == DownloadStatus.WAITING_SPACE && !it.forceSpace }.map { Triple(it.id, SpaceGuard.remaining(it.totalBytes, it.downloadedBytes), SpaceGuard.copyBytes(it.totalBytes, it.isMedia)) }
+        rows.filter { it.status == DownloadStatus.WAITING_SPACE && !it.forceSpace }.map { Triple(it.id, SpaceGuard.remaining(it.totalBytes, it.downloadedBytes), SpaceGuard.copyBytes(it.totalBytes, it.isMedia, it.finishesByCopy)) }
     }.distinctUntilChanged().flatMapLatest { waiting ->
         if (waiting.isEmpty()) kotlinx.coroutines.flow.flowOf(emptyMap())
         else combine(spaceUi, freeBytes, settings.map { it.keepFreeBytes }.distinctUntilChanged()) { sp, free, thr ->
@@ -924,6 +927,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         media = f.media, preset = defaults,
                         source = if (result.items.size > 1) LinkSource.PLAYLIST else item.source,
                         pageTitle = result.title.ifBlank { null },
+                        sourceUrl = if (isMedia) null else item.url, sourceKey = f.key,
                     )
                 }
                 val origin = _packages.value.firstOrNull { p -> p.items.any { it.id == item.id } }
@@ -979,7 +983,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 id = ++idGen, url = f.url, fileName = app.grappin.util.FileNames.fromUrl(f.url),
                 category = f.category,
                 checked = !(f.category == FileCategory.IMAGE && imageCount > 20),
-                source = LinkSource.PAGE, pageTitle = result.title,
+                source = LinkSource.PAGE, pageTitle = result.title, sourceUrl = item.url,
             )
         }
         val origin = _packages.value.firstOrNull { p -> p.items.any { it.id == item.id } }
@@ -1086,7 +1090,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             else DownloadEntity(
                 packageName = p.name, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
                 totalBytes = it.size, acceptRanges = it.acceptRanges, headers = HeaderCodec.encode(it.headers),
-                checksum = it.checksum,
+                checksum = it.checksum, sourceUrl = it.sourceUrl, sourceKey = it.sourceKey,
             )
             base.copy(
                 priority = it.priority?.rank ?: base.priority, folder = remoteFolder(p, it), archivePassword = it.archivePassword, autoExtract = it.autoExtract,

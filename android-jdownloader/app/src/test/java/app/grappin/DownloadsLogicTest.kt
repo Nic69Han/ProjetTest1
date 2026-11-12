@@ -4,6 +4,7 @@ import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadStatus
 import app.grappin.data.PackageEntity
 import app.grappin.engine.FileCategory
+import app.grappin.engine.LiveProgress
 import app.grappin.ui.BulkAction
 import app.grappin.ui.ClipUrls
 import app.grappin.ui.DayBucket
@@ -329,5 +330,37 @@ class DownloadsLogicTest {
         val typed = h.view.first { v -> v.done.groups.sumOf { it.rows.size } == 1 && v.inProgress.shown == 2 }
         assertEquals("song.mp3", typed.done.groups.single().rows.single().fileName)
         assertEquals(2, typed.done.matching)
+    }
+
+    // ---- live progress (kept in memory by the engine, laid over the rows)
+
+    @Test fun liveProgressShowsInTheRunningRowsWithoutTouchingTheDoneListOrTheDatabaseRows() = runTest {
+        val finished = dl(9, "done.mp3", DownloadStatus.COMPLETED, completedAt = at(today, 9))
+        val rows = MutableStateFlow(listOf(dl(1, "run", done = 0), dl(2, "waiting", DownloadStatus.PAUSED, done = 5), finished))
+        val live = MutableStateFlow<Map<Long, LiveProgress>>(emptyMap())
+        val h = DownloadsStateHolder(backgroundScope, rows, MutableStateFlow(emptyList()), live, today = { today }, zone = { zone }, searchDelayMs = 0)
+        val first = h.view.first { it.done.total == 1 && it.inProgress.total == 2 }
+        val before = DoneIndex.builds.get()
+        for (p in 1..40L) { // twice a second for twenty seconds: the rows in Room are not written at all
+            live.value = mapOf(1L to LiveProgress(p, "$p"), 2L to LiveProgress(99)) // a stale entry for a row that is not running is ignored
+            val v = h.view.first { v -> v.inProgress.rows.first { it.id == 1L }.downloadedBytes == p }
+            assertEquals(5L, v.inProgress.rows.first { it.id == 2L }.downloadedBytes)
+            assertTrue("the Done half is the very same object", v.done === first.done)
+        }
+        assertEquals(before, DoneIndex.builds.get())
+        assertEquals("remaining bytes follow the live value: 60 + 95", 155L, h.view.value.inProgress.remainingBytes)
+        // The entry goes with the job; the row's own (persisted) value shows again.
+        live.value = emptyMap()
+        assertEquals(0L, h.view.first { v -> v.inProgress.rows.first { it.id == 1L }.downloadedBytes == 0L }.inProgress.rows.first { it.id == 1L }.downloadedBytes)
+    }
+
+    @Test fun theRowsPersistedValueAndALiveOneAreMergedByIdOnly() {
+        val rows = listOf(dl(1, "a", done = 10), dl(2, "b", DownloadStatus.FINISHING, done = 10), dl(3, "c", DownloadStatus.QUEUED, done = 10), dl(4, "m", total = -1, done = 0))
+        val merged = app.grappin.engine.ProgressBoard.overlay(rows, mapOf(1L to LiveProgress(40), 2L to LiveProgress(100), 3L to LiveProgress(77), 4L to LiveProgress(30, total = 90)))
+        assertEquals(listOf(40L, 100L, 10L, 30L), merged.map { it.downloadedBytes })
+        assertEquals("a media download's size is carried by the live value", 90L, merged[3].totalBytes)
+        // Nothing live, or nothing different: the very same list (no copy, no new emission downstream).
+        assertTrue(app.grappin.engine.ProgressBoard.overlay(rows, emptyMap()) === rows)
+        assertTrue(app.grappin.engine.ProgressBoard.overlay(rows, mapOf(1L to LiveProgress(10))) === rows)
     }
 }

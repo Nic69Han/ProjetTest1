@@ -1148,4 +1148,6 @@
     <string name="redl_unknown">无法检查该文件，未做任何更改。请重试。</string>
     <string name="space_remaining">剩余 %1$s</string>
     <string name="status_too_big">超出本手机容量 · 需要 %1$s</string>
+    <string name="dl_note_link_renewed">链接已更新</string>
+    <string name="archive_no_space">可用空间不足，无法解压：大约需要 %1$s。</string>
 </resources>

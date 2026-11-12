@@ -38,8 +38,8 @@ object SpaceGuard {
      * @param remaining bytes still to download (< 0 = unknown: only the threshold is checked)
      * @param reserved bytes the other running downloads still have to write (their files are not on the disk yet)
      * @param force this download ignores the threshold (never the physical limit)
-     * @param copy bytes of the finishing step: the finished file is copied into Downloads while the partial one still exists, so
-     *   the peak need is the download plus this copy (0 when the size is unknown)
+     * @param copy bytes of the finishing step on top of the download (0 for HTTP / FTP / SFTP: they write straight into their final file,
+     *   so the download is the whole need; a media download that merges streams needs [copyBytes] more)
      */
     fun decide(free: Long, threshold: Long, remaining: Long, reserved: Long = 0, force: Boolean = false, copy: Long = 0): GuardDecision {
         val atEnd = free - reserved.coerceAtLeast(0) - remaining.coerceAtLeast(0)
@@ -66,11 +66,14 @@ object SpaceGuard {
     }
 
     /**
-     * Bytes the finishing steps need on top of the download. A file is copied once more into Downloads while the partial one exists
-     * (1x its size). A media download that merges video and audio also holds the separate streams and the merged file before that
-     * copy: about 3x in all, so 2x on top of the download.
+     * Bytes the finishing steps need on top of the download. An HTTP / FTP / SFTP file is written straight into its final MediaStore
+     * entry, so it needs nothing more than its own size (plus the physical margin the decision keeps free): 0. A media download
+     * (yt-dlp) still works in the app's folder, merges video and audio there (separate streams plus the merged file) and then copies the
+     * result into Downloads: about 3x in all, so 2x on top of the download. A plain download that an earlier version left half-way
+     * (partial file in the app folder, [legacyCopy]) still finishes with a copy: 1x on top, as before.
      */
-    fun copyBytes(totalBytes: Long, media: Boolean = false): Long = totalBytes.coerceAtLeast(0) * if (media) 2 else 1
+    fun copyBytes(totalBytes: Long, media: Boolean = false, legacyCopy: Boolean = false): Long =
+        if (media) totalBytes.coerceAtLeast(0) * 2 else if (legacyCopy) totalBytes.coerceAtLeast(0) else 0L
 
     /** The free space at which a download with [remaining] / [copy] passes the guard. */
     fun freeNeeded(threshold: Long, remaining: Long, copy: Long): Long =

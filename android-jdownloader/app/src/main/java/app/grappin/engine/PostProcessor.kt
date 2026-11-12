@@ -30,6 +30,7 @@ class PostProcessor(
     // Archive sets already handled; bounded (oldest forgotten first) so thousands of archives do not accumulate here.
     private val extracting = BoundedSet<String>(Retention.EXTRACTED_MEMORY)
     private val activeParts: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val probe by lazy { app.grappin.space.SpaceProbe(context) }
 
     /** Ids of the download rows whose archive is being extracted right now: their files must not be trashed meanwhile. */
     fun extractingIds(): Set<Long> = activeParts.toSet()
@@ -45,10 +46,13 @@ class PostProcessor(
     // ---------------------------------------------------------------- integrity
 
     /** Verifies the local file against the item's own checksum or one from a checksum file. Returns (checksum, integrity). */
-    suspend fun verifyLocal(item: DownloadEntity, local: File): Pair<String?, String?> = withContext(Dispatchers.IO) {
+    suspend fun verifyLocal(item: DownloadEntity, local: File): Pair<String?, String?> = verifyLocal(item) { local.inputStream() }
+
+    /** Same, reading the content through [open] (the file written in place is read back through the descriptor it was written with). */
+    suspend fun verifyLocal(item: DownloadEntity, open: () -> java.io.InputStream): Pair<String?, String?> = withContext(Dispatchers.IO) {
         val expected = Checksum.decode(item.checksum) ?: sidecarFor(item)
         if (expected == null) return@withContext item.checksum to null
-        val ok = runCatching { local.inputStream().use { Checksums.matches(expected, it) } }.getOrNull()
+        val ok = runCatching { open().use { Checksums.matches(expected, it) } }.getOrNull()
         expected.encode() to when (ok) { true -> Integrity.VERIFIED; false -> Integrity.MISMATCH; null -> null }
     }
 
@@ -120,6 +124,7 @@ class PostProcessor(
                 ExtractResult.PasswordRequired -> context.getString(R.string.archive_password_required)
                 ExtractResult.WrongPassword -> context.getString(R.string.archive_wrong_password)
                 ExtractResult.Rar5Unsupported -> context.getString(R.string.archive_rar5)
+                is ExtractResult.NoSpace -> context.getString(R.string.archive_no_space, app.grappin.util.Format.size(result.needed + ExtractSpace.MARGIN))
                 is ExtractResult.Failed -> context.getString(R.string.archive_failed, result.message)
             }
             // The reliable signal for "archive already extracted" (the note above is a translated sentence): one column per part.
@@ -141,14 +146,12 @@ class PostProcessor(
     private fun extract(
         format: app.grappin.util.ArchiveFormat, parts: List<DownloadEntity>, passwords: List<String>, relDir: String,
     ): ExtractResult {
-        val tmp = File(File(context.cacheDir, "extract"), "${parts.first().id}-${System.nanoTime()}").apply { mkdirs() }
+        // Read in place: ZIP and 7z straight from the stored files (no copy into the cache). Only RAR is copied (junrar needs real
+        // files), and only after the free-space check; the copy lives in the work folder below and is deleted at the end.
+        val tmp = File(File(context.cacheDir, "extract"), "${parts.first().id}-${System.nanoTime()}")
+        val created = ArrayList<String>()
         try {
-            val files = ArrayList<File>()
-            for (p in parts) {
-                val f = File(tmp, FileNames.sanitize(p.fileName))
-                fileStore.copyTo(p.savedUri!!, f)
-                files += f
-            }
+            val sources = parts.map { fileStore.archiveSource(it.savedUri!!, FileNames.sanitize(it.fileName)) }
             val sink = object : EntrySink {
                 override fun open(safePath: String): EntryOut {
                     val dirPart = safePath.substringBeforeLast('/', "")
@@ -157,12 +160,16 @@ class PostProcessor(
                     val o = fileStore.openOutput(target, name, fileStore.guessMime(name))
                     return object : EntryOut {
                         override val stream = o.stream
-                        override fun finish() { o.finish() }
+                        override fun finish() { created += o.finish() }
                         override fun abort() { o.abort() }
                     }
                 }
             }
-            return ArchiveExtractor.extract(format, files, passwords, sink)
+            val space = ExtractSpace({ probe.freeBytes() })
+            val result = ArchiveExtractor.extract(format, sources, passwords, sink, space, tmp)
+            // Refused part-way (an archive whose size was not known up front): what was already written is removed again.
+            if (result is ExtractResult.NoSpace) created.forEach { runCatching { fileStore.delete(it) } }
+            return result
         } finally {
             tmp.deleteRecursively()
         }

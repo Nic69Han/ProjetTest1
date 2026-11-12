@@ -83,7 +83,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLongArray
 
 /** Non-retriable failure (HTTP 4xx, disk problems...). */
-class FatalDownloadException(message: String) : Exception(message)
+open class FatalDownloadException(message: String) : Exception(message)
 
 /** Not a failure: the free-space guard holds the download back (partial data kept, status WAITING_SPACE). */
 class InsufficientSpaceException : Exception("Waiting for free space")
@@ -129,6 +129,10 @@ class DownloadEngine(
     private val stats: StatsRecorder,
     private val remote: app.grappin.remote.RemoteService,
     private val probe: SpaceProbe = SpaceProbe(context),
+    /** Renewing expired links: the page analysis and the link check the first download used, and the signed-in sites site modules may need. */
+    private val analyzer: DeepAnalyzer = PageFetcher(client).let { f -> DeepAnalyzer({ f.fetch(it) }) },
+    private val resolver: LinkResolver = LinkResolver(client),
+    private val accounts: app.grappin.accounts.AccountAccess? = null,
 ) {
     // Application-lifetime scope, on purpose: the engine lives as long as the process. Every per-download job it
     // launches is removed from [jobs] when it ends, and its entries in the maps below are dropped with it.
@@ -153,6 +157,14 @@ class DownloadEngine(
     /** Called (at most when something waits and auto mode is on) when the guard finds the free space under the threshold. */
     @Volatile var onNeedSpace: (() -> Unit)? = null
     private val fetcher = HttpChunkFetcher(client)
+    private val refreshBudget = RefreshBudget()
+    private val repairCandidates = CandidateCache()
+    /** MediaStore deletes unpublished entries a week after their last renewal: a running transfer renews its entry about hourly. */
+    private val expiryRenewal = PersistThrottle(intervalMs = 60L * 60 * 1000)
+    private val mediaPersist = PersistThrottle()
+    /** Live progress of the running downloads (memory only; Room is written every few seconds, see [FileTransfer]). Combine it with the rows. */
+    private val board = ProgressBoard()
+    val progress: StateFlow<Map<Long, LiveProgress>> = board.flow
     private val limiter = RateLimiter { effectiveLimitKb() * 1024L }
 
     @Volatile private var limitCache: Pair<Int, Long> = 0 to 0L
@@ -194,7 +206,8 @@ class DownloadEngine(
     private val _waiting = MutableStateFlow(false)
     val waitingForNetwork: StateFlow<Boolean> = _waiting.asStateFlow()
 
-    val overall: Flow<Overall> = combine(dao.observeAll(), _speeds, _running, _waiting) { list, sp, running, waiting ->
+    val overall: Flow<Overall> = combine(dao.observeAll(), _speeds, _running, _waiting, board.flow) { rows, sp, running, waiting, liveProgress ->
+        val list = ProgressBoard.overlay(rows, liveProgress)
         val live = list.filter { it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.FINISHING || it.status == DownloadStatus.QUEUED }
         val known = live.filter { it.totalBytes > 0 }
         Overall(
@@ -261,9 +274,9 @@ class DownloadEngine(
      * running downloads still have to write are reserved in the same step, so two downloads launched in one pass see each other.
      */
     private fun guardFor(item: DownloadEntity): GuardDecision {
-        val remaining = SpaceGuard.remaining(item.totalBytes, item.downloadedBytes)
+        val remaining = SpaceGuard.remaining(item.totalBytes, board.bytes(item.id) ?: item.downloadedBytes)
         val threshold = settings.current.keepFreeBytes
-        val copy = SpaceGuard.copyBytes(item.totalBytes, item.isMedia)
+        val copy = SpaceGuard.copyBytes(item.totalBytes, item.isMedia, item.finishesByCopy)
         return reservations.reserve(
             item.id, remaining,
             decide = { others -> SpaceGuard.decide(probe.freeBytes(), threshold, remaining, others, item.forceSpace, copy) },
@@ -292,7 +305,7 @@ class DownloadEngine(
         val ordered = QueueOrder.sort(waiting.map { QueueEntry(it.id, it.packageName, it.priority, it.position) }, pk).mapNotNull { byId[it.id] }
         val ids = SpaceGuard.releasable(
             probe.freeBytes(), settings.current.keepFreeBytes, running,
-            ordered.map { WaitingItem(it.id, SpaceGuard.remaining(it.totalBytes, it.downloadedBytes), it.forceSpace, SpaceGuard.copyBytes(it.totalBytes, it.isMedia)) },
+            ordered.map { WaitingItem(it.id, SpaceGuard.remaining(it.totalBytes, it.downloadedBytes), it.forceSpace, SpaceGuard.copyBytes(it.totalBytes, it.isMedia, it.finishesByCopy)) },
         )
         for (id in ids) dao.setStatus(id, DownloadStatus.QUEUED, null)
         _hasWaiting.value = ids.size < waiting.size
@@ -314,7 +327,7 @@ class DownloadEngine(
         reservations.clear(id)
         // A transfer that cannot resume restarts from zero anyway: its partial file would only take room (and make the wait last longer).
         dao.get(id)?.let { d ->
-            if (!SpaceGuard.keepsPartial(d.isMedia, d.acceptRanges, d.totalBytes)) { partFile(id).delete(); dao.resetProgress(id) }
+            if (!SpaceGuard.keepsPartial(d.isMedia, d.acceptRanges, d.totalBytes)) { partFile(id).delete(); deletePending(id); dao.resetProgress(id) }
         }
         dao.setStatus(id, DownloadStatus.WAITING_SPACE, null)
         _hasWaiting.value = true
@@ -428,6 +441,8 @@ class DownloadEngine(
     fun cancel(id: Long) {
         scope.launch {
             stopAndJoin(id, DownloadStatus.CANCELED)
+            // A download that was finishing completes its last steps even when canceled (see InPlaceFinish): its file is published, keep it.
+            if (dao.get(id)?.status == DownloadStatus.COMPLETED) return@launch
             cleanupPartial(id)
             dao.setStatus(id, DownloadStatus.CANCELED, null)
         }
@@ -440,11 +455,14 @@ class DownloadEngine(
             dao.delete(id)
             dao.deleteOrphanPackages()
             partFile(id).delete()
+            item?.pendingUri?.let { fileStore.delete(it) } // the unfinished entry in Downloads goes with the download
+            refreshBudget.forget(id)
             mediaDir(id).deleteRecursively()
             diagnostics.delete(id)
             if (deleteFile) item?.savedUri?.let { fileStore.delete(it) }
             _speeds.update { it - id }
             _media.update { it - id }
+            board.remove(id)
         }
     }
 
@@ -559,8 +577,17 @@ class DownloadEngine(
         stopReason.remove(id)
     }
 
+    /** Removes the unfinished MediaStore entry of a download (cancel, hold for space without resume): nothing of it stays on the phone. */
+    private suspend fun deletePending(id: Long) {
+        val uri = dao.get(id)?.pendingUri ?: return
+        fileStore.delete(uri)
+        dao.setPendingUri(id, null)
+    }
+
     private suspend fun cleanupPartial(id: Long) {
         partFile(id).delete()
+        deletePending(id)
+        board.remove(id)
         mediaDir(id).deleteRecursively() // yt-dlp partial files (.part, .ytdl, fragments)
         diagnostics.delete(id)
         dao.resetProgress(id)
@@ -576,6 +603,7 @@ class DownloadEngine(
     private suspend fun download(id: Long) {
         try {
             val entity = dao.get(id) ?: return
+            if (!entity.isMedia && skippedAtStart(entity)) return
             when (guardFor(entity)) {
                 GuardDecision.Go -> {}
                 is GuardDecision.Wait -> { holdForSpace(id); return }
@@ -590,7 +618,7 @@ class DownloadEngine(
                 finishMedia(id)
                 return
             }
-            newTransfer(id, entity.url).run(
+            newTransfer(entity).run(
                 onRetry = { attempt, e ->
                     dao.setStatus(id, DownloadStatus.DOWNLOADING, app.grappin.remote.RemoteUrls.scrub("Retry $attempt/$MAX_RETRIES: ${e.message ?: e.javaClass.simpleName}"))
                     _speeds.update { it + (id to 0L) }
@@ -619,7 +647,25 @@ class DownloadEngine(
             reservations.clear(id)
             _speeds.update { it - id }
             _media.update { it - id }
+            board.remove(id)
+            mediaPersist.forget(id)
         }
+    }
+
+    /**
+     * The "file already exists: skip" setting, applied before a byte is downloaded (it used to download the whole file and then drop it).
+     * Only for a fresh download that is not a duplicate the user chose to keep or replace, and never when the setting asks the user.
+     */
+    private suspend fun skippedAtStart(item: DownloadEntity): Boolean {
+        if (item.pendingUri != null || item.dupAction != null || item.downloadedBytes > 0 || settings.current.existsPolicy != ExistsPolicy.SKIP) return false
+        val desired = FileNames.sanitize(item.fileName)
+        val existing = withContext(Dispatchers.IO) { fileStore.find(post.packageDir(item.packageName, item.folder), desired) } ?: return false
+        val size = item.totalBytes.takeIf { it > 0 } ?: withContext(Dispatchers.IO) { fileStore.sizeOf(existing) }.coerceAtLeast(0)
+        dao.markCompleted(item.id, size, existing, context.getString(R.string.dl_note_skipped), desired)
+        item.redownloadOf?.let { dao.delete(it) }
+        stats.onCompleted(item.url, desired, size)
+        runCatching { post.onCompleted(item.id) }
+        return true
     }
 
 
@@ -653,13 +699,15 @@ class DownloadEngine(
 
         val statHost = app.grappin.stats.StatsAggregator.hostOf(item.url)
         var countedBytes = 0L
-        suspend fun publish() {
+        suspend fun publish(force: Boolean = false) {
             val snap = synchronized(lock) { tracker.snapshot() }
             // Bytes for the statistics: only forward movement counts (the tracker's total can drop when a new stream starts).
             if (snap.doneBytes > countedBytes) { stats.addBytes(statHost, snap.doneBytes - countedBytes); countedBytes = snap.doneBytes }
             _speeds.update { it + (id to snap.speed) }
             _media.update { it + (id to MediaProgress(snap.fraction, eta.get(), snap.phase)) }
-            dao.setMediaProgress(id, snap.doneBytes, snap.totalBytes)
+            board.put(id, LiveProgress(snap.doneBytes, total = snap.totalBytes))
+            // The row is written every few seconds (and once more when the run ends, see the finally below), not at every tick.
+            if (force || mediaPersist.due(id)) dao.setMediaProgress(id, snap.doneBytes, snap.totalBytes)
         }
 
         try {
@@ -717,7 +765,7 @@ class DownloadEngine(
         } finally {
             withContext(NonCancellable) {
                 ytdlp.cookieFiles?.delete(cookieFile)
-                runCatching { publish() }
+                runCatching { publish(force = true) }
             }
         }
     }
@@ -830,32 +878,100 @@ class DownloadEngine(
         }
     }
 
-    /** Row persistence for [FileTransfer]. */
+    /**
+     * Row persistence for [FileTransfer]. The progress of every tick goes to [board] (memory); the row is written by [FileTransfer] every few
+     * seconds and when the transfer stops. Anything that resets the progress also clears the live entry, so a stale value never shows.
+     */
     private inner class DaoStore(private val id: Long) : TransferStore {
         override suspend fun load(): TransferState? = dao.get(id)?.let {
             TransferState(
                 it.url, app.grappin.engine.plugins.HeaderCodec.decode(it.headers), it.acceptRanges, it.totalBytes, it.chunkCount, it.chunkProgress,
                 it.downloadedBytes, it.validator, app.grappin.remote.RemoteUrls.isRemote(it.url),
+                fileName = it.fileName, sourceUrl = it.sourceUrl, sourceKey = it.sourceKey,
             )
         }
         override suspend fun setChunkCount(n: Int) = dao.setChunkCount(id, n)
-        override suspend fun setProgress(bytes: Long, chunks: String) = dao.setProgress(id, bytes, chunks)
+        override suspend fun live(bytes: Long, chunks: String) = board.put(id, LiveProgress(bytes, chunks))
+        override suspend fun setProgress(bytes: Long, chunks: String) {
+            dao.setProgress(id, bytes, chunks); board.put(id, LiveProgress(bytes, chunks))
+            if (expiryRenewal.due(id)) dao.get(id)?.pendingUri?.let { runCatching { withContext(Dispatchers.IO) { fileStore.renew(it) } } }
+        }
+        override suspend fun renewSource(url: String, headers: Map<String, String>, note: String?) =
+            dao.renewSource(id, url, app.grappin.engine.plugins.HeaderCodec.encode(headers), note)
         override suspend fun setValidator(v: String?) = dao.setValidator(id, v)
-        override suspend fun restartFresh(total: Long) = dao.restartFresh(id, total)
-        override suspend fun disableRanges() { dao.disableRanges(id); dao.setValidator(id, null) }
+        override suspend fun restartFresh(total: Long) { board.remove(id); dao.restartFresh(id, total) }
+        override suspend fun disableRanges() { board.remove(id); dao.disableRanges(id); dao.setValidator(id, null) }
         override suspend fun setTotal(total: Long) = dao.setTotal(id, total)
     }
 
-    private fun newTransfer(id: Long, url: String): FileTransfer {
-        val statHost = app.grappin.stats.StatsAggregator.hostOf(url)
+    private inner class DaoPendingRow(private val id: Long) : PendingRowAccess {
+        override suspend fun pendingUri(): String? = dao.get(id)?.pendingUri
+        override suspend fun setPendingUri(uri: String?) = dao.setPendingUri(id, uri)
+    }
+
+    /**
+     * Where this download writes. A fresh one (and one that resumes after a restart) writes straight into its final MediaStore entry,
+     * created with the final folder and name when the first byte is about to be written (see [PendingOutput]). A download that an
+     * earlier version left half-way has its partial file in the app folder: that one is finished the old way (see [finishLegacy]).
+     */
+    private fun outputFor(item: DownloadEntity): TransferOutput {
+        val part = partFile(item.id)
+        if (item.pendingUri == null && part.exists()) {
+            if (item.downloadedBytes > 0) return FileOutput(part)
+            part.delete() // nothing worth keeping: start in place
+        }
+        return PendingOutput(fileStore, DaoPendingRow(item.id), destination = { destinationFor(item.id) })
+    }
+
+    /**
+     * The name the entry is created with: the wanted one when it is free, else a free one. A clash is settled at the end ([Placement]),
+     * where the "file already exists" setting decides: the asking dialog appears then, exactly as before, and an overwrite removes the
+     * old file only once the new one is complete.
+     */
+    private suspend fun destinationFor(id: Long): PendingDestination {
+        val item = dao.get(id) ?: throw CancellationException("deleted")
+        val relDir = post.packageDir(item.packageName, item.folder)
+        val desired = FileNames.sanitize(item.fileName)
+        val name = if (fileStore.find(relDir, desired) == null) desired else fileStore.uniqueName(relDir, desired)
+        return PendingDestination(relDir, name, fileStore.guessMime(desired, item.mimeType))
+    }
+
+    private fun newTransfer(item: DownloadEntity): FileTransfer {
+        val id = item.id
+        val statHost = app.grappin.stats.StatsAggregator.hostOf(item.url)
         return FileTransfer(
-            DaoStore(id), partFile(id), fetcher,
+            DaoStore(id), outputFor(item), fetcher,
             chunksFor = { if (it.isRemote) settings.current.ftpSegments else settings.current.chunks },
             beforeWrite = { limiter.acquire(it); guardTick(id) },
             onBytes = { n -> stats.addBytes(statHost, n.toLong()) },
             onSpeed = { v -> _speeds.update { it + (id to v) } },
             remoteSegment = { st, range, idx, done, channel -> runRemoteSegment(id, st.url, range, idx, done, channel, statHost) },
+            refresher = LinkRepair(
+                id, refreshBudget, candidatesFor = { src -> repairCandidates.get(src) { loadRepairCandidates(src) } }, probe = ::repairProbe,
+                note = { context.getString(R.string.dl_note_link_renewed) },
+            ),
         )
+    }
+
+    /** The files the source page (or site module) offers now, to find the renewed link in. Runs the same analysis the link came from. */
+    private suspend fun loadRepairCandidates(source: String): List<RepairCandidate>? {
+        val s = settings.current
+        val plugin = app.grappin.engine.plugins.PluginRegistry.find(source, s.disabledPlugins)
+            ?.takeIf { it.id != app.grappin.engine.plugins.YtDlpPlugin.ID }
+        if (plugin != null) {
+            val ctx = app.grappin.engine.plugins.PluginContext(
+                client, s.optionsOf(plugin.id), app.grappin.engine.plugins.PluginStrings { rid, args -> context.getString(rid, *args) }, ytdlp, accounts,
+            )
+            val found = plugin.resolve(source, ctx) as? app.grappin.engine.plugins.PluginResult.Found ?: return null
+            return found.items.filter { it.downloadable && it.media == null }.map { RepairCandidate(it.url, it.fileName, it.size, it.key, it.headers) }
+        }
+        return analyzer.analyze(source, s.crawlDepth)?.items?.map { RepairCandidate(it.url, FileNames.fromUrl(it.url)) }
+    }
+
+    /** Real name and size of a candidate that only has a link. */
+    private suspend fun repairProbe(c: RepairCandidate): RepairCandidate? {
+        val r = resolver.resolve(c.url, c.headers)
+        return if (r.online) c.copy(fileName = r.fileName, size = r.size) else null
     }
 
     /**
@@ -923,6 +1039,66 @@ class DownloadEngine(
 
     private suspend fun finish(id: Long) {
         val item = dao.get(id) ?: return
+        if (item.pendingUri == null) finishLegacy(item) else finishInPlace(item)
+        // Checksum files and archives; a failure here never turns the finished download into a failed one.
+        runCatching { post.onCompleted(id) }
+    }
+
+    /**
+     * The file is complete in its pending MediaStore entry: size and checksum are checked reading it back through the same descriptor, the
+     * name is settled (a clash follows the "file already exists" setting, see [Placement]), and the entry is published (IS_PENDING = 0).
+     */
+    private suspend fun finishInPlace(item: DownloadEntity) {
+        val id = item.id
+        val uri = item.pendingUri!!
+        if (!withContext(Dispatchers.IO) { fileStore.exists(uri) }) throw IOException("Partial file missing")
+        dao.setStatus(id, DownloadStatus.FINISHING, null)
+        withContext(Dispatchers.IO) {
+            // A file published by an earlier, interrupted finish was verified then: only the row is left to update.
+            val published = fileStore.isPublished(uri)
+            var size = fileStore.sizeOf(uri).coerceAtLeast(0)
+            var checksum = item.checksum
+            var integrity: String? = null
+            if (!published) {
+                val verified = fileStore.open(uri).use { target ->
+                    val sz = target.size()
+                    if (item.totalBytes > 0 && (sz != item.totalBytes || item.downloadedBytes != item.totalBytes)) {
+                        dao.resetProgress(id); target.resize(0)
+                        throw IOException("Size mismatch ($sz/${item.totalBytes})")
+                    }
+                    val (c, i) = post.verifyLocal(item) { target.readAll() }
+                    Triple(sz, c, i)
+                }
+                size = verified.first; checksum = verified.second; integrity = verified.third
+            }
+            val relDir = post.packageDir(item.packageName, item.folder)
+            val desired = FileNames.sanitize(item.fileName)
+            var dup = DupResult(false, null)
+            // From the first change to the entry to the row's completion nothing can be canceled half-way (see InPlaceFinish).
+            InPlaceFinish.run(
+                fileStore, relDir, desired, uri, settings.current.existsPolicy,
+                keepBoth = { dup = applyDuplicate(item); dup.keepBoth }, ask = { askUser(id, desired) },
+            ) { fin ->
+                val notes = fin.notes.map {
+                    context.getString(when (it) {
+                        PlaceNote.ASK_IN_BACKGROUND -> R.string.dl_note_ask_background
+                        PlaceNote.SKIPPED -> R.string.dl_note_skipped
+                        PlaceNote.OVERWRITE_FAILED -> R.string.dl_note_overwrite_failed
+                    })
+                } + listOfNotNull(dup.note)
+                if (checksum != item.checksum || integrity != null) dao.setChecksum(id, checksum, integrity)
+                dao.markCompleted(id, size, fin.location, notes.joinToString(" · ").ifEmpty { null }, fin.name) // also clears pendingUri
+                // A re-download replaces the "not on the phone" row it came from only now that the file really is back.
+                item.redownloadOf?.let { dao.delete(it) }
+                refreshBudget.forget(id)
+                stats.onCompleted(item.url, fin.name, size)
+            }
+        }
+    }
+
+    /** A download an earlier version left half-way (partial file in the app folder): finished as before, by copying it into Downloads. */
+    private suspend fun finishLegacy(item: DownloadEntity) {
+        val id = item.id
         val part = partFile(id)
         if (!part.exists()) throw IOException("Partial file missing")
         dao.setStatus(id, DownloadStatus.FINISHING, null)
@@ -941,12 +1117,9 @@ class DownloadEngine(
             part.delete()
             if (checksum != item.checksum || integrity != null) dao.setChecksum(id, checksum, integrity)
             dao.markCompleted(id, size, saved.location, listOfNotNull(saved.note, dup.note).joinToString(" · ").ifEmpty { null }, saved.name)
-            // A re-download replaces the "not on the phone" row it came from only now that the file really is back.
             item.redownloadOf?.let { dao.delete(it) }
             stats.onCompleted(item.url, saved.name, size)
         }
-        // Checksum files and archives; a failure here never turns the finished download into a failed one.
-        runCatching { post.onCompleted(id) }
     }
 
     companion object {

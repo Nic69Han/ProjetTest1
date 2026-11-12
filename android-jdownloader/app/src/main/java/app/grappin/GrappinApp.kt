@@ -95,7 +95,7 @@ class AppContainer(app: Application) {
     val playerPrefs = PlayerPrefsRepository(app)
     val player = PlayerController(app, playerPrefs, db.playerDao())
     val spaceProbe = SpaceProbe(app)
-    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats, remote, spaceProbe)
+    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats, remote, spaceProbe, analyzer, resolver, cookies)
     /** Storage management: suggestions, trash and restore, auto mode, the check of vanished files, re-download. */
     val space = SpaceController(
         app, db, settings, fileStore, TrashManager(app), spaceProbe, engine, resolver, remote, ytdlp, post,

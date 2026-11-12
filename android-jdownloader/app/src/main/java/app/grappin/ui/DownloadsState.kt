@@ -39,6 +39,8 @@ class DownloadsStateHolder(
     scope: CoroutineScope,
     downloads: Flow<List<DownloadEntity>>,
     packages: Flow<List<PackageEntity>>,
+    /** Live progress of the running downloads (the engine keeps it in memory, the rows only catch up every few seconds). */
+    progress: Flow<Map<Long, app.grappin.engine.LiveProgress>> = kotlinx.coroutines.flow.flowOf(emptyMap()),
     private val today: () -> LocalDate = { LocalDate.now() },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     searchDelayMs: Long = 150L,
@@ -59,9 +61,13 @@ class DownloadsStateHolder(
         Choices(q, st, type, sort)
     }
 
-    private val inProgress = combine(
+    // Searched, grouped and sorted when the rows themselves change (a status, a few seconds of progress written to Room)...
+    private val inProgressBase = combine(
         downloads.map { l -> l.filter { it.status != DownloadStatus.COMPLETED } }, packages, choices,
     ) { rows, pk, c -> c to DownloadsLogic.inProgressView(rows, pk, c.query, c.status) }
+
+    // ...and the live bytes of the running ones are laid over the result at every tick, without touching the Done list.
+    private val inProgress = combine(inProgressBase, progress) { (c, view), live -> c to DownloadsLogic.withLive(view, live) }
 
     // The completed rows are compared first, the (costly) index is only built for a list that really changed.
     private val doneIndex = downloads.map { l -> l.filter { it.status == DownloadStatus.COMPLETED } }.distinctUntilChanged().map { DoneIndex(it) }

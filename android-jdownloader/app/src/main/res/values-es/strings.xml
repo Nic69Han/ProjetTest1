@@ -1207,4 +1207,6 @@
     <string name="redl_unknown">No se pudo comprobar el archivo y no se cambió nada. Inténtalo de nuevo.</string>
     <string name="space_remaining">quedan %1$s</string>
     <string name="status_too_big">Demasiado grande para este teléfono · necesita %1$s</string>
+    <string name="dl_note_link_renewed">Enlace renovado</string>
+    <string name="archive_no_space">No hay espacio libre suficiente para extraer: se necesitan unos %1$s.</string>
 </resources>

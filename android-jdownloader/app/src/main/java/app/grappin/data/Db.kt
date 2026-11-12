@@ -104,8 +104,23 @@ data class DownloadEntity(
      * this one completes.
      */
     val redownloadOf: Long? = null,
+    /**
+     * v12: HTTP / FTP / SFTP downloads write straight into their final MediaStore entry (created with IS_PENDING = 1 when the transfer
+     * starts); this is that entry's content:// URI while the download is not finished, so a resume after a process restart reopens the
+     * same entry. Null before the transfer starts, for yt-dlp downloads and once the file is published ([savedUri] takes over).
+     */
+    val pendingUri: String? = null,
+    /** v12: the page (or site-module link) this file was found on; used to renew the link when it expires. Null for pasted direct links. */
+    val sourceUrl: String? = null,
+    /** v12: stable id of the file inside its source (site-module item id, "<module>:<id>"); null when the page offers none. */
+    val sourceKey: String? = null,
 ) {
     val isMedia: Boolean get() = kind == DownloadKind.MEDIA
+    /**
+     * A plain download with progress but no pending entry: an earlier version left its partial file in the app folder, and it still ends with
+     * a copy into Downloads (so it needs the room of that copy, see SpaceGuard.copyBytes).
+     */
+    val finishesByCopy: Boolean get() = !isMedia && pendingUri == null && downloadedBytes > 0
     /** A finished download whose file is not on the phone any more. */
     val isRemoved: Boolean get() = status == DownloadStatus.COMPLETED && removedAt != null
 }
@@ -213,8 +228,23 @@ object DownloadSql {
     const val MARK_EXTRACTED = "UPDATE downloads SET extractedAt = :now WHERE id IN (:ids)"
 }
 
+/** The v12 statements, as constants so the JVM tests run exactly what Room runs. */
+object DownloadSqlV12 {
+    const val SET_PENDING = "UPDATE downloads SET pendingUri = :uri WHERE id = :id"
+    /** Finished: the file is published, the pending entry is no longer one. */
+    const val MARK_COMPLETED = "UPDATE downloads SET status = 'COMPLETED', error = :note, downloadedBytes = :size, totalBytes = :size, savedUri = :uri, completedAt = :now, fileName = :name, pendingUri = NULL WHERE id = :id"
+    const val PENDING_ROWS = "SELECT id, pendingUri, status FROM downloads WHERE pendingUri IS NOT NULL"
+    /** The pending entry is gone: the partial data with it. */
+    const val CLEAR_PENDING = "UPDATE downloads SET pendingUri = NULL, downloadedBytes = 0, chunkProgress = '', chunkCount = 0 WHERE id = :id"
+    /** A renewed link: new URL and headers, the note says so; progress, size and validator stay (the server decides whether they still fit). */
+    const val RENEW_SOURCE = "UPDATE downloads SET url = :url, headers = :headers, error = :note WHERE id = :id"
+}
+
 /** Id and status of a download row: all the sweep of working files needs. */
 data class IdStatus(val id: Long, val status: DownloadStatus)
+
+/** A row that owns an unfinished MediaStore entry (see [DownloadEntity.pendingUri]). */
+data class PendingRow(val id: Long, val pendingUri: String, val status: DownloadStatus)
 
 object Integrity {
     const val VERIFIED = "VERIFIED"
@@ -463,7 +493,7 @@ interface DownloadDao {
     @Query("UPDATE downloads SET downloadedBytes = 0, chunkProgress = '', chunkCount = 0, validator = NULL, totalBytes = :total, acceptRanges = CASE WHEN :total > 0 THEN acceptRanges ELSE 0 END WHERE id = :id")
     suspend fun restartFresh(id: Long, total: Long)
 
-    @Query("UPDATE downloads SET status = 'COMPLETED', error = :note, downloadedBytes = :size, totalBytes = :size, savedUri = :uri, completedAt = :now, fileName = :name WHERE id = :id")
+    @Query(DownloadSqlV12.MARK_COMPLETED)
     suspend fun markCompleted(id: Long, size: Long, uri: String, note: String?, name: String, now: Long = System.currentTimeMillis())
 
     @Query("UPDATE downloads SET fileName = :name WHERE id = :id")
@@ -496,9 +526,22 @@ interface DownloadDao {
 
     @Query("SELECT * FROM downloads WHERE id IN (:ids)")
     suspend fun getMany(ids: List<Long>): List<DownloadEntity>
+
+    // ---- v12: in-place MediaStore writing, link renewal
+    @Query(DownloadSqlV12.SET_PENDING)
+    suspend fun setPendingUri(id: Long, uri: String?)
+
+    @Query(DownloadSqlV12.PENDING_ROWS)
+    suspend fun pendingRows(): List<PendingRow>
+
+    @Query(DownloadSqlV12.CLEAR_PENDING)
+    suspend fun clearPending(id: Long)
+
+    @Query(DownloadSqlV12.RENEW_SOURCE)
+    suspend fun renewSource(id: Long, url: String, headers: String?, note: String?)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class], version = 11, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class], version = 12, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -644,7 +687,24 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
     }
 }
 
+/**
+ * v11 -> v12: writing straight into the final file and renewing expired links. Three nullable columns on downloads: the pending
+ * MediaStore entry of an unfinished HTTP / FTP / SFTP download, and the page / item id the file came from. Existing rows keep their
+ * meaning: an unfinished download that has a legacy partial file in the app folder simply finishes the old way (copy at the end).
+ */
+val MIGRATION_11_12_SQL: List<String> = listOf(
+    "ALTER TABLE downloads ADD COLUMN pendingUri TEXT",
+    "ALTER TABLE downloads ADD COLUMN sourceUrl TEXT",
+    "ALTER TABLE downloads ADD COLUMN sourceKey TEXT",
+)
+
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_11_12_SQL.forEach { db.execSQL(it) }
+    }
+}
+
 /** Every migration, oldest first: the one list the app registers with Room (see GrappinApp) and the on-device migration test replays. */
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
-    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
 )
