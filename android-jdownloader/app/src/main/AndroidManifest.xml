@@ -44,7 +44,36 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- Long press on the quick settings tile opens the app. -->
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
         </activity>
+
+        <!-- Quick settings tile: pause / resume everything. -->
+        <service
+            android:name=".comfort.GrappinTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_download"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Home screen widget (Jetpack Glance). -->
+        <receiver
+            android:name=".comfort.widget.GrappinWidgetReceiver"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/grappin_widget_info" />
+        </receiver>
 
         <service
             android:name=".engine.DownloadService"

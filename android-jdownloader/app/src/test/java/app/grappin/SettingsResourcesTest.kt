@@ -18,7 +18,9 @@ class SettingsResourcesTest {
         return if (a.exists()) a else File("app/src/main/res")
     }
 
-    private fun resFile(dir: String) = File(resDir(), "$dir/strings.xml")
+    /** Every string resource file of a values folder: strings.xml and the feature files next to it (strings_comfort.xml...). */
+    private fun resFiles(dir: String): List<File> =
+        File(resDir(), dir).listFiles { f -> f.isFile && Regex("strings.*\\.xml").matches(f.name) }.orEmpty().sortedBy { it.name }
 
     /** Folders with translations: values-fr, values-es, values-pt, values-pt-rBR, values-zh-rCN... (not values-night). */
     private val localeDirs: List<String> =
@@ -26,12 +28,16 @@ class SettingsResourcesTest {
             .filter { it.startsWith("values-") && Regex("values-[a-z]{2,3}(-r[A-Z]{2})?").matches(it) && File(resDir(), "$it/strings.xml").exists() }
             .sorted()
 
-    private fun parse(dir: String) = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(resFile(dir))
+    private fun parse(file: File) = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
 
-    /** name -> raw text of every <string> and "plurals:name#quantity" -> text of every plural item, from one language file. */
+    /** name -> raw text of every <string> and "plurals:name#quantity" -> text of every plural item, from all the string files of one language folder. */
     private fun load(dir: String): Map<String, String> {
-        val doc = parse(dir)
         val out = linkedMapOf<String, String>()
+        for (file in resFiles(dir)) loadFile(parse(file), out)
+        return out
+    }
+
+    private fun loadFile(doc: org.w3c.dom.Document, out: MutableMap<String, String>) {
         val strings = doc.getElementsByTagName("string")
         for (i in 0 until strings.length) {
             val a = strings.item(i).attributes
@@ -45,7 +51,6 @@ class SettingsResourcesTest {
             val items = p.getElementsByTagName("item")
             for (j in 0 until items.length) out["plurals:" + p.getAttribute("name") + "#" + (items.item(j) as Element).getAttribute("quantity")] = items.item(j).textContent
         }
-        return out
     }
 
     /** The plural names of a file with the quantities it defines. */
@@ -115,11 +120,31 @@ class SettingsResourcesTest {
     @Test fun apostrophesAndQuotesAreEscaped() {
         // aapt2 fails on a bare ' or " inside a string unless the whole string is wrapped in double quotes.
         val item = Regex("<(string|item)\\b[^>]*>(.*?)</\\1>", RegexOption.DOT_MATCHES_ALL)
-        for (dir in listOf("values") + localeDirs) for (m in item.findAll(resFile(dir).readText())) {
+        for (dir in listOf("values") + localeDirs) for (file in resFiles(dir)) for (m in item.findAll(file.readText())) {
             val body = m.groupValues[2]
             if (body.startsWith("\"") && body.endsWith("\"") && body.length > 1) continue
-            assertTrue("unescaped ' in $dir: $body", !Regex("(?<!\\\\)'").containsMatchIn(body))
-            assertTrue("unescaped \" in $dir: $body", !Regex("(?<!\\\\)\"").containsMatchIn(body))
+            assertTrue("unescaped ' in $dir/${file.name}: $body", !Regex("(?<!\\\\)'").containsMatchIn(body))
+            assertTrue("unescaped \" in $dir/${file.name}: $body", !Regex("(?<!\\\\)\"").containsMatchIn(body))
+        }
+    }
+
+    @Test fun everyValuesFolderHasTheSameStringFilesAsEnglish() {
+        // A feature file (strings_comfort.xml...) exists in every language, never only in some.
+        val en = resFiles("values").map { it.name }
+        assertTrue("strings.xml missing", "strings.xml" in en)
+        for (dir in localeDirs) assertEquals("string files of $dir", en, resFiles(dir).map { it.name })
+    }
+
+    @Test fun noResourceIsDefinedInTwoFilesOfTheSameFolder() {
+        for (dir in listOf("values") + localeDirs) {
+            val seen = HashMap<String, String>()
+            for (file in resFiles(dir)) {
+                val keys = linkedMapOf<String, String>().also { loadFile(parse(file), it) }.keys.filter { !it.startsWith("plurals:") || it.endsWith("#other") }.map { it.substringBefore('#') }
+                for (k in keys) {
+                    val first = seen.put(k, file.name)
+                    assertTrue("$dir: $k is defined in both $first and ${file.name}", first == null)
+                }
+            }
         }
     }
 

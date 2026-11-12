@@ -106,6 +106,7 @@ fun DownloadsPage(vm: MainViewModel, onBack: () -> Unit) {
                 )
             }
         }
+        app.grappin.comfort.ComfortDownloadsGroupHost { vm.messages.tryEmit(it) }
         AdvancedGroup(listOf(SettingId.CHUNKS)) {
             row {
                 StepperRow(

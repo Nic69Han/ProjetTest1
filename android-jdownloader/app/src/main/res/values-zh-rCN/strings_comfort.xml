@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Comfort features: completion notifications, quick settings tile, widget, onboarding, sharing. -->
+<resources>
+    <string name="cf_notif_channel_done">已完成的下载</string>
+    <string name="cf_notif_play">播放</string>
+    <string name="cf_notif_open">打开</string>
+    <string name="cf_notif_share">分享</string>
+    <string name="cf_notif_view">查看</string>
+    <string name="cf_notif_failed_text">部分下载未能完成。点按查看原因。</string>
+    <string name="cf_set_group">通知与快捷方式</string>
+    <string name="cf_set_notify">每个文件完成时通知</string>
+    <string name="cf_set_notify_sub">每个文件一条通知，多个同时完成时会合并显示。Grappin 正在显示下载列表时不通知。</string>
+    <string name="cf_set_tile">添加快捷设置图块</string>
+    <string name="cf_set_tile_sub">在快捷设置面板中暂停和继续</string>
+    <string name="cf_set_widget">添加桌面小组件</string>
+    <string name="cf_set_widget_sub">在主屏幕上查看速度并暂停</string>
+    <string name="cf_tile_added">已添加图块</string>
+    <string name="cf_tile_already">图块已在快捷设置中</string>
+    <string name="cf_tile_failed">无法添加图块。请手动编辑快捷设置。</string>
+    <string name="cf_tile_active">进行中 · %1$s</string>
+    <string name="cf_tile_paused">已暂停</string>
+    <string name="cf_tile_idle">空闲</string>
+    <string name="cf_tile_waiting">等待网络</string>
+    <string name="cf_widget_desc">速度、剩余大小和暂停按钮</string>
+    <string name="cf_widget_remaining">剩余 %1$s</string>
+    <string name="cf_widget_idle">没有下载</string>
+    <string name="cf_widget_waiting">等待网络</string>
+    <string name="cf_widget_pause">暂停</string>
+    <string name="cf_widget_resume">继续</string>
+    <string name="cf_widget_pause_cd">暂停所有下载</string>
+    <string name="cf_widget_resume_cd">继续所有下载</string>
+    <string name="cf_ob_skip">跳过</string>
+    <string name="cf_ob_next">下一步</string>
+    <string name="cf_ob_start">开始使用</string>
+    <string name="cf_ob_page">第 %1$d 页，共 %2$d 页</string>
+    <string name="cf_ob1_title">粘贴链接，或从浏览器分享</string>
+    <string name="cf_ob1_body">复制网址后粘贴到 Grappin，或在浏览器中点按“分享”并选择 Grappin。</string>
+    <string name="cf_ob1_cd">示意图：浏览器的分享面板，应用列表中有 Grappin</string>
+    <string name="cf_ob2_title">文件就绪时第一时间知道</string>
+    <string name="cf_ob2_body">文件完成或下载失败时，Grappin 可以显示通知。仅此而已：没有广告，没有提醒骚扰。</string>
+    <string name="cf_ob2_allow">允许通知</string>
+    <string name="cf_ob2_granted">通知已开启</string>
+    <string name="cf_ob2_denied">通知已关闭。你可以在 Android 设置中开启。</string>
+    <string name="cf_ob2_notneeded">此 Android 版本已默认开启通知。</string>
+    <string name="cf_ob3_title">文件自动归档</string>
+    <string name="cf_ob3_body">每个文件都保存在“下载”文件夹的 Grappin 子文件夹中，任何文件管理器都能看到。</string>
+    <string name="cf_ob3_path">下载/Grappin</string>
+    <string name="cf_ob3_media">某些网站需要媒体引擎，Grappin 已内置，无需另外安装。</string>
+    <string name="cf_share_title">分享 Grappin</string>
+    <string name="cf_share_sub">向朋友推荐这款应用</string>
+    <string name="cf_share_link">发送链接</string>
+    <string name="cf_share_link_sub">最新版本的下载页面</string>
+    <string name="cf_share_qr">二维码</string>
+    <string name="cf_share_qr_sub">用另一部手机扫描</string>
+    <string name="cf_share_apk">发送应用安装包</string>
+    <string name="cf_share_apk_sub">此版本的安装文件</string>
+    <string name="cf_share_apk_note">对方手机需要允许安装未知来源的应用。</string>
+    <string name="cf_share_pitch">Grappin：免费开源的 Android 下载管理器。</string>
+    <string name="cf_share_qr_cd">指向 %1$s 的二维码</string>
+    <string name="cf_share_qr_hint">请用另一部手机扫描此二维码。</string>
+    <string name="cf_share_back">返回</string>
+    <string name="cf_share_preparing">正在准备文件…</string>
+    <string name="cf_share_apk_failed">无法准备要分享的应用文件。</string>
+    <string name="cf_about_replay">重新查看介绍</string>
+    <string name="cf_about_replay_sub">三页欢迎介绍</string>
+    <plurals name="cf_notif_done_summary">
+        <item quantity="other">已完成 %d 个文件</item>
+    </plurals>
+    <plurals name="cf_notif_failed">
+        <item quantity="other">%d 个失败</item>
+    </plurals>
+    <plurals name="cf_widget_active">
+        <item quantity="other">%d 个进行中</item>
+    </plurals>
+    <plurals name="cf_widget_paused">
+        <item quantity="other">%d 个已暂停</item>
+    </plurals>
+</resources>

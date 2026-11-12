@@ -32,9 +32,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= 33 &&
+        // While the first-launch introduction is pending it asks the notification question itself (page 2), with the reason.
+        if (Build.VERSION.SDK_INT >= 33 && !app.grappin.comfort.ComfortState.onboarding(this).pending &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        app.grappin.comfort.ComfortHooks.bind(this, vm)
 
         // Keep the picture-in-picture parameters (aspect ratio, actions, auto-enter) in step with the player.
         lifecycleScope.launch {
@@ -59,7 +61,10 @@ class MainActivity : AppCompatActivity() {
                 )
                 onDispose { }
             }
-            GrappinTheme(settings.themeMode) { MainScreen(vm) }
+            GrappinTheme(settings.themeMode) {
+                MainScreen(vm)
+                app.grappin.comfort.OnboardingHost()
+            }
         }
     }
 
@@ -152,6 +157,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        app.grappin.comfort.ComfortHooks.handleIntent(this, vm, intent)
         // Tap on the "update available" notification: Settings, with the update sheet open.
         if (intent?.getBooleanExtra(app.grappin.update.UpdateNotifier.EXTRA_SHOW_UPDATE, false) == true) {
             intent.removeExtra(app.grappin.update.UpdateNotifier.EXTRA_SHOW_UPDATE)

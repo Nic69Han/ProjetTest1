@@ -1,0 +1,42 @@
+package app.grappin.comfort
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * The few settings of the comfort features, in their own preferences file ("comfort") so that they do not touch AppSettings.
+ * (They are therefore not part of the backup export / "Reset" of the main settings.)
+ */
+class ComfortPrefs private constructor(context: Context) {
+    private val prefs = context.getSharedPreferences("comfort", Context.MODE_PRIVATE)
+
+    private val _notifyEach = MutableStateFlow(prefs.getBoolean(KEY_NOTIFY_EACH, true))
+    /** "Notifier à la fin de chaque fichier" (on by default). */
+    val notifyEach: StateFlow<Boolean> = _notifyEach.asStateFlow()
+
+    fun setNotifyEach(on: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFY_EACH, on).apply()
+        _notifyEach.value = on
+    }
+
+    var onboardingSeen: Int
+        get() = prefs.getInt(KEY_ONBOARDING, 0)
+        set(v) { prefs.edit().putInt(KEY_ONBOARDING, v).apply() }
+
+    /** True once the system notification question has been asked from the introduction and refused. */
+    var notificationsRefused: Boolean
+        get() = prefs.getBoolean(KEY_REFUSED, false)
+        set(v) { prefs.edit().putBoolean(KEY_REFUSED, v).apply() }
+
+    companion object {
+        private const val KEY_NOTIFY_EACH = "notifyEach"
+        private const val KEY_ONBOARDING = "onboardingSeen"
+        private const val KEY_REFUSED = "notificationsRefused"
+
+        @Volatile private var instance: ComfortPrefs? = null
+        fun get(context: Context): ComfortPrefs =
+            instance ?: synchronized(this) { instance ?: ComfortPrefs(context.applicationContext).also { instance = it } }
+    }
+}

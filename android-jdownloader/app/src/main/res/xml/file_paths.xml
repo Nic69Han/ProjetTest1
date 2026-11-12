@@ -2,4 +2,6 @@
 <paths>
     <external-files-path name="external_files" path="." />
     <files-path name="files" path="." />
+    <!-- "Share Grappin": the copy of the installed APK handed to the share sheet (removed by the housekeeping). -->
+    <cache-path name="share" path="share/" />
 </paths>

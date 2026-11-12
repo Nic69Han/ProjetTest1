@@ -205,6 +205,9 @@ dependencies {
     implementation("sh.calvin.reorderable:reorderable:2.4.3")
     // Scheduler
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // Home screen widget (Jetpack Glance) and the QR code of "Share Grappin" (zxing core: encoder only, no camera)
+    implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("com.google.zxing:core:3.5.3")
     // FTP / FTPS (Apache-2.0) and SFTP (sshj, Apache-2.0; needs BouncyCastle, MIT, for its key exchange / host key algorithms)
     implementation("commons-net:commons-net:3.11.1")
     implementation("com.hierynomus:sshj:0.39.0")

@@ -305,6 +305,7 @@ fun DownloadsContent(
     val collapse = rememberCollapseFraction(listState)
     val segment = ui.segment
     val selecting = ui.selecting
+    app.grappin.comfort.ScrollToFocusedDownload(listState, segment == Segment.DONE)
 
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var addText by rememberSaveable { mutableStateOf("") }

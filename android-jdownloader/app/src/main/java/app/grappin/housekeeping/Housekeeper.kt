@@ -59,6 +59,8 @@ class Housekeeper(
         removed += diagnostics.sweep(kept)
         diagnostics.trim()
         removed += sweepExtract(if (startup) 0L else EXTRACT_GRACE_MS)
+        // APK copies made for "Share Grappin" (cache/share).
+        removed += app.grappin.comfort.ShareApk.sweep(context.cacheDir)
         // Temporary cookies files of media runs: nothing runs at startup, so any file is a leftover; later only the old ones.
         removed += cookieFiles?.sweep(if (startup) 0L else COOKIE_TMP_GRACE_MS) ?: 0
         // Update APKs: at startup no download runs, so anything but the pending update's APK is a leftover (an installed update, a failed one).

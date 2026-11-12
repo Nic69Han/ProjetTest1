@@ -90,6 +90,7 @@ import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadStatus
 import app.grappin.data.Integrity
 import app.grappin.data.PackageEntity
+import app.grappin.comfort.comfortFocus
 import app.grappin.engine.FileCategory
 import app.grappin.engine.MediaProgress
 import app.grappin.engine.media.MediaPhase
@@ -397,7 +398,7 @@ fun DoneRow(
     RowShell(
         shape = cardShape(first, last), swipe = swipe, selected = selected, selecting = selecting, divider = !last, background = g.card,
         onClick = primary, onLongClick = { if (!selecting) { haptic(HapticFeedbackType.LongPress); h.onLong(d) } },
-        modifier = modifier,
+        modifier = modifier.comfortFocus(d.id),
     ) {
         LeadingTile(category, selected)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

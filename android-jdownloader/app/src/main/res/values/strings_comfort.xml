@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Comfort features: completion notifications, quick settings tile, widget, onboarding, sharing. -->
+<resources>
+    <string name="cf_notif_channel_done">Completed downloads</string>
+    <string name="cf_notif_play">Play</string>
+    <string name="cf_notif_open">Open</string>
+    <string name="cf_notif_share">Share</string>
+    <string name="cf_notif_view">View</string>
+    <string name="cf_notif_failed_text">Some downloads did not finish. Tap to see why.</string>
+    <string name="cf_set_group">Notifications and shortcuts</string>
+    <string name="cf_set_notify">Notify when each file is done</string>
+    <string name="cf_set_notify_sub">One notification per file, grouped when several finish together. Nothing while Grappin shows Downloads.</string>
+    <string name="cf_set_tile">Add the tile</string>
+    <string name="cf_set_tile_sub">Pause and resume from the quick settings panel</string>
+    <string name="cf_set_widget">Add the widget</string>
+    <string name="cf_set_widget_sub">Speed and pause on your home screen</string>
+    <string name="cf_tile_added">Tile added</string>
+    <string name="cf_tile_already">The tile is already in your quick settings</string>
+    <string name="cf_tile_failed">The tile could not be added. Edit your quick settings by hand.</string>
+    <string name="cf_tile_active">Active · %1$s</string>
+    <string name="cf_tile_paused">Paused</string>
+    <string name="cf_tile_idle">Idle</string>
+    <string name="cf_tile_waiting">Waiting for network</string>
+    <string name="cf_widget_desc">Speed, remaining size and a pause button</string>
+    <string name="cf_widget_remaining">%1$s left</string>
+    <string name="cf_widget_idle">No downloads</string>
+    <string name="cf_widget_waiting">Waiting for network</string>
+    <string name="cf_widget_pause">Pause</string>
+    <string name="cf_widget_resume">Resume</string>
+    <string name="cf_widget_pause_cd">Pause all downloads</string>
+    <string name="cf_widget_resume_cd">Resume all downloads</string>
+    <string name="cf_ob_skip">Skip</string>
+    <string name="cf_ob_next">Next</string>
+    <string name="cf_ob_start">Get started</string>
+    <string name="cf_ob_page">Page %1$d of %2$d</string>
+    <string name="cf_ob1_title">Paste a link or share from your browser</string>
+    <string name="cf_ob1_body">Copy an address and paste it into Grappin, or tap Share in your browser and pick Grappin.</string>
+    <string name="cf_ob1_cd">Illustration: a browser’s Share sheet with Grappin among the apps</string>
+    <string name="cf_ob2_title">Know when a file is ready</string>
+    <string name="cf_ob2_body">Grappin can show a notification when a file is done or a download fails. That is all: no ads, no reminders.</string>
+    <string name="cf_ob2_allow">Allow notifications</string>
+    <string name="cf_ob2_granted">Notifications are on</string>
+    <string name="cf_ob2_denied">Notifications are off. You can turn them on in Android settings.</string>
+    <string name="cf_ob2_notneeded">Notifications are already on for this version of Android.</string>
+    <string name="cf_ob3_title">Your files are filed for you</string>
+    <string name="cf_ob3_body">Every file is saved in your Downloads folder, in a Grappin sub-folder, and stays visible from any file manager.</string>
+    <string name="cf_ob3_path">Downloads/Grappin</string>
+    <string name="cf_ob3_media">Some sites need the media engine, which is included in Grappin: there is nothing to install.</string>
+    <string name="cf_share_title">Share Grappin</string>
+    <string name="cf_share_sub">Tell someone about the app</string>
+    <string name="cf_share_link">Send the link</string>
+    <string name="cf_share_link_sub">Download page of the latest version</string>
+    <string name="cf_share_qr">QR code</string>
+    <string name="cf_share_qr_sub">To scan from another phone</string>
+    <string name="cf_share_apk">Send the app</string>
+    <string name="cf_share_apk_sub">The installation file of this version</string>
+    <string name="cf_share_apk_note">The other phone must allow installing unknown apps.</string>
+    <string name="cf_share_pitch">Grappin: a free, open-source download manager for Android.</string>
+    <string name="cf_share_qr_cd">QR code for %1$s</string>
+    <string name="cf_share_qr_hint">Scan this code from another phone.</string>
+    <string name="cf_share_back">Back</string>
+    <string name="cf_share_preparing">Preparing the file…</string>
+    <string name="cf_share_apk_failed">The app file could not be prepared for sharing.</string>
+    <string name="cf_about_replay">Replay the introduction</string>
+    <string name="cf_about_replay_sub">The three welcome pages</string>
+    <plurals name="cf_notif_done_summary">
+        <item quantity="one">%d file completed</item>
+        <item quantity="other">%d files completed</item>
+    </plurals>
+    <plurals name="cf_notif_failed">
+        <item quantity="one">%d failure</item>
+        <item quantity="other">%d failures</item>
+    </plurals>
+    <plurals name="cf_widget_active">
+        <item quantity="one">%d active</item>
+        <item quantity="other">%d active</item>
+    </plurals>
+    <plurals name="cf_widget_paused">
+        <item quantity="one">%d paused</item>
+        <item quantity="other">%d paused</item>
+    </plurals>
+</resources>

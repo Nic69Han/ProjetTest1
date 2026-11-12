@@ -21,7 +21,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +79,7 @@ fun SettingsHomeContent(
 ) {
     val res = androidx.compose.ui.platform.LocalContext.current.resources
     val language = app.grappin.i18n.AppLocale.current(androidx.compose.ui.platform.LocalContext.current)
+    var shareOpen by remember { mutableStateOf(false) }
 
     SettingsPageScaffold(
         title = stringResource(R.string.tab_settings), onBack = null, scroll = scroll,
@@ -122,8 +125,10 @@ fun SettingsHomeContent(
             row(nav(SettingsPage.BACKUP, SettingsSummaries.backup(s)))
         }
         SettingsGroup {
+            row { app.grappin.comfort.ShareHomeRow { shareOpen = true } }
             row(nav(SettingsPage.ABOUT, SettingsSummaries.about()))
         }
+        if (shareOpen) app.grappin.comfort.ShareSheet { shareOpen = false }
     }
 }
 

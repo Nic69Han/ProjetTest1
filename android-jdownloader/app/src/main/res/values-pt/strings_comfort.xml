@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Comfort features: completion notifications, quick settings tile, widget, onboarding, sharing. -->
+<resources>
+    <string name="cf_notif_channel_done">Transferências concluídas</string>
+    <string name="cf_notif_play">Reproduzir</string>
+    <string name="cf_notif_open">Abrir</string>
+    <string name="cf_notif_share">Partilhar</string>
+    <string name="cf_notif_view">Ver</string>
+    <string name="cf_notif_failed_text">Algumas transferências não terminaram. Toque para ver porquê.</string>
+    <string name="cf_set_group">Notificações e atalhos</string>
+    <string name="cf_set_notify">Notificar ao concluir cada ficheiro</string>
+    <string name="cf_set_notify_sub">Uma notificação por ficheiro, agrupadas quando vários terminam juntos. Nada enquanto o Grappin mostra as Transferências.</string>
+    <string name="cf_set_tile">Adicionar o mosaico</string>
+    <string name="cf_set_tile_sub">Pausa e retoma a partir das definições rápidas</string>
+    <string name="cf_set_widget">Adicionar o widget</string>
+    <string name="cf_set_widget_sub">Velocidade e pausa no ecrã inicial</string>
+    <string name="cf_tile_added">Mosaico adicionado</string>
+    <string name="cf_tile_already">O mosaico já está nas definições rápidas</string>
+    <string name="cf_tile_failed">Não foi possível adicionar o mosaico. Edite as definições rápidas manualmente.</string>
+    <string name="cf_tile_active">Ativo · %1$s</string>
+    <string name="cf_tile_paused">Em pausa</string>
+    <string name="cf_tile_idle">Inativo</string>
+    <string name="cf_tile_waiting">A aguardar rede</string>
+    <string name="cf_widget_desc">Velocidade, tamanho restante e botão de pausa</string>
+    <string name="cf_widget_remaining">Faltam %1$s</string>
+    <string name="cf_widget_idle">Sem transferências</string>
+    <string name="cf_widget_waiting">A aguardar rede</string>
+    <string name="cf_widget_pause">Pausar</string>
+    <string name="cf_widget_resume">Retomar</string>
+    <string name="cf_widget_pause_cd">Pausar todas as transferências</string>
+    <string name="cf_widget_resume_cd">Retomar todas as transferências</string>
+    <string name="cf_ob_skip">Saltar</string>
+    <string name="cf_ob_next">Seguinte</string>
+    <string name="cf_ob_start">Começar</string>
+    <string name="cf_ob_page">Página %1$d de %2$d</string>
+    <string name="cf_ob1_title">Cole uma ligação ou partilhe a partir do navegador</string>
+    <string name="cf_ob1_body">Copie um endereço e cole-o no Grappin, ou toque em Partilhar no navegador e escolha o Grappin.</string>
+    <string name="cf_ob1_cd">Ilustração: o menu Partilhar de um navegador com o Grappin entre as aplicações</string>
+    <string name="cf_ob2_title">Saiba quando um ficheiro está pronto</string>
+    <string name="cf_ob2_body">O Grappin pode mostrar uma notificação quando um ficheiro termina ou uma transferência falha. Só isso: sem anúncios nem lembretes.</string>
+    <string name="cf_ob2_allow">Permitir notificações</string>
+    <string name="cf_ob2_granted">Notificações ativadas</string>
+    <string name="cf_ob2_denied">Notificações desativadas. Pode ativá-las nas definições do Android.</string>
+    <string name="cf_ob2_notneeded">As notificações já estão ativadas nesta versão do Android.</string>
+    <string name="cf_ob3_title">Os seus ficheiros ficam arrumados</string>
+    <string name="cf_ob3_body">Cada ficheiro é guardado na pasta Transferências, numa subpasta Grappin, e fica visível em qualquer gestor de ficheiros.</string>
+    <string name="cf_ob3_path">Transferências/Grappin</string>
+    <string name="cf_ob3_media">Alguns sites precisam do motor multimédia, incluído no Grappin: não há nada para instalar.</string>
+    <string name="cf_share_title">Partilhar o Grappin</string>
+    <string name="cf_share_sub">Fale da aplicação a alguém</string>
+    <string name="cf_share_link">Enviar a ligação</string>
+    <string name="cf_share_link_sub">Página de transferência da última versão</string>
+    <string name="cf_share_qr">Código QR</string>
+    <string name="cf_share_qr_sub">Para ler a partir de outro telemóvel</string>
+    <string name="cf_share_apk">Enviar a aplicação</string>
+    <string name="cf_share_apk_sub">O ficheiro de instalação desta versão</string>
+    <string name="cf_share_apk_note">O outro telemóvel tem de permitir a instalação de aplicações desconhecidas.</string>
+    <string name="cf_share_pitch">Grappin: um gestor de transferências gratuito e de código aberto para Android.</string>
+    <string name="cf_share_qr_cd">Código QR para %1$s</string>
+    <string name="cf_share_qr_hint">Leia este código a partir de outro telemóvel.</string>
+    <string name="cf_share_back">Voltar</string>
+    <string name="cf_share_preparing">A preparar o ficheiro…</string>
+    <string name="cf_share_apk_failed">Não foi possível preparar o ficheiro da aplicação.</string>
+    <string name="cf_about_replay">Rever a apresentação</string>
+    <string name="cf_about_replay_sub">As três páginas de boas-vindas</string>
+    <plurals name="cf_notif_done_summary">
+        <item quantity="one">%d ficheiro concluído</item>
+        <item quantity="many">%d ficheiros concluídos</item>
+        <item quantity="other">%d ficheiros concluídos</item>
+    </plurals>
+    <plurals name="cf_notif_failed">
+        <item quantity="one">%d falha</item>
+        <item quantity="many">%d falhas</item>
+        <item quantity="other">%d falhas</item>
+    </plurals>
+    <plurals name="cf_widget_active">
+        <item quantity="one">%d ativa</item>
+        <item quantity="many">%d ativas</item>
+        <item quantity="other">%d ativas</item>
+    </plurals>
+    <plurals name="cf_widget_paused">
+        <item quantity="one">%d em pausa</item>
+        <item quantity="many">%d em pausa</item>
+        <item quantity="other">%d em pausa</item>
+    </plurals>
+</resources>
