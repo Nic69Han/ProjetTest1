@@ -108,8 +108,10 @@ fun MainScreen(vm: MainViewModel) {
     // The review page closes itself once there is nothing left to review (all started or cleared, none being analysed).
     val grabPackages by vm.packages.collectAsStateWithLifecycle()
     val analyzing by vm.analyzing.collectAsStateWithLifecycle()
-    LaunchedEffect(grabPackages.isEmpty(), analyzing, screens.lastOrNull()) {
-        if (screens.lastOrNull() == Screen.Review && grabPackages.isEmpty() && analyzing == 0) vm.back()
+    // Spotify/Deezer/Shazam/Boomplay sessions live on the same page: it must stay open while any is shown.
+    val streamSessions by vm.streams.collectAsStateWithLifecycle()
+    LaunchedEffect(grabPackages.isEmpty(), streamSessions.isEmpty(), analyzing, screens.lastOrNull()) {
+        if (screens.lastOrNull() == Screen.Review && grabPackages.isEmpty() && streamSessions.isEmpty() && analyzing == 0) vm.back()
     }
 
     // Landscape: the navigation bar (three buttons) or a display cutout can sit at a side; everything keeps clear of it.
