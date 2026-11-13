@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="assets/gsap.min.js"></script>
+    <style>
+@font-face { font-family: "Figtree"; src: url("assets/fonts/figtree.ttf") format("truetype"); font-weight: 300 900; font-style: normal; }
+:root { --amber: #FFB547; --navy: #1D2B6B; --ground: #0B0D14; --ink: #F2F3F7; --muted: #9AA0B4; --card: #14161E; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }
+body { font-family: "Figtree", sans-serif; color: var(--ink); }
+#root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }
+.bg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: var(--ground); }
+.glow { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.gA { background: radial-gradient(circle at 70% 50%, rgba(255,181,71,0.20), rgba(255,181,71,0) 52%); }
+.gB { background: radial-gradient(circle at 6% 4%, rgba(29,43,107,0.55), rgba(29,43,107,0) 55%); }
+.scene { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.wrap { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.halo { position: absolute; width: 1120px; height: 1120px; border-radius: 50%; background: radial-gradient(circle, rgba(255,181,71,0.16), rgba(255,181,71,0) 62%); }
+.txt { position: absolute; }
+.hl { font-weight: 800; line-height: 1.04; letter-spacing: -0.025em; color: var(--ink); }
+.hl .w { display: inline-block; }
+.hl .acc { color: var(--amber); }
+.hl.dark { color: #0B0D14; }
+.hl.dark .accDark { color: var(--navy); }
+.hero.amber { color: var(--amber); }
+.sub { margin-top: 22px; font-weight: 500; color: var(--muted); line-height: 1.2; }
+.phone, .card { position: absolute; overflow: hidden; background: var(--card); box-shadow: 0 40px 110px rgba(0,0,0,0.55), 0 0 0 2px rgba(255,255,255,0.07); }
+.phone img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.card { border-radius: 38px; }
+.card img { position: absolute; display: block; }
+.hi { position: absolute; border: 5px solid var(--amber); border-radius: 22px; box-shadow: 0 0 0 2px rgba(11,13,20,0.35); opacity: 0; }
+.logo { position: absolute; display: block; box-shadow: 0 24px 70px rgba(0,0,0,0.5); }
+.chips { position: absolute; display: flex; align-items: center; gap: 22px; justify-content: flex-start; }
+.chip { display: inline-block; padding: 14px 34px; border-radius: 999px; background: var(--navy); color: var(--amber); font-weight: 800; letter-spacing: -0.01em; }
+.dot { display: none; }
+.amberScene { }
+.endbg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: radial-gradient(circle at 50% 42%, rgba(255,181,71,0.22), rgba(255,181,71,0) 55%), #0B0D14; }
+.lock { position: absolute; display: flex; align-items: center; justify-content: center; }
+.lock .logo { position: relative; }
+.word { font-weight: 800; letter-spacing: -0.03em; color: var(--ink); line-height: 1; }
+.cta, .gh, .by { position: absolute; text-align: center; }
+.cta { font-weight: 700; color: var(--ink); }
+.gh { font-weight: 700; color: var(--amber); }
+.by { font-weight: 500; color: var(--muted); }
+</style>
+  </head>
+  <body>
+    <!-- Timing grid: ~105.5 BPM (beat 0.5687 s), anchored on the drop at 3.00 s. Scene starts: 0, 3, 7.55, 12.1, 17.787, 22.336, 25.749 s (all on beats). -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="30" data-fps="30" data-width="1920" data-height="1080">
+<div id="bg" class="clip bg" data-start="0" data-duration="30" data-track-index="0" data-track-kind="graphics"><div id="glowA" class="glow gA"></div><div id="glowB" class="glow gB"></div></div>
+<div id="s1" class="clip scene " data-start="0" data-duration="3.3" data-track-index="1" data-track-kind="graphics"><div class="wrap" id="s1w">
+<img id="s1logo" class="logo" src="assets/logo.png" alt="Grappin logo" style="left:150px;top:410px;width:260px;height:260px;border-radius:57px">
+<div id="s1t" class="txt" style="left:490px;top:0;bottom:0;width:1330px;display:flex;flex-direction:column;justify-content:center;"><h1 class="hl hero" id="s1a" style="font-size:112px"><span class="w">Grab</span> <span class="w">anything.</span></h1><h1 class="hl hero amber" id="s1b" style="font-size:112px"><span class="w">Download</span> <span class="w">everything.</span></h1></div>
+</div></div>
+<div id="s2" class="clip scene " data-start="3" data-duration="4.85" data-track-index="2" data-track-kind="graphics"><div class="wrap" id="s2w">
+<div class="halo" style="left:790px;top:-20px"></div>
+<div id="s2t" class="txt" style="left:96px;top:0;bottom:0;width:760px;display:flex;flex-direction:column;justify-content:center;"><h2 class="hl" id="s2h" style="font-size:88px"><span class="w">Paste</span> <span class="w">a</span> <span class="w acc">link.</span></h2><p class="sub" id="s2s" style="font-size:42px">Grappin finds every file.</p></div>
+<div id="s2B0" class="card" style="left:885px;top:105.139px;width:930px;height:869.722px"><img src="assets/screens/links-dark.png" alt="" style="left:0;top:-1153.889px;width:930px;height:2066.667px">
+<div id="s2B0H0" class="hi" style="left:34.444px;top:27.556px;width:861.111px;height:620px"></div>
+<div id="s2B0H1" class="hi" style="left:47.361px;top:727.639px;width:835.278px;height:127.444px"></div>
+</div>
+<div id="s2A" class="phone" style="left:1138.5px;top:70px;width:423px;height:940px;border-radius:23.5px"><img src="assets/screens/links-dark.png" alt=""></div>
+</div></div>
+<div id="s3" class="clip scene " data-start="7.55" data-duration="4.55" data-track-index="3" data-track-kind="graphics"><div class="wrap" id="s3w">
+<div class="halo" style="left:790px;top:-20px"></div>
+<div id="s3t" class="txt" style="left:96px;top:0;bottom:0;width:760px;display:flex;flex-direction:column;justify-content:center;"><h2 class="hl" id="s3h" style="font-size:88px"><span class="w">Fast.</span> <span class="w acc">Parallel.</span></h2><p class="sub" id="s3s" style="font-size:42px">Resumes where it left off.</p></div>
+<div id="s3B0" class="card" style="left:945.574px;top:100px;width:808.851px;height:880px"><img src="assets/screens/downloads-dark.png" alt="" style="left:0;top:-250.894px;width:808.851px;height:1797.447px">
+<div id="s3B0H0" class="hi" style="left:14.979px;top:17.226px;width:778.894px;height:46.434px"></div>
+<div id="s3B0H1" class="hi" style="left:157.277px;top:571.438px;width:486.809px;height:38.945px"></div>
+</div>
+<div id="s3A" class="phone" style="left:1138.5px;top:70px;width:423px;height:940px;border-radius:23.5px"><img src="assets/screens/downloads-dark.png" alt=""></div>
+</div></div>
+<div id="s4" class="clip scene " data-start="12.1" data-duration="5.987" data-track-index="4" data-track-kind="graphics"><div class="wrap" id="s4w">
+<div class="halo" style="left:790px;top:-20px"></div>
+<div id="s4t" class="txt" style="left:96px;top:0;bottom:0;width:760px;display:flex;flex-direction:column;justify-content:center;"><h2 class="hl" id="s4h" style="font-size:88px"><span class="w">Your</span> <span class="w acc">media</span> <span class="w">player.</span></h2><p class="sub" id="s4s" style="font-size:42px">Music and videos, built in.</p></div>
+<div id="s4B0" class="card" style="left:885px;top:109.444px;width:930px;height:861.111px"><img src="assets/screens/player-dark.png" alt="" style="left:0;top:-159.306px;width:930px;height:2066.667px">
+<div id="s4B0H0" class="hi" style="left:17.222px;top:379.75px;width:895.556px;height:148.111px"></div>
+</div>
+<div id="s4A" class="phone" style="left:1138.5px;top:70px;width:423px;height:940px;border-radius:23.5px"><img src="assets/screens/player-dark.png" alt=""></div>
+<div id="s4B1" class="card" style="left:918px;top:100px;width:864px;height:880px"><img src="assets/screens/fullplayer-dark.png" alt="" style="left:0;top:-512px;width:864px;height:1920px">
+</div>
+</div></div>
+<div id="s5" class="clip scene " data-start="17.787" data-duration="4.849" data-track-index="5" data-track-kind="graphics"><div class="wrap" id="s5w">
+<div class="halo" style="left:790px;top:-20px"></div>
+<div id="s5t" class="txt" style="left:96px;top:0;bottom:0;width:760px;display:flex;flex-direction:column;justify-content:center;"><h2 class="hl" id="s5h" style="font-size:88px"><span class="w">Never</span> <span class="w">fills</span> <span class="w acc">your</span> <span class="w">phone.</span></h2><p class="sub" id="s5s" style="font-size:42px">Free up to 7.1 GB in one tap.</p></div>
+<div id="s5B0" class="card" style="left:885px;top:270.903px;width:930px;height:538.194px"><img src="assets/screens/guard-dark.png" alt="" style="left:0;top:-508.056px;width:930px;height:2066.667px">
+<div id="s5B0H0" class="hi" style="left:68.889px;top:249.722px;width:611.389px;height:116.25px"></div>
+</div>
+<div id="s5B1" class="card" style="left:921.892px;top:100px;width:856.216px;height:880px"><img src="assets/screens/space-dark.png" alt="" style="left:0;top:-1395.315px;width:856.216px;height:2854.054px">
+<div id="s5B1H0" class="hi" style="left:35.676px;top:767.423px;width:784.865px;height:114.162px"></div>
+</div>
+</div></div>
+<div id="s6" class="clip scene amberScene" data-start="22.336" data-duration="3.913" data-track-index="6" data-track-kind="graphics"><div class="wrap" id="s6w">
+<div id="s6chips" class="chips" style="left:96px;top:120px;width:1728px"><span class="chip" id="s6c0" style="font-size:64px">FTP</span><span class="dot">&middot;</span><span class="chip" id="s6c1" style="font-size:64px">SFTP</span><span class="dot">&middot;</span><span class="chip" id="s6c2" style="font-size:64px">ZIP</span><span class="dot">&middot;</span><span class="chip" id="s6c3" style="font-size:64px">7z</span><span class="dot">&middot;</span><span class="chip" id="s6c4" style="font-size:64px">RAR</span></div>
+<div id="s6t" class="txt" style="left:96px;top:420px;width:900px"><h2 class="hl dark" id="s6h" style="font-size:96px"><span class="w">Dark</span> <span class="w">mode.</span> <span class="w accDark">5</span> <span class="w">languages.</span></h2></div>
+<div id="s6p0" class="phone" style="left:1080px;top:330px;width:330px;height:733px;border-radius:44px"><img src="assets/screens/downloads-dark.png" alt=""></div>
+<div id="s6p1" class="phone" style="left:1440px;top:330px;width:330px;height:733px;border-radius:44px"><img src="assets/screens/downloads-light.png" alt=""></div>
+</div></div>
+<div id="s7" class="clip scene endScene" data-start="25.749" data-duration="4.251" data-track-index="7" data-track-kind="graphics"><div class="wrap" id="s7w">
+<div class="endbg"></div>
+<div id="s7lock" class="lock" style="left:0;top:190px;width:1920px"><img id="s7logo" class="logo" src="assets/logo.png" alt="Grappin logo" style="position:relative;width:220px;height:220px;border-radius:48px"><div id="s7word" class="word" style="font-size:168px;margin-left:40px">Grappin</div></div>
+<div id="s7cta" class="cta" style="left:0;top:520px;width:1920px;font-size:56px">Free &middot; No ads &middot; Android 11+</div>
+<div id="s7gh" class="gh" style="left:0;top:620px;width:1920px;font-size:50px">github.com/Nic69Han/Grappin</div>
+<div id="s7by" class="by" style="left:0;top:720px;width:1920px;font-size:32px">by NiChaN</div>
+</div></div>
+      <audio id="music" src="assets/music-16x9.mp3" data-start="0" data-duration="30" data-volume="1"></audio>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#s1logo", {"scale":0.55,"rotate":-14,"x":-80,"y":0,"filter":"blur(10px)"}, {"scale":1,"rotate":0,"x":0,"y":0,"filter":"blur(0px)","duration":0.6,"ease":"back.out(1.5)"}, 0);
+      tl.fromTo("#s1a .w", {"opacity":0,"filter":"blur(10px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.1}, 0);
+      tl.fromTo("#s1b .w", {"opacity":0,"filter":"blur(10px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.1}, 1.863);
+      tl.to("#s1w", {"x":-380,"opacity":0,"filter":"blur(18px)","duration":0.3,"ease":"power3.in"}, 2.9);
+      tl.fromTo("#s2h .w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.08}, 3.1);
+      tl.fromTo("#s2s", {"opacity":0,"filter":"blur(6px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 3.8);
+      tl.fromTo("#s2A", {"y":70,"opacity":0,"scale":1,"x":0,"transformOrigin":"211.5px 722.625px"}, {"y":0,"opacity":1,"duration":0.55,"ease":"power3.out"}, 3.3);
+      tl.fromTo("#s2A", {"scale":1,"x":0,"y":0,"filter":"blur(0px)"}, {"scale":2.199,"x":0,"y":-252.625,"filter":"blur(6px)","duration":0.5,"ease":"power2.inOut","immediateRender":false}, 4.137);
+      tl.to("#s2A", {"opacity":0,"duration":0.2,"ease":"power1.in"}, 4.437);
+      tl.fromTo("#s2B0", {"scale":0.455,"x":0,"y":252.625,"opacity":0}, {"scale":1,"x":0,"y":0,"opacity":1,"duration":0.5,"ease":"power2.inOut"}, 4.137);
+      tl.fromTo("#s2B0H0", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 4.706);
+      tl.to("#s2B0H0", {"opacity":0,"duration":0.25,"ease":"power2.in"}, 5.844);
+      tl.fromTo("#s2B0H1", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 6.412);
+      tl.fromTo("#s3h .w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.08}, 7.65);
+      tl.fromTo("#s3s", {"opacity":0,"filter":"blur(6px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 8.35);
+      tl.fromTo("#s3A", {"y":70,"opacity":0,"scale":1,"x":0,"transformOrigin":"211.5px 361.313px"}, {"y":0,"opacity":1,"duration":0.55,"ease":"power3.out"}, 7.85);
+      tl.fromTo("#s3A", {"scale":1,"x":0,"y":0,"filter":"blur(0px)"}, {"scale":1.912,"x":0,"y":108.688,"filter":"blur(6px)","duration":0.5,"ease":"power2.inOut","immediateRender":false}, 8.687);
+      tl.to("#s3A", {"opacity":0,"duration":0.2,"ease":"power1.in"}, 8.987);
+      tl.fromTo("#s3B0", {"scale":0.523,"x":0,"y":-108.687,"opacity":0}, {"scale":1,"x":0,"y":0,"opacity":1,"duration":0.5,"ease":"power2.inOut"}, 8.687);
+      tl.fromTo("#s3B0H0", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 9.256);
+      tl.to("#s3B0H0", {"opacity":0,"duration":0.25,"ease":"power2.in"}, 10.394);
+      tl.fromTo("#s3B0H1", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 10.962);
+      tl.fromTo("#s4h .w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.08}, 12.2);
+      tl.fromTo("#s4s", {"opacity":0,"filter":"blur(6px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 12.9);
+      tl.fromTo("#s4A", {"y":70,"opacity":0,"scale":1,"x":0,"transformOrigin":"211.5px 268.292px"}, {"y":0,"opacity":1,"duration":0.55,"ease":"power3.out"}, 12.4);
+      tl.fromTo("#s4A", {"scale":1,"x":0,"y":0,"filter":"blur(0px)"}, {"scale":2.199,"x":0,"y":201.708,"filter":"blur(6px)","duration":0.5,"ease":"power2.inOut","immediateRender":false}, 13.237);
+      tl.to("#s4A", {"opacity":0,"duration":0.2,"ease":"power1.in"}, 13.537);
+      tl.fromTo("#s4B0", {"scale":0.455,"x":0,"y":-201.708,"opacity":0}, {"scale":1,"x":0,"y":0,"opacity":1,"duration":0.5,"ease":"power2.inOut"}, 13.237);
+      tl.fromTo("#s4B0H0", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 13.806);
+      tl.to("#s4B0", {"scale":1.1,"opacity":0,"filter":"blur(10px)","duration":0.3,"ease":"power3.in"}, 15.462);
+      tl.fromTo("#s4B1", {"scale":0.92,"opacity":0,"filter":"blur(10px)"}, {"scale":1,"opacity":1,"filter":"blur(0px)","duration":0.5,"ease":"power3.out"}, 15.612);
+      tl.fromTo("#s5h .w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.08}, 17.887);
+      tl.fromTo("#s5s", {"opacity":0,"filter":"blur(6px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 18.587);
+      tl.fromTo("#s5B0", {"y":70,"opacity":0,"filter":"blur(10px)"}, {"y":0,"opacity":1,"filter":"blur(0px)","duration":0.5,"ease":"power3.out"}, 18.087);
+      tl.fromTo("#s5B0H0", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 18.924);
+      tl.to("#s5B0", {"scale":1.1,"opacity":0,"filter":"blur(10px)","duration":0.3,"ease":"power3.in"}, 20.012);
+      tl.fromTo("#s5B1", {"scale":0.92,"opacity":0,"filter":"blur(10px)"}, {"scale":1,"opacity":1,"filter":"blur(0px)","duration":0.5,"ease":"power3.out"}, 20.162);
+      tl.fromTo("#s5B1H0", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 20.915);
+      tl.fromTo("#s2w", {"x":380,"opacity":0,"filter":"blur(18px)"}, {"x":0,"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power3.out"}, 3);
+      tl.to("#s2w", {"opacity":0,"filter":"blur(8px)","duration":0.2,"ease":"power2.in"}, 7.45);
+      tl.fromTo("#s3w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.2,"ease":"power2.out"}, 7.55);
+      tl.to("#s3w", {"filter":"brightness(0.6)","duration":0.1,"ease":"none"}, 12);
+      tl.fromTo("#s4w", {"scale":1.05,"opacity":1}, {"scale":1,"duration":0.5,"ease":"power3.out"}, 12.1);
+      gsap.set("#s4w", { transformOrigin: "1350px 540px" });
+      tl.to("#s4w", {"scale":1.5,"opacity":0,"filter":"blur(14px)","duration":0.35,"ease":"power3.in"}, 17.637);
+      tl.fromTo("#s5w", {"scale":0.9,"opacity":0,"filter":"blur(12px)"}, {"scale":1,"opacity":1,"filter":"blur(0px)","duration":0.45,"ease":"power3.out"}, 17.787);
+      tl.to("#s5w", {"opacity":0,"filter":"blur(8px)","duration":0.2,"ease":"power2.in"}, 22.086);
+      tl.fromTo("#s6w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 22.386);
+      tl.fromTo("#s6chips .chip", {"opacity":0,"y":30,"scale":0.92}, {"opacity":1,"y":0,"scale":1,"duration":0.35,"ease":"power3.out","stagger":0.1}, 22.586);
+      tl.fromTo("#s6h .w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.1}, 23.536);
+      tl.fromTo("#s6p0", {"y":90,"opacity":0}, {"y":0,"opacity":1,"duration":0.55,"ease":"expo.out"}, 23.636);
+      tl.fromTo("#s6p1", {"y":90,"opacity":0}, {"y":0,"opacity":1,"duration":0.55,"ease":"expo.out"}, 23.786);
+      tl.to("#bg", {"backgroundColor":"#FFB547","duration":0.4,"ease":"power2.inOut"}, 22.186);
+      tl.to("#glowA, #glowB", {"opacity":0,"duration":0.4,"ease":"power2.inOut"}, 22.186);
+      tl.fromTo("#s7w", {"clipPath":"circle(0% at 50% 50%)"}, {"clipPath":"circle(80% at 50% 50%)","duration":0.45,"ease":"power3.inOut"}, 25.749);
+      tl.fromTo("#s7logo", {"scale":0.5,"rotate":-16,"opacity":0}, {"scale":1,"rotate":0,"opacity":1,"duration":0.55,"ease":"back.out(1.5)"}, 25.999);
+      tl.fromTo("#s7word", {"clipPath":"inset(0 100% 0 0)","opacity":1}, {"clipPath":"inset(0 0% 0 0)","duration":0.45,"ease":"power3.out"}, 26.299);
+      tl.fromTo("#s7cta", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 26.549);
+      tl.fromTo("#s7gh", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 26.749);
+      tl.fromTo("#s7by", {"opacity":0,"filter":"blur(6px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 26.949);
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

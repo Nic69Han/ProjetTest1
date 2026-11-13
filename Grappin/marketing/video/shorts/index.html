@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="assets/gsap.min.js"></script>
+    <style>
+@font-face { font-family: "Figtree"; src: url("assets/fonts/figtree.ttf") format("truetype"); font-weight: 300 900; font-style: normal; }
+:root { --amber: #FFB547; --navy: #1D2B6B; --ground: #0B0D14; --ink: #F2F3F7; --muted: #9AA0B4; --card: #14161E; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--ground); }
+body { font-family: "Figtree", sans-serif; color: var(--ink); }
+#root { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: var(--ground); }
+.bg { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; background: var(--ground); }
+.glow { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.gA { background: radial-gradient(circle at 50% 52%, rgba(255,181,71,0.20), rgba(255,181,71,0) 52%); }
+.gB { background: radial-gradient(circle at 10% 6%, rgba(29,43,107,0.55), rgba(29,43,107,0) 55%); }
+.scene { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+.wrap { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.halo { position: absolute; width: 1120px; height: 1120px; border-radius: 50%; background: radial-gradient(circle, rgba(255,181,71,0.16), rgba(255,181,71,0) 62%); }
+.txt { position: absolute; }
+.hl { font-weight: 800; line-height: 1.04; letter-spacing: -0.025em; color: var(--ink); }
+.hl .w { display: inline-block; }
+.hl .acc { color: var(--amber); }
+.hl.dark { color: #0B0D14; }
+.hl.dark .accDark { color: var(--navy); }
+.hero.amber { color: var(--amber); }
+.sub { margin-top: 22px; font-weight: 500; color: var(--muted); line-height: 1.2; }
+.phone, .card { position: absolute; overflow: hidden; background: var(--card); box-shadow: 0 40px 110px rgba(0,0,0,0.55), 0 0 0 2px rgba(255,255,255,0.07); }
+.phone img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.card { border-radius: 38px; }
+.card img { position: absolute; display: block; }
+.hi { position: absolute; border: 5px solid var(--amber); border-radius: 22px; box-shadow: 0 0 0 2px rgba(11,13,20,0.35); opacity: 0; }
+.logo { position: absolute; display: block; box-shadow: 0 24px 70px rgba(0,0,0,0.5); }
+.chips { position: absolute; display: flex; align-items: center; gap: 16px; justify-content: flex-start; }
+.chip { display: inline-block; padding: 14px 34px; border-radius: 999px; background: var(--navy); color: var(--amber); font-weight: 800; letter-spacing: -0.01em; }
+.dot { display: none; }
+.amberScene { }
+.endbg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: radial-gradient(circle at 50% 42%, rgba(255,181,71,0.22), rgba(255,181,71,0) 55%), #0B0D14; }
+.lock { position: absolute; display: flex; align-items: center; justify-content: center; }
+.lock .logo { position: relative; }
+.word { font-weight: 800; letter-spacing: -0.03em; color: var(--ink); line-height: 1; }
+.cta, .gh, .by { position: absolute; text-align: center; }
+.cta { font-weight: 700; color: var(--ink); }
+.gh { font-weight: 700; color: var(--amber); }
+.by { font-weight: 500; color: var(--muted); }
+</style>
+  </head>
+  <body>
+    <!-- Timing grid: ~105.5 BPM (beat 0.5687 s), anchored on the drop at 3.00 s. Scene starts: 0, 3, 6.412, 9.256, 12.1, 14.374, 16.649 s (all on beats). -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="20" data-fps="30" data-width="1080" data-height="1920">
+<div id="bg" class="clip bg" data-start="0" data-duration="20" data-track-index="0" data-track-kind="graphics"><div id="glowA" class="glow gA"></div><div id="glowB" class="glow gB"></div></div>
+<div id="s1" class="clip scene " data-start="0" data-duration="3.3" data-track-index="1" data-track-kind="graphics"><div class="wrap" id="s1w">
+<img id="s1logo" class="logo" src="assets/logo.png" alt="Grappin logo" style="left:60px;top:230px;width:250px;height:250px;border-radius:55px">
+<div id="s1t" class="txt" style="left:60px;top:560px;width:960px;"><h1 class="hl hero" id="s1a" style="font-size:148px"><span class="w">Grab</span> <span class="w">anything.</span></h1><h1 class="hl hero amber" id="s1b" style="font-size:148px"><span class="w">Download</span> <span class="w">everything.</span></h1></div>
+</div></div>
+<div id="s2" class="clip scene " data-start="3" data-duration="3.712" data-track-index="2" data-track-kind="graphics"><div class="wrap" id="s2w">
+<div class="halo" style="left:-20px;top:335px"></div>
+<div id="s2t" class="txt" style="left:60px;top:190px;width:960px;"><h2 class="hl" id="s2h" style="font-size:84px"><span class="w">Paste</span> <span class="w">a</span> <span class="w acc">link.</span></h2><p class="sub" id="s2s" style="font-size:44px">Grappin finds every file.</p></div>
+<div id="s2B0" class="card" style="left:85.545px;top:470px;width:908.911px;height:850px"><img src="assets/screens/links-dark.png" alt="" style="left:0;top:-1127.723px;width:908.911px;height:2019.802px">
+<div id="s2B0H0" class="hi" style="left:33.663px;top:26.931px;width:841.584px;height:605.941px"></div>
+<div id="s2B0H1" class="hi" style="left:46.287px;top:711.139px;width:816.337px;height:124.554px"></div>
+</div>
+<div id="s2A" class="phone" style="left:348.75px;top:470px;width:382.5px;height:850px;border-radius:21.25px"><img src="assets/screens/links-dark.png" alt=""></div>
+</div></div>
+<div id="s3" class="clip scene " data-start="6.412" data-duration="2.844" data-track-index="3" data-track-kind="graphics"><div class="wrap" id="s3w">
+<div class="halo" style="left:-20px;top:335px"></div>
+<div id="s3t" class="txt" style="left:60px;top:190px;width:960px;"><h2 class="hl" id="s3h" style="font-size:84px"><span class="w">Fast.</span> <span class="w acc">Parallel.</span></h2><p class="sub" id="s3s" style="font-size:44px">Resumes where it left off.</p></div>
+<div id="s3B0" class="card" style="left:85.545px;top:470px;width:908.911px;height:850px"><img src="assets/screens/downloads-dark.png" alt="" style="left:0;top:-420.792px;width:908.911px;height:2019.802px">
+<div id="s3B0H0" class="hi" style="left:16.832px;top:235.644px;width:875.248px;height:50.495px"></div>
+<div id="s3B0H1" class="hi" style="left:176.733px;top:503.267px;width:547.03px;height:43.762px"></div>
+</div>
+<div id="s3A" class="phone" style="left:348.75px;top:470px;width:382.5px;height:850px;border-radius:21.25px"><img src="assets/screens/downloads-dark.png" alt=""></div>
+</div></div>
+<div id="s4" class="clip scene " data-start="9.256" data-duration="3.144" data-track-index="4" data-track-kind="graphics"><div class="wrap" id="s4w">
+<div class="halo" style="left:-20px;top:335px"></div>
+<div id="s4t" class="txt" style="left:60px;top:190px;width:960px;"><h2 class="hl" id="s4h" style="font-size:84px"><span class="w">Your</span> <span class="w acc">media</span> <span class="w">player.</span></h2><p class="sub" id="s4s" style="font-size:44px">Music and videos, built in.</p></div>
+<div id="s4B0" class="card" style="left:81px;top:470px;width:918px;height:850px"><img src="assets/screens/player-dark.png" alt="" style="left:0;top:-157.25px;width:918px;height:2040px">
+<div id="s4B0H0" class="hi" style="left:17px;top:374.85px;width:884px;height:146.2px"></div>
+</div>
+<div id="s4B1" class="card" style="left:81px;top:470px;width:918px;height:850px"><img src="assets/screens/fullplayer-dark.png" alt="" style="left:0;top:-561px;width:918px;height:2040px">
+</div>
+</div></div>
+<div id="s5" class="clip scene " data-start="12.1" data-duration="2.574" data-track-index="5" data-track-kind="graphics"><div class="wrap" id="s5w">
+<div class="halo" style="left:-20px;top:335px"></div>
+<div id="s5t" class="txt" style="left:60px;top:190px;width:960px;"><h2 class="hl" id="s5h" style="font-size:84px"><span class="w">Never</span> <span class="w">fills</span> <span class="w acc">your</span> <span class="w">phone.</span></h2><p class="sub" id="s5s" style="font-size:44px">Free up to 7.1 GB.</p></div>
+<div id="s5B0" class="card" style="left:60px;top:617.222px;width:960px;height:555.556px"><img src="assets/screens/guard-dark.png" alt="" style="left:0;top:-524.444px;width:960px;height:2133.333px">
+<div id="s5B0H0" class="hi" style="left:71.111px;top:257.778px;width:631.111px;height:120px"></div>
+</div>
+<div id="s5B1" class="card" style="left:126.486px;top:470px;width:827.027px;height:850px"><img src="assets/screens/space-dark.png" alt="" style="left:0;top:-1347.748px;width:827.027px;height:2756.757px">
+<div id="s5B1H0" class="hi" style="left:34.459px;top:741.261px;width:758.108px;height:110.27px"></div>
+</div>
+</div></div>
+<div id="s6" class="clip scene amberScene" data-start="14.374" data-duration="2.775" data-track-index="6" data-track-kind="graphics"><div class="wrap" id="s6w">
+<div id="s6chips" class="chips" style="left:60px;top:200px;width:960px;flex-wrap:wrap"><span class="chip" id="s6c0" style="font-size:54px;padding:12px 26px">FTP</span><span class="chip" id="s6c1" style="font-size:54px;padding:12px 26px">SFTP</span><span class="chip" id="s6c2" style="font-size:54px;padding:12px 26px">ZIP</span><span class="chip" id="s6c3" style="font-size:54px;padding:12px 26px">7z</span><span class="chip" id="s6c4" style="font-size:54px;padding:12px 26px">RAR</span></div>
+<div id="s6t" class="txt" style="left:60px;top:470px;width:960px"><h2 class="hl dark" id="s6h" style="font-size:84px"><span class="w">Dark</span> <span class="w">mode.</span> <span class="w accDark">5</span> <span class="w">languages.</span></h2></div>
+<div id="s6p0" class="phone" style="left:238px;top:690px;width:288px;height:640px;border-radius:40px"><img src="assets/screens/downloads-dark.png" alt=""></div>
+<div id="s6p1" class="phone" style="left:554px;top:690px;width:288px;height:640px;border-radius:40px"><img src="assets/screens/downloads-light.png" alt=""></div>
+</div></div>
+<div id="s7" class="clip scene endScene" data-start="16.649" data-duration="3.351" data-track-index="7" data-track-kind="graphics"><div class="wrap" id="s7w">
+<div class="endbg"></div>
+<div id="s7lock" class="lock" style="left:0;top:330px;width:1080px"><img id="s7logo" class="logo" src="assets/logo.png" alt="Grappin logo" style="position:relative;width:200px;height:200px;border-radius:44px"><div id="s7word" class="word" style="font-size:132px;margin-left:28px">Grappin</div></div>
+<div id="s7cta" class="cta" style="left:0;top:640px;width:1080px;font-size:54px">Free &middot; No ads &middot; Android 11+</div>
+<div id="s7gh" class="gh" style="left:0;top:740px;width:1080px;font-size:48px">github.com/Nic69Han/Grappin</div>
+<div id="s7by" class="by" style="left:0;top:840px;width:1080px;font-size:34px">by NiChaN</div>
+</div></div>
+      <audio id="music" src="assets/music-9x16.mp3" data-start="0" data-duration="20" data-volume="1"></audio>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#s1logo", {"scale":0.55,"rotate":-14,"x":0,"y":-60,"filter":"blur(10px)"}, {"scale":1,"rotate":0,"x":0,"y":0,"filter":"blur(0px)","duration":0.6,"ease":"back.out(1.5)"}, 0);
+      tl.fromTo("#s1a .w", {"opacity":0,"filter":"blur(10px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.1}, 0);
+      tl.fromTo("#s1b .w", {"opacity":0,"filter":"blur(10px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.1}, 1.863);
+      tl.to("#s1w", {"x":-220,"opacity":0,"filter":"blur(18px)","duration":0.3,"ease":"power3.in"}, 2.9);
+      tl.fromTo("#s2h .w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.08}, 3.1);
+      tl.fromTo("#s2s", {"opacity":0,"filter":"blur(6px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 3.6);
+      tl.fromTo("#s2A", {"y":70,"opacity":0,"scale":1,"x":0,"transformOrigin":"191.25px 653.438px"}, {"y":0,"opacity":1,"duration":0.55,"ease":"power3.out"}, 3.1);
+      tl.fromTo("#s2A", {"scale":1,"x":0,"y":0,"filter":"blur(0px)"}, {"scale":2.376,"x":0,"y":-228.437,"filter":"blur(6px)","duration":0.5,"ease":"power2.inOut","immediateRender":false}, 4.137);
+      tl.to("#s2A", {"opacity":0,"duration":0.2,"ease":"power1.in"}, 4.437);
+      tl.fromTo("#s2B0", {"scale":0.421,"x":0,"y":228.438,"opacity":0}, {"scale":1,"x":0,"y":0,"opacity":1,"duration":0.5,"ease":"power2.inOut"}, 4.137);
+      tl.fromTo("#s2B0H0", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 4.8);
+      tl.to("#s2B0H0", {"opacity":0,"duration":0.25,"ease":"power2.in"}, 5.3);
+      tl.fromTo("#s2B0H1", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 5.275);
+      tl.fromTo("#s3h .w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.08}, 6.512);
+      tl.fromTo("#s3s", {"opacity":0,"filter":"blur(6px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 7.012);
+      tl.fromTo("#s3A", {"y":70,"opacity":0,"scale":1,"x":0,"transformOrigin":"191.25px 355.938px"}, {"y":0,"opacity":1,"duration":0.55,"ease":"power3.out"}, 6.412);
+      tl.fromTo("#s3A", {"scale":1,"x":0,"y":0,"filter":"blur(0px)"}, {"scale":2.376,"x":0,"y":69.063,"filter":"blur(6px)","duration":0.5,"ease":"power2.inOut","immediateRender":false}, 6.981);
+      tl.to("#s3A", {"opacity":0,"duration":0.2,"ease":"power1.in"}, 7.281);
+      tl.fromTo("#s3B0", {"scale":0.421,"x":0,"y":-69.062,"opacity":0}, {"scale":1,"x":0,"y":0,"opacity":1,"duration":0.5,"ease":"power2.inOut"}, 6.981);
+      tl.fromTo("#s3B0H0", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 7.712);
+      tl.to("#s3B0H0", {"opacity":0,"duration":0.25,"ease":"power2.in"}, 8.312);
+      tl.fromTo("#s3B0H1", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 8.412);
+      tl.fromTo("#s4h .w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.08}, 9.356);
+      tl.fromTo("#s4s", {"opacity":0,"filter":"blur(6px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 9.856);
+      tl.fromTo("#s4B0", {"y":70,"opacity":0,"filter":"blur(10px)"}, {"y":0,"opacity":1,"filter":"blur(0px)","duration":0.5,"ease":"power3.out"}, 9.356);
+      tl.fromTo("#s4B0H0", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 10.006);
+      tl.to("#s4B0", {"scale":1.1,"opacity":0,"filter":"blur(10px)","duration":0.3,"ease":"power3.in"}, 10.628);
+      tl.fromTo("#s4B1", {"scale":0.92,"opacity":0,"filter":"blur(10px)"}, {"scale":1,"opacity":1,"filter":"blur(0px)","duration":0.5,"ease":"power3.out"}, 10.778);
+      tl.fromTo("#s5h .w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.08}, 12.2);
+      tl.fromTo("#s5s", {"opacity":0,"filter":"blur(6px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 12.7);
+      tl.fromTo("#s5B0", {"y":70,"opacity":0,"filter":"blur(10px)"}, {"y":0,"opacity":1,"filter":"blur(0px)","duration":0.5,"ease":"power3.out"}, 12.2);
+      tl.fromTo("#s5B0H0", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 12.6);
+      tl.to("#s5B0", {"scale":1.1,"opacity":0,"filter":"blur(10px)","duration":0.3,"ease":"power3.in"}, 13.05);
+      tl.fromTo("#s5B1", {"scale":0.92,"opacity":0,"filter":"blur(10px)"}, {"scale":1,"opacity":1,"filter":"blur(0px)","duration":0.5,"ease":"power3.out"}, 13.2);
+      tl.fromTo("#s5B1H0", {"opacity":0,"scale":1.06}, {"opacity":1,"scale":1,"duration":0.35,"ease":"power3.out"}, 13.6);
+      tl.fromTo("#s2w", {"x":220,"opacity":0,"filter":"blur(18px)"}, {"x":0,"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power3.out"}, 3);
+      tl.to("#s2w", {"opacity":0,"filter":"blur(8px)","duration":0.2,"ease":"power2.in"}, 6.312);
+      tl.fromTo("#s3w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.2,"ease":"power2.out"}, 6.412);
+      tl.to("#s3w", {"filter":"brightness(0.6)","duration":0.1,"ease":"none"}, 9.156);
+      tl.fromTo("#s4w", {"scale":1.05,"opacity":1}, {"scale":1,"duration":0.5,"ease":"power3.out"}, 9.256);
+      gsap.set("#s4w", { transformOrigin: "540px 895px" });
+      tl.to("#s4w", {"scale":1.5,"opacity":0,"filter":"blur(14px)","duration":0.35,"ease":"power3.in"}, 11.95);
+      tl.fromTo("#s5w", {"scale":0.9,"opacity":0,"filter":"blur(12px)"}, {"scale":1,"opacity":1,"filter":"blur(0px)","duration":0.45,"ease":"power3.out"}, 12.1);
+      tl.to("#s5w", {"opacity":0,"filter":"blur(8px)","duration":0.2,"ease":"power2.in"}, 14.124);
+      tl.fromTo("#s6w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 14.424000000000001);
+      tl.fromTo("#s6chips .chip", {"opacity":0,"y":30,"scale":0.92}, {"opacity":1,"y":0,"scale":1,"duration":0.35,"ease":"power3.out","stagger":0.1}, 14.624);
+      tl.fromTo("#s6h .w", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.18,"ease":"power4.out","stagger":0.1}, 15.374);
+      tl.fromTo("#s6p0", {"y":90,"opacity":0}, {"y":0,"opacity":1,"duration":0.55,"ease":"expo.out"}, 15.474);
+      tl.fromTo("#s6p1", {"y":90,"opacity":0}, {"y":0,"opacity":1,"duration":0.55,"ease":"expo.out"}, 15.624);
+      tl.to("#bg", {"backgroundColor":"#FFB547","duration":0.4,"ease":"power2.inOut"}, 14.224);
+      tl.to("#glowA, #glowB", {"opacity":0,"duration":0.4,"ease":"power2.inOut"}, 14.224);
+      tl.fromTo("#s7w", {"clipPath":"circle(0% at 50% 50%)"}, {"clipPath":"circle(80% at 50% 50%)","duration":0.45,"ease":"power3.inOut"}, 16.649);
+      tl.fromTo("#s7logo", {"scale":0.5,"rotate":-16,"opacity":0}, {"scale":1,"rotate":0,"opacity":1,"duration":0.55,"ease":"back.out(1.5)"}, 16.899);
+      tl.fromTo("#s7word", {"clipPath":"inset(0 100% 0 0)","opacity":1}, {"clipPath":"inset(0 0% 0 0)","duration":0.45,"ease":"power3.out"}, 17.149);
+      tl.fromTo("#s7cta", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 17.349);
+      tl.fromTo("#s7gh", {"opacity":0,"filter":"blur(8px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 17.499);
+      tl.fromTo("#s7by", {"opacity":0,"filter":"blur(6px)"}, {"opacity":1,"filter":"blur(0px)","duration":0.3,"ease":"power2.out"}, 17.649);
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>
