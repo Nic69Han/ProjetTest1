@@ -2,7 +2,7 @@ name: Android Grappin (debug APK)
 
 on:
   push:
-    branches: [Grappin-Source-Code, jdownloader]
+    branches: [Grappin-Source-Code]
   workflow_dispatch:
     inputs:
       all_abis:

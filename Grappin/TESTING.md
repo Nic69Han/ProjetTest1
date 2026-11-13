@@ -43,7 +43,7 @@ Just compiling the tests (what a machine without an emulator can check): `./grad
 
 ### In CI
 
-The `device-tests` job of `.github/workflows/android-jdownloader.yml` runs on every push to `jdownloader` (and on manual runs), in
+The `device-tests` job of `.github/workflows/android-jdownloader.yml` runs on every push to `Grappin-Source-Code` (and on manual runs), in
 parallel with `build`:
 
 - `ubuntu-latest` with KVM enabled (the udev rule documented by `reactivecircus/android-emulator-runner`), API 34 `google_apis` x86_64.
