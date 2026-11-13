@@ -466,7 +466,7 @@ Prérequis : JDK 17, Android SDK (plateforme 35, build-tools 35.0.0). Créez `lo
 sdk.dir=/chemin/vers/android-sdk
 ```
 
-puis, depuis `android-jdownloader/` :
+puis, depuis `Grappin/` :
 
 ```bash
 ./gradlew assembleDebug                 # APK arm64-v8a : app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
@@ -519,7 +519,7 @@ tous les mots requis, titres avant mots-clés), réinitialisation par section, f
 L'application cherche les mises à jour dans les *releases* du dépôt **public** `Nic69Han/Grappin` (Réglages › À propos).
 Le workflow `.github/workflows/grappin-release.yml` du dépôt privé construit l'APK signé et crée cette release.
 
-1. (Facultatif) écrire les notes de la version dans `android-jdownloader/release-notes/X.Y.Z.md` (Markdown simple, en anglais :
+1. (Facultatif) écrire les notes de la version dans `Grappin/release-notes/X.Y.Z.md` (Markdown simple, en anglais :
    titres, puces `-`, gras). Sans fichier, la release ne contient que « Grappin X.Y.Z ».
 2. Créer et pousser le tag, depuis la branche à publier :
 

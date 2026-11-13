@@ -18,7 +18,7 @@ jobs:
       actions: write   # to delete old debug APK artifacts
     defaults:
       run:
-        working-directory: android-jdownloader
+        working-directory: Grappin
     env:
       ALL_ABIS: ${{ github.event_name == 'workflow_dispatch' && inputs.all_abis || false }}
     steps:
@@ -74,7 +74,7 @@ jobs:
         continue-on-error: true
         with:
           name: grappin-arm64-apk
-          path: android-jdownloader/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+          path: Grappin/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -86,13 +86,13 @@ jobs:
         with:
           name: grappin-other-apks
           path: |
-            android-jdownloader/app/build/outputs/apk/debug/*.apk
-            !android-jdownloader/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+            Grappin/app/build/outputs/apk/debug/*.apk
+            !Grappin/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
 
-  # On-device smoke tests (android-jdownloader/app/src/androidTest) on an x86_64 emulator, in parallel with `build`.
+  # On-device smoke tests (Grappin/app/src/androidTest) on an x86_64 emulator, in parallel with `build`.
   # Nothing here is uploaded on success; on failure the test reports and the last logcat lines are kept (see TESTING.md).
   # Two legs run side by side (same wall-clock time, twice the runner minutes): the debug build, and the MINIFIED build, i.e. the
   # release configuration (R8 + resource shrinking + proguard-rules.pro) signed with the debug key (-PminifiedTests=true, build type
@@ -116,7 +116,7 @@ jobs:
       contents: read
     defaults:
       run:
-        working-directory: android-jdownloader
+        working-directory: Grappin
     env:
       # Keep in step with the `api-level` / `target` / `arch` inputs below: they form the AVD cache key.
       EMULATOR_API: "34"
@@ -196,7 +196,7 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          working-directory: android-jdownloader
+          working-directory: Grappin
           script: ./gradlew :app:${{ matrix.task }} -PemulatorAbi=true ${{ matrix.gradle_flags }} --no-daemon || { mkdir -p app/build/device-logs; adb logcat -d -t 5000 > app/build/device-logs/logcat-tail.txt; exit 1; }
 
       # Failure only: the failing tests' stack traces in the job log, so a failure can be read without the artifact (quota).
@@ -253,8 +253,8 @@ jobs:
         with:
           name: device-test-reports-${{ matrix.variant }}
           path: |
-            android-jdownloader/app/build/reports/androidTests/
-            android-jdownloader/app/build/outputs/androidTest-results/
-            android-jdownloader/app/build/device-logs/
+            Grappin/app/build/reports/androidTests/
+            Grappin/app/build/outputs/androidTest-results/
+            Grappin/app/build/device-logs/
           if-no-files-found: ignore
           retention-days: 7

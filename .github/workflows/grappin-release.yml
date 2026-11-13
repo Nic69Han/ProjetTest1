@@ -7,8 +7,8 @@ name: Grappin release
 #   git tag v1.0.0 && git push origin v1.0.0          (stable: published as the latest release)
 #   git tag v1.1.0-beta.1 && git push origin v1.1.0-beta.1   (alpha / beta / rc: published as a pre-release, never "latest")
 #
-# The tag must equal the version in android-jdownloader/version.properties, and release-notes/<version>.md must exist
-# (see android-jdownloader/RELEASING.md). Or run it by hand (Actions > Grappin release > Run workflow) with the version "1.0.0".
+# The tag must equal the version in Grappin/version.properties, and release-notes/<version>.md must exist
+# (see Grappin/RELEASING.md). Or run it by hand (Actions > Grappin release > Run workflow) with the version "1.0.0".
 on:
   push:
     tags: ["v*"]
@@ -30,7 +30,7 @@ jobs:
       contents: read
     defaults:
       run:
-        working-directory: android-jdownloader
+        working-directory: Grappin
     env:
       PUBLIC_REPO: Nic69Han/Grappin
     steps:
@@ -73,17 +73,17 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = "workflow_dispatch" ]; then raw="$INPUT_VERSION"; else raw="$REF_NAME"; fi
-          out="$(android-jdownloader/scripts/release-tag.sh "$raw")"
+          out="$(Grappin/scripts/release-tag.sh "$raw")"
           version="$(echo "$out" | sed -n 's/^version=//p')"
           prerelease="$(echo "$out" | sed -n 's/^prerelease=//p')"
           # The tag must name the version that is in the source: bump version.properties BEFORE tagging.
-          file_version="$(sed -n 's/^version=//p' android-jdownloader/version.properties | tr -d '[:space:]')"
+          file_version="$(sed -n 's/^version=//p' Grappin/version.properties | tr -d '[:space:]')"
           if [ "$file_version" != "$version" ]; then
-            echo "::error::The tag says $version but android-jdownloader/version.properties says '$file_version'. Bump version.properties, commit, then tag again."
+            echo "::error::The tag says $version but Grappin/version.properties says '$file_version'. Bump version.properties, commit, then tag again."
             exit 1
           fi
           # A release always needs its notes: the GitHub release shows release-notes/<version>.md.
-          notes="android-jdownloader/release-notes/$version.md"
+          notes="Grappin/release-notes/$version.md"
           if [ ! -s "$notes" ]; then
             echo "::error::$notes is missing or empty. Write the release notes before tagging."
             exit 1
@@ -156,7 +156,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: grappin-mapping-${{ steps.ver.outputs.version }}
-          path: android-jdownloader/app/build/outputs/mapping/release/mapping.txt
+          path: Grappin/app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
           retention-days: 400
 
