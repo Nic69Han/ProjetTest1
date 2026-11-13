@@ -1,0 +1,247 @@
+package app.grappin.ui
+
+import app.grappin.R
+import app.grappin.data.PlaylistEntity
+import app.grappin.data.PackageEntity
+import app.grappin.player.PlaylistOps
+import app.grappin.streaming.EpisodeRow
+import app.grappin.streaming.MatchRunner
+import app.grappin.streaming.MediaTrackSearch
+import app.grappin.streaming.OkHttpStreamFetcher
+import app.grappin.streaming.Podcasts
+import app.grappin.streaming.StreamCollection
+import app.grappin.streaming.StreamFailure
+import app.grappin.streaming.StreamFetcher
+import app.grappin.streaming.StreamFilter
+import app.grappin.streaming.StreamFormat
+import app.grappin.streaming.StreamLink
+import app.grappin.streaming.StreamLinks
+import app.grappin.streaming.StreamPhase
+import app.grappin.streaming.StreamReadException
+import app.grappin.streaming.StreamReader
+import app.grappin.streaming.StreamRow
+import app.grappin.streaming.StreamService
+import app.grappin.streaming.StreamSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * Spotify and Deezer links on the review page. Only the PUBLIC metadata of a link is read (title, artists, duration, cover); the audio
+ * is looked up on the sources the app already supports and downloaded through the normal queue. Podcasts go through their public RSS feed.
+ */
+internal class StreamingController(
+    private val env: UiEnv,
+    private val openReview: () -> Unit,
+    private val closeReview: () -> Unit,
+    private val showDownloadsTab: () -> Unit,
+    /** True when the review page still has something else to show (links being checked) after the sessions are gone. */
+    private val hasOtherContent: () -> Boolean,
+) {
+    private val c = env.c
+    private val scope = env.scope
+    private val fetcher: StreamFetcher = OkHttpStreamFetcher(c.client)
+    private val reader = StreamReader(fetcher)
+    private fun str(id: Int, vararg a: Any) = env.str(id, *a)
+
+    private val _sessions = MutableStateFlow<List<StreamSession>>(emptyList())
+    val sessions: StateFlow<List<StreamSession>> = _sessions.asStateFlow()
+
+    private val jobs = HashMap<Long, Job>()
+    private var idGen = 0L
+
+    private fun edit(id: Long, f: (StreamSession) -> StreamSession) {
+        _sessions.update { l -> l.map { if (it.id == id) f(it) else it } }
+    }
+
+    private fun get(id: Long) = _sessions.value.firstOrNull { it.id == id }
+
+    /** Starts reading every streaming link found in pasted text. Returns the number of new sessions. */
+    fun add(found: List<StreamLinks.Found>): Int {
+        var added = 0
+        for (f in found) {
+            val known = _sessions.value.any { s -> s.sourceUrl == urlOf(f) }
+            if (known) continue
+            val id = ++idGen
+            added++
+            when (f) {
+                is StreamLinks.Found.Unsupported ->
+                    _sessions.update { it + StreamSession(id, f.url, f.service, StreamPhase.FAILED, StreamFailure.UNSUPPORTED) }
+                is StreamLinks.Found.Item -> {
+                    _sessions.update { it + StreamSession(id, f.url, f.link.service, openUrl = f.link.webUrl) }
+                    jobs[id] = scope.launch { read(id, f.link) }
+                }
+                is StreamLinks.Found.Short -> {
+                    _sessions.update { it + StreamSession(id, f.url, null) }
+                    jobs[id] = scope.launch { readShort(id, f.url) }
+                }
+            }
+        }
+        if (added > 0) openReview()
+        return added
+    }
+
+    private fun urlOf(f: StreamLinks.Found) = when (f) {
+        is StreamLinks.Found.Item -> f.url
+        is StreamLinks.Found.Short -> f.url
+        is StreamLinks.Found.Unsupported -> f.url
+    }
+
+    private suspend fun readShort(id: Long, url: String) {
+        when (val r = reader.resolveShort(url)) {
+            is StreamReader.Resolved.Item -> {
+                edit(id) { it.copy(service = r.link.service, openUrl = r.link.webUrl) }
+                read(id, r.link)
+            }
+            is StreamReader.Resolved.Unsupported ->
+                edit(id) { it.copy(service = r.service, phase = StreamPhase.FAILED, failure = StreamFailure.UNSUPPORTED, openUrl = r.url) }
+        }
+    }
+
+    private suspend fun read(id: Long, link: StreamLink) {
+        try {
+            // Off the main thread: a long list or a big embed page takes a while to parse.
+            val col = kotlinx.coroutines.withContext(Dispatchers.Default) { reader.read(link) }
+            if (col.kind.isPodcast) { lookUpFeed(id, col); return }
+            if (col.tracks.isEmpty()) { fail(id, StreamFailure.EMPTY); return }
+            edit(id) { it.copy(phase = StreamPhase.READY, collection = col, failure = null) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: StreamReadException) {
+            fail(id, when (e.reason) {
+                StreamReadException.Reason.NETWORK -> StreamFailure.NETWORK
+                StreamReadException.Reason.NOT_FOUND -> StreamFailure.NOT_FOUND
+                StreamReadException.Reason.UNREADABLE -> StreamFailure.UNREADABLE
+            })
+        } catch (e: Exception) {
+            fail(id, StreamFailure.UNREADABLE)
+        }
+    }
+
+    private fun fail(id: Long, why: StreamFailure) = edit(id) { it.copy(phase = StreamPhase.FAILED, failure = why) }
+
+    // ---------------------------------------------------------------- podcasts
+
+    private suspend fun lookUpFeed(id: Long, col: StreamCollection) {
+        edit(id) { it.copy(phase = StreamPhase.FEED_LOOKUP, collection = col) }
+        try {
+            val hit = kotlinx.coroutines.withContext(Dispatchers.Default) {
+                Podcasts.pickHit(Podcasts.parseSearch(fetcher.getText(Podcasts.searchUrl(col.title))), col.title, col.owner)
+            }
+            if (hit == null) { fail(id, StreamFailure.NO_FEED); return }
+            // A feed can hold years of episodes (several MB of XML): parsed off the main thread.
+            val feed = kotlinx.coroutines.withContext(Dispatchers.Default) { Podcasts.parseFeed(fetcher.getText(hit.feedUrl), hit.feedUrl) }
+            if (feed.episodes.isEmpty()) { fail(id, StreamFailure.NO_FEED); return }
+            val episodes = feed.episodes.sortedByDescending { it.publishedMs ?: Long.MIN_VALUE }
+            // One episode link: that episode is ticked; a show: the newest three.
+            val wanted = if (col.kind == app.grappin.streaming.StreamKind.EPISODE) col.tracks.firstOrNull()?.title?.let { Podcasts.pickEpisode(episodes, it) } else null
+            val rows = episodes.mapIndexed { i, e ->
+                EpisodeRow(e, checked = if (col.kind == app.grappin.streaming.StreamKind.EPISODE) e == wanted else i < 3)
+            }
+            edit(id) { it.copy(phase = StreamPhase.PODCAST, feed = feed.copy(episodes = episodes), episodes = rows) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            fail(id, if (e is StreamReadException && e.reason == StreamReadException.Reason.NETWORK) StreamFailure.NETWORK else StreamFailure.NO_FEED)
+        }
+    }
+
+    // ---------------------------------------------------------------- the card and the results
+
+    fun setFormat(id: Long, f: StreamFormat) = edit(id) { it.copy(format = f) }
+    fun setWriteTags(id: Long, on: Boolean) = edit(id) { it.copy(writeTags = on) }
+    fun setCreateList(id: Long, on: Boolean) = edit(id) { it.copy(createList = on) }
+    fun setFilter(id: Long, f: StreamFilter) = edit(id) { it.copy(filter = f) }
+    fun toggleRow(id: Long, index: Int) = edit(id) { it.toggleRow(index) }
+    fun pick(id: Long, index: Int?) = edit(id) { it.copy(pickingIndex = index) }
+    fun choose(id: Long, index: Int, url: String) = edit(id) { it.choose(index, url) }
+    fun skip(id: Long, index: Int) = edit(id) { it.skip(index) }
+    fun toggleEpisode(id: Long, position: Int) = edit(id) { it.toggleEpisode(position) }
+    fun setAllEpisodes(id: Long, checked: Boolean) = edit(id) { it.setAllEpisodes(checked) }
+
+    /** "Find the N tracks": searches every title, three at a time; the rows fill in as the answers come. */
+    fun search(id: Long) {
+        val s = get(id) ?: return
+        val col = s.collection ?: return
+        if (s.phase != StreamPhase.READY) return
+        edit(id) { it.copy(phase = StreamPhase.SEARCHING, searched = 0, filter = StreamFilter.ALL, rows = col.tracks.mapIndexed { i, t -> StreamRow(i, t) }) }
+        jobs[id]?.cancel()
+        jobs[id] = scope.launch {
+            try {
+                val matches = MatchRunner(MediaTrackSearch(c.ytdlp)).run(col.tracks) { i, m -> edit(id) { it.withMatch(i, m) } }
+                if (matches.isNotEmpty() && matches.all { it.failed }) {
+                    edit(id) { it.copy(phase = StreamPhase.FAILED, failure = StreamFailure.SEARCH) }
+                } else edit(id) { it.copy(phase = StreamPhase.RESULTS) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                edit(id) { it.copy(phase = StreamPhase.FAILED, failure = StreamFailure.SEARCH) }
+            }
+        }
+    }
+
+    /** Stops a search in progress and goes back to the card. */
+    fun cancelSearch(id: Long) {
+        jobs.remove(id)?.cancel()
+        edit(id) { if (it.phase == StreamPhase.SEARCHING) it.copy(phase = StreamPhase.READY, rows = emptyList(), searched = 0) else it }
+    }
+
+    /** "Try again" after a failure: reads the link again, or goes back to the card after a failed search. */
+    fun retry(id: Long) {
+        val s = get(id) ?: return
+        if (s.failure == StreamFailure.SEARCH && s.collection != null) { edit(id) { it.copy(phase = StreamPhase.READY, failure = null, rows = emptyList()) }; return }
+        val link = StreamLinks.parse(s.sourceUrl)
+        edit(id) { it.copy(phase = StreamPhase.READING, failure = null) }
+        jobs.remove(id)?.cancel()
+        jobs[id] = scope.launch { if (link != null) read(id, link) else readShort(id, s.sourceUrl) }
+    }
+
+    fun remove(id: Long) {
+        jobs.remove(id)?.cancel()
+        _sessions.update { l -> l.filter { it.id != id } }
+        if (_sessions.value.isEmpty() && !hasOtherContent()) closeReview()
+    }
+
+    fun clear() {
+        jobs.values.forEach { it.cancel() }
+        jobs.clear()
+        _sessions.value = emptyList()
+    }
+
+    // ---------------------------------------------------------------- download
+
+    /** Queues the ticked titles (or episodes) through the normal download queue, then creates the Player list when asked. */
+    fun download(id: Long) {
+        val s = get(id) ?: return
+        val col = s.collection ?: return
+        if (s.downloadCount == 0) return
+        // Gone from the page at once: a second tap cannot queue the same titles twice.
+        jobs.remove(id)?.cancel()
+        _sessions.update { l -> l.filter { it.id != id } }
+        scope.launch(Dispatchers.IO) {
+            val playerDao = c.db.playerDao()
+            val entities = if (s.isPodcast) s.episodeDownloads() else {
+                val listId = if (s.createList) {
+                    val name = PlaylistOps.uniqueName(PlaylistOps.cleanName(col.title) ?: str(R.string.st_list_default), playerDao.playlistNames())
+                    playerDao.insertPlaylist(PlaylistEntity(name = name))
+                } else null
+                s.trackDownloads(listId)
+            }
+            val dao = c.db.downloadDao()
+            val base = dao.maxPosition()
+            val pbase = dao.maxPackagePosition()
+            dao.insertPackages(entities.map { it.packageName }.distinct().mapIndexed { i, n -> PackageEntity(n, position = pbase + 1 + i) })
+            dao.insertAll(entities.mapIndexed { i, e -> e.copy(position = base + 1 + i) })
+            c.engine.kick()
+            env.messages.tryEmit(str(R.string.grabber_auto_started, entities.size))
+        }
+        env.haptics.tryEmit(Haptic.START)
+        showDownloadsTab()
+        if (_sessions.value.isEmpty() && !hasOtherContent()) closeReview()
+    }
+}

@@ -1,0 +1,67 @@
+package app.grappin.streaming
+
+/**
+ * Music and podcast links of streaming services. Grappin only ever reads the PUBLIC metadata of such a link (title, artists, duration,
+ * cover); the audio itself is looked up on sources the app already supports (see [TrackMatcher]). No account, no token, no private API.
+ */
+enum class StreamService { SPOTIFY, DEEZER }
+
+/** Display name of the service, supplied by its [StreamMetadataProvider] (never hard-coded in the UI). */
+val StreamService.label: String get() = StreamProviders.of(this).label
+
+enum class StreamKind {
+    TRACK, ALBUM, PLAYLIST, EPISODE, SHOW;
+
+    val isPodcast: Boolean get() = this == EPISODE || this == SHOW
+}
+
+/** A recognised link: [id] is the service's own id (22 characters on Spotify, digits on Deezer). */
+data class StreamLink(val service: StreamService, val kind: StreamKind, val id: String) {
+    /** The public page of the item, used for "Open in Spotify / Deezer". */
+    val webUrl: String
+        get() = when (service) {
+            StreamService.SPOTIFY -> "https://open.spotify.com/${kind.name.lowercase()}/$id"
+            StreamService.DEEZER -> "https://www.deezer.com/${if (kind == StreamKind.SHOW) "show" else kind.name.lowercase()}/$id"
+        }
+}
+
+/** One title of a track list (or one podcast episode). [durationMs] is 0 when the service did not say. */
+data class StreamTrack(
+    val title: String,
+    val artists: List<String>,
+    val album: String? = null,
+    val durationMs: Long = 0,
+    val isrc: String? = null,
+    val coverUrl: String? = null,
+    /** 1-based position in the list the track was read from (track number inside an album). */
+    val position: Int = 0,
+) {
+    val artist: String get() = artists.joinToString(", ")
+    val primaryArtist: String get() = artists.firstOrNull().orEmpty()
+}
+
+/** What a link points at, once its public metadata has been read. */
+data class StreamCollection(
+    val kind: StreamKind,
+    val service: StreamService,
+    val title: String,
+    val coverUrl: String?,
+    val tracks: List<StreamTrack>,
+    /** Playlist owner / album artist / podcast publisher, when known. */
+    val owner: String? = null,
+    /** Number of titles the service says the list has, when it says (a public page may show fewer: see [truncated]). */
+    val declaredCount: Int? = null,
+    val link: StreamLink? = null,
+) {
+    val totalDurationMs: Long get() = tracks.sumOf { it.durationMs }
+
+    /** True when the page showed fewer titles than the list has. */
+    val truncated: Boolean get() = declaredCount != null && declaredCount > tracks.size
+}
+
+/** A link on a streaming host that is not (yet) a supported item: artist page, user profile... Offered as "Open in Spotify". */
+data class UnsupportedStreamLink(val service: StreamService, val url: String)
+
+class StreamReadException(val reason: Reason, message: String) : Exception(message) {
+    enum class Reason { NETWORK, NOT_FOUND, UNREADABLE }
+}

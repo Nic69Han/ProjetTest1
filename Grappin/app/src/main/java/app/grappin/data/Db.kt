@@ -338,6 +338,15 @@ abstract class PlayerDao {
     @Query("SELECT * FROM playlist_items ORDER BY playlistId ASC, position ASC")
     abstract fun observePlaylistItems(): Flow<List<PlaylistItemEntity>>
 
+    @Query("SELECT name FROM playlists")
+    abstract suspend fun playlistNames(): List<String>
+
+    @Query("SELECT COUNT(*) FROM playlists WHERE id = :id")
+    abstract suspend fun playlistCount(id: Long): Int
+
+    @Query("SELECT location FROM playlist_items WHERE playlistId = :id ORDER BY position ASC")
+    abstract suspend fun playlistLocations(id: Long): List<String>
+
     @Insert
     abstract suspend fun insertPlaylist(p: PlaylistEntity): Long
 
@@ -492,6 +501,10 @@ interface DownloadDao {
     /** The remote file changed: forget progress and validator; keep ranges only if the new size is known. */
     @Query("UPDATE downloads SET downloadedBytes = 0, chunkProgress = '', chunkCount = 0, validator = NULL, totalBytes = :total, acceptRanges = CASE WHEN :total > 0 THEN acceptRanges ELSE 0 END WHERE id = :id")
     suspend fun restartFresh(id: Long, total: Long)
+
+    /** The finished yt-dlp downloads of a package (to know where a finished track belongs in a playlist built from a streaming link). */
+    @Query("SELECT * FROM downloads WHERE packageName = :pkg AND kind = 'MEDIA' AND status = 'COMPLETED' AND savedUri IS NOT NULL")
+    suspend fun completedMedia(pkg: String): List<DownloadEntity>
 
     @Query(DownloadSqlV12.MARK_COMPLETED)
     suspend fun markCompleted(id: Long, size: Long, uri: String, note: String?, name: String, now: Long = System.currentTimeMillis())

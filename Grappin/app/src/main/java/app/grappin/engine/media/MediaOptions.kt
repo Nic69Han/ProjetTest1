@@ -13,6 +13,7 @@ enum class MediaPreset(val maxHeight: Int, val audioOnly: Boolean) {
     AUDIO_MP3(0, true),
     AUDIO_M4A(0, true),
     AUDIO_ORIGINAL(0, true),
+    AUDIO_OPUS(0, true),
     CUSTOM(0, false);
 
     companion object {
@@ -31,6 +32,22 @@ enum class DefaultAudioFormat { MP3, M4A, ORIGINAL;
     companion object { fun parse(s: String?) = entries.firstOrNull { it.name == s } ?: MP3 }
 }
 
+/**
+ * Tags written into a downloaded track (from the public metadata of a Spotify / Deezer link) and the file name the track gets. Without
+ * it the file keeps the title and the metadata of the page it was downloaded from.
+ */
+data class TrackTags(
+    val title: String,
+    val artist: String? = null,
+    val album: String? = null,
+    val albumArtist: String? = null,
+    /** Track number, 0 = none. */
+    val number: Int = 0,
+)
+
+/** A place in a Player playlist: the finished download is added to playlist [id] at its [position] in the list it was started from. */
+data class PlaylistSlot(val id: Long, val position: Int)
+
 /** Everything that decides which yt-dlp command line a media download gets. */
 data class MediaOptions(
     val preset: MediaPreset = MediaPreset.BEST_VIDEO,
@@ -46,6 +63,10 @@ data class MediaOptions(
     val rateLimitKb: Int = 0,
     /** Use the bundled aria2c as external downloader. Set at run time, never persisted. */
     val useAria2c: Boolean = false,
+    /** Tags and file name of a track found from a streaming link (null = the page's own). */
+    val tags: TrackTags? = null,
+    /** Where the finished file goes in a Player playlist (null = nowhere). */
+    val playlist: PlaylistSlot? = null,
 )
 
 /** (De)serialises the persisted part of [MediaOptions] (stored in the `ytdlpOptions` column). */
@@ -57,6 +78,13 @@ object MediaOptionsCodec {
         .put("subtitles", o.subtitles)
         .put("subtitleLangs", o.subtitleLangs)
         .put("sponsorBlock", o.sponsorBlock)
+        .also { j ->
+            o.tags?.let { t ->
+                j.put("tags", JSONObject().put("title", t.title).put("artist", t.artist ?: JSONObject.NULL).put("album", t.album ?: JSONObject.NULL)
+                    .put("albumArtist", t.albumArtist ?: JSONObject.NULL).put("number", t.number))
+            }
+            o.playlist?.let { p -> j.put("playlist", JSONObject().put("id", p.id).put("position", p.position)) }
+        }
         .toString()
 
     fun fromJson(s: String?): MediaOptions {
@@ -70,6 +98,11 @@ object MediaOptionsCodec {
                 subtitles = j.optBoolean("subtitles", false),
                 subtitleLangs = j.optString("subtitleLangs", "en").ifBlank { "en" },
                 sponsorBlock = j.optBoolean("sponsorBlock", false),
+                tags = j.optJSONObject("tags")?.let { t ->
+                    fun opt(k: String) = if (t.isNull(k)) null else t.optString(k).ifBlank { null }
+                    opt("title")?.let { TrackTags(it, opt("artist"), opt("album"), opt("albumArtist"), t.optInt("number", 0)) }
+                },
+                playlist = j.optJSONObject("playlist")?.let { p -> if (p.has("id")) PlaylistSlot(p.optLong("id"), p.optInt("position", 0)) else null },
             )
         } catch (e: org.json.JSONException) {
             MediaOptions()

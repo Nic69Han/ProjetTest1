@@ -1,0 +1,6 @@
+{"id":302127,"title":"Discovery","upc":"724384960650","cover_big":"https://cdn-images.dzcdn.net/images/cover/b/500x500.jpg","cover_xl":"https://cdn-images.dzcdn.net/images/cover/x/1000x1000.jpg","nb_tracks":3,"duration":790,"artist":{"id":27,"name":"Daft Punk","type":"artist"},"type":"album",
+"tracks":{"data":[
+{"id":1,"readable":true,"title":"One More Time","title_short":"One More Time","title_version":"","duration":320,"artist":{"id":27,"name":"Daft Punk","type":"artist"},"type":"track"},
+{"id":2,"readable":true,"title":"Aerodynamic","title_short":"Aerodynamic","title_version":"","duration":212,"artist":{"id":27,"name":"Daft Punk","type":"artist"},"type":"track"},
+{"id":3,"readable":true,"title":"Digital Love","title_short":"Digital Love","title_version":"Radio Edit","duration":258,"artist":{"id":27,"name":"Daft Punk","type":"artist"},"type":"track"}
+]}}

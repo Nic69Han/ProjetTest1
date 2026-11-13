@@ -106,16 +106,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---- the controllers (see the class comment)
     private val lib = LibraryController(env, downloads, packageRows)
     private val accountCtl = AccountsController(env, open = ::open, openAccountsSettings = { selectTab(Tab.SETTINGS); openSettings(SettingsPage.ACCOUNTS) })
+    private val streaming = StreamingController(
+        env, openReview = ::openReview, closeReview = ::closeReview, showDownloadsTab = { _tab.value = Tab.DOWNLOADS },
+        hasOtherContent = { packages.value.isNotEmpty() },
+    )
     private val grabber = GrabberController(
         env, downloads, packageRows, openReview = ::openReview, closeReview = ::closeReview,
-        showDownloadsTab = { _tab.value = Tab.DOWNLOADS }, warnPlainFtp = accountCtl::warnPlainFtp,
+        showDownloadsTab = { _tab.value = Tab.DOWNLOADS }, warnPlainFtp = accountCtl::warnPlainFtp, onStreamLinks = streaming::add,
     )
     private val space = SpaceController(env, downloads, packageRows, settings, lib.positions, lib.favoriteLocations, refreshLibrary = lib::refreshLibrary)
     private val backup = BackupController(env)
     private val ytdlp = YtDlpController(env)
 
     // ---- Links tab
-    val packages = grabber.packages
+    val packages: StateFlow<List<GrabPackage>> = grabber.packages
     val analyzing = grabber.analyzing
     val dupPrompt = grabber.dupPrompt
     fun addText(text: String, packageName: String?, mediaMode: MediaMode? = null, deepAnalysis: Boolean? = null): Int = grabber.addText(text, packageName, mediaMode, deepAnalysis)
@@ -126,13 +130,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun removePackage(id: Long) = grabber.removePackage(id)
     fun restoreFiltered(itemId: Long) = grabber.restoreFiltered(itemId)
     fun restoreAllFiltered(packageId: Long) = grabber.restoreAllFiltered(packageId)
-    fun clearGrabber() = grabber.clearGrabber()
+    fun clearGrabber() { grabber.clearGrabber(); streaming.clear() }
     fun retryResolve(id: Long) = grabber.retryResolve(id)
     fun start(packageId: Long?, switchTab: Boolean = true, autoOnly: Boolean = false) = grabber.start(packageId, switchTab, autoOnly)
     fun answerDuplicate(choice: DupChoice, applyToAll: Boolean) = grabber.answerDuplicate(choice, applyToAll)
     fun setPreset(itemId: Long, preset: MediaPreset) = grabber.setPreset(itemId, preset)
     fun setCustomFormat(itemId: Long, format: String) = grabber.setCustomFormat(itemId, format)
     fun setPresetAll(packageId: Long, preset: MediaPreset) = grabber.setPresetAll(packageId, preset)
+
+    // ---- Spotify / Deezer links (metadata only; the audio comes from the supported sources)
+    val streams = streaming.sessions
+    fun streamSetFormat(id: Long, f: app.grappin.streaming.StreamFormat) = streaming.setFormat(id, f)
+    fun streamSetWriteTags(id: Long, on: Boolean) = streaming.setWriteTags(id, on)
+    fun streamSetCreateList(id: Long, on: Boolean) = streaming.setCreateList(id, on)
+    fun streamSetFilter(id: Long, f: app.grappin.streaming.StreamFilter) = streaming.setFilter(id, f)
+    fun streamSearch(id: Long) = streaming.search(id)
+    fun streamCancel(id: Long) = streaming.cancelSearch(id)
+    fun streamRetry(id: Long) = streaming.retry(id)
+    fun streamRemove(id: Long) = streaming.remove(id)
+    fun streamToggleRow(id: Long, index: Int) = streaming.toggleRow(id, index)
+    fun streamPick(id: Long, index: Int?) = streaming.pick(id, index)
+    fun streamChoose(id: Long, index: Int, url: String) = streaming.choose(id, index, url)
+    fun streamSkip(id: Long, index: Int) = streaming.skip(id, index)
+    fun streamToggleEpisode(id: Long, position: Int) = streaming.toggleEpisode(id, position)
+    fun streamCheckAll(id: Long, checked: Boolean) = streaming.setAllEpisodes(id, checked)
+    fun streamDownload(id: Long) = streaming.download(id)
 
     // ---- player library, playlists
     val librarySearch = lib.librarySearch

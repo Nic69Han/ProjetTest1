@@ -66,6 +66,8 @@ internal class GrabberController(
     private val closeReview: () -> Unit,
     private val showDownloadsTab: () -> Unit,
     private val warnPlainFtp: () -> Unit,
+    /** Spotify / Deezer links found in pasted text: their metadata is read and the tracks are looked up elsewhere (see [StreamingController]). */
+    private val onStreamLinks: (List<app.grappin.streaming.StreamLinks.Found>) -> Int = { 0 },
 ) {
     private val application = env.app
     private val c = env.c
@@ -110,12 +112,16 @@ internal class GrabberController(
 
     /** Extracts URLs from [text] and adds the new ones as a package. Returns the number of links added. */
     fun addText(text: String, packageName: String?, mediaMode: MediaMode? = null, deepAnalysis: Boolean? = null): Int {
-        val urls = UrlExtractor.extract(text)
+        // Streaming links never go through the generic link analysis: they are read as metadata only.
+        val streamLinks = app.grappin.streaming.StreamLinks.find(text)
+        val streamAdded = if (streamLinks.isNotEmpty()) onStreamLinks(streamLinks) else 0
+        val urls = UrlExtractor.extract(text).filterNot { app.grappin.streaming.StreamLinks.isStreamingUrl(it) }
         // The same link in another spelling (tracking parameters, trailing slash, another YouTube form) counts as known.
         val known = _packages.value.flatMap { p -> p.items.map { UrlNormalizer.normalize(it.url) } }.toHashSet()
         val room = Retention.grabberRoom(known.size)
         val fresh = urls.filter { known.add(UrlNormalizer.normalize(it)) }.take(room)
         if (fresh.isEmpty()) {
+            if (streamLinks.isNotEmpty()) return streamAdded
             messages.tryEmit(str(if (urls.isEmpty()) R.string.grabber_no_links else if (room == 0) R.string.grabber_full else R.string.grabber_all_known, Retention.GRABBER_MAX_ITEMS))
             return 0
         }
@@ -139,7 +145,7 @@ internal class GrabberController(
         haptics.tryEmit(Haptic.ADD)
         items.forEach { resolve(it) }
         openReview()
-        return items.size
+        return items.size + streamAdded
     }
 
     private sealed interface PluginOutcome {

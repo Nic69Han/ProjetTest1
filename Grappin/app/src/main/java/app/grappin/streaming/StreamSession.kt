@@ -1,0 +1,174 @@
+package app.grappin.streaming
+
+import app.grappin.data.DownloadEntity
+import app.grappin.data.DownloadKind
+import app.grappin.engine.media.MediaOptions
+import app.grappin.engine.media.MediaOptionsCodec
+import app.grappin.engine.media.MediaPreset
+import app.grappin.engine.media.PlaylistSlot
+import app.grappin.engine.media.TrackTags
+
+/** Audio format offered for the titles found from a streaming link. */
+enum class StreamFormat(val preset: MediaPreset, val kbps: Int) {
+    MP3(MediaPreset.AUDIO_MP3, 245),
+    M4A(MediaPreset.AUDIO_M4A, 130),
+    OPUS(MediaPreset.AUDIO_OPUS, 140);
+
+    /** Rough size of [durationMs] of audio in this format (the real size depends on the source). */
+    fun estimateBytes(durationMs: Long): Long = durationMs / 1000 * kbps * 1000 / 8
+}
+
+enum class StreamPhase {
+    /** The public metadata of the link is being read. */
+    READING,
+    /** The link is read: the card with the format and options waits for "Find the N tracks". */
+    READY,
+    SEARCHING,
+    RESULTS,
+    /** A podcast: its public feed is being looked for. */
+    FEED_LOOKUP,
+    PODCAST,
+    FAILED,
+}
+
+enum class StreamFailure { NETWORK, NOT_FOUND, UNREADABLE, EMPTY, UNSUPPORTED, NO_FEED, SEARCH }
+
+enum class StreamFilter { ALL, CHECK, NOT_FOUND }
+
+/** One wanted title with what was found for it. [match] is null while it has not been searched. */
+data class StreamRow(
+    val index: Int,
+    val track: StreamTrack,
+    val match: TrackMatch? = null,
+    /** The version the user chose in the sheet (its address); null = the proposed one. */
+    val chosenUrl: String? = null,
+    val included: Boolean = false,
+) {
+    val searched: Boolean get() = match != null
+
+    /** The version that would be downloaded. */
+    val version: ScoredCandidate?
+        get() = chosenUrl?.let { u -> match?.candidates?.firstOrNull { it.candidate.url == u } } ?: match?.best
+
+    /** What the row shows: a version the user chose counts as matching. */
+    val state: MatchState? get() = if (chosenUrl != null && version != null) MatchState.MATCH else match?.state
+
+    val downloadable: Boolean get() = version != null
+}
+
+/** A podcast episode with its box. */
+data class EpisodeRow(val episode: PodcastEpisode, val checked: Boolean)
+
+/**
+ * Everything the screen shows about one pasted streaming link. Immutable: the controller replaces it as the work goes on. The functions
+ * below are the rules of the screen (counts, filters, what gets downloaded) and are unit-tested.
+ */
+data class StreamSession(
+    val id: Long,
+    val sourceUrl: String,
+    val service: StreamService?,
+    val phase: StreamPhase = StreamPhase.READING,
+    val failure: StreamFailure? = null,
+    val collection: StreamCollection? = null,
+    val format: StreamFormat = StreamFormat.MP3,
+    val writeTags: Boolean = true,
+    val createList: Boolean = true,
+    val rows: List<StreamRow> = emptyList(),
+    val searched: Int = 0,
+    val filter: StreamFilter = StreamFilter.ALL,
+    /** Index of the row whose versions are shown in the sheet. */
+    val pickingIndex: Int? = null,
+    val feed: PodcastFeed? = null,
+    val episodes: List<EpisodeRow> = emptyList(),
+    /** Where "Open in Spotify / Deezer" goes. */
+    val openUrl: String = sourceUrl,
+) {
+    val isPodcast: Boolean get() = collection?.kind?.isPodcast == true
+
+    fun count(state: MatchState): Int = rows.count { it.state == state }
+
+    val checkCount: Int get() = count(MatchState.CHECK)
+    val missingCount: Int get() = count(MatchState.NOT_FOUND)
+    val foundCount: Int get() = rows.count { it.downloadable }
+
+    fun visibleRows(): List<StreamRow> = when (filter) {
+        StreamFilter.ALL -> rows
+        StreamFilter.CHECK -> rows.filter { it.state == MatchState.CHECK }
+        StreamFilter.NOT_FOUND -> rows.filter { it.state == MatchState.NOT_FOUND }
+    }
+
+    /** Rows that will be downloaded: ticked and with a version. */
+    val selectedRows: List<StreamRow> get() = rows.filter { it.included && it.downloadable }
+
+    val selectedEpisodes: List<PodcastEpisode> get() = episodes.filter { it.checked }.map { it.episode }
+
+    /** Number of items "Download N" would start. */
+    val downloadCount: Int get() = if (isPodcast) selectedEpisodes.size else selectedRows.size
+
+    /** Approximate size of what would be downloaded. */
+    val estimatedBytes: Long
+        get() = if (isPodcast) selectedEpisodes.sumOf { it.sizeBytes.coerceAtLeast(0) }
+        else selectedRows.sumOf { format.estimateBytes(it.track.durationMs) }
+
+    /** Only a row to check (or one whose version was chosen) opens the sheet of versions. */
+    fun canPick(r: StreamRow): Boolean = r.state == MatchState.CHECK || r.chosenUrl != null
+
+    // ---------------------------------------------------------------- edits (pure)
+
+    private fun mapRow(index: Int, f: (StreamRow) -> StreamRow) = copy(rows = rows.map { if (it.index == index) f(it) else it })
+
+    fun withMatch(index: Int, m: TrackMatch): StreamSession = mapRow(index) { it.copy(match = m, included = m.state != MatchState.NOT_FOUND) }.let {
+        it.copy(searched = it.rows.count { r -> r.searched })
+    }
+
+    fun toggleRow(index: Int): StreamSession = mapRow(index) { if (it.downloadable) it.copy(included = !it.included) else it }
+
+    /** "Use this version": the chosen one is downloaded and the row ticked. */
+    fun choose(index: Int, url: String): StreamSession = mapRow(index) { r ->
+        if (r.match?.candidates?.any { it.candidate.url == url } == true) r.copy(chosenUrl = url, included = true) else r
+    }.copy(pickingIndex = null)
+
+    /** "Don't download this track". */
+    fun skip(index: Int): StreamSession = mapRow(index) { it.copy(included = false) }.copy(pickingIndex = null)
+
+    fun toggleEpisode(position: Int): StreamSession =
+        copy(episodes = episodes.mapIndexed { i, e -> if (i == position) e.copy(checked = !e.checked) else e })
+
+    fun setAllEpisodes(checked: Boolean): StreamSession = copy(episodes = episodes.map { it.copy(checked = checked) })
+
+    // ---------------------------------------------------------------- what to download
+
+    /**
+     * The downloads for the ticked titles, in source order: each one a media download of the chosen version, in the chosen format, with the
+     * tags (and file name) of the title and, when [playlistId] is set, its place in the Player playlist. The package is the list's name.
+     */
+    fun trackDownloads(playlistId: Long?): List<DownloadEntity> {
+        val c = collection ?: return emptyList()
+        val pkg = c.title
+        return selectedRows.sortedBy { it.index }.map { r ->
+            val t = r.track
+            val v = r.version!!.candidate
+            val opts = MediaOptions(
+                preset = format.preset,
+                tags = if (writeTags) TrackTags(
+                    title = t.title, artist = t.artist.ifEmpty { null }, album = t.album,
+                    albumArtist = if (c.kind == StreamKind.ALBUM) c.owner else null,
+                    number = if (c.kind == StreamKind.TRACK) 0 else t.position,
+                ) else null,
+                playlist = playlistId?.let { PlaylistSlot(it, r.index) },
+            )
+            DownloadEntity(
+                packageName = pkg, url = v.url, fileName = t.title, kind = DownloadKind.MEDIA,
+                ytdlpOptions = MediaOptionsCodec.toJson(opts), thumbnailUrl = t.coverUrl ?: c.coverUrl ?: v.thumbnail,
+            )
+        }
+    }
+
+    /** The checked episodes as plain file downloads of their audio files, newest first as listed. */
+    fun episodeDownloads(): List<DownloadEntity> {
+        val pkg = feed?.title?.ifBlank { null } ?: collection?.title ?: return emptyList()
+        return selectedEpisodes.map { e ->
+            DownloadEntity(packageName = pkg, url = e.audioUrl, fileName = Podcasts.fileName(e), mimeType = e.mimeType)
+        }
+    }
+}

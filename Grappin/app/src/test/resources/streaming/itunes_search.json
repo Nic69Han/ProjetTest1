@@ -1,0 +1,5 @@
+{"resultCount":3,"results":[
+{"wrapperType":"track","kind":"podcast","collectionName":"Studio Nord Extra","artistName":"Radio Nord","feedUrl":"https://feeds.example.org/studio-nord-extra.xml"},
+{"wrapperType":"track","kind":"podcast","collectionName":"Studio Nord","artistName":"Radio Nord","feedUrl":"https://feeds.example.org/studio-nord.xml"},
+{"wrapperType":"track","kind":"podcast","collectionName":"No feed here","artistName":"X"}
+]}

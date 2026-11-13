@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Liens Spotify et Deezer : métadonnées publiques uniquement, le son est cherché sur les sources prises en charge. Podcasts par leur flux public. -->
+<resources>
+    <string name="preset_opus">Audio Opus</string>
+    <string name="preset_short_opus">Opus</string>
+
+    <string name="st_kind_track">Titre</string>
+    <string name="st_kind_album">Album</string>
+    <string name="st_kind_playlist">Playlist</string>
+    <string name="st_kind_episode">Épisode</string>
+    <string name="st_kind_podcast">Podcast</string>
+    <string name="st_join">%1$s · %2$s</string>
+    <plurals name="st_tracks_count">
+        <item quantity="one">%d titre</item>
+        <item quantity="many">%d de titres</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
+    <string name="st_dur_hm">%1$d h %2$02d</string>
+    <string name="st_dur_min">%1$d min</string>
+    <string name="st_list_default">Liste de streaming</string>
+    <string name="st_reading">Lecture du lien…</string>
+    <string name="st_explain">%1$s protège ses fichiers. Grappin retrouve chaque titre sur une source prise en charge, et vous validez avant de télécharger.</string>
+    <string name="st_truncated">%1$s n’affiche que les %2$d premiers titres de cette liste.</string>
+    <string name="st_format">Format</string>
+    <string name="st_opt_tags">Titre, artiste et pochette</string>
+    <string name="st_opt_tags_sub">repris de %1$s</string>
+    <string name="st_opt_list">Créer une liste dans le Lecteur</string>
+    <string name="st_opt_list_sub">« %1$s », dans le même ordre</string>
+    <plurals name="st_find_n">
+        <item quantity="one">Rechercher %d titre</item>
+        <item quantity="many">Rechercher les %d de titres</item>
+        <item quantity="other">Rechercher les %d titres</item>
+    </plurals>
+    <string name="st_searching">Recherche… %1$d / %2$d</string>
+    <string name="st_stop">Arrêter</string>
+    <plurals name="st_found_n">
+        <item quantity="one">%d titre trouvé</item>
+        <item quantity="many">%d de titres trouvés</item>
+        <item quantity="other">%d titres trouvés</item>
+    </plurals>
+    <string name="st_filter_all">Tous %1$d</string>
+    <string name="st_filter_check">À vérifier %1$d</string>
+    <string name="st_filter_missing">Introuvables %1$d</string>
+    <string name="st_empty_filter">Rien dans ce filtre</string>
+    <string name="st_match">Correspond</string>
+    <string name="st_check">À vérifier</string>
+    <string name="st_missing">Introuvable</string>
+    <string name="st_pending">Recherche…</string>
+    <string name="st_no_version">aucune version trouvée</string>
+    <string name="st_reason_duration">%1$s au lieu de %2$s</string>
+    <string name="st_reason_unwanted">ressemble à une version « %1$s »</string>
+    <string name="st_reason_noduration">durée inconnue</string>
+    <string name="st_reason_similarity">titre ou artiste différent</string>
+    <string name="st_hint_tap">Touchez un titre « À vérifier » pour choisir une autre version</string>
+    <plurals name="st_summary">
+        <item quantity="one">%1$d titre · %2$s · environ %3$s</item>
+        <item quantity="many">%1$d de titres · %2$s · environ %3$s</item>
+        <item quantity="other">%1$d titres · %2$s · environ %3$s</item>
+    </plurals>
+    <plurals name="st_download_n">
+        <item quantity="one">Télécharger %d titre</item>
+        <item quantity="many">Télécharger %d de titres</item>
+        <item quantity="other">Télécharger %d titres</item>
+    </plurals>
+    <string name="st_pick_title">Choisir une version</string>
+    <string name="st_pick_original">%1$s · %2$s sur %3$s</string>
+    <string name="st_pick_versions">Versions trouvées</string>
+    <string name="st_source">Source %1$d · %2$s</string>
+    <string name="st_use_version">Utiliser cette version</string>
+    <string name="st_skip_track">Ne pas télécharger ce titre</string>
+    <string name="st_feed_found">Flux public trouvé</string>
+    <plurals name="st_feed_episodes">
+        <item quantity="one">Fichiers originaux du podcast · %d épisode</item>
+        <item quantity="many">Fichiers originaux du podcast · %d d’épisodes</item>
+        <item quantity="other">Fichiers originaux du podcast · %d épisodes</item>
+    </plurals>
+    <string name="st_latest">Derniers épisodes</string>
+    <string name="st_check_all">Tout cocher</string>
+    <string name="st_uncheck_all">Tout décocher</string>
+    <plurals name="st_episodes_count">
+        <item quantity="one">%d épisode</item>
+        <item quantity="many">%d d’épisodes</item>
+        <item quantity="other">%d épisodes</item>
+    </plurals>
+    <plurals name="st_download_episodes">
+        <item quantity="one">Télécharger %d épisode</item>
+        <item quantity="many">Télécharger %d d’épisodes</item>
+        <item quantity="other">Télécharger %d épisodes</item>
+    </plurals>
+    <string name="st_no_feed_title">Aucun flux public trouvé</string>
+    <string name="st_no_feed_text">Grappin n’a pas trouvé de flux RSS public pour « %1$s ». Les podcasts qui n’existent que sur %2$s ne peuvent pas être téléchargés.</string>
+    <string name="st_open_in">Ouvrir dans %1$s</string>
+    <string name="st_fail_network">Le lien n’a pas pu être lu. Vérifiez votre connexion et réessayez.</string>
+    <string name="st_fail_not_found">Ce lien n’est plus disponible, ou il est privé.</string>
+    <string name="st_fail_unreadable">%1$s n’a pas donné d’informations lisibles pour ce lien.</string>
+    <string name="st_fail_empty">Il n’y a rien à télécharger dans ce lien.</string>
+    <string name="st_fail_unsupported">Grappin lit les titres, albums, playlists et podcasts des liens %1$s, pas ce type de page.</string>
+    <string name="st_fail_search">La recherche n’a pas pu se faire. Vérifiez votre connexion et réessayez.</string>
+    <string name="st_retry">Réessayer</string>
+</resources>

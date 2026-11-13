@@ -116,6 +116,22 @@ interface GrabberActions {
     fun setPreset(itemId: Long, preset: MediaPreset) {}
     fun setCustomFormat(itemId: Long, format: String) {}
     fun setPresetAll(packageId: Long, preset: MediaPreset) {}
+    // ---- Spotify / Deezer links (the sections of StreamingUi.kt)
+    fun streamSetFormat(id: Long, format: app.grappin.streaming.StreamFormat) {}
+    fun streamSetWriteTags(id: Long, on: Boolean) {}
+    fun streamSetCreateList(id: Long, on: Boolean) {}
+    fun streamSetFilter(id: Long, filter: app.grappin.streaming.StreamFilter) {}
+    fun streamSearch(id: Long) {}
+    fun streamCancel(id: Long) {}
+    fun streamRetry(id: Long) {}
+    fun streamRemove(id: Long) {}
+    fun streamToggleRow(id: Long, index: Int) {}
+    fun streamPick(id: Long, index: Int?) {}
+    fun streamChoose(id: Long, index: Int, url: String) {}
+    fun streamSkip(id: Long, index: Int) {}
+    fun streamToggleEpisode(id: Long, position: Int) {}
+    fun streamCheckAll(id: Long, checked: Boolean) {}
+    fun streamDownload(id: Long) {}
 }
 
 class VmGrabberActions(private val vm: MainViewModel) : GrabberActions {
@@ -134,6 +150,21 @@ class VmGrabberActions(private val vm: MainViewModel) : GrabberActions {
     override fun setPreset(itemId: Long, preset: MediaPreset) = vm.setPreset(itemId, preset)
     override fun setCustomFormat(itemId: Long, format: String) = vm.setCustomFormat(itemId, format)
     override fun setPresetAll(packageId: Long, preset: MediaPreset) = vm.setPresetAll(packageId, preset)
+    override fun streamSetFormat(id: Long, format: app.grappin.streaming.StreamFormat) = vm.streamSetFormat(id, format)
+    override fun streamSetWriteTags(id: Long, on: Boolean) = vm.streamSetWriteTags(id, on)
+    override fun streamSetCreateList(id: Long, on: Boolean) = vm.streamSetCreateList(id, on)
+    override fun streamSetFilter(id: Long, filter: app.grappin.streaming.StreamFilter) = vm.streamSetFilter(id, filter)
+    override fun streamSearch(id: Long) = vm.streamSearch(id)
+    override fun streamCancel(id: Long) = vm.streamCancel(id)
+    override fun streamRetry(id: Long) = vm.streamRetry(id)
+    override fun streamRemove(id: Long) = vm.streamRemove(id)
+    override fun streamToggleRow(id: Long, index: Int) = vm.streamToggleRow(id, index)
+    override fun streamPick(id: Long, index: Int?) = vm.streamPick(id, index)
+    override fun streamChoose(id: Long, index: Int, url: String) = vm.streamChoose(id, index, url)
+    override fun streamSkip(id: Long, index: Int) = vm.streamSkip(id, index)
+    override fun streamToggleEpisode(id: Long, position: Int) = vm.streamToggleEpisode(id, position)
+    override fun streamCheckAll(id: Long, checked: Boolean) = vm.streamCheckAll(id, checked)
+    override fun streamDownload(id: Long) = vm.streamDownload(id)
 }
 
 @Composable
@@ -141,7 +172,8 @@ fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val packages by vm.packages.collectAsStateWithLifecycle()
     val analyzing by vm.analyzing.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
-    GrabberContent(packages, analyzing, settings, remember(vm) { VmGrabberActions(vm) }, modifier, onBack = { vm.back() })
+    val streams by vm.streams.collectAsStateWithLifecycle()
+    GrabberContent(packages, analyzing, settings, remember(vm) { VmGrabberActions(vm) }, modifier, onBack = { vm.back() }, streams = streams)
 }
 
 /** The review page of the analysed links drawn from plain data; [onBack] shows a back button (the page is a full-screen destination). */
@@ -149,6 +181,8 @@ fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 fun GrabberContent(
     packages: List<GrabPackage>, analyzing: Int, settings: AppSettings, actions: GrabberActions, modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    /** The pasted Spotify / Deezer links (see StreamingUi.kt). */
+    streams: List<app.grappin.streaming.StreamSession> = emptyList(),
 ) {
     val ctx = LocalContext.current
     val g = grappin
@@ -175,6 +209,7 @@ fun GrabberContent(
     val allItems = packages.flatMap { it.items }.filter { !it.filtered }
     val readyCount = allItems.count { it.checked && it.downloadable && it.online && !it.resolving }
     val bottomInset = LocalBottomBarInset.current
+    val streamReady = streams.downloadable()
 
     Box(modifier.fillMaxSize()) {
         LazyColumn(
@@ -183,7 +218,7 @@ fun GrabberContent(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 20.dp, end = 20.dp,
                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
-                bottom = bottomInset + if (readyCount > 0) 84.dp else 16.dp,
+                bottom = bottomInset + (if (streamReady != null) 148.dp else 0.dp) + if (readyCount > 0) 84.dp else 16.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -194,11 +229,11 @@ fun GrabberContent(
             item(key = "header") {
                 LargeTitleHeader(
                     title = stringResource(R.string.review_title),
-                    subtitle = if (allItems.isEmpty()) stringResource(R.string.links_subtitle_empty)
+                    subtitle = if (allItems.isEmpty()) (if (streams.isEmpty()) stringResource(R.string.links_subtitle_empty) else null)
                     else stringResource(R.string.links_subtitle, allItems.size, packages.size),
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (packages.isNotEmpty()) {
+                            if (packages.isNotEmpty() || streams.isNotEmpty()) {
                                 IconButton(onClick = { actions.clearGrabber() }) { Icon(Icons.Filled.Delete, stringResource(R.string.grabber_clear), tint = g.muted) }
                             }
                             Box(
@@ -231,7 +266,8 @@ fun GrabberContent(
                     )
                 }
             }
-            if (packages.isEmpty()) {
+            streamSessions(streams, actions)
+            if (packages.isEmpty() && streams.isEmpty()) {
                 item(key = "empty") {
                     Text(
                         stringResource(R.string.grabber_empty), color = g.muted, fontSize = 15.sp,
@@ -254,18 +290,25 @@ fun GrabberContent(
             }
         }
 
-        AnimatedVisibility(
-            visible = readyCount > 0,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = bottomInset + 12.dp),
-            enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically(),
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = bottomInset + 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            BigPillButton(
-                text = pluralStringResource(R.plurals.download_n_files, readyCount, readyCount),
-                onClick = { haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); actions.start(null) },
-                amber = true, icon = Icons.Filled.Download,
-            )
+            if (streamReady != null) StreamDownloadBar(streamReady, actions)
+            AnimatedVisibility(
+                visible = readyCount > 0,
+                enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically(),
+            ) {
+                BigPillButton(
+                    text = pluralStringResource(R.plurals.download_n_files, readyCount, readyCount),
+                    onClick = { haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); actions.start(null) },
+                    amber = true, icon = Icons.Filled.Download,
+                )
+            }
         }
     }
+
+    streams.firstOrNull { it.pickingIndex != null }?.let { StreamPickSheet(it, actions) }
 
     if (showSheet) {
         AddLinksSheet(

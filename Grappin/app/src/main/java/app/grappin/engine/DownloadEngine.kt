@@ -133,6 +133,8 @@ class DownloadEngine(
     private val analyzer: DeepAnalyzer = PageFetcher(client).let { f -> DeepAnalyzer({ f.fetch(it) }) },
     private val resolver: LinkResolver = LinkResolver(client),
     private val accounts: app.grappin.accounts.AccountAccess? = null,
+    /** Where a finished track goes when it was started with a playlist slot (null: never). */
+    private val playlists: app.grappin.data.PlayerDao? = null,
 ) {
     // Application-lifetime scope, on purpose: the engine lives as long as the process. Every per-download job it
     // launches is removed from [jobs] when it ends, and its entries in the maps below are dropped with it.
@@ -800,10 +802,36 @@ class DownloadEngine(
             val extra = if (names.size > 1) context.getString(R.string.dl_media_extra_files, names.size - 1) else null
             val note = listOfNotNull(p.note, dup.note, extra).joinToString(" · ").ifEmpty { null }
             dao.markCompleted(id, primarySize, p.location, note, p.name)
+            addToPlaylist(item, p.location)
             item.redownloadOf?.let { dao.delete(it) }
             diagnostics.delete(id)
             stats.onCompleted(item.url, p.name, primarySize)
         }
+    }
+
+    private val playlistLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * A track started from a streaming link with "Create a list in the Player" joins its playlist when it is finished, at the place it had
+     * in the original list (the tracks finish in any order). A deleted playlist is left alone; a failure here never fails the download.
+     */
+    private suspend fun addToPlaylist(item: DownloadEntity, location: String) {
+        val store = playlists ?: return
+        val slot = MediaOptionsCodec.fromJson(item.ytdlpOptions).playlist ?: return
+        try {
+            playlistLock.withLock {
+                if (store.playlistCount(slot.id) == 0) return
+                val positions = HashMap<String, Int>()
+                for (d in dao.completedMedia(item.packageName)) {
+                    val s = MediaOptionsCodec.fromJson(d.ytdlpOptions).playlist ?: continue
+                    if (s.id == slot.id && d.savedUri != null) positions[d.savedUri] = s.position
+                }
+                positions[location] = slot.position
+                store.replaceItems(slot.id, app.grappin.player.PlaylistOps.insertOrdered(store.playlistLocations(slot.id), location, slot.position) { positions[it] })
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) { /* the playlist is a convenience */ }
     }
 
     /**

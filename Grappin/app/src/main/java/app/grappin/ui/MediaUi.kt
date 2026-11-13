@@ -38,6 +38,7 @@ fun presetLabel(p: MediaPreset): String = when (p) {
     MediaPreset.AUDIO_MP3 -> stringResource(R.string.preset_mp3)
     MediaPreset.AUDIO_M4A -> stringResource(R.string.preset_m4a)
     MediaPreset.AUDIO_ORIGINAL -> stringResource(R.string.preset_original)
+    MediaPreset.AUDIO_OPUS -> stringResource(R.string.preset_opus)
     MediaPreset.CUSTOM -> stringResource(R.string.preset_custom)
 }
 
@@ -61,6 +62,7 @@ fun presetShortLabel(p: MediaPreset): String = when (p) {
     MediaPreset.AUDIO_MP3 -> stringResource(R.string.preset_short_mp3)
     MediaPreset.AUDIO_M4A -> stringResource(R.string.preset_short_m4a)
     MediaPreset.AUDIO_ORIGINAL -> stringResource(R.string.preset_short_original)
+    MediaPreset.AUDIO_OPUS -> stringResource(R.string.preset_short_opus)
     MediaPreset.CUSTOM -> stringResource(R.string.preset_custom_short)
 }
 

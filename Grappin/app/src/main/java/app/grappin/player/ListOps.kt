@@ -8,6 +8,19 @@ object PlaylistOps {
         return list + items.filter { seen.add(it) }
     }
 
+    /**
+     * Adds [location] to a playlist being filled out of order (downloads finish in any order) so that the entries keep the order of
+     * [position]: right after the last entry whose own position, from [positionOf], is smaller. Entries the user added by hand (no
+     * position) stay where they are; a location already in the list is left alone.
+     */
+    fun insertOrdered(list: List<String>, location: String, position: Int, positionOf: (String) -> Int?): List<String> {
+        if (location in list) return list
+        val at = list.indexOfLast { e -> positionOf(e)?.let { it < position } == true } + 1
+        // None before it: ahead of the first entry that comes later, else at the end.
+        val idx = if (at > 0) at else list.indexOfFirst { e -> positionOf(e)?.let { it > position } == true }.let { if (it < 0) list.size else it }
+        return list.toMutableList().also { it.add(idx, location) }
+    }
+
     fun remove(list: List<String>, index: Int): List<String> =
         if (index !in list.indices) list else list.toMutableList().also { it.removeAt(index) }
 
