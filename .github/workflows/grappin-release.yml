@@ -189,7 +189,11 @@ jobs:
         run: |
           apksigner="$(ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
           if [ -z "$apksigner" ]; then echo "apksigner not found, skipping the signature check"; exit 0; fi
-          "$apksigner" verify --print-certs "dist/Grappin-$VERSION.apk" | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          # The verdict is apksigner's exit status; the signer lines are only printed for the log (their wording varies between
+          # build-tools versions, e.g. "Signer #1 certificate DN" or "Signer (minSdkVersion=30, ...) certificate DN").
+          out="$("$apksigner" verify --print-certs "dist/Grappin-$VERSION.apk")" || { echo "::error::apksigner could not verify the APK signature."; exit 1; }
+          grep -E 'certificate (DN|SHA-256)' <<< "$out" || echo "$out"
+          if grep -q 'CN=Android Debug' <<< "$out"; then echo "::error::The APK is signed with the debug key."; exit 1; fi
 
       - name: Release notes
         env:
