@@ -65,8 +65,12 @@ internal class StreamingController(
     fun add(found: List<StreamLinks.Found>): Int {
         var added = 0
         for (f in found) {
-            val known = _sessions.value.any { s -> s.sourceUrl == urlOf(f) }
-            if (known) continue
+            val known = _sessions.value.firstOrNull { s -> s.sourceUrl == urlOf(f) }
+            // Shared again after a failure (no network, page not readable): read it again instead of ignoring the share.
+            if (known != null && known.phase == StreamPhase.FAILED) {
+                jobs.remove(known.id)?.cancel()
+                _sessions.update { l -> l.filter { it.id != known.id } }
+            } else if (known != null) continue
             val id = ++idGen
             added++
             when (f) {
@@ -82,7 +86,8 @@ internal class StreamingController(
                 }
             }
         }
-        if (added > 0) openReview()
+        // Always show the page, even when every link was already there: a share must never look ignored.
+        if (found.isNotEmpty()) openReview()
         return added
     }
 
