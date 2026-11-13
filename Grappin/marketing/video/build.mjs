@@ -30,7 +30,7 @@ const FORMATS = {
   },
   shorts: {
     dir: "shorts", W: 1080, H: 1920, dur: 20,
-    C: [540, 895], maxW: 960, maxH: 850, aH: 850,
+    C: [540, 1000], maxW: 1000, maxH: 1060, aH: 1060,
     hSize: 84, subSize: 44,
     txt: { left: 60, width: 960, top: 190, center: false },
     seams: [0, 3, bt(6), bt(11), bt(16), bt(20), bt(24), 20],
@@ -151,7 +151,7 @@ function build(name) {
       : `left:${tx.left}px;top:0;bottom:0;width:${tx.width}px;display:flex;flex-direction:column;justify-content:center;`;
     html.push(`<div id="${id}t" class="txt" style="${tstyle}"><h2 class="hl" id="${id}h" style="font-size:${F.hSize}px">${words(cfg.head)}</h2><p class="sub" id="${id}s" style="font-size:${F.subSize}px">${cfg.sub}</p></div>`);
     T(`#${id}h .w`, { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out", stagger: 0.08 }, r2(T0 + 0.1));
-    T(`#${id}s`, { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power2.out" }, r2(T0 + (V ? 0.6 : 0.8)));
+    T(`#${id}s`, { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power2.out" }, r2(T0 + (V ? 0.35 : 0.8)));
 
     const steps = cfg.steps; // [{scr, hi:[idx...]}...]
     let prev = null; // previous visible element id
@@ -176,7 +176,7 @@ function build(name) {
           const ax = aL + ox, ay = aT + oy;
           const sc = k / kA;
           html.push(`<div id="${id}A" class="phone" style="left:${r2(aL)}px;top:${r2(aT)}px;width:${r2(aW)}px;height:${r2(F.aH)}px;border-radius:${r2(60 * kA)}px"><img src="${scr.src}" alt=""></div>`);
-          T(`#${id}A`, { y: 70, opacity: 0, scale: 1, x: 0, transformOrigin: `${r2(ox)}px ${r2(oy)}px` }, { y: 0, opacity: 1, duration: 0.55, ease: "power3.out" }, r2(T0 + st.A));
+          T(`#${id}A`, { y: 70, opacity: 0, scale: 1, x: 0, transformOrigin: `${r2(ox)}px ${r2(oy)}px` }, { y: 0, opacity: 1, duration: 0.35, ease: "power3.out" }, r2(T0 + st.A));
           const tp = r2(T0 + st.punch);
           T(`#${id}A`, { scale: 1, x: 0, y: 0, filter: "blur(0px)" }, { scale: r2(sc), x: r2(Cx - ax), y: r2(Cy - ay), filter: "blur(6px)", duration: 0.5, ease: "power2.inOut", immediateRender: false }, tp);
           TO(`#${id}A`, { opacity: 0, duration: 0.2, ease: "power1.in" }, r2(tp + 0.3));
@@ -238,17 +238,17 @@ function build(name) {
     sceneOpen(5, "amberScene");
     const chips = ["FTP", "SFTP", "ZIP", "7z", "RAR"];
     if (!V) {
-      html.push(`<div id="s6chips" class="chips" style="left:96px;top:120px;width:1728px">${chips.map((c, n) => `<span class="chip" id="s6c${n}" style="font-size:64px">${c}</span>`).join('<span class="dot">&middot;</span>')}</div>`);
-      html.push(`<div id="s6t" class="txt" style="left:96px;top:420px;width:900px"><h2 class="hl dark" id="s6h" style="font-size:96px">${words("Dark mode. *5 languages.*", "accDark")}</h2></div>`);
-      const pw = 330, ph = 733, top = 290;
-      html.push(`<div id="s6p0" class="phone" style="left:1080px;top:${top + 40}px;width:${pw}px;height:${ph}px;border-radius:44px"><img src="assets/screens/downloads-dark.png" alt=""></div>`);
-      html.push(`<div id="s6p1" class="phone" style="left:1440px;top:${top + 40}px;width:${pw}px;height:${ph}px;border-radius:44px"><img src="assets/screens/downloads-light.png" alt=""></div>`);
+      html.push(`<div id="s6chips" class="chips" style="left:96px;top:120px;width:1728px">${chips.map((c, n) => `<span class="chip" id="s6c${n}" style="font-size:50px;padding:12px 28px">${c}</span>`).join('<span class="dot">&middot;</span>')}</div>`);
+      html.push(`<div id="s6t" class="txt" style="left:96px;top:420px;width:800px"><h2 class="hl dark" id="s6h" style="font-size:96px">${words("Dark mode. *5 languages.*", "accDark")}</h2></div>`);
+      const pw = 418, ph = 930, top = 75;
+      html.push(`<div id="s6p0" class="phone" style="left:958px;top:${top + 15}px;width:${pw}px;height:${ph}px;border-radius:52px"><img src="assets/screens/downloads-dark.png" alt=""></div>`);
+      html.push(`<div id="s6p1" class="phone" style="left:1406px;top:${top + 15}px;width:${pw}px;height:${ph}px;border-radius:52px"><img src="assets/screens/downloads-light.png" alt=""></div>`);
     } else {
       html.push(`<div id="s6chips" class="chips" style="left:60px;top:200px;width:960px;flex-wrap:wrap">${chips.map((c, n) => `<span class="chip" id="s6c${n}" style="font-size:54px;padding:12px 26px">${c}</span>`).join("")}</div>`);
       html.push(`<div id="s6t" class="txt" style="left:60px;top:470px;width:960px"><h2 class="hl dark" id="s6h" style="font-size:84px">${words("Dark mode. *5 languages.*", "accDark")}</h2></div>`);
-      const pw = 288, ph = 640, top = 690;
-      html.push(`<div id="s6p0" class="phone" style="left:${540 - pw - 14}px;top:${top}px;width:${pw}px;height:${ph}px;border-radius:40px"><img src="assets/screens/downloads-dark.png" alt=""></div>`);
-      html.push(`<div id="s6p1" class="phone" style="left:${540 + 14}px;top:${top}px;width:${pw}px;height:${ph}px;border-radius:40px"><img src="assets/screens/downloads-light.png" alt=""></div>`);
+      const pw = 360, ph = 800, top = 690;
+      html.push(`<div id="s6p0" class="phone" style="left:${540 - pw - 12}px;top:${top}px;width:${pw}px;height:${ph}px;border-radius:40px"><img src="assets/screens/downloads-dark.png" alt=""></div>`);
+      html.push(`<div id="s6p1" class="phone" style="left:${540 + 12}px;top:${top}px;width:${pw}px;height:${ph}px;border-radius:40px"><img src="assets/screens/downloads-light.png" alt=""></div>`);
     }
     sceneClose();
     inTrans(5);
