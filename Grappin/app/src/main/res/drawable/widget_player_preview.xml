@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker image of the player widget for Android 11 and older (12+ use layout/widget_player_preview.xml). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="250dp" android:height="130dp" android:viewportWidth="250" android:viewportHeight="130">
+    <path android:fillColor="#FF241628" android:pathData="M24,0h202a24,24 0 0 1 24,24v82a24,24 0 0 1 -24,24h-202a24,24 0 0 1 -24,-24v-82a24,24 0 0 1 24,-24z" />
+    <path android:fillColor="#FF9A4F5F" android:pathData="M14,14h52a12,12 0 0 1 12,12v40a12,12 0 0 1 -12,12h-52a12,12 0 0 1 -12,-12v-40a12,12 0 0 1 12,-12z" />
+    <path android:fillColor="#FFFFB547" android:pathData="M88,18h28v6h-28z" />
+    <path android:fillColor="#FFF2F3F7" android:pathData="M88,32h86v8h-86z" />
+    <path android:fillColor="#FFC9B9CF" android:pathData="M88,46h54v6h-54z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M14,92h222v4h-222z" />
+    <path android:fillColor="#FFFFB547" android:pathData="M14,92h90v4h-90z" />
+    <path android:fillColor="#FFFFB547" android:pathData="M125,104m-14,0a14,14 0 1 0 28,0a14,14 0 1 0 -28,0" />
+</vector>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen player widget. -->
+<resources>
+    <string name="pw_widget_name">Lecteur Grappin</string>
+    <string name="pw_widget_desc">Pochette, commandes et reprise de l’écoute en un geste</string>
+    <string name="pw_up_next">À suivre · %1$s</string>
+    <string name="pw_resume_title">Reprendre l’écoute</string>
+    <string name="pw_resume_line">%1$s · arrêté à %2$s</string>
+    <string name="pw_empty_line">Rien d’écouté pour l’instant</string>
+    <string name="pw_cd_resume">Reprendre l’écoute : %1$s</string>
+</resources>

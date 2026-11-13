@@ -39,7 +39,8 @@
 # Glance stores the GlanceAppWidget provider class NAME (widget state / pinned widget ids) and loads it back by name: it must keep
 # its name (the receiver is already kept by the manifest rules).
 -keepnames class app.grappin.comfort.widget.GrappinWidget
-# Widget click callbacks (ToggleAllAction) are instantiated by class name from the broadcast extras.
+-keepnames class app.grappin.player.widget.PlayerWidget
+# Widget click callbacks (ToggleAllAction, PlayerWidgetFavoriteAction, PlayerWidgetShuffleAction, PlayerWidgetTransportAction) are instantiated by class name from the broadcast extras.
 -keep class * implements androidx.glance.appwidget.action.ActionCallback { <init>(); }
 
 # ---- Room ------------------------------------------------------------------------------------------------------------------------

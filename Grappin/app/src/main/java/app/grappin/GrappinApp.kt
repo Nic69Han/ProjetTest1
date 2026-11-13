@@ -150,6 +150,8 @@ class GrappinApp : Application(), ImageLoaderFactory {
         container.housekeeper.start(appScope)
         // Completion notifications and the home screen widget follow the downloads for as long as the process lives.
         app.grappin.comfort.ComfortCoordinator.start(this, container, appScope)
+        // The player widget follows the playback service (cover, progress, favourite) for as long as the process lives.
+        app.grappin.player.widget.PlayerWidgetCoordinator.start(this, container, appScope)
         // Decrypts the stored accounts off the main thread so that the first request and the Accounts page do not wait for it.
         appScope.launch(Dispatchers.IO) { runCatching { container.cookies.load() }; runCatching { container.serverStore.load() } }
         // Extracts python / yt-dlp / ffmpeg on first run: off the main thread; failures are reported to the UI.

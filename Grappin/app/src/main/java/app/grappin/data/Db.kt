@@ -389,6 +389,14 @@ abstract class PlayerDao {
 
     @Query("INSERT OR REPLACE INTO playback_state (location, positionMs, durationMs, playedAt) VALUES (:location, :positionMs, :durationMs, :playedAt)")
     abstract suspend fun saveState(location: String, positionMs: Long, durationMs: Long, playedAt: Long)
+
+    /** The saved position of one file (the player widget reads it to resume where the listening stopped). */
+    @Query("SELECT * FROM playback_state WHERE location = :location")
+    abstract suspend fun stateOf(location: String): PlaybackStateEntity?
+
+    /** The file played last (null when nothing was ever played). */
+    @Query("SELECT * FROM playback_state WHERE playedAt > 0 ORDER BY playedAt DESC LIMIT 1")
+    abstract suspend fun lastPlayedState(): PlaybackStateEntity?
 }
 
 @Dao
@@ -398,6 +406,10 @@ interface DownloadDao {
 
     @Query("SELECT * FROM downloads WHERE id = :id")
     suspend fun get(id: Long): DownloadEntity?
+
+    /** The completed download saved at [uri] (the player widget names the file it resumes). */
+    @Query("SELECT * FROM downloads WHERE savedUri = :uri AND status = 'COMPLETED' LIMIT 1")
+    suspend fun bySavedUri(uri: String): DownloadEntity?
 
     @Query("SELECT * FROM downloads")
     suspend fun getAll(): List<DownloadEntity>

@@ -79,6 +79,19 @@
                 android:resource="@xml/grappin_widget_info" />
         </receiver>
 
+        <!-- Home screen player widget (Jetpack Glance): cover, controls, resume. Its play button reaches the player through MediaButtonReceiver below. -->
+        <receiver
+            android:name=".player.widget.PlayerWidgetReceiver"
+            android:exported="true"
+            android:label="@string/pw_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/grappin_player_widget_info" />
+        </receiver>
+
         <service
             android:name=".engine.DownloadService"
             android:exported="false"
@@ -103,6 +116,15 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!-- Media buttons (the player widget, headsets, Bluetooth): Media3 starts PlaybackService as a foreground service, also when it is not running. -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
 
         <!-- AppCompat keeps the in-app language across restarts on Android 12 and older. -->
         <service

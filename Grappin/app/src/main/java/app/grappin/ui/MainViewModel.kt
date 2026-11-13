@@ -305,6 +305,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The app went to the background: pause a video unless "keep playing audio" is on or the picture-in-picture window is up. */
     fun onAppBackground() { if (!c.playerPrefs.current.backgroundVideoAudio && !inPip.value) c.player.pauseIfVideo() }
 
+    /** Connects the UI to a playback session that is already running (started from the widget or a headset while the app was closed). */
+    suspend fun attachPlayer() = c.player.attachIfRunning()
     fun playerToggle() = c.player.toggle()
     fun playerNext() = c.player.next()
     fun playerPrevious() = c.player.previous()

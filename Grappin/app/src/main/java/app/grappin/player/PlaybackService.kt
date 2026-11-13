@@ -5,6 +5,9 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.annotation.OptIn
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
@@ -14,6 +17,8 @@ import androidx.media3.session.SessionResult
 import app.grappin.MainActivity
 import app.grappin.R
 import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.SettableFuture
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -63,7 +68,9 @@ class PlaybackService : MediaSessionService() {
         scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate).also { sc ->
             sc.launch { container.playerPrefs.flow.map { it.eq }.distinctUntilChanged().collect { AudioFx.apply(it) } }
         }
-        session = MediaSession.Builder(this, player).setSessionActivity(open).setCallback(Callback()).build()
+        session = MediaSession.Builder(this, player).setSessionActivity(open).setCallback(Callback(::resumeLast)).build()
+        alive = true
+        app.grappin.player.widget.PlayerWidgetCoordinator.attach(player)
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_stat_media) })
     }
 
@@ -75,7 +82,63 @@ class PlaybackService : MediaSessionService() {
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
     }
 
+    /**
+     * A play request with nothing loaded (media button from the player widget, a headset or Bluetooth after the service was stopped):
+     * Media3 asks what to play. The last media, from where it stopped.
+     */
+    @OptIn(UnstableApi::class)
+    private fun resumeLast(): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        val result = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+        val sc = scope ?: return result.also { it.setException(IllegalStateException("service stopped")) }
+        sc.launch {
+            val target = runCatching { withContext(kotlinx.coroutines.Dispatchers.IO) { app.grappin.player.widget.PlayerWidgetCoordinator.resumeTarget() } }.getOrNull()
+            if (target == null) {
+                // Failed first: Media3 runs (or queues on this thread) its no-op "play" before the stop below can destroy the session.
+                result.setException(IllegalStateException("nothing to resume"))
+                stopWithNothingToPlay()
+                return@launch
+            }
+            // The app's controller applies these when it builds a queue; here the service builds it, with a fresh player.
+            session?.player?.let { p ->
+                val prefs = (application as app.grappin.GrappinApp).container.playerPrefs.current
+                p.repeatMode = when (prefs.repeat) { Repeat.ONE -> Player.REPEAT_MODE_ONE; Repeat.ALL -> Player.REPEAT_MODE_ALL; Repeat.OFF -> Player.REPEAT_MODE_OFF }
+                p.setPlaybackSpeed(prefs.defaultSpeed)
+            }
+            result.set(MediaSession.MediaItemsWithStartPosition(listOf(PlayerMediaItems.of(target.item)), 0, target.startMs))
+        }
+        return result
+    }
+
+    /**
+     * Nothing to resume. Media3's MediaButtonReceiver started this service with startForegroundService (it always does for a play key on
+     * Android 8+), and with an empty player Media3 posts no notification: without startForeground the system would kill the app
+     * (ForegroundServiceDidNotStartInTimeException, or the same crash on stopSelf). So: enter the foreground for an instant on Media3's
+     * playback channel, leave it with the notification removed, and stop. Harmless when the start was not a foreground one.
+     */
+    @OptIn(UnstableApi::class)
+    private fun stopWithNothingToPlay() {
+        runCatching {
+            val nm = getSystemService(android.app.NotificationManager::class.java)
+            if (nm.getNotificationChannel(DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID) == null) {
+                nm.createNotificationChannel(
+                    android.app.NotificationChannel(
+                        DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID, getString(DefaultMediaNotificationProvider.DEFAULT_CHANNEL_NAME_RESOURCE_ID),
+                        android.app.NotificationManager.IMPORTANCE_LOW,
+                    ),
+                )
+            }
+            val n = androidx.core.app.NotificationCompat.Builder(this, DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_media).setContentTitle(getString(R.string.app_name)).setSilent(true).build()
+            androidx.core.app.ServiceCompat.startForeground(this, NOTIF_NOTHING_TO_PLAY, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        }
+        androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
+        val p = session?.player
+        if (p == null || p.mediaItemCount == 0) stopSelf()
+    }
+
     override fun onDestroy() {
+        alive = false
+        session?.player?.let { app.grappin.player.widget.PlayerWidgetCoordinator.detach(it) }
         scope?.cancel(); scope = null // the equalizer collector
         AudioFx.release()
         session?.run {
@@ -86,7 +149,10 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
-    private class Callback : MediaSession.Callback {
+    @OptIn(UnstableApi::class)
+    private class Callback(private val resume: () -> ListenableFuture<MediaSession.MediaItemsWithStartPosition>) : MediaSession.Callback {
+        override fun onPlaybackResumption(mediaSession: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = resume()
+
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                 .add(SessionCommand(CMD_PAUSE_AT_END, Bundle.EMPTY)).build()
@@ -109,5 +175,11 @@ class PlaybackService : MediaSessionService() {
         /** Sleep timer "end of track": makes the player pause when the current item ends. */
         const val CMD_PAUSE_AT_END = "app.grappin.player.PAUSE_AT_END"
         const val KEY_ENABLED = "enabled"
+        /** The instant notification of [stopWithNothingToPlay] (removed at once; distinct from Media3's 1001). */
+        private const val NOTIF_NOTHING_TO_PLAY = 7301
+
+        /** True from onCreate to onDestroy of the service (same process as the app): a session to connect to exists. */
+        @Volatile var alive = false
+            private set
     }
 }

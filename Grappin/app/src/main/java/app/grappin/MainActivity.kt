@@ -44,6 +44,8 @@ class MainActivity : AppCompatActivity() {
                 runCatching { setPictureInPictureParams(pipParams()) }
             }
         }
+        // A playback session started while the app was closed (player widget, headset): show it.
+        lifecycleScope.launch { runCatching { vm.attachPlayer() } }
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
@@ -158,6 +160,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIntent(intent: Intent?) {
         app.grappin.comfort.ComfortHooks.handleIntent(this, vm, intent)
+        app.grappin.player.widget.PlayerWidgetIntents.handle(this, vm, intent)
         // Tap on the "update available" notification: Settings, with the update sheet open.
         if (intent?.getBooleanExtra(app.grappin.update.UpdateNotifier.EXTRA_SHOW_UPDATE, false) == true) {
             intent.removeExtra(app.grappin.update.UpdateNotifier.EXTRA_SHOW_UPDATE)

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen player widget. -->
+<resources>
+    <string name="pw_widget_name">Grappin 播放器</string>
+    <string name="pw_widget_desc">封面、控制按钮，一键继续播放</string>
+    <string name="pw_up_next">接下来 · %1$s</string>
+    <string name="pw_resume_title">继续播放</string>
+    <string name="pw_resume_line">%1$s · 停在 %2$s</string>
+    <string name="pw_empty_line">还没有播放过任何内容</string>
+    <string name="pw_cd_resume">继续播放：%1$s</string>
+</resources>

@@ -2,12 +2,10 @@ package app.grappin.player
 
 import android.content.ComponentName
 import android.content.Context
-import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.TrackSelectionOverride
@@ -207,22 +205,7 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
         if (item == null) _progress.value = PlayerProgress() else updateProgress(c)
     }
 
-    private fun mediaItem(raw: QueueItem): MediaItem {
-        val q = decorate(raw)
-        val uri = if (q.location.startsWith("content://") || q.location.startsWith("file://")) Uri.parse(q.location) else Uri.fromFile(File(q.location))
-        val extras = Bundle().apply { putBoolean(EXTRA_VIDEO, q.kind == MediaKind.VIDEO); putString(EXTRA_LOCATION, q.location) }
-        val md = MediaMetadata.Builder()
-            .setTitle(q.title).setArtist(q.subtitle)
-            .setArtworkUri(q.thumbnailUrl?.let { Uri.parse(it) })
-            .setIsPlayable(true).setIsBrowsable(false)
-            .setExtras(extras)
-            .build()
-        val subs = q.subtitles.map { s ->
-            MediaItem.SubtitleConfiguration.Builder(if (s.location.startsWith("content://")) Uri.parse(s.location) else Uri.fromFile(File(s.location)))
-                .setMimeType(s.mime).setLanguage(s.language).setLabel(s.language).setSelectionFlags(0).build()
-        }
-        return MediaItem.Builder().setMediaId(q.id.toString()).setUri(uri).setMediaMetadata(md).setSubtitleConfigurations(subs).build()
-    }
+    private fun mediaItem(raw: QueueItem): MediaItem = PlayerMediaItems.of(decorate(raw))
 
     private fun ids(c: MediaController) = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId.toLongOrNull() ?: 0L }
 
@@ -261,6 +244,22 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
         val c = controller ?: return
         val n = Retention.queueTrimCount(c.currentMediaItemIndex)
         if (n > 0) c.removeMediaItems(0, n)
+    }
+
+    /**
+     * Connects to a playback session that is already running (started from the player widget, a headset button or a notification while
+     * the app was closed) so that the UI shows it. Does nothing when no session lives: connecting would only start the service.
+     */
+    suspend fun attachIfRunning() {
+        if (controller != null || !PlaybackService.alive) return
+        ensure()
+        refresh(); publishQueue(); publishTracks()
+    }
+
+    /** Shuffle from the player widget: connects first when a session is running, so the queue is reordered like from the full player. */
+    suspend fun toggleShuffleFromWidget() {
+        if (controller == null && PlaybackService.alive) runCatching { ensure() }
+        toggleShuffle()
     }
 
     /** Disconnects from the playback service (listener removed, ticker stopped); the next [play] reconnects. */
@@ -471,8 +470,8 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
     }
 
     private companion object {
-        const val EXTRA_VIDEO = "grappin.video"
-        const val EXTRA_LOCATION = "grappin.location"
+        const val EXTRA_VIDEO = PlayerMediaItems.EXTRA_VIDEO
+        const val EXTRA_LOCATION = PlayerMediaItems.EXTRA_LOCATION
         const val CONTINUATION_CHUNK = 200
     }
 }
