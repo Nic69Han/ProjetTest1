@@ -93,7 +93,7 @@ private val CardKicker = Color(0xFFFFCF85)
 
 // ------------------------------------------------------------------ the sections of the review page
 
-/** Emits the sections of the pasted Spotify / Deezer links, in the order they were pasted. */
+/** Emits the sections of the pasted Spotify / Deezer / Shazam / Boomplay links, in the order they were pasted. */
 fun LazyListScope.streamSessions(sessions: List<StreamSession>, actions: GrabberActions) {
     for (s in sessions) {
         val key = "stream-${s.id}"

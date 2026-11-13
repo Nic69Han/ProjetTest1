@@ -137,6 +137,7 @@ fun PlayerScreen(vm: PlayerHost, modifier: Modifier = Modifier) {
     val title = stringResource(R.string.tab_player)
     val tab = prefs.tab
     val searchable = tab != LibraryTab.LISTS
+    val findFiles = rememberFindFiles(onReady = vm::findExistingFiles)
 
     Box(modifier.fillMaxSize()) {
         LazyColumn(
@@ -172,6 +173,10 @@ fun PlayerScreen(vm: PlayerHost, modifier: Modifier = Modifier) {
                     minHeight = 44.dp, role = Role.Tab,
                     modifier = Modifier.padding(vertical = 2.dp),
                 )
+            }
+            // Nothing in the library at all (typically right after a reinstall): offer to find what is already in Download/Grappin.
+            if (tab != LibraryTab.LISTS && search.isBlank() && view.counts.tracks == 0 && view.counts.videos == 0) {
+                item(key = "find-files") { FindFilesCard(findFiles) }
             }
             when (tab) {
                 LibraryTab.MUSIC -> musicTab(vm, view, prefs.musicChoice, search, st.mediaId, st.isPlaying, positions, favorites, expanded, resumeAudio.takeIf { !st.loaded && search.isBlank() }) { pickFor = it }

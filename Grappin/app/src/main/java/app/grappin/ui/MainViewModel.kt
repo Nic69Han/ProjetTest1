@@ -138,7 +138,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setCustomFormat(itemId: Long, format: String) = grabber.setCustomFormat(itemId, format)
     fun setPresetAll(packageId: Long, preset: MediaPreset) = grabber.setPresetAll(packageId, preset)
 
-    // ---- Spotify / Deezer links (metadata only; the audio comes from the supported sources)
+    // ---- Spotify / Deezer / Shazam / Boomplay links (metadata only; the audio comes from the supported sources)
     val streams = streaming.sessions
     fun streamSetFormat(id: Long, f: app.grappin.streaming.StreamFormat) = streaming.setFormat(id, f)
     fun streamSetWriteTags(id: Long, on: Boolean) = streaming.setWriteTags(id, on)
@@ -168,6 +168,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val favoriteItems = lib.favoriteItems
     val playlists = lib.playlists
     fun refreshLibrary() = lib.refreshLibrary()
+    fun findExistingFiles() = lib.findExistingFiles()
     fun playDownload(id: Long) = lib.playDownload(id)
     fun setLibrarySearch(q: String) = lib.setLibrarySearch(q)
     fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) = lib.updatePlayerPrefs(f)
@@ -196,6 +197,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun forceSpace(ids: Collection<Long>) = space.forceSpace(ids)
     fun reconcileFiles() = space.reconcileFiles()
     suspend fun trashRequest(ids: List<Long>): android.app.PendingIntent? = space.trashRequest(ids)
+    suspend fun deleteConsentRequest(ids: List<Long>): android.app.PendingIntent? = space.deleteConsentRequest(ids)
     suspend fun commitTrash(ids: List<Long>): Int = space.commitTrash(ids)
     suspend fun restoreRequest(d: DownloadEntity): android.app.PendingIntent? = space.restoreRequest(d)
     suspend fun commitRestore(d: DownloadEntity): Boolean = space.commitRestore(d)

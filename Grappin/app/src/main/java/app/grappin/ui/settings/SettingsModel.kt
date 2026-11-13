@@ -83,6 +83,7 @@ object SettingId {
     const val BACKUP_IMPORT = "backup.import"
     const val STORAGE = "backup.storage"
     const val CLEAR_CACHE = "backup.clearCache"
+    const val FIND_FILES = "backup.findFiles"
     const val KEEP_FREE = "space.keepFree"
     const val AUTO_FREE = "space.autoFree"
     const val ABOUT_VERSION = "about.version"

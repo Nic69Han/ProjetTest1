@@ -66,7 +66,7 @@ internal class GrabberController(
     private val closeReview: () -> Unit,
     private val showDownloadsTab: () -> Unit,
     private val warnPlainFtp: () -> Unit,
-    /** Spotify / Deezer links found in pasted text: their metadata is read and the tracks are looked up elsewhere (see [StreamingController]). */
+    /** Spotify / Deezer / Shazam / Boomplay links found in pasted text: their metadata is read and the tracks are looked up elsewhere (see [StreamingController]). */
     private val onStreamLinks: (List<app.grappin.streaming.StreamLinks.Found>) -> Int = { 0 },
 ) {
     private val application = env.app

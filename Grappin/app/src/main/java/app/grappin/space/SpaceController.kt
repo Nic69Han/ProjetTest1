@@ -98,6 +98,16 @@ class SpaceController(
     }
 
     fun trashRequest(uris: Collection<android.net.Uri>) = trash.trashRequest(uris)
+
+    /**
+     * The consent request for permanently deleting the files of these finished downloads that Grappin does not own (null when it owns
+     * them all: a plain delete works). Blocking work runs on the IO dispatcher.
+     */
+    suspend fun deleteRequest(ids: Collection<Long>): android.app.PendingIntent? = withContext(Dispatchers.IO) {
+        val uris = dao.getMany(ids.toList()).mapNotNull { trash.uriOf(it.savedUri) }.distinct()
+        val foreign = if (uris.isEmpty()) emptyList() else trash.foreign(uris)
+        if (foreign.isEmpty()) null else trash.deleteRequest(foreign)
+    }
     fun restoreRequest(uris: Collection<android.net.Uri>) = trash.restoreRequest(uris)
 
     /** After the restore dialog: the rows whose file is back leave the "not on the phone" state. */

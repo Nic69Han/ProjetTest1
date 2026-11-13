@@ -40,6 +40,38 @@ class TrashManager(private val context: Context) {
 
     fun restoreRequest(uris: Collection<Uri>): PendingIntent = MediaStore.createTrashRequest(resolver, uris, false)
 
+    /**
+     * The consent request for deleting files for good ([MediaStore.createDeleteRequest]). Needed for files Grappin does not own, such as
+     * the ones an earlier install saved: a plain delete on them fails (a RecoverableSecurityException at best).
+     */
+    fun deleteRequest(uris: Collection<Uri>): PendingIntent = MediaStore.createDeleteRequest(resolver, uris)
+
+    /**
+     * Of [uris], the files this app can see but does not own: changing or deleting them needs the system's consent dialog. Files it cannot
+     * see at all are not listed (nothing can be asked for them). One batched query per 500. Blocking.
+     */
+    fun foreign(uris: Collection<Uri>): List<Uri> {
+        val byId = uris.mapNotNull { u -> runCatching { ContentUris.parseId(u) }.getOrNull()?.let { it to u } }.toMap()
+        val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val out = ArrayList<Uri>()
+        for (chunk in byId.keys.chunked(500)) {
+            val args = Bundle().apply {
+                putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.MediaColumns._ID} IN (${chunk.joinToString(",") { "?" }})")
+                putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, chunk.map { it.toString() }.toTypedArray())
+                putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+            }
+            runCatching {
+                resolver.query(files, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.OWNER_PACKAGE_NAME), args, null)?.use { c ->
+                    while (c.moveToNext()) {
+                        val u = byId[c.getLong(0)] ?: continue
+                        if (isForeign(c.getString(1), context.packageName)) out += u
+                    }
+                }
+            }
+        }
+        return out
+    }
+
     /** Present / trashed / gone for each URI, in one batched query per 500 (never one query per file). Blocking. */
     fun inspect(uris: Collection<Uri>): Map<Uri, FileState> {
         val out = HashMap<Uri, FileState>()
@@ -95,4 +127,9 @@ class TrashManager(private val context: Context) {
         } ?: return@runCatching null
         out
     }.getOrNull()
+
+    companion object {
+        /** A file the app did not create (or whose owner MediaStore does not know) cannot be written or deleted without consent. */
+        fun isForeign(owner: String?, packageName: String): Boolean = owner != packageName
+    }
 }

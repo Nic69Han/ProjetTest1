@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Finding the files an earlier install left in Download/Grappin -->
+    <string name="recover_title">Retrouver vos fichiers Grappin</string>
+    <string name="recover_text">Musiques et vidéos déjà présentes dans Download/Grappin, par exemple après une réinstallation.</string>
+    <string name="recover_button">Les retrouver</string>
+    <string name="recover_open_settings">Ouvrir les réglages</string>
+    <string name="recover_denied">L’accès aux musiques et aux vidéos a été refusé. Autorisez-le dans les réglages de l’app, puis revenez.</string>
+    <string name="recover_settings_title">Retrouver les fichiers existants</string>
+    <string name="recover_none">Aucun fichier retrouvé</string>
+    <string name="kw_backup_findfiles">retrouver fichiers existants recuperer restaurer reinstallation bibliotheque musique videos autorisation permission stockage telechargements grappin vide manquant</string>
+    <plurals name="recover_found">
+        <item quantity="one">%1$d fichier retrouvé</item>
+        <item quantity="many">%1$d de fichiers retrouvés</item>
+        <item quantity="other">%1$d fichiers retrouvés</item>
+    </plurals>
+</resources>

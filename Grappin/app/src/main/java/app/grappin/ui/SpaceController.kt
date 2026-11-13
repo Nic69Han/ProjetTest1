@@ -108,6 +108,9 @@ internal class SpaceController(
     suspend fun trashRequest(ids: List<Long>): android.app.PendingIntent? =
         c.space.urisFor(ids).takeIf { it.isNotEmpty() }?.let { c.space.trashRequest(it) }
 
+    /** The consent request for deleting the files of these downloads that Grappin does not own (null when it owns them all). */
+    suspend fun deleteConsentRequest(ids: List<Long>): android.app.PendingIntent? = runCatching { c.space.deleteRequest(ids) }.getOrNull()
+
     /** After the dialog (any result): marks what really is in the trash and says so. Returns the number trashed. */
     suspend fun commitTrash(ids: List<Long>): Int {
         val r = c.space.commitTrashed(ids)

@@ -134,13 +134,28 @@ internal class LibraryController(
      * [TagResolver]; the tags are published as they are found). Only one refresh runs: a new one cancels the previous one, so an older
      * pass can never publish over a newer scan, and an unchanged library is not read again.
      */
-    fun refreshLibrary() {
+    fun refreshLibrary() = runRefresh(onScanned = null)
+
+    /**
+     * "Find existing files": rescans Downloads/Grappin (off the main thread) once the media permission is there, then says how many
+     * files the scan found that the library did not know. Files left by an earlier install only show up through this permission.
+     */
+    fun findExistingFiles() = runRefresh { previous, scan ->
+        val n = scan.newSince(previous)
+        messages.tryEmit(
+            if (n > 0) application.resources.getQuantityString(R.plurals.recover_found, n, n) else str(R.string.recover_none),
+        )
+    }
+
+    private fun runRefresh(onScanned: ((previous: DiskScan, scan: DiskScan) -> Unit)?) {
         refreshJob?.cancel()
         val gen = ++refreshGen
         refreshJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val scan = scanner.scan()
             if (gen != refreshGen) return@launch
+            val previous = _scan.value
             _scan.value = scan
+            onScanned?.invoke(previous, scan)
             val signature = scan.media.mapTo(HashSet()) { it.location + "|" + it.stamp }
             if (signature == taggedSignature) return@launch
             tagResolver.resolve(scan.media) { found -> kotlinx.coroutines.yield(); if (gen == refreshGen) _tags.value = found }

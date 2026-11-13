@@ -116,7 +116,7 @@ interface GrabberActions {
     fun setPreset(itemId: Long, preset: MediaPreset) {}
     fun setCustomFormat(itemId: Long, format: String) {}
     fun setPresetAll(packageId: Long, preset: MediaPreset) {}
-    // ---- Spotify / Deezer links (the sections of StreamingUi.kt)
+    // ---- Spotify / Deezer / Shazam / Boomplay links (the sections of StreamingUi.kt)
     fun streamSetFormat(id: Long, format: app.grappin.streaming.StreamFormat) {}
     fun streamSetWriteTags(id: Long, on: Boolean) {}
     fun streamSetCreateList(id: Long, on: Boolean) {}
@@ -181,7 +181,7 @@ fun GrabberScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 fun GrabberContent(
     packages: List<GrabPackage>, analyzing: Int, settings: AppSettings, actions: GrabberActions, modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-    /** The pasted Spotify / Deezer links (see StreamingUi.kt). */
+    /** The pasted Spotify / Deezer / Shazam / Boomplay links (see StreamingUi.kt). */
     streams: List<app.grappin.streaming.StreamSession> = emptyList(),
 ) {
     val ctx = LocalContext.current

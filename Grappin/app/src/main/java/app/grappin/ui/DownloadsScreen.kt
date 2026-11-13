@@ -50,6 +50,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import kotlinx.coroutines.launch
+import androidx.activity.result.IntentSenderRequest
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -151,6 +153,8 @@ interface DownloadsActions {
     suspend fun checkLink(d: DownloadEntity): app.grappin.space.LinkCheck = app.grappin.space.LinkCheck.Checking
     suspend fun fileState(d: DownloadEntity): app.grappin.space.FileState = app.grappin.space.FileState.Gone
     suspend fun restoreRequest(d: DownloadEntity): android.app.PendingIntent? = null
+    /** Consent request to delete the files of these downloads that Grappin does not own (null: none, or it owns them all). */
+    suspend fun deleteConsentRequest(ids: List<Long>): android.app.PendingIntent? = null
     suspend fun commitRestore(d: DownloadEntity): Boolean = false
 }
 
@@ -203,6 +207,7 @@ class VmDownloadsActions(private val vm: MainViewModel) : DownloadsActions {
     override suspend fun checkLink(d: DownloadEntity) = vm.checkLink(d)
     override suspend fun fileState(d: DownloadEntity) = vm.fileState(d)
     override suspend fun restoreRequest(d: DownloadEntity) = vm.restoreRequest(d)
+    override suspend fun deleteConsentRequest(ids: List<Long>) = vm.deleteConsentRequest(ids)
     override suspend fun commitRestore(d: DownloadEntity) = vm.commitRestore(d)
 }
 
@@ -313,6 +318,18 @@ fun DownloadsContent(
     var dismissedClip by rememberSaveable { mutableStateOf(0) }
     var sheetFor by remember { mutableStateOf<Long?>(null) }
     var deleteFor by remember { mutableStateOf<List<DownloadEntity>?>(null) }
+    val deleteScope = androidx.compose.runtime.rememberCoroutineScope()
+    // Kept across rotation and process death: the answer of the consent dialog must still know what was asked.
+    var pendingDelete by rememberSaveable { mutableStateOf(longArrayOf()) }
+    val deleteConsent = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val ids = pendingDelete.toList()
+        pendingDelete = longArrayOf()
+        // Refused: nothing changes (the rows and the files stay). Allowed: the system removed the files it asked about, the rest goes as usual.
+        if (result.resultCode == android.app.Activity.RESULT_OK && ids.isNotEmpty()) {
+            if (ids.size == 1) actions.delete(ids[0], true) else actions.deleteMany(ids, true)
+            if (selecting) actions.clearSelection()
+        }
+    }
     var settingsFor by remember { mutableStateOf<String?>(null) }
     var checksumFor by remember { mutableStateOf<DownloadEntity?>(null) }
     var redownloadFor by remember { mutableStateOf<Long?>(null) }
@@ -529,9 +546,22 @@ fun DownloadsContent(
     }
     deleteFor?.let { list ->
         DeleteDialog(list, onDismiss = { deleteFor = null }, onConfirm = { alsoFile ->
-            if (list.size == 1) actions.delete(list[0].id, alsoFile) else actions.deleteMany(list.map { it.id }, alsoFile)
             deleteFor = null
-            if (selecting) actions.clearSelection()
+            val ids = list.map { it.id }
+            fun run() {
+                if (ids.size == 1) actions.delete(ids[0], alsoFile) else actions.deleteMany(ids, alsoFile)
+                if (selecting) actions.clearSelection()
+            }
+            if (!alsoFile) { run(); return@DeleteDialog }
+            // Files left by an earlier install are not owned by this one: Android only deletes them after its own consent dialog.
+            deleteScope.launch {
+                val pi = actions.deleteConsentRequest(ids)
+                if (pi == null) run()
+                else {
+                    pendingDelete = ids.toLongArray()
+                    deleteConsent.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                }
+            }
         })
     }
     settingsFor?.let { name ->

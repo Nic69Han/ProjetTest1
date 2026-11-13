@@ -64,6 +64,8 @@ interface PlayerHost {
     fun addToPlaylist(id: Long, locations: List<String>) {}
     fun createPlaylist(name: String, first: List<String> = emptyList()) {}
     fun setLibrarySearch(q: String) {}
+    /** Rescans Download/Grappin after the media permission was given (files left by an earlier install). */
+    fun findExistingFiles() {}
 }
 
 /** The real thing: every call goes to the view model. */
@@ -111,4 +113,5 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override fun addToPlaylist(id: Long, locations: List<String>) = vm.addToPlaylist(id, locations)
     override fun createPlaylist(name: String, first: List<String>) = vm.createPlaylist(name, first)
     override fun setLibrarySearch(q: String) = vm.setLibrarySearch(q)
+    override fun findExistingFiles() = vm.findExistingFiles()
 }

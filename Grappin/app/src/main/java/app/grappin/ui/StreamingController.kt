@@ -32,7 +32,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Spotify and Deezer links on the review page. Only the PUBLIC metadata of a link is read (title, artists, duration, cover); the audio
+ * Spotify, Deezer, Shazam and Boomplay links on the review page. Only the PUBLIC metadata of a link is read (title, artists, duration, cover); the audio
  * is looked up on the sources the app already supports and downloaded through the normal queue. Podcasts go through their public RSS feed.
  */
 internal class StreamingController(
