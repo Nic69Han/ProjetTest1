@@ -22,3 +22,12 @@
 -keepclassmembers,allowshrinking interface androidx.lifecycle.** { <methods>; }
 -keepclassmembers,allowshrinking interface androidx.activity.** { <methods>; }
 -keepclassmembers,allowshrinking interface androidx.test.** { <methods>; }
+
+# Keeping the method names is not enough: the test APK's implementations also use the ORIGINAL type names in their signatures
+# (getKey() returns kotlin.coroutines.CoroutineContext$Key, not the obfuscated name), so the class names of the libraries whose
+# types the test APK implements must stay too (test variant only).
+-keepnames class kotlin.**
+-keepnames class kotlinx.coroutines.**
+-keepnames class androidx.compose.**
+-keepnames class androidx.lifecycle.**
+-keepnames class androidx.activity.**
