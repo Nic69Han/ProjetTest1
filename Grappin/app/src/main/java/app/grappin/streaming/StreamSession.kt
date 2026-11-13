@@ -80,7 +80,7 @@ data class StreamSession(
     val pickingIndex: Int? = null,
     val feed: PodcastFeed? = null,
     val episodes: List<EpisodeRow> = emptyList(),
-    /** Where "Open in Spotify / Deezer" goes. */
+    /** Where "Open in <service>" goes. */
     val openUrl: String = sourceUrl,
 ) {
     val isPodcast: Boolean get() = collection?.kind?.isPodcast == true

@@ -1,6 +1,6 @@
 package app.grappin.streaming
 
-/** Reads the public metadata of a streaming link (no audio): Deezer through its open JSON API, Spotify through its public embed page. */
+/** Reads the public metadata of a streaming link (no audio): Deezer through its open JSON API, the others through their public pages. */
 class StreamReader(private val fetcher: StreamFetcher, private val maxTracks: Int = MAX_TRACKS) {
 
     /** What a pasted address turns into once short links are followed. */

@@ -4,7 +4,7 @@ package app.grappin.streaming
  * Music and podcast links of streaming services. Grappin only ever reads the PUBLIC metadata of such a link (title, artists, duration,
  * cover); the audio itself is looked up on sources the app already supports (see [TrackMatcher]). No account, no token, no private API.
  */
-enum class StreamService { SPOTIFY, DEEZER }
+enum class StreamService { SPOTIFY, DEEZER, SHAZAM, BOOMPLAY }
 
 /** Display name of the service, supplied by its [StreamMetadataProvider] (never hard-coded in the UI). */
 val StreamService.label: String get() = StreamProviders.of(this).label
@@ -15,13 +15,16 @@ enum class StreamKind {
     val isPodcast: Boolean get() = this == EPISODE || this == SHOW
 }
 
-/** A recognised link: [id] is the service's own id (22 characters on Spotify, digits on Deezer). */
+/** A recognised link: [id] is the service's own id (22 characters on Spotify, digits on Deezer and Boomplay, "song/123" or "track/123" on Shazam). */
 data class StreamLink(val service: StreamService, val kind: StreamKind, val id: String) {
-    /** The public page of the item, used for "Open in Spotify / Deezer". */
+    /** The public page of the item, used for "Open in <service>". */
     val webUrl: String
         get() = when (service) {
             StreamService.SPOTIFY -> "https://open.spotify.com/${kind.name.lowercase()}/$id"
             StreamService.DEEZER -> "https://www.deezer.com/${if (kind == StreamKind.SHOW) "show" else kind.name.lowercase()}/$id"
+            // Shazam ids keep their kind of page ("song/123", "track/456").
+            StreamService.SHAZAM -> "https://www.shazam.com/$id"
+            StreamService.BOOMPLAY -> "https://www.boomplay.com/${when (kind) { StreamKind.ALBUM -> "albums"; StreamKind.PLAYLIST -> "playlists"; else -> "songs" }}/$id"
         }
 }
 

@@ -13,6 +13,8 @@ interface StreamMetadataProvider {
     fun matches(host: String): Boolean
     /** Hosts of short links that only redirect to a full link. */
     val shortHosts: Set<String> get() = emptySet()
+    /** Short links on the service's own host (a path that only redirects, such as "/share/abc"); only called for addresses [parse] rejected. */
+    fun isShortPath(url: String): Boolean = false
     /** Parses one address (or URI) into an item; null when it is not a supported item link. */
     fun parse(text: String): StreamLink?
     /** Item references that are not http(s) addresses ("spotify:track:ID"). */
@@ -22,7 +24,7 @@ interface StreamMetadataProvider {
 }
 
 object StreamProviders {
-    val all: List<StreamMetadataProvider> = listOf(SpotifyProvider, DeezerProvider)
+    val all: List<StreamMetadataProvider> = listOf(SpotifyProvider, DeezerProvider, ShazamProvider, BoomplayProvider)
     fun of(service: StreamService): StreamMetadataProvider = all.first { it.service == service }
     fun forHost(host: String): StreamMetadataProvider? = all.firstOrNull { it.matches(host.lowercase().removePrefix("www.")) }
 }
@@ -85,5 +87,65 @@ object DeezerProvider : StreamMetadataProvider {
                 head.copy(tracks = all.take(maxTracks).mapIndexed { i, t -> t.copy(position = i + 1) })
             }
         }
+    }
+}
+
+/** Host of [text] (an address with its scheme), lower case without "www."; null when it is not an address. */
+private fun hostOfAddress(text: String): String? =
+    runCatching { java.net.URI(text.trim()).host }.getOrNull()?.lowercase()?.removePrefix("www.")
+
+/** Shazam: public song pages only (JSON-LD, then og: tags). Shazam has no playlists or albums. */
+object ShazamProvider : StreamMetadataProvider {
+    override val service = StreamService.SHAZAM
+    override val label = "Shazam"
+    override val shortHosts = setOf("shz.am")
+    private val URL = Regex(
+        """(?:^|[./])shazam\.com/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?(?:applemusic/)?(song|track)/(\d+)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    override fun matches(host: String) = host == "shazam.com" || host.endsWith(".shazam.com") || host == "shz.am"
+    override fun parse(text: String): StreamLink? {
+        val host = hostOfAddress(text) ?: return null
+        if (host != "shazam.com" && !host.endsWith(".shazam.com")) return null
+        return URL.find(text)?.let { StreamLink(service, StreamKind.TRACK, "${it.groupValues[1].lowercase()}/${it.groupValues[2]}") }
+    }
+
+    override suspend fun fetch(link: StreamLink, fetcher: StreamFetcher, maxTracks: Int) =
+        ShazamParser.parse(fetcher.getText(ShazamParser.pageUrl(link)), link)
+}
+
+/** Boomplay: public song, album and playlist pages (JSON-LD, embedded JSON, then og: tags). */
+object BoomplayProvider : StreamMetadataProvider {
+    override val service = StreamService.BOOMPLAY
+    override val label = "Boomplay"
+    override val shortHosts = setOf("boomplay.lnk.to")
+    private val URL = Regex(
+        """(?:^|[./])boomplay\.com/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?(?:share/)?(songs?|music|albums?|playlists?)/(\d+)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    override fun isShortPath(url: String): Boolean {
+        val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return false
+        val host = u.host?.lowercase()?.removePrefix("www.") ?: return false
+        return (host == "boomplay.com" || host.endsWith(".boomplay.com")) && Regex("""^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?share/[^/]+""", RegexOption.IGNORE_CASE).containsMatchIn(u.path.orEmpty())
+    }
+    override fun matches(host: String) = host == "boomplay.com" || host.endsWith(".boomplay.com") || host == "boomplay.lnk.to"
+    override fun parse(text: String): StreamLink? {
+        val host = hostOfAddress(text) ?: return null
+        if (host != "boomplay.com" && !host.endsWith(".boomplay.com")) return null
+        return URL.find(text)?.let {
+            val kind = when (it.groupValues[1].lowercase().removeSuffix("s")) {
+                "album" -> StreamKind.ALBUM
+                "playlist" -> StreamKind.PLAYLIST
+                else -> StreamKind.TRACK
+            }
+            StreamLink(service, kind, it.groupValues[2])
+        }
+    }
+
+    override suspend fun fetch(link: StreamLink, fetcher: StreamFetcher, maxTracks: Int): StreamCollection {
+        val c = BoomplayParser.parse(fetcher.getText(BoomplayParser.pageUrl(link)), link)
+        return if (c.tracks.size > maxTracks) c.copy(tracks = c.tracks.take(maxTracks)) else c
     }
 }

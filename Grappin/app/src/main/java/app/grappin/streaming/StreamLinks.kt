@@ -2,11 +2,11 @@ package app.grappin.streaming
 
 import java.net.URI
 
-/** Recognises Spotify and Deezer links in pasted text. Pure and unit-tested. */
+/** Recognises Spotify, Deezer, Shazam and Boomplay links in pasted text. Pure and unit-tested. */
 object StreamLinks {
     sealed interface Found {
         data class Item(val link: StreamLink, val url: String) : Found
-        /** A short link (link.deezer.com, deezer.page.link, spotify.link): follow its redirect, then classify the result. */
+        /** A short link (link.deezer.com, shz.am, boomplay.lnk.to, spotify.link...): follow its redirect, then classify the result. */
         data class Short(val url: String) : Found
         data class Unsupported(val service: StreamService, val url: String) : Found
     }
@@ -26,9 +26,11 @@ object StreamLinks {
 
     private fun hostOf(url: String): String? = runCatching { URI(url).host }.getOrNull()
 
-    fun isShortLink(url: String): Boolean = hostOf(url)?.lowercase()?.removePrefix("www.")?.let { h -> StreamProviders.all.any { h in it.shortHosts } } == true
+    fun isShortLink(url: String): Boolean =
+        hostOf(url)?.lowercase()?.removePrefix("www.")?.let { h -> StreamProviders.all.any { h in it.shortHosts } } == true ||
+            StreamProviders.all.any { it.isShortPath(url) }
 
-    /** True for any link on a Spotify / Deezer host (supported or not): the generic link analysis leaves these alone. */
+    /** True for any link on a streaming host (supported or not): the generic link analysis leaves these alone. */
     fun isStreamingUrl(url: String): Boolean = hostOf(url)?.let { serviceOfHost(it) } != null
 
     /** Parses one URL or "spotify:..." URI into an item; null when it is not a supported item link. */
