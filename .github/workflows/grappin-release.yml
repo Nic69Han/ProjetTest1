@@ -149,9 +149,8 @@ jobs:
             exit 1
           fi
 
-      # NOT continue-on-error: a release whose crash traces cannot be de-obfuscated is worse than a failed release. Kept as a private
-      # workflow artifact for 90 days (the longest this private repository allows) rather than on a draft release, so it is never one
-      # click from being published together with the APK.
+      # Kept as a private workflow artifact for 90 days (the longest this private repository allows) rather than on a draft release,
+      # so it is never one click from being published together with the APK.
       # Non-blocking: a full artifact storage quota must not stop a signed, tested release from being published.
       # If it fails, the run shows a warning and the mapping of that version is lost (crash traces stay obfuscated).
       - name: Keep the R8 mapping (private)
