@@ -684,6 +684,9 @@
     <string name="st_continuous_sub">When the queue ends, go on with the rest of your library</string>
     <string name="st_bg_audio">Keep playing audio in background</string>
     <string name="st_bg_audio_sub">Off: a video pauses when you leave the app, unless picture-in-picture is on</string>
+    <string name="st_audio_screen_off">Keep playing as audio when the screen is off</string>
+    <string name="st_audio_screen_off_sub">The video goes on as sound only and comes back at the same moment when you return</string>
+    <string name="player_audio_mode">♪ Continues as audio</string>
     <string name="st_resume">Resume where you left off</string>
     <string name="st_resume_sub">Continue from the saved position after 5 seconds and before 95 %</string>
     <string name="st_default_speed">Default speed</string>
@@ -832,6 +835,7 @@
     <string name="kw_extras_sponsorblock">sponsorblock sponsor skip ads segments youtube</string>
     <string name="kw_player_continuous">continuous playback autoplay next library queue end</string>
     <string name="kw_player_backgroundaudio">background audio video pause screen off</string>
+    <string name="kw_player_audioscreenoff">audio screen off lock locked video background sound save battery</string>
     <string name="kw_player_resume">resume position continue where left off</string>
     <string name="kw_player_defaultspeed">speed playback rate tempo default</string>
     <string name="kw_player_equalizer">equalizer eq bass treble sound audio effects</string>

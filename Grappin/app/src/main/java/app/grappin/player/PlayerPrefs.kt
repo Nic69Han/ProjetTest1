@@ -14,6 +14,8 @@ data class PlayerPrefs(
     val continuous: Boolean = true,
     /** Keep playing the audio of a video when the app is in the background. */
     val backgroundVideoAudio: Boolean = true,
+    /** A video goes on as sound only while the screen is off (see [VideoAudioMode]). */
+    val audioOnScreenOff: Boolean = true,
     val resume: Boolean = true,
     val defaultSpeed: Float = 1f,
     val pip: Boolean = true,
@@ -64,7 +66,7 @@ object PlayerPrefsReset {
     /** Settings > Player "reset": the settings of that page only, not shuffle / repeat / library view / equalizer. */
     fun page(p: PlayerPrefs): PlayerPrefs {
         val d = PlayerPrefs()
-        return p.copy(continuous = d.continuous, backgroundVideoAudio = d.backgroundVideoAudio, resume = d.resume, defaultSpeed = d.defaultSpeed, pip = d.pip, seekSeconds = d.seekSeconds,
+        return p.copy(continuous = d.continuous, backgroundVideoAudio = d.backgroundVideoAudio, audioOnScreenOff = d.audioOnScreenOff, resume = d.resume, defaultSpeed = d.defaultSpeed, pip = d.pip, seekSeconds = d.seekSeconds,
             streamWifiOnly = d.streamWifiOnly, autoKeep = d.autoKeep, streamCacheMb = d.streamCacheMb)
     }
 }
@@ -86,6 +88,7 @@ class PlayerPrefsRepository(context: Context) {
     private fun loadRaw() = PlayerPrefs(
         continuous = prefs.getBoolean("continuous", true),
         backgroundVideoAudio = prefs.getBoolean("bgVideoAudio", true),
+        audioOnScreenOff = prefs.getBoolean("audioScreenOff", true),
         resume = prefs.getBoolean("resume", true),
         defaultSpeed = PlaybackSpeeds.clamp(prefs.getFloat("defaultSpeed", 1f)),
         pip = prefs.getBoolean("pip", true),
@@ -111,7 +114,7 @@ class PlayerPrefsRepository(context: Context) {
     fun update(block: (PlayerPrefs) -> PlayerPrefs) {
         val n = block(_flow.value)
         prefs.edit()
-            .putBoolean("continuous", n.continuous).putBoolean("bgVideoAudio", n.backgroundVideoAudio).putBoolean("resume", n.resume)
+            .putBoolean("continuous", n.continuous).putBoolean("bgVideoAudio", n.backgroundVideoAudio).putBoolean("audioScreenOff", n.audioOnScreenOff).putBoolean("resume", n.resume)
             .putFloat("defaultSpeed", PlaybackSpeeds.clamp(n.defaultSpeed)).putBoolean("pip", n.pip).putInt("seekSeconds", n.seekSeconds)
             .putBoolean("shuffle", n.shuffle).putString("repeat", n.repeat.name)
             .putBoolean("eqOn", n.eq.enabled).putString("eqPreset", n.eq.preset).putString("eqLevels", n.eq.levelsMb.joinToString(","))

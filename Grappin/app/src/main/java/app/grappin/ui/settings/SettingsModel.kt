@@ -66,6 +66,7 @@ object SettingId {
     const val SPONSORBLOCK = "extras.sponsorBlock"
     const val PLAYER_CONTINUOUS = "player.continuous"
     const val PLAYER_BG_AUDIO = "player.backgroundAudio"
+    const val PLAYER_AUDIO_SCREEN_OFF = "player.audioScreenOff"
     const val PLAYER_RESUME = "player.resume"
     const val PLAYER_SPEED = "player.defaultSpeed"
     const val PLAYER_EQ = "player.equalizer"

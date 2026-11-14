@@ -675,6 +675,9 @@
     <string name="st_continuous_sub">Ao fim da fila, continua com o resto da biblioteca</string>
     <string name="st_bg_audio">Continuar tocando áudio em segundo plano</string>
     <string name="st_bg_audio_sub">Desativado: um vídeo pausa ao sair do app, a menos que o picture-in-picture esteja ativado</string>
+    <string name="st_audio_screen_off">Continuar em áudio com a tela desligada</string>
+    <string name="st_audio_screen_off_sub">O vídeo continua só com som e volta no mesmo momento quando você retorna</string>
+    <string name="player_audio_mode">♪ Continua em áudio</string>
     <string name="st_resume">Retomar de onde parou</string>
     <string name="st_resume_sub">Continua da posição salva após 5 segundos e antes de 95 %</string>
     <string name="st_default_speed">Velocidade padrão</string>
@@ -823,6 +826,7 @@
     <string name="kw_extras_sponsorblock">sponsorblock patrocinio pular anuncios propaganda segmentos youtube</string>
     <string name="kw_player_continuous">reproducao continua autoplay próxima biblioteca fila fim</string>
     <string name="kw_player_backgroundaudio">segundo plano audio vídeo pausa tela desligada</string>
+    <string name="kw_player_audioscreenoff">áudio tela desligada bloqueada bloqueio vídeo segundo plano som bateria</string>
     <string name="kw_player_resume">retomar posicao continuar de onde parou lembrar</string>
     <string name="kw_player_defaultspeed">velocidade reproducao ritmo padrao</string>
     <string name="kw_player_equalizer">equalizador eq graves agudos som audio efeitos</string>

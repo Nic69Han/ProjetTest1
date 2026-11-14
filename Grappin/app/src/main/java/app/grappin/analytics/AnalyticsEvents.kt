@@ -22,6 +22,7 @@ enum class FeatureProp(val wire: String) {
     PLAYER("player"), EPUB("epub"), WIDGET("widget"), QS_TILE("qs_tile"), SPACE_PAGE("space_page"),
     FIND_FILES("find_files"), UPDATE_INAPP("update_inapp"), SHARE_APP("share_app"),
     STREAM_PLAY("stream_play"), PLAY_WHILE_DOWNLOADING("play_while_downloading"),
+    VIDEO_AUDIO_MODE("video_audio_mode"),
 }
 
 /**

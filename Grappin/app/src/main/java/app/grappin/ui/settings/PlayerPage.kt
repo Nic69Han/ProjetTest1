@@ -49,6 +49,12 @@ fun PlayerPage(vm: MainViewModel, onBack: () -> Unit) {
             }
             row {
                 SwitchRow(
+                    stringResource(R.string.st_audio_screen_off), p.audioOnScreenOff, { c -> vm.updatePlayerPrefs { it.copy(audioOnScreenOff = c) } },
+                    sub = stringResource(R.string.st_audio_screen_off_sub), id = SettingId.PLAYER_AUDIO_SCREEN_OFF,
+                )
+            }
+            row {
+                SwitchRow(
                     stringResource(R.string.st_pip), p.pip, { c -> vm.updatePlayerPrefs { it.copy(pip = c) } },
                     sub = stringResource(R.string.st_pip_sub), id = SettingId.PLAYER_PIP,
                 )

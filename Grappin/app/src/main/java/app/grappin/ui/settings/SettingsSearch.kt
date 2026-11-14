@@ -97,6 +97,7 @@ object SettingsSearch {
 
         SettingEntry(SettingId.PLAYER_CONTINUOUS, SettingsPage.PLAYER, R.string.st_continuous, keywordsRes = R.string.kw_player_continuous),
         SettingEntry(SettingId.PLAYER_BG_AUDIO, SettingsPage.PLAYER, R.string.st_bg_audio, keywordsRes = R.string.kw_player_backgroundaudio),
+        SettingEntry(SettingId.PLAYER_AUDIO_SCREEN_OFF, SettingsPage.PLAYER, R.string.st_audio_screen_off, keywordsRes = R.string.kw_player_audioscreenoff),
         SettingEntry(SettingId.PLAYER_RESUME, SettingsPage.PLAYER, R.string.st_resume, keywordsRes = R.string.kw_player_resume),
         SettingEntry(SettingId.PLAYER_SPEED, SettingsPage.PLAYER, R.string.st_default_speed, keywordsRes = R.string.kw_player_defaultspeed),
         SettingEntry(SettingId.PLAYER_EQ, SettingsPage.PLAYER, R.string.st_equalizer, keywordsRes = R.string.kw_player_equalizer),

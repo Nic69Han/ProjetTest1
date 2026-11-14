@@ -653,6 +653,9 @@
     <string name="st_continuous_sub">队列结束后，继续播放媒体库中的其余内容</string>
     <string name="st_bg_audio">后台继续播放音频</string>
     <string name="st_bg_audio_sub">关闭：离开应用时视频会暂停，除非已开启画中画</string>
+    <string name="st_audio_screen_off">息屏后以音频继续播放</string>
+    <string name="st_audio_screen_off_sub">视频仅以声音继续播放，返回时从同一时刻恢复画面</string>
+    <string name="player_audio_mode">♪ 正在以音频继续播放</string>
     <string name="st_resume">从上次位置继续</string>
     <string name="st_resume_sub">从已保存的位置继续（播放超过 5 秒且未达 95 %）</string>
     <string name="st_default_speed">默认速度</string>
@@ -795,6 +798,7 @@
     <string name="kw_extras_sponsorblock">sponsorblock 赞助 跳过 广告 片段 youtube 推广</string>
     <string name="kw_player_continuous">连续播放 自动播放 下一首 媒体库 队列 结束 续播</string>
     <string name="kw_player_backgroundaudio">后台 音频 视频 暂停 息屏 熄屏 后台播放</string>
+    <string name="kw_player_audioscreenoff">音频 息屏 锁屏 熄屏 视频 后台 声音 省电</string>
     <string name="kw_player_resume">继续 续播 位置 记住 上次 从上次位置 断点</string>
     <string name="kw_player_defaultspeed">速度 播放速度 倍速 默认</string>
     <string name="kw_player_equalizer">均衡器 eq 低音 高音 声音 音频 音效</string>

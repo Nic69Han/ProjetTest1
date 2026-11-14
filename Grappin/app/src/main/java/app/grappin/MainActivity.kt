@@ -78,7 +78,8 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         app.grappin.engine.AppForeground.set(false)
         // "Keep playing audio in background" off: a video pauses (not when it lives on in the picture-in-picture window).
-        if (!isInPictureInPictureMode) vm.onAppBackground()
+        val screenOn = runCatching { getSystemService(android.os.PowerManager::class.java).isInteractive }.getOrDefault(true)
+        vm.onAppBackground(screenOn, isInPictureInPictureMode)
         super.onStop()
     }
 
@@ -130,6 +131,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         vm.inPip.value = isInPictureInPictureMode
+        app.grappin.player.VideoAudioSignals.setInPip(isInPictureInPictureMode)
         if (isInPictureInPictureMode && !pipReceiverOn) {
             val f = android.content.IntentFilter().apply { addAction(PIP_PLAY_PAUSE); addAction(PIP_NEXT); addAction(PIP_PREVIOUS) }
             ContextCompat.registerReceiver(this, pipReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)

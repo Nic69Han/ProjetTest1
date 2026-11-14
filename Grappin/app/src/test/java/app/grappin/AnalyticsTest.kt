@@ -420,4 +420,10 @@ class AnalyticsTest {
         }
         assertEquals(null, AnalyticsEvents.sanitize(AnalyticsEvent(AnalyticsEvents.FEATURE_USED, mapOf("feature" to "stream_url"))))
     }
+
+    @Test fun theVideoAudioModeFeatureIsOnTheWhitelist() {
+        assertEquals("video_audio_mode", FeatureProp.VIDEO_AUDIO_MODE.wire)
+        val ev = AnalyticsEvents.featureUsed(FeatureProp.VIDEO_AUDIO_MODE)
+        assertEquals(ev, AnalyticsEvents.sanitize(ev))
+    }
 }

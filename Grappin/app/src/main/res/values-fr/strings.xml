@@ -695,6 +695,9 @@
     <string name="st_continuous_sub">À la fin de la file d’attente, enchaîner avec le reste de la bibliothèque</string>
     <string name="st_bg_audio">Garder le son en arrière-plan</string>
     <string name="st_bg_audio_sub">Désactivé : une vidéo se met en pause quand vous quittez l’app, sauf en picture-in-picture</string>
+    <string name="st_audio_screen_off">Continuer en audio écran éteint</string>
+    <string name="st_audio_screen_off_sub">La vidéo continue en son seul et reprend au même moment quand vous revenez</string>
+    <string name="player_audio_mode">♪ Continue en audio</string>
     <string name="st_resume">Reprendre où vous en étiez</string>
     <string name="st_resume_sub">Reprend à la position enregistrée après 5 secondes et avant 95 %</string>
     <string name="st_default_speed">Vitesse par défaut</string>
@@ -846,6 +849,7 @@
     <string name="kw_extras_sponsorblock">publicités sauter</string>
     <string name="kw_player_continuous">lecture continue enchaîner suivant bibliothèque file attente</string>
     <string name="kw_player_backgroundaudio">arrière plan son vidéo écran</string>
+    <string name="kw_player_audioscreenoff">audio écran éteint verrouillé verrouillage vidéo arrière-plan son batterie</string>
     <string name="kw_player_resume">reprendre position mémoriser</string>
     <string name="kw_player_defaultspeed">vitesse lecture par défaut</string>
     <string name="kw_player_equalizer">égaliseur basses aigus son</string>

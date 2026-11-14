@@ -35,6 +35,7 @@ class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
     private var scope: kotlinx.coroutines.CoroutineScope? = null
+    private var audioMode: VideoAudioModeCoordinator? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -80,8 +81,13 @@ class PlaybackService : MediaSessionService() {
         scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate).also { sc ->
             sc.launch { container.playerPrefs.flow.map { it.eq }.distinctUntilChanged().collect { AudioFx.apply(it) } }
         }
-        session = MediaSession.Builder(this, player).setSessionActivity(open).setCallback(Callback(::resumeLast)).build()
+        // The session's player: the same ExoPlayer, whose metadata carries the "continues as audio" line while the screen is off.
+        val facade = AudioModePlayer(player)
+        session = MediaSession.Builder(this, facade).setSessionActivity(open).setCallback(Callback(::resumeLast)).build()
         alive = true
+        audioMode = VideoAudioModeCoordinator(this, player, facade, container.playerPrefs, scope!!, { getString(R.string.player_audio_mode) }) {
+            session?.let { s -> onUpdateNotification(s, false) }
+        }.also { it.start() }
         app.grappin.player.widget.PlayerWidgetCoordinator.attach(player)
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_stat_media) })
     }
@@ -93,6 +99,7 @@ class PlaybackService : MediaSessionService() {
         val p = session?.player
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
     }
+
 
     /**
      * A play request with nothing loaded (media button from the player widget, a headset or Bluetooth after the service was stopped):
@@ -150,11 +157,12 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         alive = false
-        session?.player?.let { app.grappin.player.widget.PlayerWidgetCoordinator.detach(it) }
+        (session?.player as? AudioModePlayer)?.wrappedPlayer?.let { app.grappin.player.widget.PlayerWidgetCoordinator.detach(it) }
+        audioMode?.release(); audioMode = null
         scope?.cancel(); scope = null // the equalizer collector
         AudioFx.release()
         session?.run {
-            player.release()
+            (player as? AudioModePlayer)?.wrappedPlayer?.release() ?: player.release()
             release()
         }
         session = null
@@ -175,7 +183,7 @@ class PlaybackService : MediaSessionService() {
             session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle,
         ): ListenableFuture<SessionResult> {
             if (customCommand.customAction == CMD_PAUSE_AT_END) {
-                (session.player as? ExoPlayer)?.pauseAtEndOfMediaItems = args.getBoolean(KEY_ENABLED, false)
+                ((session.player as? AudioModePlayer)?.wrappedPlayer as? ExoPlayer)?.pauseAtEndOfMediaItems = args.getBoolean(KEY_ENABLED, false)
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
