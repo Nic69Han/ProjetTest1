@@ -277,6 +277,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun hideUpdateSheet() = c.updates.closeSheet()
     fun downloadUpdate() = c.updates.downloadAndInstall()
     fun resumeUpdateInstall() = c.updates.resumeAfterPermission()
+    fun markUpdateInstallPending() = c.updates.markPendingInstall()
 
     // ---- Settings tab: back stack of sub-pages (the rule lists and statistics stay full-screen pages, see [Screen])
 

@@ -67,6 +67,11 @@ data class MediaOptions(
     val tags: TrackTags? = null,
     /** Where the finished file goes in a Player playlist (null = nowhere). */
     val playlist: PlaylistSlot? = null,
+    /**
+     * Other versions of a track found from a streaming link, best first, tried when the chosen one turns out to be protected. Null for a
+     * download that did not come from a streaming link; an empty list for one that did but has no other version.
+     */
+    val alternates: List<String>? = null,
 )
 
 /** (De)serialises the persisted part of [MediaOptions] (stored in the `ytdlpOptions` column). */
@@ -84,6 +89,7 @@ object MediaOptionsCodec {
                     .put("albumArtist", t.albumArtist ?: JSONObject.NULL).put("number", t.number))
             }
             o.playlist?.let { p -> j.put("playlist", JSONObject().put("id", p.id).put("position", p.position)) }
+            o.alternates?.let { a -> j.put("alternates", org.json.JSONArray(a)) }
         }
         .toString()
 
@@ -103,6 +109,7 @@ object MediaOptionsCodec {
                     opt("title")?.let { TrackTags(it, opt("artist"), opt("album"), opt("albumArtist"), t.optInt("number", 0)) }
                 },
                 playlist = j.optJSONObject("playlist")?.let { p -> if (p.has("id")) PlaylistSlot(p.optLong("id"), p.optInt("position", 0)) else null },
+                alternates = j.optJSONArray("alternates")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optString(i).ifBlank { null } } },
             )
         } catch (e: org.json.JSONException) {
             MediaOptions()

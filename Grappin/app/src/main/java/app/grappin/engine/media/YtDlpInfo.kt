@@ -1,5 +1,6 @@
 package app.grappin.engine.media
 
+import app.grappin.streaming.CandidateFilter
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -29,6 +30,8 @@ data class MediaEntry(
     val thumbnail: String?,
     /** The engine's key for the site of this entry (flat playlists name it per entry), when known. */
     val extractor: String? = null,
+    /** True when the entry says it is DRM-protected / subscription-only (see CandidateFilter). */
+    val protectedMedia: Boolean = false,
 )
 
 /** Result of a metadata query: a single media, or a (flat) playlist. */
@@ -43,6 +46,8 @@ data class MediaInfo(
     val isPlaylist: Boolean,
     val formats: List<MediaFormat>,
     val entries: List<MediaEntry>,
+    /** True when the media says it is DRM-protected, or is a single media without any usable format. */
+    val protectedMedia: Boolean = false,
 ) {
     /** Highest video height offered, null when unknown / audio only. */
     val maxHeight: Int? get() = formats.filter { it.hasVideo }.mapNotNull { it.height }.maxOrNull()
@@ -83,6 +88,7 @@ object YtDlpInfoParser {
             isPlaylist = isPlaylist,
             formats = if (isPlaylist) emptyList() else parseFormats(o.optJSONArray("formats")),
             entries = entries,
+            protectedMedia = !isPlaylist && (CandidateFilter.isProtected(o) || (o.has("formats") && o.optJSONArray("formats")?.length() == 0)),
         )
     }
 
@@ -112,7 +118,7 @@ object YtDlpInfoParser {
             out += MediaEntry(
                 id = e.str("id") ?: url, title = e.str("title") ?: url, url = url,
                 durationSec = e.num("duration")?.toLong(), uploader = e.str("uploader") ?: e.str("channel"),
-                thumbnail = thumbnail(e), extractor = e.str("ie_key"),
+                thumbnail = thumbnail(e), extractor = e.str("ie_key"), protectedMedia = CandidateFilter.isProtected(e),
             )
         }
         return out
@@ -137,6 +143,10 @@ object YtDlpInfoParser {
 enum class MediaErrorKind { UNSUPPORTED_URL, NOT_READY, OTHER }
 
 object YtDlpErrors {
+    /** True when the engine refused the media because it is DRM-protected ("This video is DRM protected"), on any site. */
+    fun isDrm(message: String?): Boolean =
+        message != null && Regex("DRM[- ]protected", RegexOption.IGNORE_CASE).containsMatchIn(message)
+
     fun classify(message: String?): MediaErrorKind = when {
         message == null -> MediaErrorKind.OTHER
         message.contains("Unsupported URL", ignoreCase = true) -> MediaErrorKind.UNSUPPORTED_URL

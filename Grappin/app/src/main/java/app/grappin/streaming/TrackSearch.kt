@@ -11,6 +11,9 @@ import kotlinx.coroutines.sync.withPermit
 /** Looks for versions of a title on the sources the app already supports. An interface so that matching is tested without the media engine. */
 interface TrackSearch {
     suspend fun search(track: StreamTrack, source: SearchSource): List<SourceCandidate>
+
+    /** True when [candidate] is known to be protected (DRM / subscription-only) and can never be downloaded. Metadata only. */
+    suspend fun isProtected(candidate: SourceCandidate): Boolean = false
 }
 
 /** The search of the bundled media engine (yt-dlp): `ytsearch5:` for YouTube, `scsearch3:` for SoundCloud. Only metadata is read here. */
@@ -21,10 +24,25 @@ class MediaTrackSearch(private val media: MediaBackend) : TrackSearch {
             SearchSource.SOUNDCLOUD -> TrackMatcher.soundCloudQuery(track)
         }
         val info = media.fetchInfo(query)
-        return info.entries.map { e ->
+        return info.entries.filterNot { it.protectedMedia }.map { e ->
             SourceCandidate(url = e.url, title = e.title, uploader = e.uploader, durationSec = e.durationSec, thumbnail = e.thumbnail, source = source)
         }
     }
+
+    override suspend fun isProtected(candidate: SourceCandidate): Boolean =
+        candidate.source == SearchSource.SOUNDCLOUD && media.probeProtected(candidate.url)
+}
+
+/**
+ * A flat SoundCloud search entry says nothing about DRM, so the candidate is asked about on its own page: the engine refuses
+ * a protected track with "This video is DRM protected" (or lists no format at all). Any other failure does not rule it out.
+ */
+internal suspend fun MediaBackend.probeProtected(url: String): Boolean = try {
+    fetchInfo(url).protectedMedia
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    app.grappin.engine.media.YtDlpErrors.isDrm(e.message)
 }
 
 /**
@@ -61,13 +79,25 @@ class MatchRunner(
             emptyList()
         }
         val yt = safe(SearchSource.YOUTUBE)
+        var pool = yt
         var m = TrackMatcher.evaluate(t, yt)
         if (soundCloudFallback && (m.best == null || m.best!!.score < FALLBACK_BELOW)) {
             val sc = safe(SearchSource.SOUNDCLOUD)
             if (sc.isNotEmpty()) {
                 val merged = TrackMatcher.evaluate(t, yt + sc)
-                if (merged.best != null && (m.best == null || merged.best!!.score > m.best!!.score)) m = merged
+                if (merged.best != null && (m.best == null || merged.best!!.score > m.best!!.score)) { m = merged; pool = yt + sc }
             }
+        }
+        // A SoundCloud version cannot be told protected from its search entry: the proposed one is checked, and replaced while it is.
+        var probes = 0
+        while (probes < MAX_PROBES) {
+            val b = m.best?.candidate ?: break
+            if (b.source != SearchSource.SOUNDCLOUD) break
+            probes++
+            val protectedOne = try { search.isProtected(b) } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+            if (!protectedOne) break
+            pool = pool.filter { it.url != b.url }
+            m = TrackMatcher.evaluate(t, pool)
         }
         return if (m.best == null && failures == attempts) m.copy(failed = true) else m
     }
@@ -75,5 +105,6 @@ class MatchRunner(
     companion object {
         const val DEFAULT_CONCURRENCY = 3
         private const val FALLBACK_BELOW = 60
+        private const val MAX_PROBES = 3
     }
 }

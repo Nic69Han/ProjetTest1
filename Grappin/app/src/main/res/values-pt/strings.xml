@@ -726,6 +726,8 @@
     <string name="media_err_not_found">Não encontrado: o link pode estar errado ou ter sido removido, ou é uma playlist privada ou pessoal, visível apenas com sessão iniciada (por exemplo, os mixes pessoais do SoundCloud).</string>
     <string name="media_err_forbidden">O site recusou o acesso a este conteúdo. Atualize o suporte a sites ou tente novamente mais tarde.</string>
     <string name="media_err_login">Este conteúdo exige uma conta com sessão iniciada (privado, exclusivo para membros ou com restrição de idade).</string>
+    <string name="media_err_drm">Este conteúdo é protegido por DRM; o Grappin não consegue baixá-lo.</string>
+    <string name="media_err_drm_version">Esta versão é protegida e não pode ser baixada. Escolha outra versão.</string>
     <!-- Accounts (cookies of signed-in sites) -->
     <string name="settings_accounts">Contas</string>
     <string name="sum_accounts_none">Nenhuma</string>
@@ -933,8 +935,14 @@
     <string name="upd_verifying">A verificar o ficheiro…</string>
     <string name="upd_installing">A instalar…</string>
     <string name="upd_later">Mais tarde</string>
-    <string name="upd_need_permission">O Android precisa da sua permissão para instalar atualizações através do Grappin. Permita no ecrã seguinte e volte.</string>
+    <string name="upd_need_permission">O Android precisa da sua permissão para instalar atualizações através do Grappin. Toque em Permitir, ative “Permitir desta origem” e volte.</string>
     <string name="upd_open_settings">Abrir definições</string>
+    <string name="upd_perm_title">Permitir que o Grappin instale atualizações</string>
+    <string name="upd_perm_steps">1. Toque em Permitir abaixo.\n2. Ative “Permitir desta origem”.\n3. Volte: a atualização continua sozinha.</string>
+    <string name="upd_perm_why">O Android pede isto uma única vez para apps instaladas fora da Play Store. Pode desativar depois.</string>
+    <string name="upd_perm_allow">Permitir</string>
+    <string name="upd_perm_web">Ou transfira a partir do site</string>
+    <string name="upd_allow_install">Permitir e instalar</string>
     <string name="upd_err_network">A transferência falhou. Verifique a ligação e tente novamente.</string>
     <string name="upd_err_no_checksum">Esta versão não tem ficheiro de soma de verificação, por isso não pode ser verificada e não foi instalada.</string>
     <string name="upd_err_checksum">O ficheiro transferido não corresponde à soma de verificação, por isso não foi instalado. Tente novamente.</string>

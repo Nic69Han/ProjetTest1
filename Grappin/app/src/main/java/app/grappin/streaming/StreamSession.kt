@@ -156,6 +156,7 @@ data class StreamSession(
                     number = if (c.kind == StreamKind.TRACK) 0 else t.position,
                 ) else null,
                 playlist = playlistId?.let { PlaylistSlot(it, r.index) },
+                alternates = DrmFallback.alternatesFor(r),
             )
             DownloadEntity(
                 packageName = pkg, url = v.url, fileName = t.title, kind = DownloadKind.MEDIA,

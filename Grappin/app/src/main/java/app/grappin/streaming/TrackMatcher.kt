@@ -183,7 +183,9 @@ object TrackMatcher {
     /** Scores [candidates] and orders them best first (MATCH before CHECK, then by score, then by closeness in duration). */
     fun evaluate(track: StreamTrack, candidates: List<SourceCandidate>): TrackMatch {
         val scored = candidates.distinctBy { it.url }.map { score(track, it) }
-            .sortedWith(compareBy<ScoredCandidate> { it.state.ordinal }.thenByDescending { it.score }.thenBy { it.durationDiffSec ?: Long.MAX_VALUE })
+            .sortedWith(compareBy<ScoredCandidate> { it.state.ordinal }.thenByDescending { it.score }
+                // Equal scores: YouTube before SoundCloud, then the closest duration.
+                .thenBy { it.candidate.source.ordinal }.thenBy { it.durationDiffSec ?: Long.MAX_VALUE })
         val best = scored.firstOrNull()
         val state = best?.state ?: MatchState.NOT_FOUND
         return TrackMatch(state, best.takeIf { state != MatchState.NOT_FOUND }, scored.filter { it.state != MatchState.NOT_FOUND })

@@ -37,6 +37,7 @@ import app.grappin.engine.media.MediaPhase
 import app.grappin.engine.media.MediaProgressTracker
 import app.grappin.engine.media.YtDlpArgs
 import app.grappin.engine.media.YtDlpErrors
+import app.grappin.streaming.DrmFallback
 import app.grappin.engine.media.YtDlpManager
 import app.grappin.engine.media.YtDlpProgress
 import com.yausername.youtubedl_android.YoutubeDL
@@ -84,6 +85,9 @@ import java.util.concurrent.atomic.AtomicLongArray
 
 /** Non-retriable failure (HTTP 4xx, disk problems...). */
 open class FatalDownloadException(message: String) : Exception(message)
+
+/** The engine refused a media because it is DRM-protected; [message] is the user-facing text for a site with no other version to try. */
+class DrmProtectedException(message: String) : FatalDownloadException(message)
 
 /** Not a failure: the free-space guard holds the download back (partial data kept, status WAITING_SPACE). */
 class InsufficientSpaceException : Exception("Waiting for free space")
@@ -616,7 +620,7 @@ class DownloadEngine(
             }
             dao.setStatus(id, DownloadStatus.DOWNLOADING, null)
             if (entity.isMedia) {
-                transferMedia(id)
+                transferMediaWithFallback(id)
                 finishMedia(id)
                 return
             }
@@ -672,6 +676,31 @@ class DownloadEngine(
 
 
     // ---------------------------------------------------------------- yt-dlp (MEDIA) downloads
+
+    /**
+     * Runs the media transfer; when the chosen version of a track found from a streaming link is DRM-protected, the next kept version
+     * of the same title is tried (nothing is ever done about the protection itself). Without another version the row fails with a
+     * clear message.
+     */
+    private suspend fun transferMediaWithFallback(id: Long) {
+        while (true) {
+            try {
+                transferMedia(id)
+                return
+            } catch (e: DrmProtectedException) {
+                val item = dao.get(id) ?: throw e
+                val opts = MediaOptionsCodec.fromJson(item.ytdlpOptions)
+                val next = DrmFallback.next(opts.alternates, item.url)
+                    ?: throw FatalDownloadException(context.getString(if (opts.alternates != null) R.string.media_err_drm_version else R.string.media_err_drm))
+                dao.setMediaSource(id, next, MediaOptionsCodec.toJson(opts.copy(alternates = DrmFallback.remaining(opts.alternates, item.url, next))))
+                mediaDir(id).deleteRecursively()
+                // The row starts again from zero for the other version (no stale bytes / fraction of the refused one).
+                dao.setMediaProgress(id, 0, -1)
+                _media.update { it - id }
+                board.remove(id)
+            }
+        }
+    }
 
     private suspend fun transferMedia(id: Long) {
         val item = dao.get(id) ?: throw CancellationException("deleted")
@@ -756,6 +785,7 @@ class DownloadEngine(
                     throw e
                 } catch (e: YoutubeDLException) {
                     currentCoroutineContext().ensureActive() // a killed process also surfaces as an exception
+                    if (YtDlpErrors.isDrm(e.message)) throw DrmProtectedException(context.getString(R.string.media_err_drm))
                     throw FatalDownloadException(YtDlpErrors.summarize(e.message))
                 } catch (e: YoutubeDL.CanceledException) {
                     currentCoroutineContext().ensureActive()

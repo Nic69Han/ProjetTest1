@@ -313,6 +313,15 @@ fun InProgressRow(
     }
 }
 
+/** True for a failed media whose error says it is protected (the engine's text, or Grappin's own message for it): retrying cannot help. */
+@Composable
+fun isDrmFailure(d: DownloadEntity): Boolean {
+    if (!d.isMedia || d.status != DownloadStatus.FAILED) return false
+    val generic = stringResource(R.string.media_err_drm)
+    val version = stringResource(R.string.media_err_drm_version)
+    return YtDlpErrors.isDrm(d.error) || d.error == generic || d.error == version
+}
+
 /** A failed download: tinted card with the error text and a visible Retry. */
 @Composable
 fun FailedCard(d: DownloadEntity, selected: Boolean, selecting: Boolean, h: RowHandlers, modifier: Modifier = Modifier) {
@@ -320,13 +329,15 @@ fun FailedCard(d: DownloadEntity, selected: Boolean, selecting: Boolean, h: RowH
     val haptic = rememberHaptic()
     val category = remember(d.fileName, d.mimeType) { FileCategory.classify(d.fileName, d.mimeType) }
     val forbidden = d.isMedia && YtDlpErrors.isForbidden(d.error)
+    val drm = isDrmFailure(d)
     val name = d.fileName.ifBlank { d.url }
     val retry = { haptic(HapticFeedbackType.TextHandleMove); h.actions.resume(d.id) }
     val retryLabel = stringResource(R.string.action_retry)
     val deleteLabel = stringResource(R.string.action_delete)
-    val swipe = remember(retryLabel, deleteLabel, g.errorStrong) {
-        listOf(
-            SwipeAction(retryLabel, Icons.Filled.Refresh, SwipeNeutral, retry),
+    val swipe = remember(retryLabel, deleteLabel, g.errorStrong, drm) {
+        listOfNotNull(
+            // A protected media can never be downloaded: no Retry for it.
+            if (drm) null else SwipeAction(retryLabel, Icons.Filled.Refresh, SwipeNeutral, retry),
             SwipeAction(deleteLabel, Icons.Filled.Delete, g.errorStrong) { h.onDelete(d) },
         )
     }
@@ -353,7 +364,7 @@ fun FailedCard(d: DownloadEntity, selected: Boolean, selecting: Boolean, h: RowH
                 )
             }
         }
-        if (!selecting) {
+        if (!selecting && !drm) {
             Box(
                 Modifier.padding(end = 8.dp).widthIn(max = 112.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(g.errorStrong)
                     .clickable(role = Role.Button, onClick = retry).padding(horizontal = 14.dp, vertical = 6.dp),
@@ -539,7 +550,7 @@ fun ItemSheet(
                 when {
                     pausing -> SheetRow(Icons.Filled.Pause, stringResource(R.string.action_pause), then { actions.pause(d.id) })
                     d.status == DownloadStatus.PAUSED -> SheetRow(Icons.Filled.PlayArrow, stringResource(R.string.action_resume), then { actions.resume(d.id) })
-                    d.status != DownloadStatus.FINISHING -> SheetRow(Icons.Filled.Refresh, stringResource(R.string.action_retry), then { actions.resume(d.id) })
+                    d.status != DownloadStatus.FINISHING && !isDrmFailure(d) -> SheetRow(Icons.Filled.Refresh, stringResource(R.string.action_retry), then { actions.resume(d.id) })
                 }
                 SheetRow(Icons.Filled.VerticalAlignTop, stringResource(R.string.move_top), then { actions.moveFile(d.id, true) })
                 SheetRow(Icons.Filled.VerticalAlignBottom, stringResource(R.string.move_bottom), then { actions.moveFile(d.id, false) })

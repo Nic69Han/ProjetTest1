@@ -747,6 +747,8 @@
     <string name="media_err_not_found">Introuvable : le lien est peut-être faux ou supprimé, ou c\'est une playlist privée ou personnelle visible seulement une fois connecté (par exemple les mixes personnels SoundCloud).</string>
     <string name="media_err_forbidden">Le site a refusé l\'accès à ce contenu. Mettez à jour la prise en charge des sites ou réessayez plus tard.</string>
     <string name="media_err_login">Ce contenu demande un compte connecté (privé, réservé aux membres ou limité par l\'âge).</string>
+    <string name="media_err_drm">Ce média est protégé par DRM ; Grappin ne peut pas le télécharger.</string>
+    <string name="media_err_drm_version">Cette version est protégée et ne peut pas être téléchargée. Choisissez une autre version.</string>
 
     <!-- Comptes (cookies des sites connectés) -->
     <string name="settings_accounts">Comptes</string>
@@ -957,8 +959,14 @@
     <string name="upd_verifying">Vérification du fichier…</string>
     <string name="upd_installing">Installation…</string>
     <string name="upd_later">Plus tard</string>
-    <string name="upd_need_permission">Android doit vous autoriser à installer des mises à jour depuis Grappin. Autorisez-le sur l’écran suivant, puis revenez.</string>
+    <string name="upd_need_permission">Android doit vous autoriser à installer des mises à jour depuis Grappin. Touchez Autoriser, activez « Autoriser cette source », puis revenez.</string>
     <string name="upd_open_settings">Ouvrir les réglages</string>
+    <string name="upd_perm_title">Autoriser Grappin à installer les mises à jour</string>
+    <string name="upd_perm_steps">1. Touchez Autoriser ci-dessous.\n2. Activez « Autoriser cette source ».\n3. Revenez : la mise à jour continue toute seule.</string>
+    <string name="upd_perm_why">Android le demande une seule fois pour les apps installées hors du Play Store. Vous pourrez le désactiver ensuite.</string>
+    <string name="upd_perm_allow">Autoriser</string>
+    <string name="upd_perm_web">Ou la télécharger depuis le site</string>
+    <string name="upd_allow_install">Autoriser et installer</string>
     <string name="upd_err_network">Le téléchargement a échoué. Vérifiez votre connexion et réessayez.</string>
     <string name="upd_err_no_checksum">Cette version n’a pas de fichier de somme de contrôle : elle ne peut pas être vérifiée et n’a pas été installée.</string>
     <string name="upd_err_checksum">Le fichier téléchargé ne correspond pas à sa somme de contrôle : il n’a pas été installé. Réessayez.</string>

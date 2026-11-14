@@ -488,6 +488,10 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE packageName = :pkg")
     suspend fun byPackage(pkg: String): List<DownloadEntity>
 
+    /** Points a media download at another version of the same title (see DrmFallback). */
+    @Query("UPDATE downloads SET url = :url, ytdlpOptions = :options WHERE id = :id")
+    suspend fun setMediaSource(id: Long, url: String, options: String)
+
     @Query("UPDATE downloads SET status = :status, error = :error WHERE id = :id")
     suspend fun setStatus(id: Long, status: DownloadStatus, error: String?)
 

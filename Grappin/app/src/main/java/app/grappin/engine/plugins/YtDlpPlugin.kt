@@ -67,6 +67,7 @@ class YtDlpPlugin : SitePlugin {
         MediaErrorText.Kind.NOT_FOUND -> ctx.strings.get(R.string.media_err_not_found)
         MediaErrorText.Kind.FORBIDDEN -> ctx.strings.get(R.string.media_err_forbidden)
         MediaErrorText.Kind.LOGIN -> ctx.strings.get(R.string.media_err_login)
+        MediaErrorText.Kind.DRM -> ctx.strings.get(R.string.media_err_drm)
         MediaErrorText.Kind.OTHER -> MediaErrorText.stripPrefix(message ?: "media lookup failed")
     }
 
@@ -125,11 +126,12 @@ class YtDlpPlugin : SitePlugin {
 
 /** Pure helpers turning engine error text into something a user can act on. */
 object MediaErrorText {
-    enum class Kind { NOT_FOUND, FORBIDDEN, LOGIN, OTHER }
+    enum class Kind { NOT_FOUND, FORBIDDEN, LOGIN, DRM, OTHER }
 
     fun classify(message: String?): Kind {
         val m = message ?: return Kind.OTHER
         return when {
+            app.grappin.engine.media.YtDlpErrors.isDrm(m) -> Kind.DRM
             Regex("""HTTP Error 404|\b404:? Not Found""", RegexOption.IGNORE_CASE).containsMatchIn(m) -> Kind.NOT_FOUND
             Regex("""sign in|log ?in|private|members.only|account""", RegexOption.IGNORE_CASE).containsMatchIn(m) -> Kind.LOGIN
             Regex("""HTTP Error 403|\b403:? Forbidden""", RegexOption.IGNORE_CASE).containsMatchIn(m) -> Kind.FORBIDDEN

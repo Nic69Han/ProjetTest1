@@ -735,6 +735,8 @@
     <string name="media_err_not_found">Not found: the link may be wrong or removed, or it is a private or personal playlist only visible when signed in (for example SoundCloud personal mixes).</string>
     <string name="media_err_forbidden">The site refused access to this content. Update site support or try again later.</string>
     <string name="media_err_login">This content needs a signed-in account (private, members-only or age-restricted).</string>
+    <string name="media_err_drm">This media is DRM-protected; Grappin can\'t download it.</string>
+    <string name="media_err_drm_version">This version is protected and can\'t be downloaded. Choose another version.</string>
 
     <!-- Accounts (cookies of signed-in sites) -->
     <string name="settings_accounts">Accounts</string>
@@ -943,8 +945,14 @@
     <string name="upd_verifying">Verifying the file…</string>
     <string name="upd_installing">Installing…</string>
     <string name="upd_later">Later</string>
-    <string name="upd_need_permission">Android needs your permission to install updates from Grappin. Allow it on the next screen, then come back.</string>
+    <string name="upd_need_permission">Android needs your permission to install updates from Grappin. Tap Allow, turn on “Allow from this source”, then come back.</string>
     <string name="upd_open_settings">Open settings</string>
+    <string name="upd_perm_title">Allow Grappin to install updates</string>
+    <string name="upd_perm_steps">1. Tap Allow below.\n2. Turn on “Allow from this source”.\n3. Come back: the update continues on its own.</string>
+    <string name="upd_perm_why">Android asks this once for apps installed outside the Play Store. You can turn it off again afterwards.</string>
+    <string name="upd_perm_allow">Allow</string>
+    <string name="upd_perm_web">Or download it from the website</string>
+    <string name="upd_allow_install">Allow and install</string>
     <string name="upd_err_network">The download failed. Check your connection and try again.</string>
     <string name="upd_err_no_checksum">This release has no checksum file, so it cannot be verified and was not installed.</string>
     <string name="upd_err_checksum">The downloaded file does not match its checksum, so it was not installed. Try again.</string>

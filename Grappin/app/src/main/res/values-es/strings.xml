@@ -726,6 +726,8 @@
     <string name="media_err_not_found">No encontrado: puede que el enlace sea incorrecto o se haya eliminado, o que sea una lista privada o personal que solo se ve con la sesión iniciada (por ejemplo, las mezclas personales de SoundCloud).</string>
     <string name="media_err_forbidden">El sitio rechazó el acceso a este contenido. Actualiza la compatibilidad con sitios o inténtalo más tarde.</string>
     <string name="media_err_login">Este contenido requiere una cuenta con sesión iniciada (privado, solo para miembros o con restricción de edad).</string>
+    <string name="media_err_drm">Este contenido está protegido por DRM; Grappin no puede descargarlo.</string>
+    <string name="media_err_drm_version">Esta versión está protegida y no se puede descargar. Elige otra versión.</string>
     <!-- Accounts (cookies of signed-in sites) -->
     <string name="settings_accounts">Cuentas</string>
     <string name="sum_accounts_none">Ninguna</string>
@@ -934,8 +936,14 @@
     <string name="upd_verifying">Verificando el archivo…</string>
     <string name="upd_installing">Instalando…</string>
     <string name="upd_later">Más tarde</string>
-    <string name="upd_need_permission">Android necesita tu permiso para instalar actualizaciones desde Grappin. Permítelo en la siguiente pantalla y vuelve.</string>
+    <string name="upd_need_permission">Android necesita tu permiso para instalar actualizaciones desde Grappin. Toca Permitir, activa «Permitir desde esta fuente» y vuelve.</string>
     <string name="upd_open_settings">Abrir ajustes</string>
+    <string name="upd_perm_title">Permite que Grappin instale actualizaciones</string>
+    <string name="upd_perm_steps">1. Toca Permitir abajo.\n2. Activa «Permitir desde esta fuente».\n3. Vuelve: la actualización continúa sola.</string>
+    <string name="upd_perm_why">Android lo pide una sola vez para las apps instaladas fuera de Google Play. Podrás desactivarlo después.</string>
+    <string name="upd_perm_allow">Permitir</string>
+    <string name="upd_perm_web">O descárgala desde el sitio web</string>
+    <string name="upd_allow_install">Permitir e instalar</string>
     <string name="upd_err_network">La descarga falló. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="upd_err_no_checksum">Esta versión no tiene archivo de suma de verificación, así que no se puede comprobar y no se instaló.</string>
     <string name="upd_err_checksum">El archivo descargado no coincide con su suma de verificación, así que no se instaló. Inténtalo de nuevo.</string>
