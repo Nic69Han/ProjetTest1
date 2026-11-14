@@ -37,6 +37,10 @@ data class UpdateUiState(
     val checking: Boolean = false,
     val install: InstallState = InstallState.Idle,
     val sheetOpen: Boolean = false,
+    /** Whether Android lets Grappin install apps right now (refreshed when the sheet opens and on every return to the app). */
+    val canInstall: Boolean = true,
+    /** The user went to the "Install unknown apps" page from "Allow and install": install on return when it was granted. */
+    val pendingInstall: Boolean = false,
 )
 
 /**
@@ -59,7 +63,7 @@ class UpdateManager(
     private var installJob: Job? = null
 
     private val _state = MutableStateFlow(
-        UpdateUiState(available = storedNewer(), lastCheckAt = store.lastCheckAt, lastResult = store.lastResult),
+        UpdateUiState(available = storedNewer(), lastCheckAt = store.lastCheckAt, lastResult = store.lastResult, canInstall = canInstallNow()),
     )
     val state: StateFlow<UpdateUiState> = _state.asStateFlow()
 
@@ -71,8 +75,19 @@ class UpdateManager(
     /** Names of update files worth keeping (the APK of the pending update), for the startup cleanup. */
     fun keepNames(): Set<String> = storedNewer()?.let { setOf("Grappin-${it.version}.apk", "Grappin-${it.version}.apk.part") }.orEmpty()
 
-    fun openSheet() = _state.update { it.copy(sheetOpen = it.available != null) }
-    fun closeSheet() = _state.update { it.copy(sheetOpen = false) }
+    private fun canInstallNow(): Boolean = runCatching { ApkInstaller.canInstall(context) }.getOrDefault(true)
+
+    /** Re-reads the "Install unknown apps" permission (the user may have changed it in Settings). */
+    fun refreshPermission() { val ok = canInstallNow(); _state.update { it.copy(canInstall = ok) } }
+
+    fun openSheet() { val ok = canInstallNow(); _state.update { it.copy(sheetOpen = it.available != null, canInstall = ok) } }
+    /** Closing the sheet drops the wish to install: a waiting "needs permission" must not start a download when it is opened again. */
+    fun closeSheet() = _state.update {
+        it.copy(sheetOpen = false, pendingInstall = false, install = if (it.install == InstallState.NeedsPermission) InstallState.Idle else it.install)
+    }
+
+    /** "Allow and install": the permission page is about to open; install when the user comes back with it granted. */
+    fun markPendingInstall() = _state.update { it.copy(pendingInstall = true) }
 
     /** The automatic check: skipped when the setting is off, when one ran less than [minIntervalMs] ago or when the network is not allowed. */
     suspend fun autoCheck(minIntervalMs: Long = UpdateLogic.DAY_MS) {
@@ -125,6 +140,12 @@ class UpdateManager(
     fun downloadAndInstall() {
         val release = _state.value.available ?: return
         if (installJob?.isActive == true) return
+        if (!canInstallNow()) {
+            // Ask before the 70 MB download, not after it.
+            _state.update { it.copy(canInstall = false, pendingInstall = true, install = InstallState.NeedsPermission) }
+            return
+        }
+        _state.update { it.copy(canInstall = true, pendingInstall = false) }
         installJob = scope.launch(Dispatchers.IO) {
             try {
                 _state.update { it.copy(install = InstallState.Downloading(0, release.apk.size)) }
@@ -132,7 +153,8 @@ class UpdateManager(
                 _state.update { it.copy(install = InstallState.Verifying) }
                 ApkVerifier.verify(context, file)
                 if (!ApkInstaller.canInstall(context)) {
-                    _state.update { it.copy(install = InstallState.NeedsPermission) }
+                    // Revoked meanwhile: the verified file stays cached, so coming back does not download it again.
+                    _state.update { it.copy(install = InstallState.NeedsPermission, canInstall = false) }
                     return@launch
                 }
                 _state.update { it.copy(install = InstallState.Installing) }
@@ -149,7 +171,14 @@ class UpdateManager(
 
     /** Back from the "Install unknown apps" page: continue when the permission was given. */
     fun resumeAfterPermission() {
-        if (_state.value.install == InstallState.NeedsPermission && ApkInstaller.canInstall(context)) downloadAndInstall()
+        val ok = canInstallNow()
+        val s = _state.value
+        _state.update { it.copy(canInstall = ok) }
+        when (UpdateLogic.onResume(ok, s.install, s.pendingInstall)) {
+            UpdateLogic.ResumeAction.START_INSTALL -> downloadAndInstall()
+            UpdateLogic.ResumeAction.CLEAR_PENDING -> _state.update { it.copy(pendingInstall = false) }
+            UpdateLogic.ResumeAction.NOTHING -> Unit
+        }
     }
 
     fun onInstalled() = _state.update { it.copy(install = InstallState.Idle) }   // the process is normally replaced right away

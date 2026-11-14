@@ -84,7 +84,9 @@ fun UpdateSheet(vm: MainViewModel) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.resumeUpdateInstall() }
     val notes = remember(release.tag) { ReleaseNotes.plain(release.notes) }
     val install = state.install
-    val busy = install is InstallState.Downloading || install == InstallState.Verifying || install == InstallState.Installing
+    val busy = UpdateLogic.isBusy(install)
+    val showCard = UpdateLogic.showPermissionCard(state.canInstall, install)
+    val action = UpdateLogic.primaryAction(state.canInstall, install)
     ModalBottomSheet(
         onDismissRequest = { vm.hideUpdateSheet() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = g.card, contentColor = g.ink,
@@ -110,6 +112,13 @@ fun UpdateSheet(vm: MainViewModel) {
             Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
                 Text(notes.ifBlank { stringResource(R.string.upd_no_notes) }, color = g.ink, fontSize = 15.sp, lineHeight = 22.sp)
             }
+            if (showCard) {
+                PermissionCard(
+                    // The card promises that the update continues on its own once allowed.
+                    onAllow = { vm.markUpdateInstallPending(); openInstallPermission(ctx) },
+                    onWebsite = { openWebsite(ctx, UpdateLogic.webUrl(release.pageUrl)) },
+                )
+            }
             when (install) {
                 is InstallState.Downloading -> {
                     val p = if (install.total > 0) (install.done.toFloat() / install.total).coerceIn(0f, 1f) else null
@@ -122,24 +131,63 @@ fun UpdateSheet(vm: MainViewModel) {
                 }
                 InstallState.Verifying -> Text(stringResource(R.string.upd_verifying), color = g.muted, fontSize = 13.sp)
                 InstallState.Installing -> Text(stringResource(R.string.upd_installing), color = g.muted, fontSize = 13.sp)
-                InstallState.NeedsPermission -> {
-                    Text(stringResource(R.string.upd_need_permission), color = g.ink, fontSize = 14.sp)
-                    TextButton(onClick = { runCatching { ctx.startActivity(ApkInstaller.permissionIntent(ctx)) } }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.upd_open_settings), fontWeight = FontWeight.Bold)
-                    }
-                }
+                InstallState.NeedsPermission -> Unit   // the card below says it
                 is InstallState.Failed -> Text(errorText(install.error, install.detail), color = g.error, fontSize = 14.sp)
                 InstallState.Idle -> Unit
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { vm.hideUpdateSheet() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.upd_later)) }
                 Button(
-                    onClick = { vm.downloadUpdate() }, enabled = !busy && install != InstallState.NeedsPermission,
+                    onClick = {
+                        when (action) {
+                            UpdateLogic.PrimaryAction.ALLOW_THEN_INSTALL -> { vm.markUpdateInstallPending(); openInstallPermission(ctx) }
+                            UpdateLogic.PrimaryAction.DOWNLOAD -> vm.downloadUpdate()
+                            UpdateLogic.PrimaryAction.NONE -> Unit
+                        }
+                    },
+                    enabled = action != UpdateLogic.PrimaryAction.NONE,
                     modifier = Modifier.heightIn(min = 48.dp).padding(start = 8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = g.accent, contentColor = g.onAccent),
-                ) { Text(stringResource(R.string.upd_download_install), fontWeight = FontWeight.Bold) }
+                ) {
+                    Text(stringResource(if (showCard) R.string.upd_allow_install else R.string.upd_download_install), fontWeight = FontWeight.Bold)
+                }
             }
         }
+    }
+}
+
+/** Why and how to allow "Install unknown apps", shown before any download. */
+@Composable
+private fun PermissionCard(onAllow: () -> Unit, onWebsite: () -> Unit) {
+    val g = grappin
+    GCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.upd_perm_title), color = g.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.upd_perm_steps), color = g.ink, fontSize = 14.sp, lineHeight = 20.sp)
+            Text(stringResource(R.string.upd_perm_why), color = g.muted, fontSize = 13.sp)
+            Button(
+                onClick = onAllow, modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = g.accent, contentColor = g.onAccent),
+            ) { Text(stringResource(R.string.upd_perm_allow), fontWeight = FontWeight.Bold) }
+            TextButton(onClick = onWebsite, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.upd_perm_web)) }
+        }
+    }
+}
+
+/** The "Install unknown apps" page of Grappin; the app's own settings page when no activity handles it. */
+private fun openInstallPermission(ctx: android.content.Context) {
+    val ok = runCatching { ctx.startActivity(ApkInstaller.permissionIntent(ctx)) }.isSuccess
+    if (!ok) runCatching {
+        ctx.startActivity(
+            android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}"))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
+private fun openWebsite(ctx: android.content.Context, url: String) {
+    runCatching {
+        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 

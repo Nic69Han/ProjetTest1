@@ -48,6 +48,50 @@ object UpdateLogic {
     fun sameSigner(installed: Set<String>, candidate: Set<String>): Boolean = installed.isNotEmpty() && installed == candidate
 
     const val DAY_MS = 24L * 3600 * 1000
+
+    /** Public releases page, for people who prefer to install the APK by hand. */
+    const val RELEASES_URL = "https://github.com/Nic69Han/Grappin/releases"
+
+    /** The page of the release itself when the API gave a GitHub one (a tag page), else the releases list. */
+    fun webUrl(releasePageUrl: String?): String {
+        val u = releasePageUrl?.trim().orEmpty()
+        if (!u.startsWith("https://github.com/Nic69Han/Grappin/")) return RELEASES_URL
+        // No way out of the repository: "..", encoded dots or backslashes (browsers resolve them), user info or a port.
+        val ok = runCatching {
+            val uri = java.net.URI(u)
+            val path = uri.rawPath.orEmpty()
+            uri.scheme == "https" && uri.host == "github.com" && uri.rawUserInfo == null && uri.port == -1 &&
+                !path.contains("%2e", ignoreCase = true) && !path.contains("%2f", ignoreCase = true) && !path.contains("%5c", ignoreCase = true) &&
+                uri.normalize().rawPath.orEmpty().startsWith("/Nic69Han/Grappin/") && path.split('/').none { it == "." || it == ".." }
+        }.getOrDefault(false)
+        return if (ok) u else RELEASES_URL
+    }
+
+    /** Whether the install is under way (nothing may be started again). */
+    fun isBusy(install: InstallState): Boolean =
+        install is InstallState.Downloading || install == InstallState.Verifying || install == InstallState.Installing
+
+    /** The "Allow Grappin to install updates" card: shown up front whenever Android would refuse the install, unless an install is running. */
+    fun showPermissionCard(canInstall: Boolean, install: InstallState): Boolean = !canInstall && !isBusy(install)
+
+    enum class PrimaryAction { NONE, DOWNLOAD, ALLOW_THEN_INSTALL }
+
+    /** What the main button does: without the permission it opens the permission page and remembers to install on return. */
+    fun primaryAction(canInstall: Boolean, install: InstallState): PrimaryAction = when {
+        isBusy(install) -> PrimaryAction.NONE
+        !canInstall -> PrimaryAction.ALLOW_THEN_INSTALL
+        else -> PrimaryAction.DOWNLOAD
+    }
+
+    enum class ResumeAction { START_INSTALL, CLEAR_PENDING, NOTHING }
+
+    /** Back in the app (ON_RESUME): continue when the permission is now granted and an install was waiting for it. */
+    fun onResume(canInstall: Boolean, install: InstallState, pendingInstall: Boolean): ResumeAction = when {
+        isBusy(install) -> ResumeAction.NOTHING
+        canInstall && (pendingInstall || install == InstallState.NeedsPermission) -> ResumeAction.START_INSTALL
+        !canInstall && pendingInstall -> ResumeAction.CLEAR_PENDING
+        else -> ResumeAction.NOTHING
+    }
 }
 
 /** Release notes (markdown) as plain text: bullets become "•", headings and emphasis lose their markers, links keep their text. */

@@ -1,6 +1,7 @@
 package app.grappin
 
 import app.grappin.update.CheckOutcome
+import app.grappin.update.InstallState
 import app.grappin.update.Release
 import app.grappin.update.ReleaseAsset
 import app.grappin.update.ReleaseNotes
@@ -306,5 +307,50 @@ class UpdateTest {
         val names = listOf("Grappin-1.0.0.apk", "Grappin-1.1.0.apk", "Grappin-1.1.0.apk.part", "junk")
         assertEquals(listOf("Grappin-1.0.0.apk", "junk"), UpdateFiles.stale(names, setOf("Grappin-1.1.0.apk", "Grappin-1.1.0.apk.part")))
         assertEquals(names, UpdateFiles.stale(names, emptySet()))
+    }
+}
+
+class UpdatePermissionFlowTest {
+    private val idle = InstallState.Idle
+    private val busy = InstallState.Downloading(1, 2)
+
+    @org.junit.Test fun cardShownUpFrontOnlyWithoutPermissionAndNotBusy() {
+        org.junit.Assert.assertTrue(UpdateLogic.showPermissionCard(false, idle))
+        org.junit.Assert.assertTrue(UpdateLogic.showPermissionCard(false, InstallState.NeedsPermission))
+        org.junit.Assert.assertFalse(UpdateLogic.showPermissionCard(true, idle))
+        org.junit.Assert.assertFalse(UpdateLogic.showPermissionCard(false, busy))
+        org.junit.Assert.assertFalse(UpdateLogic.showPermissionCard(false, InstallState.Installing))
+    }
+
+    @org.junit.Test fun primaryAction() {
+        org.junit.Assert.assertEquals(UpdateLogic.PrimaryAction.ALLOW_THEN_INSTALL, UpdateLogic.primaryAction(false, idle))
+        org.junit.Assert.assertEquals(UpdateLogic.PrimaryAction.ALLOW_THEN_INSTALL, UpdateLogic.primaryAction(false, InstallState.NeedsPermission))
+        org.junit.Assert.assertEquals(UpdateLogic.PrimaryAction.DOWNLOAD, UpdateLogic.primaryAction(true, idle))
+        org.junit.Assert.assertEquals(UpdateLogic.PrimaryAction.DOWNLOAD, UpdateLogic.primaryAction(true, InstallState.Failed(app.grappin.update.UpdateError.NETWORK)))
+        org.junit.Assert.assertEquals(UpdateLogic.PrimaryAction.NONE, UpdateLogic.primaryAction(true, busy))
+    }
+
+    @org.junit.Test fun resume() {
+        org.junit.Assert.assertEquals(UpdateLogic.ResumeAction.START_INSTALL, UpdateLogic.onResume(true, idle, true))
+        org.junit.Assert.assertEquals(UpdateLogic.ResumeAction.START_INSTALL, UpdateLogic.onResume(true, InstallState.NeedsPermission, false))
+        org.junit.Assert.assertEquals(UpdateLogic.ResumeAction.CLEAR_PENDING, UpdateLogic.onResume(false, idle, true))
+        org.junit.Assert.assertEquals(UpdateLogic.ResumeAction.NOTHING, UpdateLogic.onResume(false, InstallState.NeedsPermission, false))
+        org.junit.Assert.assertEquals(UpdateLogic.ResumeAction.NOTHING, UpdateLogic.onResume(true, idle, false))
+        org.junit.Assert.assertEquals(UpdateLogic.ResumeAction.NOTHING, UpdateLogic.onResume(true, busy, true))
+    }
+
+    @org.junit.Test fun webUrl() {
+        org.junit.Assert.assertEquals("https://github.com/Nic69Han/Grappin/releases", UpdateLogic.webUrl(""))
+        org.junit.Assert.assertEquals("https://github.com/Nic69Han/Grappin/releases", UpdateLogic.webUrl("https://evil.example/x"))
+        org.junit.Assert.assertEquals("https://github.com/Nic69Han/Grappin/releases/tag/v1.2.0-rc.1", UpdateLogic.webUrl("https://github.com/Nic69Han/Grappin/releases/tag/v1.2.0-rc.1"))
+        val releases = "https://github.com/Nic69Han/Grappin/releases"
+        listOf(
+            "https://github.com/Nic69Han/GrappinEvil/releases",
+            "https://github.com.evil.example/Nic69Han/Grappin/releases",
+            "http://github.com/Nic69Han/Grappin/releases",
+            "https://github.com/Nic69Han/Grappin/../../evil/repo",
+            "https://github.com/Nic69Han/Grappin/%2e%2e/%2E%2E/evil/repo",
+            "https://github.com/Nic69Han/Grappin/..\\..\\evil",
+        ).forEach { org.junit.Assert.assertEquals(it, releases, UpdateLogic.webUrl(it)) }
     }
 }
