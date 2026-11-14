@@ -44,6 +44,43 @@ class StreamSessionTest {
         assertEquals(3, s.downloadCount)
     }
 
+    private fun locked(n: Int) = ScoredCandidate(cand(n).copy(isProtected = true), 80, MatchState.MATCH, null, 0)
+
+    @Test fun allProtectedRowIsProtectedUntickedAndNotCounted() {
+        var s = session()
+        // Row 2: only protected versions were found.
+        s = s.withMatch(2, TrackMatch(MatchState.PROTECTED, locked(20), listOf(locked(20), locked(21))))
+        val r = s.rows[2]
+        assertEquals(MatchState.PROTECTED, r.state)
+        assertFalse(r.included)
+        assertFalse(r.downloadable)
+        assertEquals(1, s.protectedCount)
+        assertEquals(0, s.missingCount)
+        assertEquals(3, s.foundCount)
+        assertEquals(listOf(0, 1, 3), s.selectedRows.map { it.index })
+        assertEquals(3, s.downloadCount)
+        // Toggling it does nothing; the row still opens the sheet of versions.
+        assertFalse(s.toggleRow(2).rows[2].included)
+        assertTrue(s.canPick(r))
+        assertFalse(s.trackDownloads(null).any { it.url.endsWith("/20") })
+    }
+
+    @Test fun protectedVersionCannotBeChosenAndIsNotDownloaded() {
+        var s = session().withMatch(1, match(MatchState.CHECK, scored(11, MatchState.CHECK), locked(14)))
+        s = s.choose(1, "https://v/14")
+        assertNull(s.rows[1].chosenUrl)
+        assertEquals("https://v/11", s.rows[1].version!!.candidate.url)
+        // A row whose proposed version is unprotected still lists the protected one in its sheet.
+        assertTrue(s.rows[1].match!!.candidates.any { it.candidate.isProtected })
+        assertTrue(s.canPick(s.rows[1]))
+        // If a row's chosen version were protected, it shows the chip and leaves the count.
+        val forced = s.rows[1].copy(chosenUrl = "https://v/14", included = true)
+        assertEquals(MatchState.PROTECTED, forced.state)
+        val s2 = s.copy(rows = s.rows.map { if (it.index == 1) forced else it })
+        assertEquals(2, s2.downloadCount)
+        assertFalse(s2.trackDownloads(null).any { it.url.endsWith("/14") })
+    }
+
     @Test fun filters() {
         val s = session()
         assertEquals(4, s.visibleRows().size)

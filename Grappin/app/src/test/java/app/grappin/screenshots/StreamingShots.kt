@@ -35,6 +35,13 @@ class StreamingShots {
         s.withMatch(3, TrackMatch(MatchState.NOT_FOUND, null, emptyList()))
     }
 
+    /** A track whose only versions are protected: the Protected chip, unchecked, and the sheet listing them with a lock. */
+    private val withProtected: StreamSession = run {
+        val lockedA = ScoredCandidate(SourceCandidate("https://v/p1", "Paper Planes", "The Northwind - Topic", 200, source = SearchSource.SOUNDCLOUD, isProtected = true), 95, MatchState.MATCH, null, 0)
+        val lockedB = ScoredCandidate(SourceCandidate("https://v/p2", "Paper Planes (Official Audio)", "The Northwind", 201, isProtected = true), 90, MatchState.MATCH, null, 1)
+        results.withMatch(0, TrackMatch(MatchState.PROTECTED, lockedA, listOf(lockedA, lockedB)))
+    }
+
     private fun shot(dark: Boolean, vararg streams: StreamSession) {
         rule.unsafeUpdateConfig(DeviceConfig.PIXEL_5.copy(nightMode = if (dark) NightMode.NIGHT else NightMode.NOTNIGHT))
         rule.snapshot {
@@ -49,6 +56,10 @@ class StreamingShots {
     @Test fun results_dark() = shot(true, results)
     @Test fun results_light() = shot(false, results)
     @Test fun picking_dark() = shot(true, results.copy(pickingIndex = 2))
+    @Test fun protected_dark() = shot(true, withProtected)
+    @Test fun protected_light() = shot(false, withProtected)
+    @Test fun protected_picking_dark() = shot(true, withProtected.copy(pickingIndex = 0))
+    @Test fun protected_picking_light() = shot(false, withProtected.copy(pickingIndex = 0))
 
     @Test fun podcast_dark() {
         val eps = (148 downTo 145).map { PodcastEpisode("#$it · Les ports la nuit", "https://cdn/e$it.mp3", 1762920000000L - (148 - it) * 604800000L, 3240, 49_000_000, "audio/mpeg", it, null) }

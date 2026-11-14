@@ -15,9 +15,15 @@ data class SourceCandidate(
     val durationSec: Long?,
     val thumbnail: String? = null,
     val source: SearchSource = SearchSource.YOUTUBE,
+    /**
+     * True when this version is DRM-protected / subscription-only. It is kept and shown (never hidden), but it can never be downloaded
+     * and is never proposed while an unprotected version exists. Grappin never tries to get around a protection.
+     */
+    val isProtected: Boolean = false,
 )
 
-enum class MatchState { MATCH, CHECK, NOT_FOUND }
+/** [PROTECTED]: versions were found, but every one of them is protected, so none can be downloaded. */
+enum class MatchState { MATCH, CHECK, NOT_FOUND, PROTECTED }
 
 /** Why a candidate is "to check" (shown as the reason under the title). */
 sealed interface CheckReason {
@@ -33,7 +39,10 @@ sealed interface CheckReason {
 
 data class ScoredCandidate(val candidate: SourceCandidate, val score: Int, val state: MatchState, val reason: CheckReason?, val durationDiffSec: Long?)
 
-/** The outcome for one wanted title: [best] is the proposed version (the first of [candidates]). */
+/**
+ * The outcome for one wanted title: [best] is the proposed version (the first of [candidates]). Protected versions are kept in
+ * [candidates] after the unprotected ones; [best] is protected only when nothing else was found (then [state] is PROTECTED).
+ */
 data class TrackMatch(
     val state: MatchState,
     val best: ScoredCandidate?,
@@ -183,11 +192,18 @@ object TrackMatcher {
     /** Scores [candidates] and orders them best first (MATCH before CHECK, then by score, then by closeness in duration). */
     fun evaluate(track: StreamTrack, candidates: List<SourceCandidate>): TrackMatch {
         val scored = candidates.distinctBy { it.url }.map { score(track, it) }
-            .sortedWith(compareBy<ScoredCandidate> { it.state.ordinal }.thenByDescending { it.score }
+            // A protected version never comes before an unprotected one, whatever its score; a version that does not match at all comes
+            // after both (a protected match then gives PROTECTED, not NOT_FOUND).
+            .sortedWith(compareBy<ScoredCandidate> { it.state == MatchState.NOT_FOUND }.thenBy { it.candidate.isProtected }.thenBy { it.state.ordinal }.thenByDescending { it.score }
                 // Equal scores: YouTube before SoundCloud, then the closest duration.
                 .thenBy { it.candidate.source.ordinal }.thenBy { it.durationDiffSec ?: Long.MAX_VALUE })
         val best = scored.firstOrNull()
-        val state = best?.state ?: MatchState.NOT_FOUND
+        val state = when {
+            best == null -> MatchState.NOT_FOUND
+            best.state == MatchState.NOT_FOUND -> MatchState.NOT_FOUND
+            best.candidate.isProtected -> MatchState.PROTECTED
+            else -> best.state
+        }
         return TrackMatch(state, best.takeIf { state != MatchState.NOT_FOUND }, scored.filter { it.state != MatchState.NOT_FOUND })
     }
 

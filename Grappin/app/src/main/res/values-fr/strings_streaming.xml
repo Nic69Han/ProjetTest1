@@ -47,6 +47,10 @@
     <string name="st_missing">Introuvable</string>
     <string name="st_pending">Recherche…</string>
     <string name="st_no_version">aucune version trouvée</string>
+    <string name="st_protected">Protégée</string>
+    <string name="st_protected_badge">Protégée</string>
+    <string name="st_protected_note">Ne peut pas être téléchargée (DRM)</string>
+    <string name="st_protected_disabled">%1$s : version protégée, ne peut pas être téléchargée (DRM)</string>
     <string name="st_reason_duration">%1$s au lieu de %2$s</string>
     <string name="st_reason_unwanted">ressemble à une version « %1$s »</string>
     <string name="st_reason_noduration">durée inconnue</string>

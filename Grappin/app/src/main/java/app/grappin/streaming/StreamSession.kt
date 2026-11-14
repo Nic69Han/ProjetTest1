@@ -51,9 +51,17 @@ data class StreamRow(
         get() = chosenUrl?.let { u -> match?.candidates?.firstOrNull { it.candidate.url == u } } ?: match?.best
 
     /** What the row shows: a version the user chose counts as matching. */
-    val state: MatchState? get() = if (chosenUrl != null && version != null) MatchState.MATCH else match?.state
+    val state: MatchState?
+        get() = when {
+            version?.candidate?.isProtected == true -> MatchState.PROTECTED
+            chosenUrl != null && version != null -> MatchState.MATCH
+            else -> match?.state
+        }
 
-    val downloadable: Boolean get() = version != null
+    /** True when the version that would be downloaded is protected: shown, never downloaded. */
+    val protectedVersion: Boolean get() = version?.candidate?.isProtected == true
+
+    val downloadable: Boolean get() = version != null && !protectedVersion
 }
 
 /** A podcast episode with its box. */
@@ -89,6 +97,7 @@ data class StreamSession(
 
     val checkCount: Int get() = count(MatchState.CHECK)
     val missingCount: Int get() = count(MatchState.NOT_FOUND)
+    val protectedCount: Int get() = count(MatchState.PROTECTED)
     val foundCount: Int get() = rows.count { it.downloadable }
 
     fun visibleRows(): List<StreamRow> = when (filter) {
@@ -110,22 +119,23 @@ data class StreamSession(
         get() = if (isPodcast) selectedEpisodes.sumOf { it.sizeBytes.coerceAtLeast(0) }
         else selectedRows.sumOf { format.estimateBytes(it.track.durationMs) }
 
-    /** Only a row to check (or one whose version was chosen) opens the sheet of versions. */
-    fun canPick(r: StreamRow): Boolean = r.state == MatchState.CHECK || r.chosenUrl != null
+    /** A row to check, one whose version was chosen, or one with a protected version to show opens the sheet of versions. */
+    fun canPick(r: StreamRow): Boolean =
+        r.state == MatchState.CHECK || r.chosenUrl != null || r.state == MatchState.PROTECTED || r.match?.candidates?.any { it.candidate.isProtected } == true
 
     // ---------------------------------------------------------------- edits (pure)
 
     private fun mapRow(index: Int, f: (StreamRow) -> StreamRow) = copy(rows = rows.map { if (it.index == index) f(it) else it })
 
-    fun withMatch(index: Int, m: TrackMatch): StreamSession = mapRow(index) { it.copy(match = m, included = m.state != MatchState.NOT_FOUND) }.let {
+    fun withMatch(index: Int, m: TrackMatch): StreamSession = mapRow(index) { it.copy(match = m, included = m.state == MatchState.MATCH || m.state == MatchState.CHECK) }.let {
         it.copy(searched = it.rows.count { r -> r.searched })
     }
 
     fun toggleRow(index: Int): StreamSession = mapRow(index) { if (it.downloadable) it.copy(included = !it.included) else it }
 
-    /** "Use this version": the chosen one is downloaded and the row ticked. */
+    /** "Use this version": the chosen one is downloaded and the row ticked. A protected version cannot be chosen. */
     fun choose(index: Int, url: String): StreamSession = mapRow(index) { r ->
-        if (r.match?.candidates?.any { it.candidate.url == url } == true) r.copy(chosenUrl = url, included = true) else r
+        if (r.match?.candidates?.any { it.candidate.url == url && !it.candidate.isProtected } == true) r.copy(chosenUrl = url, included = true) else r
     }.copy(pickingIndex = null)
 
     /** "Don't download this track". */

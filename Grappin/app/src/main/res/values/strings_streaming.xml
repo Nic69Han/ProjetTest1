@@ -44,6 +44,10 @@
     <string name="st_missing">Not found</string>
     <string name="st_pending">Searching…</string>
     <string name="st_no_version">no version found</string>
+    <string name="st_protected">Protected</string>
+    <string name="st_protected_badge">Protected</string>
+    <string name="st_protected_note">Can\'t be downloaded (DRM)</string>
+    <string name="st_protected_disabled">%1$s: protected version, can\'t be downloaded (DRM)</string>
     <string name="st_reason_duration">%1$s instead of %2$s</string>
     <string name="st_reason_unwanted">looks like a “%1$s” version</string>
     <string name="st_reason_noduration">unknown duration</string>

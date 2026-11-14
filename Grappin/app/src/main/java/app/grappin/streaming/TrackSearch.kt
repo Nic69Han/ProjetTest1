@@ -24,8 +24,9 @@ class MediaTrackSearch(private val media: MediaBackend) : TrackSearch {
             SearchSource.SOUNDCLOUD -> TrackMatcher.soundCloudQuery(track)
         }
         val info = media.fetchInfo(query)
-        return info.entries.filterNot { it.protectedMedia }.map { e ->
-            SourceCandidate(url = e.url, title = e.title, uploader = e.uploader, durationSec = e.durationSec, thumbnail = e.thumbnail, source = source)
+        // Protected entries are kept, flagged: the user sees every version, but none of them is ever proposed or downloaded.
+        return info.entries.map { e ->
+            SourceCandidate(url = e.url, title = e.title, uploader = e.uploader, durationSec = e.durationSec, thumbnail = e.thumbnail, source = source, isProtected = e.protectedMedia)
         }
     }
 
@@ -81,22 +82,28 @@ class MatchRunner(
         val yt = safe(SearchSource.YOUTUBE)
         var pool = yt
         var m = TrackMatcher.evaluate(t, yt)
-        if (soundCloudFallback && (m.best == null || m.best!!.score < FALLBACK_BELOW)) {
+        // A protected proposal counts as nothing found: SoundCloud is tried, and an unprotected version of it wins whatever the scores.
+        if (soundCloudFallback && (m.best == null || m.best!!.candidate.isProtected || m.best!!.score < FALLBACK_BELOW)) {
             val sc = safe(SearchSource.SOUNDCLOUD)
             if (sc.isNotEmpty()) {
                 val merged = TrackMatcher.evaluate(t, yt + sc)
-                if (merged.best != null && (m.best == null || merged.best!!.score > m.best!!.score)) { m = merged; pool = yt + sc }
+                val mb = merged.best
+                val cur = m.best
+                val better = mb != null && (cur == null || (cur.candidate.isProtected && !mb.candidate.isProtected) ||
+                    (cur.candidate.isProtected == mb.candidate.isProtected && mb.score > cur.score))
+                if (better) { m = merged; pool = yt + sc }
             }
         }
-        // A SoundCloud version cannot be told protected from its search entry: the proposed one is checked, and replaced while it is.
+        // A SoundCloud version cannot be told protected from its search entry: the proposed one is checked. A protected one is kept but
+        // flagged (it then sorts after the others), and the next one is proposed (and checked in turn).
         var probes = 0
         while (probes < MAX_PROBES) {
             val b = m.best?.candidate ?: break
-            if (b.source != SearchSource.SOUNDCLOUD) break
+            if (b.source != SearchSource.SOUNDCLOUD || b.isProtected) break
             probes++
             val protectedOne = try { search.isProtected(b) } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
             if (!protectedOne) break
-            pool = pool.filter { it.url != b.url }
+            pool = pool.map { if (it.url == b.url) it.copy(isProtected = true) else it }
             m = TrackMatcher.evaluate(t, pool)
         }
         return if (m.best == null && failures == attempts) m.copy(failed = true) else m

@@ -116,19 +116,62 @@ class DrmProtectionTest {
         override suspend fun isProtected(candidate: SourceCandidate): Boolean { probed += candidate.url; return candidate.url in protectedUrls }
     }
 
-    @Test fun protectedSoundCloudCandidateIsReplacedByTheNextOne() = runBlocking {
+    @Test fun protectedSoundCloudCandidateIsKeptButTheNextOneIsProposed() = runBlocking {
         val fake = Fake(emptyList(), listOf(cand(1, SearchSource.SOUNDCLOUD), cand(2, SearchSource.SOUNDCLOUD)), setOf("https://v/1"))
         val m = MatchRunner(fake).run(listOf(track)).single()
         assertEquals("https://v/2", m.best!!.candidate.url)
-        assertFalse(m.candidates.any { it.candidate.url == "https://v/1" })
+        assertFalse(m.best!!.candidate.isProtected)
+        // Kept (shown to the user), flagged, and listed after the unprotected one.
+        assertEquals(listOf("https://v/2", "https://v/1"), m.candidates.map { it.candidate.url })
+        assertEquals(listOf(false, true), m.candidates.map { it.candidate.isProtected })
         assertEquals(listOf("https://v/1", "https://v/2"), fake.probed)
     }
 
-    @Test fun onlyProtectedSoundCloudMeansNotFound() = runBlocking {
+    @Test fun onlyProtectedSoundCloudMeansProtectedNotNotFound() = runBlocking {
         val fake = Fake(emptyList(), listOf(cand(1, SearchSource.SOUNDCLOUD)), setOf("https://v/1"))
         val m = MatchRunner(fake).run(listOf(track)).single()
-        assertEquals(MatchState.NOT_FOUND, m.state)
-        assertNull(m.best)
+        assertEquals(MatchState.PROTECTED, m.state)
+        assertTrue(m.best!!.candidate.isProtected)
+        assertEquals(1, m.candidates.size)
+    }
+
+    @Test fun protectedYoutubeCandidateIsNeverPreferredWhateverItsScore() {
+        val better = cand(1).copy(isProtected = true) // same score as the other: ties alone would not decide
+        val worse = cand(2).copy(title = "Desert Lights (Live)")
+        val m = TrackMatcher.evaluate(track, listOf(better, worse))
+        assertEquals("https://v/2", m.best!!.candidate.url)
+        assertTrue(m.state != MatchState.PROTECTED)
+        assertEquals(listOf("https://v/2", "https://v/1"), m.candidates.map { it.candidate.url })
+    }
+
+    @Test fun allProtectedCandidatesGivePROTECTEDState() {
+        val m = TrackMatcher.evaluate(track, listOf(cand(1).copy(isProtected = true), cand(2).copy(isProtected = true)))
+        assertEquals(MatchState.PROTECTED, m.state)
+        assertEquals(2, m.candidates.size)
+    }
+
+    @Test fun protectedVersionsAreNeverKeptAsFallbacks() {
+        val t = StreamTrack("Desert Lights", listOf("Mira Vale"), null, 231_000)
+        val locked = ScoredCandidate(cand(2).copy(isProtected = true), 80, MatchState.MATCH, null, 0)
+        val all = listOf(sc(1), locked, sc(3))
+        val row = StreamRow(0, t, TrackMatch(MatchState.MATCH, all[0], all))
+        assertEquals(listOf("https://v/3"), DrmFallback.alternatesFor(row))
+    }
+
+    @Test fun protectedMatchBeatsAnUnprotectedNonMatchSoTheRowIsProtectedNotMissing() {
+        val locked = cand(1).copy(isProtected = true)
+        val unrelated = cand(2).copy(title = "Something Else Entirely", uploader = "Nobody", durationSec = 30)
+        val m = TrackMatcher.evaluate(track, listOf(locked, unrelated))
+        assertEquals(MatchState.PROTECTED, m.state)
+        assertEquals("https://v/1", m.best!!.candidate.url)
+    }
+
+    @Test fun protectedYoutubeProposalStillTriesSoundCloud() = runBlocking {
+        val fake = Fake(listOf(cand(1).copy(isProtected = true)), listOf(cand(2, SearchSource.SOUNDCLOUD)), emptySet())
+        val m = MatchRunner(fake).run(listOf(track)).single()
+        assertEquals("https://v/2", m.best!!.candidate.url)
+        assertFalse(m.best!!.candidate.isProtected)
+        assertEquals(listOf("https://v/2", "https://v/1"), m.candidates.map { it.candidate.url })
     }
 
     @Test fun youtubeWinsATieAgainstSoundCloud() {

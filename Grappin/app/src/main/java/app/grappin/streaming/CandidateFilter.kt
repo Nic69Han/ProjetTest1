@@ -3,8 +3,9 @@ package app.grappin.streaming
 import org.json.JSONObject
 
 /**
- * Keeps the versions of a title that can never be downloaded out of the matching. Grappin never tries to get around a protection:
- * a protected version is simply not offered, and when one is met at download time the next version is tried (see [DrmFallback]).
+ * Tells the versions of a title that can never be downloaded. Grappin never tries to get around a protection: a protected version is
+ * shown (flagged, with a lock) but never proposed while another exists and never selectable for download, and when one is met at
+ * download time the next unprotected version is tried (see [DrmFallback]).
  *
  * What yt-dlp exposes (checked in its sources): `has_drm` on a format (true, or "maybe" for some HLS formats), `_has_drm` on an info
  * dict, and an empty `formats` list on a full (not flat) info dict when every stream is encrypted. A flat search entry of SoundCloud
@@ -63,7 +64,8 @@ object DrmFallback {
     /** The other versions of a row, best first, YouTube before SoundCloud on equal footing, as kept with the queued item. */
     fun alternatesFor(row: StreamRow): List<String> {
         val chosen = row.version?.candidate?.url ?: return emptyList()
-        val others = row.match?.candidates.orEmpty().filter { it.candidate.url != chosen }
+        // A protected version is never kept as a fallback: it would only fail again.
+        val others = row.match?.candidates.orEmpty().filter { it.candidate.url != chosen && !it.candidate.isProtected }
         return others.map { it.candidate.url }.distinct().take(MAX_ALTERNATES)
     }
 }

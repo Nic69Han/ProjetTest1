@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +57,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -340,6 +343,7 @@ private fun StateChip(state: MatchState?) {
         MatchState.MATCH -> Tag(stringResource(R.string.st_match), g.successSoft, g.onSuccessSoft)
         MatchState.CHECK -> Tag(stringResource(R.string.st_check), g.bannerBg, g.onBanner)
         MatchState.NOT_FOUND -> Tag(stringResource(R.string.st_missing), g.errorSoft, g.onErrorSoft)
+        MatchState.PROTECTED -> Tag(stringResource(R.string.st_protected), g.surface2, g.ink)
         null -> Tag(stringResource(R.string.st_pending), g.surface2, g.muted)
     }
 }
@@ -418,7 +422,10 @@ fun StreamPickSheet(s: StreamSession, actions: GrabberActions) {
     val index = s.pickingIndex ?: return
     val row = s.rows.firstOrNull { it.index == index } ?: return
     val candidates = row.match?.candidates.orEmpty()
-    var selected by remember(s.id, index) { mutableStateOf(row.version?.candidate?.url ?: candidates.firstOrNull()?.candidate?.url) }
+    // A protected version can never be selected: the selection starts on the version that would be downloaded, if it can be.
+    var selected by remember(s.id, index) {
+        mutableStateOf(row.version?.candidate?.takeIf { !it.isProtected }?.url ?: candidates.firstOrNull { !it.candidate.isProtected }?.candidate?.url)
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = { actions.streamPick(s.id, null) },
@@ -435,7 +442,7 @@ fun StreamPickSheet(s: StreamSession, actions: GrabberActions) {
             }
             SectionLabel(stringResource(R.string.st_pick_versions))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                candidates.forEach { c -> VersionRow(c, selected == c.candidate.url) { selected = c.candidate.url } }
+                candidates.forEach { c -> VersionRow(c, selected == c.candidate.url && !c.candidate.isProtected) { selected = c.candidate.url } }
             }
             BigPillButton(
                 text = stringResource(R.string.st_use_version), amber = true, icon = Icons.Filled.Check, enabled = selected != null,
@@ -453,17 +460,32 @@ private fun VersionRow(c: ScoredCandidate, selected: Boolean, onSelect: () -> Un
     val g = grappin
     val number = if (c.candidate.source == SearchSource.SOUNDCLOUD) 2 else 1
     val dur = c.candidate.durationSec?.let { TrackMatcher.formatDuration(it) } ?: "--:--"
+    val locked = c.candidate.isProtected
+    val lockedDescription = stringResource(R.string.st_protected_disabled, c.candidate.title)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (selected) g.selectedTint else g.surface2)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect).padding(horizontal = 6.dp, vertical = 8.dp),
+            .selectable(selected = selected, enabled = !locked, role = Role.RadioButton, onClick = onSelect)
+            .then(if (locked) Modifier.semantics { contentDescription = lockedDescription } else Modifier)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(12.dp), colors = RadioButtonDefaults.colors(selectedColor = g.accent, unselectedColor = g.muted))
+        RadioButton(
+            selected = selected, onClick = null, enabled = !locked, modifier = Modifier.padding(12.dp),
+            colors = RadioButtonDefaults.colors(selectedColor = g.accent, unselectedColor = g.muted, disabledUnselectedColor = g.muted.copy(alpha = 0.4f)),
+        )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(c.candidate.title, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(c.candidate.title, color = if (locked) g.muted else g.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(stringResource(R.string.st_source, number, dur), color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (locked) Text(stringResource(R.string.st_protected_note), color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
-        Box(Modifier.padding(start = 8.dp, end = 8.dp)) { StateChip(c.state) }
+        Box(Modifier.padding(start = 8.dp, end = 8.dp)) {
+            if (locked) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Lock, null, Modifier.size(16.dp), tint = g.muted)
+                    Tag(stringResource(R.string.st_protected_badge), g.surface2, g.ink)
+                }
+            } else StateChip(c.state)
+        }
     }
 }
 

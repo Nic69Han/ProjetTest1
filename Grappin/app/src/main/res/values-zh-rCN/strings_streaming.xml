@@ -41,6 +41,10 @@
     <string name="st_missing">未找到</string>
     <string name="st_pending">正在查找…</string>
     <string name="st_no_version">未找到任何版本</string>
+    <string name="st_protected">受保护</string>
+    <string name="st_protected_badge">受保护</string>
+    <string name="st_protected_note">无法下载（DRM）</string>
+    <string name="st_protected_disabled">%1$s：受保护的版本，无法下载（DRM）</string>
     <string name="st_reason_duration">%1$s，原曲为 %2$s</string>
     <string name="st_reason_unwanted">似乎是“%1$s”版本</string>
     <string name="st_reason_noduration">时长未知</string>
