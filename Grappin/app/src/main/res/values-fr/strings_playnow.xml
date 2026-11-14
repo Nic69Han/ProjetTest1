@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Play now while downloading, and streaming mixed with files on the phone. -->
+<resources>
+    <string name="stream_offline">Pas de connexion : rien à lire en streaming.</string>
+    <string name="stream_failed">Impossible de lire « %1$s » pour l’instant.</string>
+    <string name="stream_wifi_blocked">Le streaming est réglé sur Wi-Fi seulement.</string>
+    <string name="stream_auto_kept">Gardé sur votre téléphone : %1$s</string>
+    <string name="stream_kept">Téléchargement pour garder : %1$s</string>
+    <string name="stream_kept_already">Déjà gardé ou en téléchargement : %1$s</string>
+    <string name="stream_mobile_title">Lire en streaming avec les données mobiles ?</string>
+    <string name="stream_mobile_body">Vous n’êtes pas en Wi-Fi. Le streaming utilise vos données mobiles.</string>
+    <string name="stream_mobile_once">Lire maintenant</string>
+    <string name="stream_mobile_always">Toujours autoriser</string>
+    <string name="play_now">Lire maintenant</string>
+    <string name="play_now_cd">Lire maintenant : %1$s</string>
+    <string name="play_all">Tout lire</string>
+    <string name="play_all_cd">Lire tous les titres dans l’ordre</string>
+    <string name="play_row_cd">Lire %1$s</string>
+    <string name="stream_badge">☁ Streaming</string>
+    <string name="stream_badge_local">✓ Sur le téléphone</string>
+    <string name="stream_keep">↓ Garder</string>
+    <string name="stream_keep_cd">Garder %1$s sur votre téléphone</string>
+    <string name="stream_cd_cloud">Lu en streaming depuis internet</string>
+    <string name="stream_cd_local">Sur ce téléphone</string>
+    <string name="play_dl_progress">%1$d %% téléchargé · %2$s</string>
+    <string name="play_dl_progress_nospeed">%1$d %% téléchargé</string>
+    <string name="play_dl_bar_cd">Lu %1$d %%, téléchargé %2$d %%</string>
+    <string name="st_sec_streaming">Lecture en streaming</string>
+    <string name="st_stream_wifi">Wi-Fi seulement</string>
+    <string name="st_stream_wifi_sub">Avec les données mobiles, Grappin demande avant de lire en streaming</string>
+    <string name="st_auto_keep">Garder automatiquement ce que je rejoue</string>
+    <string name="st_auto_keep_sub">Un titre lu en entier deux fois en streaming est téléchargé tout seul</string>
+    <string name="st_stream_cache">Limite du cache de lecture</string>
+    <string name="st_stream_cache_sub">Place temporaire pour ce que vous lisez en streaming</string>
+    <string name="st_stream_cache_mb">%1$d Mo</string>
+    <string name="kw_player_streamwifi">streaming wifi wi-fi données mobiles réseau lecture en continu</string>
+    <string name="kw_player_autokeep">garder rejouer rejoué automatique télécharger deux fois</string>
+    <string name="kw_player_streamcache">cache de lecture streaming limite taille temporaire</string>
+    <string name="space_playcache">Cache de lecture</string>
+    <string name="space_playcache_sub">Fichiers temporaires de ce que vous lisez en streaming</string>
+    <string name="space_playcache_clear">Vider</string>
+    <string name="space_playcache_cleared">Cache de lecture vidé : %1$s libérés</string>
+</resources>

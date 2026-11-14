@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Play now while downloading, and streaming mixed with files on the phone. -->
+<resources>
+    <string name="stream_offline">没有网络连接：无法在线播放。</string>
+    <string name="stream_failed">暂时无法播放“%1$s”。</string>
+    <string name="stream_wifi_blocked">在线播放已设为仅限 Wi-Fi。</string>
+    <string name="stream_auto_kept">已保存到手机：%1$s</string>
+    <string name="stream_kept">正在下载以保存：%1$s</string>
+    <string name="stream_kept_already">已保存或正在下载：%1$s</string>
+    <string name="stream_mobile_title">使用移动数据在线播放？</string>
+    <string name="stream_mobile_body">你当前未连接 Wi-Fi。在线播放会使用移动数据。</string>
+    <string name="stream_mobile_once">立即播放</string>
+    <string name="stream_mobile_always">始终允许</string>
+    <string name="play_now">立即播放</string>
+    <string name="play_now_cd">立即播放：%1$s</string>
+    <string name="play_all">全部播放</string>
+    <string name="play_all_cd">按顺序播放所有曲目</string>
+    <string name="play_row_cd">播放 %1$s</string>
+    <string name="stream_badge">☁ 在线播放</string>
+    <string name="stream_badge_local">✓ 在手机上</string>
+    <string name="stream_keep">↓ 保留</string>
+    <string name="stream_keep_cd">将 %1$s 保存到手机</string>
+    <string name="stream_cd_cloud">正在从互联网在线播放</string>
+    <string name="stream_cd_local">在此手机上</string>
+    <string name="play_dl_progress">已下载 %1$d%% · %2$s</string>
+    <string name="play_dl_progress_nospeed">已下载 %1$d%%</string>
+    <string name="play_dl_bar_cd">已播放 %1$d%%，已下载 %2$d%%</string>
+    <string name="st_sec_streaming">在线播放</string>
+    <string name="st_stream_wifi">仅限 Wi-Fi</string>
+    <string name="st_stream_wifi_sub">使用移动数据时，Grappin 会先询问再在线播放</string>
+    <string name="st_auto_keep">自动保留我重复播放的内容</string>
+    <string name="st_auto_keep_sub">在线完整播放两次的曲目会自动下载</string>
+    <string name="st_stream_cache">播放缓存上限</string>
+    <string name="st_stream_cache_sub">在线播放使用的临时空间</string>
+    <string name="st_stream_cache_mb">%1$d MB</string>
+    <string name="kw_player_streamwifi">在线播放 流媒体 wifi wi-fi 移动数据 网络 立即播放</string>
+    <string name="kw_player_autokeep">保留 重播 重复播放 自动 下载 两次</string>
+    <string name="kw_player_streamcache">播放缓存 在线播放 上限 大小 临时</string>
+    <string name="space_playcache">播放缓存</string>
+    <string name="space_playcache_sub">在线播放产生的临时文件</string>
+    <string name="space_playcache_clear">清除</string>
+    <string name="space_playcache_cleared">已清除播放缓存：释放 %1$s</string>
+</resources>

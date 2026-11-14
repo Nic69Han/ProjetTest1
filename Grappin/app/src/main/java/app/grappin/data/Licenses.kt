@@ -25,7 +25,7 @@ object Licenses {
         LicenseEntry("Zip4j", "Apache-2.0", "https://github.com/srikanth-lingala/zip4j"),
         LicenseEntry("Haze (frosted-glass blur)", "Apache-2.0", "https://github.com/chrisbanes/haze"),
         LicenseEntry("Compose Reorderable", "Apache-2.0", "https://github.com/Calvin-LL/Reorderable"),
-        LicenseEntry("AndroidX Media3 (ExoPlayer, MediaSession, UI)", "Apache-2.0", "https://developer.android.com/media/media3"),
+        LicenseEntry("AndroidX Media3 (ExoPlayer, HLS, MediaSession, UI)", "Apache-2.0", "https://developer.android.com/media/media3"),
         LicenseEntry("AndroidX WorkManager", "Apache-2.0", "https://developer.android.com/jetpack/androidx/releases/work"),
         LicenseEntry("Apache Commons Net (FTP / FTPS)", "Apache-2.0", "https://commons.apache.org/proper/commons-net"),
         LicenseEntry("sshj (SFTP)", "Apache-2.0", "https://github.com/hierynomus/sshj"),

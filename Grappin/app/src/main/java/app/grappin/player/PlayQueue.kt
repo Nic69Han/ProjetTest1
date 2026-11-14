@@ -42,7 +42,17 @@ data class QueueItem(
     val thumbnailUrl: String?,
     /** Side-car subtitle files next to a video. */
     val subtitles: List<SideCar> = emptyList(),
-)
+    /** Set for an item played from the network (its [location] is then "stream:<address>"); null for a file on the phone. */
+    val stream: StreamSpec? = null,
+) {
+    val source: PlaySource get() = if (stream != null || StreamLocations.isStream(location)) PlaySource.STREAM else PlaySource.LOCAL
+
+    companion object {
+        /** A streamed item: negative id and "stream:" location derived from its address. */
+        fun streamed(spec: StreamSpec, title: String, subtitle: String, kind: MediaKind, thumbnailUrl: String?) =
+            QueueItem(StreamLocations.idOf(spec.url), StreamLocations.locationOf(spec.url), title, subtitle, kind, thumbnailUrl, stream = spec)
+    }
+}
 
 data class PlayQueue(val items: List<QueueItem>, val startIndex: Int) {
     val start: QueueItem? get() = items.getOrNull(startIndex)

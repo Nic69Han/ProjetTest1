@@ -10,6 +10,36 @@ import java.io.File
 object PlayerMediaItems {
     const val EXTRA_VIDEO = "grappin.video"
     const val EXTRA_LOCATION = "grappin.location"
+    /** True on an item played from the network. */
+    const val EXTRA_STREAM = "grappin.stream"
+    /** True on a stream item whose address is not found yet (it is replaced by the real item when it is about to play). */
+    const val EXTRA_PENDING = "grappin.pending"
+
+    private fun metadata(q: QueueItem, stream: Boolean, pending: Boolean): MediaMetadata {
+        val extras = Bundle().apply {
+            putBoolean(EXTRA_VIDEO, q.kind == MediaKind.VIDEO); putString(EXTRA_LOCATION, q.location)
+            if (stream) putBoolean(EXTRA_STREAM, true)
+            if (pending) putBoolean(EXTRA_PENDING, true)
+        }
+        return MediaMetadata.Builder()
+            .setTitle(q.title).setArtist(q.subtitle)
+            .setArtworkUri(q.thumbnailUrl?.let { Uri.parse(it) })
+            .setIsPlayable(true).setIsBrowsable(false)
+            .setExtras(extras)
+            .build()
+    }
+
+    /** A stream item whose address is still to be found: it holds its place in the queue. */
+    fun pending(q: QueueItem): MediaItem =
+        MediaItem.Builder().setMediaId(q.id.toString()).setUri("grappin-pending://${q.id}").setMediaMetadata(metadata(q, stream = true, pending = true)).build()
+
+    /** A stream item with its address: a file over HTTP or an HLS playlist, cached under a key that outlives the signed address. */
+    fun ofStream(q: QueueItem, r: ResolvedStream): MediaItem {
+        val b = MediaItem.Builder().setMediaId(q.id.toString()).setUri(r.url).setMediaMetadata(metadata(q, stream = true, pending = false))
+        if (r.hls) b.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+        else q.stream?.let { b.setCustomCacheKey("grappin:" + it.url) }
+        return b.build()
+    }
 
     fun of(q: QueueItem): MediaItem {
         val uri = if (q.location.startsWith("content://") || q.location.startsWith("file://")) Uri.parse(q.location) else Uri.fromFile(File(q.location))

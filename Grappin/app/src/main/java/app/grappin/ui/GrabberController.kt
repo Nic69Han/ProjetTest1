@@ -68,6 +68,8 @@ internal class GrabberController(
     private val warnPlainFtp: () -> Unit,
     /** Spotify / Deezer / Shazam / Boomplay links found in pasted text: their metadata is read and the tracks are looked up elsewhere (see [StreamingController]). */
     private val onStreamLinks: (List<app.grappin.streaming.StreamLinks.Found>) -> Int = { 0 },
+    /** "Play now": starts the player on these items (see [PlayNowController]). */
+    private val onPlay: (List<app.grappin.player.QueueItem>, Int) -> Unit = { _, _ -> },
 ) {
     private val application = env.app
     private val c = env.c
@@ -543,6 +545,35 @@ internal class GrabberController(
             kind = DownloadKind.MEDIA, ytdlpOptions = MediaOptionsCodec.toJson(opts), thumbnailUrl = it.media?.thumbnail,
             mediaKey = it.media?.key,
         )
+    }
+
+    // ---- play now (Review page): plays the link without downloading it
+    /** True when the link can be played from the network: a media found by the engine, or a direct audio / video file, resolved and not failed. */
+    fun canPlay(it: GrabItem): Boolean =
+        it.downloadable && it.online && !it.resolving && it.error == null &&
+            (it.media != null || (PlayNowController.isWeb(it.url) && app.grappin.player.MediaKinds.of(it.fileName, it.mimeType) != null))
+
+    fun playItem(itemId: Long) {
+        val (p, item) = _packages.value.firstNotNullOfOrNull { pkg -> pkg.items.firstOrNull { it.id == itemId }?.let { pkg to it } } ?: return
+        if (!canPlay(item)) return
+        val m = item.media
+        val q = if (m != null) {
+            val audio = item.preset.audioOnly || item.category == FileCategory.AUDIO
+            val ent = mediaEntity(p.name, item)
+            val spec = app.grappin.player.StreamSpec(
+                item.url, direct = false, prefetched = if (audio) m.audioStream else m.stream,
+                keep = app.grappin.player.KeepTemplate(DownloadKind.MEDIA, p.name, ent.fileName, ent.ytdlpOptions, null, null, ent.thumbnailUrl),
+            )
+            app.grappin.player.QueueItem.streamed(spec, m.title, m.uploader.orEmpty(), if (audio) app.grappin.player.MediaKind.AUDIO else app.grappin.player.MediaKind.VIDEO, m.thumbnail)
+        } else {
+            val kind = app.grappin.player.MediaKinds.of(item.fileName, item.mimeType) ?: return
+            val spec = app.grappin.player.StreamSpec(
+                item.url, direct = true, headers = item.headers,
+                keep = app.grappin.player.KeepTemplate(DownloadKind.FILE, p.name, item.fileName, null, HeaderCodec.encode(item.headers), item.mimeType, null),
+            )
+            app.grappin.player.QueueItem.streamed(spec, app.grappin.player.MediaKinds.displayTitle(item.fileName), p.name, kind, null)
+        }
+        onPlay(listOf(q), 0)
     }
 
     // ---- media choices (grabber)

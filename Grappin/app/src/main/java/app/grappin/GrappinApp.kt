@@ -45,6 +45,10 @@ import app.grappin.engine.LinkResolver
 import app.grappin.engine.NetworkMonitor
 import app.grappin.engine.PageFetcher
 import app.grappin.player.PlayerController
+import app.grappin.player.StreamCache
+import app.grappin.player.StreamKeeper
+import app.grappin.player.StreamResolver
+import app.grappin.player.StreamServices
 import app.grappin.reader.BookOpener
 import app.grappin.reader.BookRepository
 import app.grappin.reader.ReaderSettingsStore
@@ -96,13 +100,20 @@ class AppContainer(app: Application) {
     val post = PostProcessor(app, db.downloadDao(), settings, fileStore)
     val stats = StatsRecorder(db)
     val playerPrefs = PlayerPrefsRepository(app)
-    val player = PlayerController(app, playerPrefs, db.playerDao())
     val spaceProbe = SpaceProbe(app)
     /** EPUB reader: opens books (Readium), remembers positions / bookmarks / covers, and the text settings shared by every book. */
     val bookOpener by lazy { BookOpener(app) }
     val books = BookRepository(app.cacheDir, db.bookDao(), { bookOpener }, CoroutineScope(SupervisorJob() + Dispatchers.Default))
     val readerSettings = ReaderSettingsStore(app)
     val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats, remote, spaceProbe, analyzer, resolver, cookies, db.playerDao())
+    /** The temporary cache of what is played from the network (limit from the Player settings, never taking the downloads' space). */
+    val streamCache = StreamCache(app, { playerPrefs.current.streamCacheMb }, { settings.current.keepFreeBytes }, spaceProbe)
+    val streamKeeper = StreamKeeper(db.streamDao(), db.downloadDao(), { engine.kick() })
+    val streamResolver = StreamResolver({ url, audioOnly -> ytdlp.fetchStream(url, audioOnly) })
+    val player = PlayerController(
+        app, playerPrefs, db.playerDao(),
+        StreamServices(streamResolver, streamKeeper, streamCache, network, db.downloadDao().observeAll(), engine.progress, engine.speeds, engine.media),
+    )
     /** Storage management: suggestions, trash and restore, auto mode, the check of vanished files, re-download. */
     val space = SpaceController(
         app, db, settings, fileStore, TrashManager(app), spaceProbe, engine, resolver, remote, ytdlp, post,
@@ -160,6 +171,8 @@ class GrappinApp : Application(), ImageLoaderFactory {
         container.engine.onNeedSpace = { appScope.launch { runCatching { container.space.autoFreeIfNeeded() } } }
         // Orphaned working files, oversized logs and old rows are removed now and then every day.
         container.housekeeper.start(appScope)
+        // The playback cache gives back what is over its limit (or what the phone needs) at launch.
+        appScope.launch(Dispatchers.IO) { runCatching { container.streamCache.trim() } }
         // Completion notifications and the home screen widget follow the downloads for as long as the process lives.
         app.grappin.comfort.ComfortCoordinator.start(this, container, appScope)
         // The player widget follows the playback service (cover, progress, favourite) for as long as the process lives.

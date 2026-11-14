@@ -28,6 +28,13 @@ data class PlayerPrefs(
     val sort: LibrarySort = LibrarySort.DATE_ADDED,
     val groupBy: LibraryGroupBy = LibraryGroupBy.NONE,
     val videoSort: LibrarySort = LibrarySort.DATE_ADDED,
+    // Streaming
+    /** Stream only on Wi-Fi (or Ethernet); on mobile data the first stream asks. */
+    val streamWifiOnly: Boolean = true,
+    /** An item streamed to the end twice is downloaded by itself. */
+    val autoKeep: Boolean = true,
+    /** Limit of the temporary stream cache (one of [StreamCachePolicy.LIMIT_CHOICES_MB]). */
+    val streamCacheMb: Int = StreamCachePolicy.DEFAULT_MB,
 ) {
     val seekMs: Long get() = seekSeconds * 1000L
     val musicChoice: MusicSortChoice get() = MusicSortChoice.of(sort, groupBy)
@@ -57,7 +64,8 @@ object PlayerPrefsReset {
     /** Settings > Player "reset": the settings of that page only, not shuffle / repeat / library view / equalizer. */
     fun page(p: PlayerPrefs): PlayerPrefs {
         val d = PlayerPrefs()
-        return p.copy(continuous = d.continuous, backgroundVideoAudio = d.backgroundVideoAudio, resume = d.resume, defaultSpeed = d.defaultSpeed, pip = d.pip, seekSeconds = d.seekSeconds)
+        return p.copy(continuous = d.continuous, backgroundVideoAudio = d.backgroundVideoAudio, resume = d.resume, defaultSpeed = d.defaultSpeed, pip = d.pip, seekSeconds = d.seekSeconds,
+            streamWifiOnly = d.streamWifiOnly, autoKeep = d.autoKeep, streamCacheMb = d.streamCacheMb)
     }
 }
 
@@ -95,6 +103,9 @@ class PlayerPrefsRepository(context: Context) {
         // The old "group by package" switch became the "by folder" grouping.
         groupBy = parse(LibraryGroupBy.entries.toTypedArray(), "libGroupBy", if (prefs.getBoolean("libGroup", false)) LibraryGroupBy.FOLDER else LibraryGroupBy.NONE),
         videoSort = parse(LibrarySort.entries.toTypedArray(), "libVideoSort", LibrarySort.DATE_ADDED).let { if (it in VideoSorts) it else LibrarySort.DATE_ADDED },
+        streamWifiOnly = prefs.getBoolean("streamWifiOnly", true),
+        autoKeep = prefs.getBoolean("autoKeep", true),
+        streamCacheMb = StreamCachePolicy.normalizeMb(prefs.getInt("streamCacheMb", StreamCachePolicy.DEFAULT_MB)),
     )
 
     fun update(block: (PlayerPrefs) -> PlayerPrefs) {
@@ -105,6 +116,7 @@ class PlayerPrefsRepository(context: Context) {
             .putBoolean("shuffle", n.shuffle).putString("repeat", n.repeat.name)
             .putBoolean("eqOn", n.eq.enabled).putString("eqPreset", n.eq.preset).putString("eqLevels", n.eq.levelsMb.joinToString(","))
             .putString("libTab", n.tab.name).putString("libSort", n.sort.name).putString("libGroupBy", n.groupBy.name).putString("libVideoSort", n.videoSort.name)
+            .putBoolean("streamWifiOnly", n.streamWifiOnly).putBoolean("autoKeep", n.autoKeep).putInt("streamCacheMb", StreamCachePolicy.normalizeMb(n.streamCacheMb))
             .apply()
         _flow.value = load()
     }

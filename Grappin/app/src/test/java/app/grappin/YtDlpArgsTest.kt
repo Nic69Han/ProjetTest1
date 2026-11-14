@@ -120,6 +120,14 @@ class YtDlpArgsTest {
         assertEquals("libaria2c.so", a.after("--downloader"))
     }
 
+    @Test fun streamQueryListsTheFormatsOfOneMediaAndDownloadsNothing() {
+        val a = YtDlpArgs.stream()
+        assertTrue("--no-playlist" in a && "--skip-download" in a && "--dump-single-json" in a)
+        assertFalse("--flat-playlist" in a)
+        // Never a way round protected media.
+        assertFalse(a.any { it.contains("unplayable") })
+    }
+
     @Test fun infoQueryIsFlatAndBounded() {
         val a = YtDlpArgs.info(200)
         assertTrue("--dump-single-json" in a)

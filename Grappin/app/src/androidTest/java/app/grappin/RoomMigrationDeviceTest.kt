@@ -31,7 +31,7 @@ import org.junit.runner.RunWith
 class RoomMigrationDeviceTest {
     private val ctx: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val name = "migration-smoke.db"
-    private val tables = listOf("downloads", "packages", "daily_stats", "playlists", "playlist_items", "playback_state", "sessions", "favorites", "media_tags")
+    private val tables = listOf("downloads", "packages", "daily_stats", "playlists", "playlist_items", "playback_state", "sessions", "favorites", "media_tags", "book_state", "book_bookmarks", "stream_plays")
 
     @Before fun clean() { ctx.deleteDatabase(name) }
     @After fun cleanUp() { ctx.deleteDatabase(name) }

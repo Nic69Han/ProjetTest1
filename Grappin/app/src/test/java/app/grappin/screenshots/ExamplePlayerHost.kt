@@ -23,9 +23,11 @@ import kotlinx.coroutines.flow.StateFlow
 class ExamplePlayerHost private constructor(
     state: PlayerState, prefs: PlayerPrefs, sleep: SleepTimer, search: String, pos: Map<String, PlaybackStateEntity>,
     override val playerQueue: StateFlow<List<QueueEntry>>,
+    override val playerDownload: StateFlow<app.grappin.player.StreamDownload?> = MutableStateFlow(null),
+    progress: PlayerProgress = PlayerProgress(positionMs = 1_450_000, durationMs = ExampleData.library[0].durationMs, bufferedMs = 0),
 ) : PlayerHost {
     override val playerState: StateFlow<PlayerState> = MutableStateFlow(state)
-    override val playerProgress: StateFlow<PlayerProgress> = MutableStateFlow(PlayerProgress(positionMs = 1_450_000, durationMs = ExampleData.library[0].durationMs, bufferedMs = 0))
+    override val playerProgress: StateFlow<PlayerProgress> = MutableStateFlow(progress)
     override val playerSleep: StateFlow<SleepTimer> = MutableStateFlow(sleep)
     override val playerTracks: StateFlow<TrackChoices> = MutableStateFlow(TrackChoices())
     override val playerPrefs: StateFlow<PlayerPrefs> = MutableStateFlow(prefs)
@@ -46,6 +48,20 @@ class ExamplePlayerHost private constructor(
     override val positions: StateFlow<Map<String, PlaybackStateEntity>> = MutableStateFlow(pos)
 
     companion object {
+        /** The example track streamed (cloud); with [download] it is also being downloaded (two-level bar), else "Keep" is offered. */
+        fun streaming(download: app.grappin.player.StreamDownload?): ExamplePlayerHost {
+            val base = nowPlaying()
+            val st = base.playerState.value.copy(
+                mediaId = -42, location = app.grappin.player.StreamLocations.locationOf("https://example.test/a"),
+                source = app.grappin.player.PlaySource.STREAM, sourceUrl = "https://example.test/a",
+            )
+            val q = base.playerQueue.value.mapIndexed { i, e -> e.copy(stream = i % 2 == 1) }
+            return ExamplePlayerHost(
+                st, PlayerPrefs(), SleepTimer(), "", ExampleData.positions, MutableStateFlow(q), MutableStateFlow(download),
+                PlayerProgress(positionMs = 62_000, durationMs = ExampleData.library[0].durationMs.coerceAtLeast(200_000)),
+            )
+        }
+
         val idleState = PlayerState()
 
         fun nowPlaying(playing: Boolean = true, prefs: PlayerPrefs = PlayerPrefs(), sleep: SleepTimer = SleepTimer(), search: String = "", loaded: Boolean = true, positions: Map<String, PlaybackStateEntity> = ExampleData.positions): ExamplePlayerHost {

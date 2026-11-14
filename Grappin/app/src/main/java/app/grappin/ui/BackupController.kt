@@ -161,7 +161,7 @@ internal class BackupController(private val env: UiEnv) {
     /** Empties the cache; downloaded files and partial downloads that will resume are not touched. */
     fun clearCache() {
         scope.launch {
-            val freed = c.housekeeper.clearCache()
+            val freed = c.housekeeper.clearCache() + runCatching { c.streamCache.clear() }.getOrDefault(0L)
             _cacheBytes.value = c.housekeeper.cacheSize()
             messages.tryEmit(str(R.string.st_cache_cleared, app.grappin.util.Format.size(freed)))
         }

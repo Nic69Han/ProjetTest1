@@ -183,6 +183,23 @@ fun MainScreen(vm: MainViewModel) {
     val dupPrompt by vm.dupPrompt.collectAsStateWithLifecycle()
     dupPrompt?.let { q -> DuplicateDialog(q, vm) }
 
+    // Streaming on mobile data with "Wi-Fi only": asked once, with the way out for good.
+    val mobilePrompt by vm.mobilePrompt.collectAsStateWithLifecycle()
+    if (mobilePrompt) {
+        AlertDialog(
+            onDismissRequest = { vm.answerMobile(false, false) },
+            title = { Text(stringResource(R.string.stream_mobile_title)) },
+            text = { Text(stringResource(R.string.stream_mobile_body)) },
+            confirmButton = {
+                Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                    TextButton(onClick = { vm.answerMobile(true, false) }) { Text(stringResource(R.string.stream_mobile_once)) }
+                    TextButton(onClick = { vm.answerMobile(true, true) }) { Text(stringResource(R.string.stream_mobile_always)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { vm.answerMobile(false, false) }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+
     // SFTP: first connection to a server (trust its key?) or a key that changed.
     val hostKey by vm.hostKeyQuestion.collectAsStateWithLifecycle()
     hostKey?.let { p -> app.grappin.ui.settings.HostKeyDialog(p.question) { vm.answerHostKey(it) } }

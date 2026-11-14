@@ -2,6 +2,9 @@ package app.grappin.engine.media
 
 import android.content.Context
 import app.grappin.data.SettingsRepository
+import app.grappin.player.ProtectedStreamException
+import app.grappin.player.ResolvedStream
+import app.grappin.player.StreamPick
 import com.yausername.aria2c.Aria2c
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
@@ -115,6 +118,31 @@ class YtDlpManager(
         } catch (e: MediaInfoException) {
             throw MediaException(MediaErrorKind.OTHER, e.message ?: "invalid metadata")
         }
+    }
+
+    /**
+     * A directly playable address of the media at [url] (an HTTP file or an HLS playlist, with the headers it wants), from the engine's own
+     * extraction: nothing is downloaded. Protected media are refused with [ProtectedStreamException]: never played.
+     */
+    suspend fun fetchStream(url: String, audioOnly: Boolean): ResolvedStream = withContext(Dispatchers.IO) {
+        if (!awaitReady()) throw MediaException(MediaErrorKind.NOT_READY, failureMessage() ?: "media is not available")
+        val req = YoutubeDLRequest(url).addCommands(YtDlpArgs.stream())
+        val cookieFile = cookieFiles?.let { runCatching { it.create(url) }.getOrNull() }
+        cookieFile?.let { req.addCommands(YtDlpArgs.cookies(it.absolutePath)) }
+        val res: YoutubeDLResponse = try {
+            killOnCancel("stream-${pid.incrementAndGet()}") { id -> YoutubeDL.getInstance().execute(req, id) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: YoutubeDLException) {
+            if (YtDlpErrors.isDrm(e.message)) throw ProtectedStreamException()
+            throw MediaException(YtDlpErrors.classify(e.message), YtDlpErrors.summarize(e.message))
+        } finally {
+            cookieFiles?.delete(cookieFile)
+        }
+        val picked = StreamPick.parse(res.out, audioOnly, System.currentTimeMillis())
+            ?: throw MediaException(MediaErrorKind.OTHER, "nothing to play here")
+        if (picked.protectedMedia) throw ProtectedStreamException()
+        picked
     }
 
     /**

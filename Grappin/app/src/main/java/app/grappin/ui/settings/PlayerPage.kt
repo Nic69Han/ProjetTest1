@@ -12,6 +12,7 @@ import app.grappin.player.PlaybackSpeeds
 import app.grappin.player.PlayerFormat
 import app.grappin.player.PlayerPrefs
 import app.grappin.player.PlayerPrefsReset
+import app.grappin.player.StreamCachePolicy
 import app.grappin.ui.EqualizerSheet
 import app.grappin.ui.MainViewModel
 
@@ -22,6 +23,7 @@ fun PlayerPage(vm: MainViewModel, onBack: () -> Unit) {
     var speedSheet by remember { mutableStateOf(false) }
     var seekSheet by remember { mutableStateOf(false) }
     var eqSheet by remember { mutableStateOf(false) }
+    var cacheSheet by remember { mutableStateOf(false) }
     SettingsPageScaffold(stringResource(R.string.tab_player), onBack) {
         SettingsGroup(header = stringResource(R.string.st_sec_playback)) {
             row {
@@ -61,6 +63,21 @@ fun PlayerPage(vm: MainViewModel, onBack: () -> Unit) {
                 )
             }
         }
+        SettingsGroup(header = stringResource(R.string.st_sec_streaming)) {
+            row {
+                SwitchRow(
+                    stringResource(R.string.st_stream_wifi), p.streamWifiOnly, { c -> vm.updatePlayerPrefs { it.copy(streamWifiOnly = c) } },
+                    sub = stringResource(R.string.st_stream_wifi_sub), id = SettingId.PLAYER_STREAM_WIFI,
+                )
+            }
+            row {
+                SwitchRow(
+                    stringResource(R.string.st_auto_keep), p.autoKeep, { c -> vm.updatePlayerPrefs { it.copy(autoKeep = c) } },
+                    sub = stringResource(R.string.st_auto_keep_sub), id = SettingId.PLAYER_AUTO_KEEP,
+                )
+            }
+            row { ValueRow(stringResource(R.string.st_stream_cache), cacheLabel(p.streamCacheMb), { cacheSheet = true }, id = SettingId.PLAYER_STREAM_CACHE, sub = stringResource(R.string.st_stream_cache_sub)) }
+        }
         ResetSectionButton({ vm.updatePlayerPrefs(PlayerPrefsReset::page) })
     }
     if (speedSheet) ChoiceSheet(
@@ -73,5 +90,13 @@ fun PlayerPage(vm: MainViewModel, onBack: () -> Unit) {
         PlayerPrefs.SEEK_CHOICES.map { n -> ChoiceOption(stringResource(R.string.st_seek_seconds, n), p.seekSeconds == n) { vm.updatePlayerPrefs { it.copy(seekSeconds = n) }; seekSheet = false } },
         onDismiss = { seekSheet = false },
     )
+    if (cacheSheet) ChoiceSheet(
+        stringResource(R.string.st_stream_cache),
+        StreamCachePolicy.LIMIT_CHOICES_MB.map { mb -> ChoiceOption(cacheLabel(mb), p.streamCacheMb == mb) { vm.updatePlayerPrefs { it.copy(streamCacheMb = mb) }; vm.trimStreamCache(); cacheSheet = false } },
+        onDismiss = { cacheSheet = false },
+    )
     if (eqSheet) EqualizerSheet(vm) { eqSheet = false }
 }
+
+@Composable
+private fun cacheLabel(mb: Int): String = if (mb >= 1024) stringResource(R.string.space_gb, mb / 1024) else stringResource(R.string.st_stream_cache_mb, mb)

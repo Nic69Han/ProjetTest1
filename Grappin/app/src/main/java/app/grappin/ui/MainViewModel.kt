@@ -13,7 +13,9 @@ import app.grappin.engine.ConflictChoice
 import app.grappin.engine.ConflictRequest
 import app.grappin.engine.FileCategory
 import app.grappin.engine.media.MediaPreset
+import app.grappin.R
 import app.grappin.player.LibraryItem
+import app.grappin.player.StreamEvent
 import app.grappin.player.PlayerPrefs
 import app.grappin.player.SleepOption
 import app.grappin.player.TrackOption
@@ -27,6 +29,7 @@ import app.grappin.ui.settings.SettingsPage
 import app.grappin.ui.settings.SettingsRoute
 import app.grappin.util.Priority
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -67,6 +70,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val playerSurface = c.player.player
     val playerQueue = c.player.queue
     val playerTracks = c.player.tracks
+    val playerDownload = c.player.download
     val playerPrefs: StateFlow<PlayerPrefs> = c.playerPrefs.flow
     /** True while the activity is in picture-in-picture mode (the app chrome is hidden). */
     val inPip = MutableStateFlow(false)
@@ -106,13 +110,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---- the controllers (see the class comment)
     private val lib = LibraryController(env, downloads, packageRows)
     private val accountCtl = AccountsController(env, open = ::open, openAccountsSettings = { selectTab(Tab.SETTINGS); openSettings(SettingsPage.ACCOUNTS) })
+    private val playNow = PlayNowController(env, downloads)
     private val streaming = StreamingController(
         env, openReview = ::openReview, closeReview = ::closeReview, showDownloadsTab = { _tab.value = Tab.DOWNLOADS },
-        hasOtherContent = { packages.value.isNotEmpty() },
+        hasOtherContent = { packages.value.isNotEmpty() }, onPlay = playNow::play,
     )
     private val grabber = GrabberController(
         env, downloads, packageRows, openReview = ::openReview, closeReview = ::closeReview,
         showDownloadsTab = { _tab.value = Tab.DOWNLOADS }, warnPlainFtp = accountCtl::warnPlainFtp, onStreamLinks = streaming::add,
+        onPlay = playNow::play,
     )
     private val space = SpaceController(env, downloads, packageRows, settings, lib.positions, lib.favoriteLocations, refreshLibrary = lib::refreshLibrary)
     private val backup = BackupController(env)
@@ -155,6 +161,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun streamToggleEpisode(id: Long, position: Int) = streaming.toggleEpisode(id, position)
     fun streamCheckAll(id: Long, checked: Boolean) = streaming.setAllEpisodes(id, checked)
     fun streamDownload(id: Long) = streaming.download(id)
+    fun streamPlayRow(id: Long, index: Int) = streaming.playRow(id, index)
+    fun streamPlayAll(id: Long) = streaming.playAll(id)
+    fun canPlayItem(item: GrabItem): Boolean = grabber.canPlay(item)
+    fun playGrabItem(itemId: Long) = grabber.playItem(itemId)
+    fun canPlayRunning(d: DownloadEntity) = PlayNowController.canPlayRunning(d)
+    fun playRunning(d: DownloadEntity) = playNow.playRunning(d)
 
     // ---- player library, playlists
     val librarySearch = lib.librarySearch
@@ -318,6 +330,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun playerToggleShuffle() = c.player.toggleShuffle()
     fun playerSetSleep(o: SleepOption) = c.player.setSleep(o)
     fun playerStop() { c.player.stop(); _playerExpanded.value = false }
+    fun playerKeep() = c.player.keepCurrent()
+
+    // ---- the playback cache (Settings > Player, Space page)
+    private val _playCacheBytes = MutableStateFlow(0L)
+    val playCacheBytes: StateFlow<Long> = _playCacheBytes.asStateFlow()
+    fun refreshPlayCache() { viewModelScope.launch { _playCacheBytes.value = c.streamCache.sizeBytes() } }
+    fun clearPlayCache() {
+        viewModelScope.launch {
+            val freed = c.streamCache.clear()
+            _playCacheBytes.value = c.streamCache.sizeBytes()
+            messages.tryEmit(env.str(R.string.space_playcache_cleared, app.grappin.util.Format.size(freed)))
+        }
+    }
+    /** The limit was lowered: gives the room back at once. */
+    fun trimStreamCache() { viewModelScope.launch { c.streamCache.trim(); _playCacheBytes.value = c.streamCache.sizeBytes() } }
+
+    // ---- streaming: messages and the one-time "mobile data?" question
+    private val _mobilePrompt = MutableStateFlow(false)
+    /** True while the "Stream with mobile data?" question waits for an answer. */
+    val mobilePrompt: StateFlow<Boolean> = _mobilePrompt.asStateFlow()
+    fun answerMobile(allow: Boolean, always: Boolean) { _mobilePrompt.value = false; c.player.answerMobile(allow, always) }
+    init {
+        viewModelScope.launch {
+            c.player.streamEvents.collect { e ->
+                when (e) {
+                    is StreamEvent.Info -> messages.tryEmit(if (e.arg != null) env.str(e.textRes, e.arg) else env.str(e.textRes))
+                    is StreamEvent.AskMobile -> _mobilePrompt.value = true
+                }
+            }
+        }
+    }
 
     // ---- downloads
     fun pause(id: Long) = c.engine.pause(id)

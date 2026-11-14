@@ -12,6 +12,7 @@ import androidx.media3.common.Player
 import app.grappin.AppContainer
 import app.grappin.player.MediaKind
 import app.grappin.player.MediaTags
+import app.grappin.player.StreamLocations
 import app.grappin.player.PlayerMediaItems
 import app.grappin.player.QueueItem
 import app.grappin.player.ResumeRules
@@ -141,7 +142,7 @@ object PlayerWidgetCoordinator {
 
     /** The heart: adds the media shown to the favourites, or removes it. */
     suspend fun toggleFavorite() {
-        val location = currentLocation ?: return
+        val location = currentLocation?.takeIf { it.isNotEmpty() && !StreamLocations.isStream(it) } ?: return
         val dao = container.db.playerDao()
         // Read once: the database flow may already have updated [favorites] by the time the write returns.
         val wasFavorite = location in favorites
@@ -252,7 +253,7 @@ object PlayerWidgetCoordinator {
 
     private fun queueItemOf(item: MediaItem): QueueItem? {
         val md = item.mediaMetadata
-        val location = md.extras?.getString(PlayerMediaItems.EXTRA_LOCATION)?.takeIf { it.isNotEmpty() } ?: return null
+        val location = md.extras?.getString(PlayerMediaItems.EXTRA_LOCATION)?.takeIf { it.isNotEmpty() && !StreamLocations.isStream(it) } ?: return null
         return QueueItem(
             id = item.mediaId.toLongOrNull() ?: 0L, location = location, title = md.title?.toString().orEmpty(), subtitle = md.artist?.toString().orEmpty(),
             kind = if (md.extras?.getBoolean(PlayerMediaItems.EXTRA_VIDEO, false) == true) MediaKind.VIDEO else MediaKind.AUDIO,

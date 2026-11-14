@@ -106,4 +106,8 @@ object YtDlpArgs {
     fun info(maxEntries: Int): List<String> =
         listOf("--dump-single-json", "--flat-playlist", "--no-warnings", "--skip-download",
             "--playlist-end", maxEntries.toString(), "--socket-timeout", "20")
+
+    /** Arguments of the query that finds a playable address (no download): one media, every format listed, no playlist. */
+    fun stream(): List<String> =
+        listOf("--dump-single-json", "--no-playlist", "--no-warnings", "--skip-download", "--socket-timeout", "20")
 }

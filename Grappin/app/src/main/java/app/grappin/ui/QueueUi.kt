@@ -53,6 +53,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,6 +83,8 @@ private fun EditableRow(
     title: String, subtitle: String, thumb: String?, video: Boolean, current: Boolean, removeLabel: String,
     onRemove: (() -> Unit)?, onClick: () -> Unit, handle: Modifier?, dragging: Boolean, dimmed: Boolean = false, playing: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
+    /** Where the item plays from: a green tick (on the phone) or a blue cloud (streamed); null = not shown. */
+    source: app.grappin.player.PlaySource? = null,
 ) {
     val g = grappin
     val row: @Composable () -> Unit = {
@@ -96,6 +100,14 @@ private fun EditableRow(
             Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(title, color = if (current) g.accent else if (dimmed) g.muted else g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle.isNotBlank()) Text(subtitle, color = if (current) g.currentSubtitle else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (source != null) {
+                val stream = source == app.grappin.player.PlaySource.STREAM
+                val cd = stringResource(if (stream) R.string.stream_cd_cloud else R.string.stream_cd_local)
+                Text(
+                    if (stream) "☁" else "✓", color = if (stream) SourceColors.Stream else SourceColors.Local, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(end = 6.dp).semantics { contentDescription = cd },
+                )
             }
             if (current) NowPlayingBars(playing, Modifier.padding(end = 4.dp), g.accent)
             if (handle != null) Box(handle.size(48.dp), contentAlignment = Alignment.Center) {
@@ -144,6 +156,7 @@ fun QueueScreen(vm: MainViewModel) {
                         stringResource(R.string.queue_remove), onRemove = { vm.removeQueueItem(idx) }, onClick = { vm.jumpToQueueItem(idx) },
                         handle = Modifier.draggableHandle(onDragStarted = { haptic(HapticFeedbackType.LongPress) }), dragging = dragging,
                         dimmed = idx < st.index, playing = st.isPlaying,
+                        source = if (e.stream) app.grappin.player.PlaySource.STREAM else app.grappin.player.PlaySource.LOCAL,
                     )
                 }
             }

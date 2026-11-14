@@ -102,6 +102,9 @@ object SettingsSearch {
         SettingEntry(SettingId.PLAYER_EQ, SettingsPage.PLAYER, R.string.st_equalizer, keywordsRes = R.string.kw_player_equalizer),
         SettingEntry(SettingId.PLAYER_PIP, SettingsPage.PLAYER, R.string.st_pip, keywordsRes = R.string.kw_player_pip),
         SettingEntry(SettingId.PLAYER_SEEK, SettingsPage.PLAYER, R.string.st_seek_step, keywordsRes = R.string.kw_player_seekstep),
+        SettingEntry(SettingId.PLAYER_STREAM_WIFI, SettingsPage.PLAYER, R.string.st_stream_wifi, keywordsRes = R.string.kw_player_streamwifi),
+        SettingEntry(SettingId.PLAYER_AUTO_KEEP, SettingsPage.PLAYER, R.string.st_auto_keep, keywordsRes = R.string.kw_player_autokeep),
+        SettingEntry(SettingId.PLAYER_STREAM_CACHE, SettingsPage.PLAYER, R.string.st_stream_cache, keywordsRes = R.string.kw_player_streamcache),
 
         SettingEntry("page.stats", SettingsPage.STATS, R.string.stats_title, keywordsRes = R.string.kw_page_stats),
 

@@ -74,6 +74,9 @@ data class PluginMedia(
     val maxHeight: Int? = null,
     /** "<extractor>:<id>" of the media (see MediaKeys), to recognise it behind another URL. */
     val key: String? = null,
+    /** Playable addresses found when the page was read (picture + sound, sound only), for "play now". */
+    val stream: app.grappin.player.ResolvedStream? = null,
+    val audioStream: app.grappin.player.ResolvedStream? = null,
 )
 
 sealed interface PluginResult {

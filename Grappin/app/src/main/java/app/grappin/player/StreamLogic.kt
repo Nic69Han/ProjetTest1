@@ -1,0 +1,328 @@
+package app.grappin.player
+
+import app.grappin.streaming.CandidateFilter
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+/** Where an item of the queue is played from: a file on the phone (green tick) or the network (cloud). */
+enum class PlaySource { LOCAL, STREAM }
+
+/** Stream items live in the queue with a location of their own: "stream:<address>" (never a file, never saved as a playback position). */
+object StreamLocations {
+    const val PREFIX = "stream:"
+
+    fun locationOf(url: String): String = PREFIX + url
+    fun isStream(location: String): Boolean = location.startsWith(PREFIX)
+    fun urlOf(location: String): String = location.removePrefix(PREFIX)
+
+    /**
+     * A stable negative id for a stream item. Download ids are positive and files found on disk only use minus their MediaStore id
+     * (see Library.diskId), so stream ids live far below both: in [-(2^53 + 2^52), -2^53).
+     */
+    fun idOf(url: String): Long {
+        var h = 1125899906842597L
+        for (ch in url) h = 31 * h + ch.code
+        return -((h and Long.MAX_VALUE) % (1L shl 52)) - (1L shl 53) - 1
+    }
+
+    /** True for an id made by [idOf]. */
+    fun isStreamId(id: Long): Boolean = id < -(1L shl 53) && id >= -(1L shl 53) - (1L shl 52)
+}
+
+/** What the gate in front of a stream says. */
+enum class GateDecision { ALLOW, ASK_MOBILE, OFFLINE }
+
+/** "Streaming on Wi-Fi only" (on by default): the one decision, pure. */
+object StreamGate {
+    /**
+     * @param online some network can carry data now
+     * @param unmetered Wi-Fi or Ethernet
+     * @param wifiOnly the setting
+     * @param mobileApproved the person said yes to mobile data (this session, or for good: then [wifiOnly] is off anyway)
+     */
+    fun decide(online: Boolean, unmetered: Boolean, wifiOnly: Boolean, mobileApproved: Boolean): GateDecision = when {
+        !online -> GateDecision.OFFLINE
+        unmetered || !wifiOnly || mobileApproved -> GateDecision.ALLOW
+        else -> GateDecision.ASK_MOBILE
+    }
+}
+
+/** "Keep what I replay": an item streamed to the end twice is downloaded by itself. */
+object AutoKeep {
+    const val THRESHOLD = 2
+
+    fun shouldKeep(enabled: Boolean, completions: Int, alreadyKept: Boolean, alreadyOnPhone: Boolean): Boolean =
+        enabled && !alreadyKept && !alreadyOnPhone && completions >= THRESHOLD
+}
+
+/** The two-level bar of the full player: what was played, and how much of the file the download already has. */
+data class TwoLevel(val played: Float, val downloaded: Float)
+
+object TwoLevelProgress {
+    /**
+     * The downloaded share of the file, 0..1: the live byte count of the running transfer when its size is known, else the media
+     * engine's own fraction (video and audio parts together), else 0.
+     */
+    fun downloadedFraction(liveBytes: Long, totalBytes: Long, mediaFraction: Float?): Float = when {
+        totalBytes > 0 && liveBytes >= 0 -> (liveBytes.toDouble() / totalBytes).toFloat().coerceIn(0f, 1f)
+        mediaFraction != null -> mediaFraction.coerceIn(0f, 1f)
+        else -> 0f
+    }
+
+    /** Both levels as shares of the bar. The download level is never drawn behind what was already played. */
+    fun levels(positionMs: Long, durationMs: Long, downloaded: Float): TwoLevel {
+        val played = PlayerFormat.fraction(positionMs, durationMs)
+        return TwoLevel(played, downloaded.coerceIn(0f, 1f).coerceAtLeast(played))
+    }
+
+    fun percent(downloaded: Float): Int = (downloaded.coerceIn(0f, 1f) * 100).toInt()
+}
+
+/** What the player shows about the download that runs for the item it plays. */
+data class StreamDownload(val downloadId: Long, val fraction: Float, val speedBps: Long)
+
+/** The move from the stream to the file that has just been downloaded. */
+data class SwitchPlan(val switch: Boolean, val positionMs: Long)
+
+object SourceSwitch {
+    /** Playback this close to the end finishes from the stream: switching would only cut it. */
+    const val END_GUARD_MS = 1_500L
+    /** The time the new source takes to start: playing, the position moves on that much while it loads. */
+    const val LOAD_COMPENSATION_MS = 350L
+
+    /**
+     * Switches at the same moment, never back to 0: the target is the current position (a little ahead while playing, to make up for the
+     * load), kept inside the media. Not at all near the end, nor when the position is unknown.
+     */
+    fun plan(positionMs: Long, durationMs: Long, playing: Boolean): SwitchPlan {
+        if (positionMs < 0) return SwitchPlan(false, 0)
+        if (durationMs > 0 && durationMs - positionMs <= END_GUARD_MS) return SwitchPlan(false, positionMs)
+        val ahead = if (playing) positionMs + LOAD_COMPENSATION_MS else positionMs
+        val target = if (durationMs > 0) ahead.coerceAtMost(durationMs - END_GUARD_MS / 3) else ahead
+        return SwitchPlan(true, target.coerceAtLeast(0))
+    }
+}
+
+/** One entry of the stream cache, as the trim sees it. */
+data class CacheEntry(val key: String, val bytes: Long, val lastTouchMs: Long)
+
+/** Limit and growth of the temporary stream cache. */
+object StreamCachePolicy {
+    val LIMIT_CHOICES_MB = listOf(128, 256, 512, 1024, 2048)
+    const val DEFAULT_MB = 512
+    private const val MB = 1024L * 1024
+
+    fun normalizeMb(mb: Int): Int = LIMIT_CHOICES_MB.firstOrNull { it >= mb } ?: LIMIT_CHOICES_MB.last()
+    fun limitBytes(mb: Int): Long = normalizeMb(mb) * MB
+
+    /**
+     * May the cache take more room? Not past its limit, and not when the free space is within the physical margin of the
+     * "keep N GB free" threshold of the downloads: the cache never costs a download its space.
+     */
+    fun mayGrow(freeBytes: Long, keepFreeBytes: Long, cacheBytes: Long, limitBytes: Long): Boolean =
+        cacheBytes < limitBytes && freeBytes - keepFreeBytes >= app.grappin.space.GuardLimits.PHYSICAL_MARGIN
+
+    /** Bytes to evict now: what is over the limit, or (under the free-space threshold) what is missing to reach it, at most everything. */
+    fun bytesToEvict(freeBytes: Long, keepFreeBytes: Long, cacheBytes: Long, limitBytes: Long): Long {
+        val overLimit = (cacheBytes - limitBytes).coerceAtLeast(0)
+        val shortBy = if (freeBytes < keepFreeBytes) keepFreeBytes - freeBytes else 0L
+        return maxOf(overLimit, shortBy).coerceAtMost(cacheBytes)
+    }
+
+    /** The keys to remove, least recently used first, until at least [toFree] bytes go. */
+    fun evictions(entries: List<CacheEntry>, toFree: Long): List<String> {
+        if (toFree <= 0) return emptyList()
+        var freed = 0L
+        val out = ArrayList<String>()
+        for (e in entries.sortedBy { it.lastTouchMs }) {
+            if (freed >= toFree) break
+            out += e.key
+            freed += e.bytes
+        }
+        return out
+    }
+}
+
+/** When a resolved stream address stops working (and when to ask for a new one). */
+object StreamExpiry {
+    const val DEFAULT_TTL_MS = 20 * 60_000L
+    const val MARGIN_MS = 60_000L
+    private val STAMP = Regex("""(?:[?&;/](?:expire|expires|exp)[=/])(\d{9,11})(?![0-9])""", RegexOption.IGNORE_CASE)
+
+    /** The address's own expiry stamp (epoch seconds: "expire=" of a signed link) when it has one, else [now] plus a short default life. */
+    fun expiresAt(url: String, now: Long): Long {
+        val stamp = STAMP.find(url)?.groupValues?.get(1)?.toLongOrNull() ?: return now + DEFAULT_TTL_MS
+        return stamp * 1000
+    }
+
+    fun isFresh(expiresAtMs: Long, now: Long): Boolean = now + MARGIN_MS < expiresAtMs
+}
+
+/** A playable address for an item: what the player is given. */
+data class ResolvedStream(
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+    val hls: Boolean = false,
+    val mimeType: String? = null,
+    val durationSec: Long? = null,
+    val expiresAtMs: Long = Long.MAX_VALUE,
+    /** The media says it is protected: never played, never kept. */
+    val protectedMedia: Boolean = false,
+)
+
+/** Picks the stream to play from the engine's description of a media (its formats), without a second request when the page was already read. */
+object StreamPick {
+    /** Largest picture worth streaming on a phone. */
+    const val MAX_HEIGHT = 720
+
+    private fun JSONObject.str(key: String): String? = if (!has(key) || isNull(key)) null else optString(key).trim().ifEmpty { null }
+    private fun JSONObject.num(key: String): Double? =
+        if (!has(key) || isNull(key)) null else when (val v = opt(key)) { is Number -> v.toDouble(); is String -> v.toDoubleOrNull(); else -> null }
+
+    private fun headersOf(o: JSONObject?): Map<String, String> {
+        val h = o?.optJSONObject("http_headers") ?: return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (k in h.keys()) h.optString(k).takeIf { it.isNotBlank() }?.let { out[k] = it }
+        return out
+    }
+
+    private fun isHls(protocol: String?) = protocol != null && protocol.startsWith("m3u8")
+    private fun isHttp(protocol: String?) = protocol == "https" || protocol == "http"
+
+    private fun usable(f: JSONObject): Boolean {
+        val url = f.str("url") ?: return false
+        if (!url.startsWith("http")) return false
+        val p = f.str("protocol")
+        if (!isHttp(p) && !isHls(p)) return false
+        if (f.str("ext") == "mhtml") return false
+        if (f.optBoolean("has_drm", false)) return false
+        return true
+    }
+
+    /**
+     * The format to stream from a full info dict: audio only for [audioOnly] (best bitrate), else a format holding picture and sound
+     * (up to [MAX_HEIGHT], a plain file before a playlist at equal height). Null when the page offers nothing playable in one piece.
+     */
+    fun fromInfo(root: JSONObject, audioOnly: Boolean, now: Long): ResolvedStream? {
+        if (CandidateFilter.isProtected(root)) return ResolvedStream("", protectedMedia = true)
+        val info = firstWithFormats(root) ?: return null
+        val formats: JSONArray = info.optJSONArray("formats") ?: return directUrl(info, now)
+        val candidates = (0 until formats.length()).mapNotNull { formats.optJSONObject(it) }.filter { usable(it) }
+        val best = if (audioOnly) {
+            candidates.filter { it.str("vcodec").let { v -> v == null || v == "none" } && it.str("acodec").let { a -> a != null && a != "none" } }
+                .maxByOrNull { (it.num("abr") ?: it.num("tbr") ?: 0.0) * 10 + if (isHttp(it.str("protocol"))) 5 else 0 }
+                // Nothing audio-only: a file with picture and sound still plays (the picture is simply not shown for a track).
+                ?: candidates.filter { hasBoth(it) }.minByOrNull { it.num("height") ?: 0.0 }
+        } else {
+            candidates.filter { hasBoth(it) }.maxByOrNull { f ->
+                val h = (f.num("height") ?: 0.0).coerceAtMost(MAX_HEIGHT.toDouble())
+                h * 10 + (if (isHttp(f.str("protocol"))) 5 else 0) + (f.num("tbr") ?: 0.0) / 1000
+            } ?: candidates.maxByOrNull { it.num("tbr") ?: 0.0 }
+        } ?: return directUrl(info, now)
+        val url = best.str("url")!!
+        return ResolvedStream(
+            url = url,
+            headers = headersOf(best).ifEmpty { headersOf(info) },
+            hls = isHls(best.str("protocol")),
+            mimeType = null,
+            durationSec = info.num("duration")?.toLong(),
+            expiresAtMs = StreamExpiry.expiresAt(url, now),
+        )
+    }
+
+    private fun hasBoth(f: JSONObject): Boolean {
+        val v = f.str("vcodec"); val a = f.str("acodec")
+        // A format that does not say (generic pages: one file) is taken to hold both.
+        return (v == null || v != "none") && (a == null || a != "none")
+    }
+
+    /** A page that is itself one file: the dict's own address. */
+    private fun directUrl(info: JSONObject, now: Long): ResolvedStream? {
+        val url = info.str("url")?.takeIf { it.startsWith("http") } ?: return null
+        return ResolvedStream(url, headersOf(info), isHls(info.str("protocol")), null, info.num("duration")?.toLong(), StreamExpiry.expiresAt(url, now))
+    }
+
+    private fun firstWithFormats(root: JSONObject): JSONObject? {
+        if (root.has("formats") || root.has("url")) return root
+        val entries = root.optJSONArray("entries") ?: return null
+        for (i in 0 until entries.length()) entries.optJSONObject(i)?.let { if (it.has("formats") || it.has("url")) return it }
+        return null
+    }
+
+    /** Parses the engine's output (one JSON document, noise around it tolerated) and picks the stream. */
+    fun parse(output: String, audioOnly: Boolean, now: Long): ResolvedStream? {
+        val whole = output.trim()
+        if (whole.isEmpty()) return null
+        val root = runCatching { JSONObject(whole) }.getOrNull()
+            ?: whole.lineSequence().map { it.trim() }.lastOrNull { it.startsWith("{") }?.let { runCatching { JSONObject(it) }.getOrNull() }
+            ?: return null
+        return fromInfo(root, audioOnly, now)
+    }
+}
+
+/** A direct media address (the file itself, or a playlist of segments), played as is. */
+object DirectStreams {
+    fun resolve(url: String, headers: Map<String, String>, now: Long): ResolvedStream {
+        val path = url.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT)
+        return ResolvedStream(url, headers, hls = path.endsWith(".m3u8"), expiresAtMs = Long.MAX_VALUE.coerceAtLeast(now))
+    }
+}
+
+/**
+ * Request headers of the streams being played, found again from the address a data source asks for: the exact address, else its host,
+ * else the site (the last two labels of the host: the segments of a playlist often sit on sibling hosts).
+ */
+object StreamHeaders {
+    private val byUrl = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+    private val bySite = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+
+    /**
+     * The registrable part of [host]: its last two labels, or three under a two-level suffix such as "co.uk" / "com.br" (so headers are
+     * never shared across a whole public suffix). An IP address, or a host without a dot, is its own site.
+     */
+    fun site(host: String): String {
+        val h = host.lowercase(Locale.ROOT).trimEnd('.')
+        if (h.startsWith("[") || h.matches(Regex("""[0-9.]+""")) || h.contains(':')) return h
+        val parts = h.split('.')
+        if (parts.size < 2) return h
+        val n = if (parts.size >= 3 && parts.last().length == 2 && parts[parts.size - 2].length <= 3) 3 else 2
+        return parts.takeLast(n).joinToString(".")
+    }
+    private fun hostOf(url: String): String? = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://([^/:?#]+)""").find(url)?.groupValues?.get(1)
+
+    fun register(url: String, headers: Map<String, String>) {
+        if (headers.isEmpty()) return
+        byUrl[url] = headers
+        hostOf(url)?.let { bySite[site(it)] = headers }
+        // Bounded: the entries of long finished streams must not pile up.
+        if (byUrl.size > 64) byUrl.keys.take(byUrl.size - 32).forEach { byUrl.remove(it) }
+    }
+
+    fun forUrl(url: String): Map<String, String> =
+        byUrl[url] ?: hostOf(url)?.let { bySite[site(it)] } ?: emptyMap()
+}
+
+/** Ties a streamed item to the download of the same address: how far it is, and the file once it is there. */
+object StreamLink {
+    private val ACTIVE = setOf(
+        app.grappin.data.DownloadStatus.QUEUED, app.grappin.data.DownloadStatus.DOWNLOADING,
+        app.grappin.data.DownloadStatus.FINISHING, app.grappin.data.DownloadStatus.WAITING_SPACE,
+    )
+
+    /** The running (or queued) download of [url] with its share and speed; null when there is none. */
+    fun downloadFor(
+        url: String, rows: List<app.grappin.data.DownloadEntity>, live: Map<Long, app.grappin.engine.LiveProgress>,
+        speeds: Map<Long, Long>, media: Map<Long, app.grappin.engine.MediaProgress>,
+    ): StreamDownload? {
+        val d = rows.firstOrNull { it.url == url && it.status in ACTIVE && it.removedAt == null } ?: return null
+        val p = live[d.id]
+        val total = if (p != null && p.total > 0) p.total else d.totalBytes
+        val fraction = TwoLevelProgress.downloadedFraction(p?.bytes ?: d.downloadedBytes, total, if (d.isMedia) media[d.id]?.fraction else null)
+        return StreamDownload(d.id, if (d.status == app.grappin.data.DownloadStatus.FINISHING) 1f else fraction, speeds[d.id] ?: 0L)
+    }
+
+    /** The finished download of [url] that can be played from the phone. */
+    fun localFor(url: String, rows: List<app.grappin.data.DownloadEntity>): app.grappin.data.DownloadEntity? =
+        rows.firstOrNull { it.url == url && it.removedAt == null && QueueBuilder.toItem(it) != null }
+}

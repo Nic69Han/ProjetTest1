@@ -1,0 +1,243 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package app.grappin.player
+
+import android.content.Context
+import androidx.media3.datasource.DataSource
+import androidx.media3.common.C
+import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheEvictor
+import androidx.media3.datasource.cache.CacheSpan
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.database.StandaloneDatabaseProvider
+import app.grappin.data.DownloadDao
+import app.grappin.data.DownloadEntity
+import app.grappin.data.DownloadKind
+import app.grappin.data.DownloadStatus
+import app.grappin.data.PackageEntity
+import app.grappin.data.StreamPlayDao
+import app.grappin.data.StreamPlayEntity
+import app.grappin.space.SpaceProbe
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** The media is protected: it is never streamed (nor downloaded). */
+class ProtectedStreamException : Exception("protected media")
+
+/** What it takes to turn a streamed item into the normal download of that item (same tags, cover and format as the flow it came from). */
+data class KeepTemplate(
+    val dlKind: DownloadKind,
+    val packageName: String,
+    val fileName: String,
+    val ytdlpOptions: String? = null,
+    val headers: String? = null,
+    val mimeType: String? = null,
+    val thumbnailUrl: String? = null,
+)
+
+/** Where a stream item plays from. [direct] = the address is the media itself; else the engine finds the address. */
+data class StreamSpec(
+    val url: String,
+    val direct: Boolean,
+    val headers: Map<String, String> = emptyMap(),
+    /** An address already found while the link was being analysed (used while it is still fresh). */
+    val prefetched: ResolvedStream? = null,
+    val keep: KeepTemplate? = null,
+)
+
+/** Finds (and remembers, until it expires) the address to play of a stream item. */
+class StreamResolver(
+    private val fetch: suspend (url: String, audioOnly: Boolean) -> ResolvedStream,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val cache = object : LinkedHashMap<String, ResolvedStream>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolvedStream>?) = size > 48
+    }
+
+    /** [fresh] asks for a new address even when a remembered one is still valid (the old one was refused: signed links can be revoked early). */
+    suspend fun resolve(spec: StreamSpec, audioOnly: Boolean, fresh: Boolean = false): ResolvedStream {
+        if (spec.direct) return DirectStreams.resolve(spec.url, spec.headers, now()).also { StreamHeaders.register(it.url, it.headers) }
+        if (spec.prefetched?.protectedMedia == true) throw ProtectedStreamException()
+        val key = "$audioOnly|${spec.url}"
+        if (!fresh) {
+            synchronized(cache) { cache[key] }?.takeIf { StreamExpiry.isFresh(it.expiresAtMs, now()) }?.let { return it }
+            spec.prefetched?.takeIf { it.url.isNotEmpty() && !it.protectedMedia && StreamExpiry.isFresh(it.expiresAtMs, now()) }?.let {
+                synchronized(cache) { cache[key] = it }
+                StreamHeaders.register(it.url, it.headers)
+                return it
+            }
+        }
+        val r = fetch(spec.url, audioOnly)
+        if (r.protectedMedia) throw ProtectedStreamException()
+        synchronized(cache) { cache[key] = r }
+        StreamHeaders.register(r.url, r.headers)
+        return r
+    }
+}
+
+/** Remembers what was streamed and how often it was played to the end, and turns "keep" (by hand or automatic) into a normal download. */
+class StreamKeeper(
+    private val plays: StreamPlayDao,
+    private val downloads: DownloadDao,
+    private val kick: () -> Unit,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    suspend fun noteStarted(item: QueueItem) {
+        val spec = item.stream ?: return
+        val k = spec.keep ?: KeepTemplate(DownloadKind.FILE, item.subtitle.ifBlank { "Streaming" }, item.title, headers = headerLines(spec.headers), thumbnailUrl = item.thumbnailUrl)
+        plays.upsert(
+            spec.url, item.title, item.subtitle, if (item.kind == MediaKind.VIDEO) "VIDEO" else "AUDIO", item.thumbnailUrl, now(),
+            k.dlKind.name, k.packageName, k.fileName, k.ytdlpOptions, k.headers, k.mimeType,
+        )
+        plays.purge(now() - PURGE_AFTER_MS)
+    }
+
+    /** True when [url] already has a download (finished, queued or running): keeping it again would only duplicate. */
+    private suspend fun hasDownload(url: String): Boolean =
+        downloads.getAll().any { it.url == url && it.status != DownloadStatus.CANCELED && it.status != DownloadStatus.FAILED && it.removedAt == null }
+
+    /** Queues the normal download of a streamed item. False when there is nothing to keep (unknown item) or it is already queued. */
+    suspend fun keep(url: String): Boolean {
+        val row = plays.get(url) ?: return false
+        if (hasDownload(url)) { plays.markKept(url, now()); return false }
+        val dao = downloads
+        val position = dao.maxPosition()
+        dao.insertPackages(listOf(PackageEntity(row.packageName, position = dao.maxPackagePosition() + 1)))
+        dao.insertAll(listOf(entityOf(row).copy(position = position + 1)))
+        plays.markKept(url, now())
+        kick()
+        return true
+    }
+
+    /** An item reached its end by streaming. Returns true when this was the second time and it was kept on the phone by itself. */
+    suspend fun noteCompleted(url: String, autoKeep: Boolean): Boolean {
+        plays.addCompletion(url, now())
+        val row = plays.get(url) ?: return false
+        if (!AutoKeep.shouldKeep(autoKeep, row.completions, row.keptAt != null, hasDownload(url))) return false
+        return keep(url)
+    }
+
+    suspend fun isKept(url: String): Boolean = plays.get(url)?.keptAt != null
+
+    companion object {
+        const val PURGE_AFTER_MS = 90L * 24 * 3600 * 1000
+
+        fun headerLines(h: Map<String, String>): String? = h.entries.joinToString("\n") { "${it.key}: ${it.value}" }.ifEmpty { null }
+
+        fun entityOf(r: StreamPlayEntity) = DownloadEntity(
+            packageName = r.packageName, url = r.url, fileName = r.fileName, mimeType = r.mimeType,
+            kind = DownloadKind.valueOf(r.dlKind), ytdlpOptions = r.ytdlpOptions, thumbnailUrl = r.thumbnailUrl, headers = r.headers,
+        )
+    }
+}
+
+/**
+ * The temporary stream cache: media3's SimpleCache in cacheDir, least recently used first out, with a limit that can change at any time.
+ * It stops growing past its limit and under the free-space threshold of the downloads (it then only serves what it has), and gives
+ * its room back when the phone runs short.
+ */
+class StreamCache(
+    context: Context,
+    private val limitMb: () -> Int,
+    private val keepFreeBytes: () -> Long,
+    private val probe: SpaceProbe,
+) {
+    private val dir = File(context.cacheDir, "stream_cache")
+    private val appContext = context.applicationContext
+    private val lock = Any()
+    @Volatile private var opened: SimpleCache? = null
+    @Volatile private var freeAt = 0L
+    @Volatile private var freeBytes = Long.MAX_VALUE
+
+    private fun cache(): SimpleCache = opened ?: synchronized(lock) {
+        opened ?: SimpleCache(dir, DynamicLruEvictor { StreamCachePolicy.limitBytes(limitMb()) }, StandaloneDatabaseProvider(appContext)).also { opened = it }
+    }
+
+    private fun free(): Long {
+        val t = System.currentTimeMillis()
+        if (t - freeAt > 5_000) { freeBytes = probe.freeBytes(); freeAt = t }
+        return freeBytes
+    }
+
+    /**
+     * Writing goes on at the limit (the evictor makes room, least recently used first); it stops only under the free-space threshold.
+     * The cache size is passed as 0 here: the limit is the evictor's job, else a full cache would never take anything new.
+     */
+    private fun mayGrow(): Boolean = StreamCachePolicy.mayGrow(free(), keepFreeBytes(), 0L, Long.MAX_VALUE)
+
+    /** The data source factory the player's media sources read through ([upstream] is the network). */
+    fun dataSourceFactory(upstream: DataSource.Factory): DataSource.Factory {
+        fun build(write: Boolean): CacheDataSource.Factory = CacheDataSource.Factory()
+            .setCache(cache()).setUpstreamDataSourceFactory(upstream).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            .also { if (!write) it.setCacheWriteDataSinkFactory(null) }
+        return DataSource.Factory { (if (mayGrow()) build(true) else build(false)).createDataSource() }
+    }
+
+    suspend fun sizeBytes(): Long = withContext(Dispatchers.IO) { if (opened == null && !dir.exists()) 0L else cache().cacheSpace }
+
+    /** Removes the least recently used entries until the limit and the free-space rule hold. */
+    suspend fun trim(): Long = withContext(Dispatchers.IO) {
+        if (opened == null && !dir.exists()) return@withContext 0L
+        val c = cache()
+        freeAt = 0
+        val toFree = StreamCachePolicy.bytesToEvict(free(), keepFreeBytes(), c.cacheSpace, StreamCachePolicy.limitBytes(limitMb()))
+        if (toFree <= 0) return@withContext 0L
+        val entries = c.keys.map { k ->
+            val spans = c.getCachedSpans(k)
+            CacheEntry(k, spans.sumOf { it.length }, spans.maxOfOrNull { it.lastTouchTimestamp } ?: 0L)
+        }
+        val before = c.cacheSpace
+        StreamCachePolicy.evictions(entries, toFree).forEach { runCatching { c.removeResource(it) } }
+        (before - c.cacheSpace).coerceAtLeast(0L)
+    }
+
+    /** "Clear": everything goes. Returns the bytes freed. */
+    suspend fun clear(): Long = withContext(Dispatchers.IO) {
+        if (opened == null && !dir.exists()) return@withContext 0L
+        val c = cache()
+        val before = c.cacheSpace
+        c.keys.toList().forEach { runCatching { c.removeResource(it) } }
+        (before - c.cacheSpace).coerceAtLeast(0L)
+    }
+}
+
+/** media3's least-recently-used evictor, with a limit read at each check (the setting can change at any time). */
+private class DynamicLruEvictor(private val maxBytes: () -> Long) : CacheEvictor {
+    private val lru = java.util.TreeSet<CacheSpan> { a, b ->
+        if (a.lastTouchTimestamp == b.lastTouchTimestamp) a.compareTo(b) else a.lastTouchTimestamp.compareTo(b.lastTouchTimestamp)
+    }
+    private var size = 0L
+
+    override fun requiresCacheSpanTouches() = true
+    override fun onCacheInitialized() {}
+    override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) { if (length != C.LENGTH_UNSET.toLong()) evict(cache, length) }
+    override fun onSpanAdded(cache: Cache, span: CacheSpan) { lru.add(span); size += span.length; evict(cache, 0) }
+    override fun onSpanRemoved(cache: Cache, span: CacheSpan) { lru.remove(span); size -= span.length }
+    override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) { onSpanRemoved(cache, oldSpan); onSpanAdded(cache, newSpan) }
+
+    private fun evict(cache: Cache, required: Long) {
+        val max = maxBytes()
+        while (size + required > max && lru.isNotEmpty()) cache.removeSpan(lru.first())
+    }
+}
+
+/** Everything the player needs to play from the network: addresses, keeping, the cache, the network and the downloads it follows. */
+class StreamServices(
+    val resolver: StreamResolver,
+    val keeper: StreamKeeper,
+    val cache: StreamCache,
+    val network: app.grappin.engine.NetworkMonitor,
+    val downloads: kotlinx.coroutines.flow.Flow<List<DownloadEntity>>,
+    val live: kotlinx.coroutines.flow.StateFlow<Map<Long, app.grappin.engine.LiveProgress>>,
+    val speeds: kotlinx.coroutines.flow.StateFlow<Map<Long, Long>>,
+    val media: kotlinx.coroutines.flow.StateFlow<Map<Long, app.grappin.engine.MediaProgress>>,
+)
+
+/** Something the person should hear about a stream, or answer. */
+sealed interface StreamEvent {
+    data class Info(val textRes: Int, val arg: String? = null) : StreamEvent
+    /** On mobile data with "Wi-Fi only": ask once. */
+    data object AskMobile : StreamEvent
+}

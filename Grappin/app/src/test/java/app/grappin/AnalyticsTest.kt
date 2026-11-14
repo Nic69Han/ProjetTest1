@@ -410,4 +410,14 @@ class AnalyticsTest {
         val liveSession = sent.single { it.event.name == "app_started" }.sessionId
         assertNotEquals(liveSession, crashSession)
     }
+
+    @Test fun theStreamingFeaturesAreOnTheWhitelist() {
+        assertEquals("stream_play", FeatureProp.STREAM_PLAY.wire)
+        assertEquals("play_while_downloading", FeatureProp.PLAY_WHILE_DOWNLOADING.wire)
+        for (f in listOf(FeatureProp.STREAM_PLAY, FeatureProp.PLAY_WHILE_DOWNLOADING)) {
+            val ev = AnalyticsEvents.featureUsed(f)
+            assertEquals(ev, AnalyticsEvents.sanitize(ev))
+        }
+        assertEquals(null, AnalyticsEvents.sanitize(AnalyticsEvent(AnalyticsEvents.FEATURE_USED, mapOf("feature" to "stream_url"))))
+    }
 }

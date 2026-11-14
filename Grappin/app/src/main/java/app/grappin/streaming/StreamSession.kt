@@ -153,26 +153,28 @@ data class StreamSession(
      * tags (and file name) of the title and, when [playlistId] is set, its place in the Player playlist. The package is the list's name.
      */
     fun trackDownloads(playlistId: Long?): List<DownloadEntity> {
-        val c = collection ?: return emptyList()
-        val pkg = c.title
-        return selectedRows.sortedBy { it.index }.map { r ->
-            val t = r.track
-            val v = r.version!!.candidate
-            val opts = MediaOptions(
-                preset = format.preset,
-                tags = if (writeTags) TrackTags(
-                    title = t.title, artist = t.artist.ifEmpty { null }, album = t.album,
-                    albumArtist = if (c.kind == StreamKind.ALBUM) c.owner else null,
-                    number = if (c.kind == StreamKind.TRACK) 0 else t.position,
-                ) else null,
-                playlist = playlistId?.let { PlaylistSlot(it, r.index) },
-                alternates = DrmFallback.alternatesFor(r),
-            )
-            DownloadEntity(
-                packageName = pkg, url = v.url, fileName = t.title, kind = DownloadKind.MEDIA,
-                ytdlpOptions = MediaOptionsCodec.toJson(opts), thumbnailUrl = t.coverUrl ?: c.coverUrl ?: v.thumbnail,
-            )
-        }
+        return selectedRows.sortedBy { it.index }.mapNotNull { r -> downloadFor(r, playlistId) }
+    }
+
+    /** The download of one row's chosen version (null when the row has none): what "Download" queues and what "Keep" queues for a streamed row. */
+    fun downloadFor(r: StreamRow, playlistId: Long?): DownloadEntity? {
+        val c = collection ?: return null
+        val v = r.version?.candidate ?: return null
+        val t = r.track
+        val opts = MediaOptions(
+            preset = format.preset,
+            tags = if (writeTags) TrackTags(
+                title = t.title, artist = t.artist.ifEmpty { null }, album = t.album,
+                albumArtist = if (c.kind == StreamKind.ALBUM) c.owner else null,
+                number = if (c.kind == StreamKind.TRACK) 0 else t.position,
+            ) else null,
+            playlist = playlistId?.let { PlaylistSlot(it, r.index) },
+            alternates = DrmFallback.alternatesFor(r),
+        )
+        return DownloadEntity(
+            packageName = c.title, url = v.url, fileName = t.title, kind = DownloadKind.MEDIA,
+            ytdlpOptions = MediaOptionsCodec.toJson(opts), thumbnailUrl = t.coverUrl ?: c.coverUrl ?: v.thumbnail,
+        )
     }
 
     /** The checked episodes as plain file downloads of their audio files, newest first as listed. */

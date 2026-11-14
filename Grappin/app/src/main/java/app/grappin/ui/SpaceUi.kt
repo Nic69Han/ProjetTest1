@@ -83,13 +83,15 @@ import kotlinx.coroutines.launch
 @Composable
 fun SpaceScreen(vm: MainViewModel) {
     val ui by vm.spaceUi.collectAsStateWithLifecycle()
-    androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshSpace() }
+    val playCache by vm.playCacheBytes.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshSpace(); vm.refreshPlayCache() }
     var review by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) } // null = closed, -1 = all suggestions, else the SuggestionKind ordinal
     val state = ui
     if (state == null) { ScreenFrame(stringResource(R.string.space_title), null, onBack = { vm.back() }) {}; return }
     SpaceContent(
         state, onBack = { vm.back() }, onReview = { review = it?.ordinal ?: -1 },
         onKeepFreeGb = vm::setKeepFreeGb, onAutoFree = vm::setAutoFree,
+        playCacheBytes = playCache, onClearPlayCache = vm::clearPlayCache,
     )
     review?.let { r ->
         ReviewSheet(vm, state, if (r < 0) null else SuggestionKind.entries[r], onDismiss = { review = null })
@@ -102,6 +104,8 @@ private fun Float.weight() = this.coerceAtLeast(0.0001f)
 @Composable
 fun SpaceContent(
     ui: SpaceUiState, onBack: () -> Unit, onReview: (SuggestionKind?) -> Unit, onKeepFreeGb: (Int) -> Unit, onAutoFree: (Boolean) -> Unit,
+    /** Size of the temporary playback cache (what streaming keeps) and its "Clear" button; the row is hidden when [playCacheBytes] is negative. */
+    playCacheBytes: Long = -1L, onClearPlayCache: () -> Unit = {},
 ) {
     val g = grappin
     val o = ui.overview
@@ -148,6 +152,25 @@ fun SpaceContent(
                             Text(stringResource(typeLabel(t)), color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Text(Format.size(o.byType[t] ?: 0L).nbsp(), color = g.muted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
+                    }
+                }
+            }
+        }
+        // ---- the playback cache: temporary, never counted as the person's files
+        if (playCacheBytes >= 0) item(key = "play-cache") {
+            GCard(Modifier.fillMaxWidth()) {
+                val title = stringResource(R.string.space_playcache)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$title ${Format.size(playCacheBytes)}" },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(title, color = g.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.space_playcache_sub), color = g.muted, fontSize = 13.sp, lineHeight = 17.sp)
+                    }
+                    Text(Format.size(playCacheBytes).nbsp(), color = g.muted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    androidx.compose.material3.TextButton(onClick = onClearPlayCache, enabled = playCacheBytes > 0) {
+                        Text(stringResource(R.string.space_playcache_clear), fontWeight = FontWeight.Bold)
                     }
                 }
             }

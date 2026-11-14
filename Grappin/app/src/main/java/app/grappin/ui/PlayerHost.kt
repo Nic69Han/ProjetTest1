@@ -10,6 +10,7 @@ import app.grappin.player.PlayerPrefs
 import app.grappin.player.PlayerProgress
 import app.grappin.player.PlayerState
 import app.grappin.player.SleepOption
+import app.grappin.player.StreamDownload
 import app.grappin.player.SleepTimer
 import app.grappin.player.TrackChoices
 import app.grappin.player.TrackOption
@@ -37,6 +38,8 @@ interface PlayerHost {
     val playerQueue: StateFlow<List<QueueEntry>>
     val playlists: StateFlow<List<PlaylistView>>
     val positions: StateFlow<Map<String, PlaybackStateEntity>>
+    /** The download that runs for the streamed item now playing (drives the two-level bar); null when there is none. */
+    val playerDownload: StateFlow<StreamDownload?> get() = NO_DOWNLOAD
 
     fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) {}
     fun playerToggle() {}
@@ -49,6 +52,8 @@ interface PlayerHost {
     fun playerToggleShuffle() {}
     fun playerSetSleep(o: SleepOption) {}
     fun playerStop() {}
+    /** "Keep": downloads the streamed item now playing. */
+    fun playerKeep() {}
     fun selectSubtitle(o: TrackOption?) {}
     fun selectAudioTrack(o: TrackOption) {}
     fun openQueue() {}
@@ -68,6 +73,8 @@ interface PlayerHost {
     fun findExistingFiles() {}
 }
 
+private val NO_DOWNLOAD: StateFlow<StreamDownload?> = kotlinx.coroutines.flow.MutableStateFlow(null)
+
 /** The real thing: every call goes to the view model. */
 class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override val playerState get() = vm.playerState
@@ -86,6 +93,7 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override val playerQueue get() = vm.playerQueue
     override val playlists get() = vm.playlists
     override val positions get() = vm.positions
+    override val playerDownload get() = vm.playerDownload
 
     override fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) { vm.updatePlayerPrefs(f) }
     override fun playerToggle() = vm.playerToggle()
@@ -98,6 +106,7 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override fun playerToggleShuffle() = vm.playerToggleShuffle()
     override fun playerSetSleep(o: SleepOption) = vm.playerSetSleep(o)
     override fun playerStop() = vm.playerStop()
+    override fun playerKeep() = vm.playerKeep()
     override fun selectSubtitle(o: TrackOption?) = vm.selectSubtitle(o)
     override fun selectAudioTrack(o: TrackOption) = vm.selectAudioTrack(o)
     override fun openQueue() = vm.openQueue()

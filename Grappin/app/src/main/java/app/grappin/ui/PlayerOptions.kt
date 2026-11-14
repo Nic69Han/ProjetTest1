@@ -191,7 +191,7 @@ internal fun FavoriteButton(vm: PlayerHost, st: PlayerState, modifier: Modifier 
     val label = stringResource(R.string.lib_favorites)
     Box(
         modifier.size(48.dp).clip(CircleShape).background(if (fav) g.errorSoft else Color.Transparent)
-            .toggleable(value = fav, enabled = st.location.isNotEmpty(), role = Role.Switch, onValueChange = { vm.toggleFavorite(st.location) })
+            .toggleable(value = fav, enabled = st.location.isNotEmpty() && st.source == app.grappin.player.PlaySource.LOCAL, role = Role.Switch, onValueChange = { vm.toggleFavorite(st.location) })
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
@@ -267,7 +267,7 @@ internal fun PlusSheetBody(vm: PlayerHost, st: PlayerState, actions: PlusActions
             PlusRow(Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.queue_title), actions.queue, enabled = st.loaded) {
                 if (st.count > 0) PlusValue(stringResource(R.string.player_queue_position, st.index + 1, st.count))
             }
-            PlusRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.pl_pick), actions.addToPlaylist, enabled = st.location.isNotEmpty(), divider = moreRows) { Chevron() }
+            PlusRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.pl_pick), actions.addToPlaylist, enabled = st.location.isNotEmpty() && st.source == app.grappin.player.PlaySource.LOCAL, divider = moreRows) { Chevron() }
             if (st.isVideo && tracks.text.isNotEmpty()) PlusRow(Icons.Filled.ClosedCaption, stringResource(R.string.player_subtitles), actions.subtitles, divider = tracks.audio.size > 1 || pipOk) {
                 PlusValue(tracks.text.firstOrNull { it.selected && tracks.textEnabled }?.label ?: stringResource(R.string.player_subtitles_off))
             }

@@ -52,7 +52,20 @@ class PlaybackService : MediaSessionService() {
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
         }
+        val container = (application as app.grappin.GrappinApp).container
+        // Network playback: HTTP with the headers the site asked for, read through the temporary stream cache (see StreamCache).
+        val upstream = androidx.media3.datasource.DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15_000).setReadTimeoutMs(20_000)
+        val withHeaders = androidx.media3.datasource.ResolvingDataSource.Factory(upstream, object : androidx.media3.datasource.ResolvingDataSource.Resolver {
+            override fun resolveDataSpec(dataSpec: androidx.media3.datasource.DataSpec): androidx.media3.datasource.DataSpec {
+                val h = StreamHeaders.forUrl(dataSpec.uri.toString())
+                return if (h.isEmpty()) dataSpec else dataSpec.withAdditionalHeaders(h)
+            }
+        })
+        val mediaSources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+            androidx.media3.datasource.DefaultDataSource.Factory(this, container.streamCache.dataSourceFactory(withHeaders)),
+        )
         val player = ExoPlayer.Builder(this, renderers)
+            .setMediaSourceFactory(mediaSources)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_UNKNOWN).build(), /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -64,7 +77,6 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         AudioFx.attach(eq)
-        val container = (application as app.grappin.GrappinApp).container
         scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate).also { sc ->
             sc.launch { container.playerPrefs.flow.map { it.eq }.distinctUntilChanged().collect { AudioFx.apply(it) } }
         }

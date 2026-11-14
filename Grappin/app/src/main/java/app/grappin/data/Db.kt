@@ -652,7 +652,7 @@ interface DownloadDao {
     suspend fun renewSource(id: Long, url: String, headers: String?, note: String?)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class], version = 13, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class], version = 14, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -660,6 +660,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun playerDao(): PlayerDao
     abstract fun sessionDao(): SessionDao
     abstract fun bookDao(): BookDao
+    abstract fun streamDao(): StreamPlayDao
 }
 
 /** v1 -> v2: per-download extra request headers (nullable, existing rows keep working untouched). */
@@ -828,7 +829,73 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
     }
 }
 
+/**
+ * v14: what was played from the network ("play now" / streaming) and how often it was played to the end, with what is needed to keep it
+ * (the download it would become): [dlKind] "MEDIA" or "FILE", the package, the file name, the engine options, the headers and the cover.
+ */
+@Entity(tableName = "stream_plays")
+data class StreamPlayEntity(
+    @PrimaryKey val url: String,
+    val title: String,
+    val subtitle: String,
+    /** "AUDIO" or "VIDEO". */
+    val kind: String,
+    val thumbnailUrl: String?,
+    val completions: Int,
+    val lastPlayedAt: Long,
+    /** When the item was kept (downloaded) from here; null = not yet. */
+    val keptAt: Long?,
+    val dlKind: String,
+    val packageName: String,
+    val fileName: String,
+    val ytdlpOptions: String?,
+    val headers: String?,
+    val mimeType: String?,
+)
+
+object StreamPlaySql {
+    /** Records (or refreshes the template of) an item being streamed; the count and the kept stamp of an existing row stay. */
+    const val UPSERT = "INSERT INTO stream_plays (url, title, subtitle, kind, thumbnailUrl, completions, lastPlayedAt, keptAt, dlKind, packageName, fileName, ytdlpOptions, headers, mimeType) " +
+        "VALUES (:url, :title, :subtitle, :kind, :thumbnailUrl, 0, :now, NULL, :dlKind, :packageName, :fileName, :ytdlpOptions, :headers, :mimeType) " +
+        "ON CONFLICT(url) DO UPDATE SET title = excluded.title, subtitle = excluded.subtitle, kind = excluded.kind, thumbnailUrl = excluded.thumbnailUrl, lastPlayedAt = excluded.lastPlayedAt, " +
+        "dlKind = excluded.dlKind, packageName = excluded.packageName, fileName = excluded.fileName, ytdlpOptions = excluded.ytdlpOptions, headers = excluded.headers, mimeType = excluded.mimeType"
+    const val ADD_COMPLETION = "UPDATE stream_plays SET completions = completions + 1, lastPlayedAt = :now WHERE url = :url"
+    const val MARK_KEPT = "UPDATE stream_plays SET keptAt = :now WHERE url = :url"
+    const val GET = "SELECT * FROM stream_plays WHERE url = :url"
+    /** Old rows that were never kept go; a kept row stays (it tells the item is on the phone). */
+    const val PURGE = "DELETE FROM stream_plays WHERE keptAt IS NULL AND lastPlayedAt < :cutoff"
+}
+
+@Dao
+interface StreamPlayDao {
+    @Query(StreamPlaySql.UPSERT)
+    suspend fun upsert(url: String, title: String, subtitle: String, kind: String, thumbnailUrl: String?, now: Long, dlKind: String, packageName: String, fileName: String, ytdlpOptions: String?, headers: String?, mimeType: String?)
+
+    @Query(StreamPlaySql.ADD_COMPLETION)
+    suspend fun addCompletion(url: String, now: Long)
+
+    @Query(StreamPlaySql.MARK_KEPT)
+    suspend fun markKept(url: String, now: Long)
+
+    @Query(StreamPlaySql.GET)
+    suspend fun get(url: String): StreamPlayEntity?
+
+    @Query(StreamPlaySql.PURGE)
+    suspend fun purge(cutoff: Long): Int
+}
+
+/** v13 -> v14: the stream plays table. Nothing existing is touched. */
+val MIGRATION_13_14_SQL: List<String> = listOf(
+    "CREATE TABLE IF NOT EXISTS stream_plays (url TEXT NOT NULL, title TEXT NOT NULL, subtitle TEXT NOT NULL, kind TEXT NOT NULL, thumbnailUrl TEXT, completions INTEGER NOT NULL, lastPlayedAt INTEGER NOT NULL, keptAt INTEGER, dlKind TEXT NOT NULL, packageName TEXT NOT NULL, fileName TEXT NOT NULL, ytdlpOptions TEXT, headers TEXT, mimeType TEXT, PRIMARY KEY(url))",
+)
+
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_13_14_SQL.forEach { db.execSQL(it) }
+    }
+}
+
 /** Every migration, oldest first: the one list the app registers with Room (see GrappinApp) and the on-device migration test replays. */
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
-    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
 )

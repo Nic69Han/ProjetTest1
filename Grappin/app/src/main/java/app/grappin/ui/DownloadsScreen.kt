@@ -126,6 +126,9 @@ interface DownloadsActions {
     fun reorderFiles(ids: List<Long>) {}
     fun setChecksum(id: Long, input: String): Boolean = true
     fun playDownload(id: Long) {}
+    /** "Play now" on a running download: can its source be played while it downloads? */
+    fun canPlayRunning(d: DownloadEntity): Boolean = false
+    fun playRunning(d: DownloadEntity) {}
     fun copyDiagnostic(d: DownloadEntity) {}
     fun updateEngineWithFeedback() {}
 
@@ -183,6 +186,8 @@ class VmDownloadsActions(private val vm: MainViewModel) : DownloadsActions {
     override fun reorderFiles(ids: List<Long>) = vm.reorderFiles(ids)
     override fun setChecksum(id: Long, input: String): Boolean = vm.setChecksum(id, input)
     override fun playDownload(id: Long) = vm.playDownload(id)
+    override fun canPlayRunning(d: DownloadEntity) = vm.canPlayRunning(d)
+    override fun playRunning(d: DownloadEntity) = vm.playRunning(d)
     override fun copyDiagnostic(d: DownloadEntity) = vm.copyDiagnostic(d)
     override fun updateEngineWithFeedback() = vm.updateEngineWithFeedback()
 

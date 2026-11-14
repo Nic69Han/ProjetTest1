@@ -308,6 +308,7 @@ fun InProgressRow(
                 if (tooBigNeeded != null) g.onErrorSoft else if (waitingSpace) g.onBannerMuted else g.muted,
             )
         }
+        if (!selecting && !finishing && (running || d.status == DownloadStatus.QUEUED) && actions.canPlayRunning(d)) PlayNowButton(name, { actions.playRunning(d) })
         if (selecting || finishing) Spacer(Modifier.width(8.dp))
         else TrailingButton(toggleIcon, stringResource(if (pausing) R.string.dl_cd_pause else R.string.dl_cd_resume, name), Color.Transparent, g.ink, toggle)
         if (handle != null && !selecting) DragHandle(handle)
@@ -556,6 +557,7 @@ fun ItemSheet(
             }
             // Keep / Stop keeping: a pinned file is never suggested for removal nor freed automatically.
             if (done && !d.isRemoved) SheetRow(Icons.Filled.PushPin, stringResource(if (d.pinned) R.string.action_unpin else R.string.action_pin), then { actions.setPinned(listOf(d.id), !d.pinned) })
+            if ((d.status == DownloadStatus.DOWNLOADING || d.status == DownloadStatus.QUEUED) && actions.canPlayRunning(d)) SheetRow(Icons.Filled.PlayArrow, stringResource(R.string.play_now), then { actions.playRunning(d) })
             if (d.status == DownloadStatus.WAITING_SPACE) SheetRow(Icons.Filled.FlashOn, stringResource(R.string.space_force_one), then(onForce))
             if (!done) {
                 when {

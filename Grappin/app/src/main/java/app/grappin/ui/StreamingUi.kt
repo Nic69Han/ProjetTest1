@@ -7,7 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -316,6 +318,7 @@ private fun StreamResultsHeader(s: StreamSession, actions: GrabberActions) {
             }
         } else {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (s.foundCount > 0) Pill("▶ " + stringResource(R.string.play_all), false, { actions.streamPlayAll(s.id) })
                 Pill(stringResource(R.string.st_filter_all, s.rows.size), s.filter == StreamFilter.ALL, { actions.streamSetFilter(s.id, StreamFilter.ALL) })
                 Pill(stringResource(R.string.st_filter_check, s.checkCount), s.filter == StreamFilter.CHECK, { actions.streamSetFilter(s.id, StreamFilter.CHECK) })
                 Pill(stringResource(R.string.st_filter_missing, s.missingCount), s.filter == StreamFilter.NOT_FOUND, { actions.streamSetFilter(s.id, StreamFilter.NOT_FOUND) })
@@ -377,6 +380,7 @@ private fun StreamTrackRow(s: StreamSession, r: StreamRow, actions: GrabberActio
             if (sub.isNotEmpty()) Text(sub, color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             StateChip(state)
         }
+        if (r.downloadable) PlayNowButton(t.title, { actions.streamPlayRow(s.id, r.index) })
         RoundCheck(checked = r.included && r.downloadable, onCheckedChange = { actions.streamToggleRow(s.id, r.index) }, enabled = r.downloadable, description = t.title)
     }
 }
@@ -400,11 +404,25 @@ fun StreamDownloadBar(s: StreamSession, actions: GrabberActions, modifier: Modif
             summary, color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(g.card).padding(horizontal = 12.dp, vertical = 4.dp),
         )
-        BigPillButton(
-            text = if (s.isPodcast) pluralStringResource(R.plurals.st_download_episodes, n, n) else pluralStringResource(R.plurals.st_download_n, n, n),
-            onClick = { haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); actions.streamDownload(s.id) },
-            amber = true, icon = Icons.Filled.Download,
-        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!s.isPodcast && s.foundCount > 0) {
+                val playAll = stringResource(R.string.play_all_cd)
+                Row(
+                    Modifier.heightIn(min = 54.dp).clip(RoundedCornerShape(27.dp)).border(1.5.dp, g.amber, RoundedCornerShape(27.dp))
+                        .clickable(role = Role.Button, onClickLabel = playAll) { actions.streamPlayAll(s.id) }.padding(horizontal = 16.dp)
+                        .semantics { contentDescription = playAll },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp), tint = g.amber)
+                    Text(stringResource(R.string.play_all), color = g.amber, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                }
+            }
+            BigPillButton(
+                text = if (s.isPodcast) pluralStringResource(R.plurals.st_download_episodes, n, n) else pluralStringResource(R.plurals.st_download_n, n, n),
+                onClick = { haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); actions.streamDownload(s.id) },
+                modifier = Modifier.weight(1f), amber = true, icon = Icons.Filled.Download,
+            )
+        }
     }
 }
 

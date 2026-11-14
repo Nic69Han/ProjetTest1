@@ -48,6 +48,9 @@ data class MediaInfo(
     val entries: List<MediaEntry>,
     /** True when the media says it is DRM-protected, or is a single media without any usable format. */
     val protectedMedia: Boolean = false,
+    /** A playable address found while the page was read (picture + sound, and sound only): "play now" starts from it without a second request. */
+    val stream: app.grappin.player.ResolvedStream? = null,
+    val audioStream: app.grappin.player.ResolvedStream? = null,
 ) {
     /** Highest video height offered, null when unknown / audio only. */
     val maxHeight: Int? get() = formats.filter { it.hasVideo }.mapNotNull { it.height }.maxOrNull()
@@ -89,6 +92,8 @@ object YtDlpInfoParser {
             formats = if (isPlaylist) emptyList() else parseFormats(o.optJSONArray("formats")),
             entries = entries,
             protectedMedia = !isPlaylist && (CandidateFilter.isProtected(o) || (o.has("formats") && o.optJSONArray("formats")?.length() == 0)),
+            stream = if (isPlaylist) null else runCatching { app.grappin.player.StreamPick.fromInfo(o, false, System.currentTimeMillis()) }.getOrNull(),
+            audioStream = if (isPlaylist) null else runCatching { app.grappin.player.StreamPick.fromInfo(o, true, System.currentTimeMillis()) }.getOrNull(),
         )
     }
 

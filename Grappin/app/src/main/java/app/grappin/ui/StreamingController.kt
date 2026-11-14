@@ -42,6 +42,8 @@ internal class StreamingController(
     private val showDownloadsTab: () -> Unit,
     /** True when the review page still has something else to show (links being checked) after the sessions are gone. */
     private val hasOtherContent: () -> Boolean,
+    /** "Play now": starts the player on these items (see [PlayNowController]). */
+    private val onPlay: (List<app.grappin.player.QueueItem>, Int) -> Unit = { _, _ -> },
 ) {
     private val c = env.c
     private val scope = env.scope
@@ -216,6 +218,32 @@ internal class StreamingController(
         jobs.values.forEach { it.cancel() }
         jobs.clear()
         _sessions.value = emptyList()
+    }
+
+    // ---------------------------------------------------------------- play now
+
+    private fun queueItemOf(s: StreamSession, r: StreamRow): app.grappin.player.QueueItem? {
+        val v = r.version?.candidate?.takeIf { r.downloadable } ?: return null
+        val ent = s.downloadFor(r, null) ?: return null
+        val spec = app.grappin.player.StreamSpec(
+            v.url, direct = false,
+            keep = app.grappin.player.KeepTemplate(ent.kind ?: app.grappin.data.DownloadKind.MEDIA, ent.packageName, ent.fileName, ent.ytdlpOptions, null, null, ent.thumbnailUrl),
+        )
+        return app.grappin.player.QueueItem.streamed(spec, r.track.title, r.track.artist, app.grappin.player.MediaKind.AUDIO, ent.thumbnailUrl)
+    }
+
+    /** The row's version, streamed (or from the phone if it is already downloaded). A protected version has no play button. */
+    fun playRow(id: Long, index: Int) {
+        val s = get(id) ?: return
+        val r = s.rows.firstOrNull { it.index == index } ?: return
+        onPlay(listOfNotNull(queueItemOf(s, r)), 0)
+    }
+
+    /** "Play all": every matched track in the order of the list; the ones already on the phone play from their file. */
+    fun playAll(id: Long) {
+        val s = get(id) ?: return
+        val items = s.rows.sortedBy { it.index }.mapNotNull { queueItemOf(s, it) }
+        onPlay(items, 0)
     }
 
     // ---------------------------------------------------------------- download

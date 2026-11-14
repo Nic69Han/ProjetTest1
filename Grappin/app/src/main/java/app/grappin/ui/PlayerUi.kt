@@ -56,6 +56,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import app.grappin.player.PlaySource
+import app.grappin.player.TwoLevelProgress
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.ClosedCaption
@@ -177,8 +180,10 @@ internal fun PlayerIconButton(icon: ImageVector, description: String, onClick: (
 @Composable
 private fun ProgressLine(vm: PlayerHost, modifier: Modifier) {
     val p by vm.playerProgress.collectAsStateWithLifecycle()
+    val dl by vm.playerDownload.collectAsStateWithLifecycle()
     val g = grappin
     Box(modifier.fillMaxWidth().height(3.dp).background(g.ink.copy(alpha = 0.08f))) {
+        dl?.let { d -> Box(Modifier.fillMaxHeight().fillMaxWidth(TwoLevelProgress.levels(p.positionMs, p.durationMs, d.fraction).downloaded).background(SourceColors.Local.copy(alpha = 0.4f))) }
         Box(Modifier.fillMaxHeight().fillMaxWidth(PlayerFormat.fraction(p.positionMs, p.durationMs)).background(g.amber))
     }
 }
@@ -187,6 +192,7 @@ private fun ProgressLine(vm: PlayerHost, modifier: Modifier) {
 @Composable
 private fun SeekBar(vm: PlayerHost, modifier: Modifier = Modifier, onDark: Boolean = false) {
     val p by vm.playerProgress.collectAsStateWithLifecycle()
+    val dl by vm.playerDownload.collectAsStateWithLifecycle()
     val g = grappin
     var drag by remember { mutableStateOf<Float?>(null) }
     val fraction = drag ?: PlayerFormat.fraction(p.positionMs, p.durationMs)
@@ -207,6 +213,7 @@ private fun SeekBar(vm: PlayerHost, modifier: Modifier = Modifier, onDark: Boole
             ),
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = seekLabel },
         )
+        dl?.let { d -> TwoLevelLine(p, d, Modifier.padding(horizontal = 16.dp), onDark = onDark) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             Text(PlayerFormat.clock(shownPos), style = Tnum.copy(color = sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
             Spacer(Modifier.weight(1f))
@@ -286,6 +293,7 @@ fun MiniPlayer(vm: PlayerHost, hazeState: HazeState, modifier: Modifier = Modifi
 @Composable
 private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modifier) {
     val st by vm.playerState.collectAsStateWithLifecycle()
+    val dl by vm.playerDownload.collectAsStateWithLifecycle()
     val g = grappin
     val haptic = rememberHaptic()
     val shape = RoundedCornerShape(24.dp)
@@ -305,8 +313,12 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
             PlayerArtwork(st, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), 22.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(st.title, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (st.source == PlaySource.STREAM) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SourceBadge(PlaySource.STREAM)
+                }
+                else if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (st.source == PlaySource.STREAM && dl == null) PlayerIconButton(Icons.Filled.Download, stringResource(R.string.stream_keep_cd, st.title), { vm.playerKeep() }, tint = g.amber)
             PlayerIconButton(
                 if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play),
@@ -363,6 +375,7 @@ fun FullPlayer(vm: MainViewModel, onCollapse: () -> Unit) = FullPlayer(remember(
 @Composable
 fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
     val st by vm.playerState.collectAsStateWithLifecycle()
+    val dl by vm.playerDownload.collectAsStateWithLifecycle()
     val g = grappin
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -474,6 +487,7 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
                         }
                         FavoriteButton(vm, st)
                     }
+                    StreamStatusRow(st, dl, { vm.playerKeep() }, Modifier.padding(top = 4.dp))
                     SeekBar(vm, Modifier.padding(top = 8.dp))
                     TransportRow(vm, st, modifier = Modifier.padding(top = 4.dp).testTag("player_transport"))
                     PlayerOptionsRow(vm, st, modifier = Modifier.padding(top = 6.dp).testTag("player_options"))

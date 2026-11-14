@@ -2,6 +2,8 @@ package app.grappin.player
 
 import app.grappin.analytics.Analytics
 import app.grappin.analytics.FeatureProp
+import app.grappin.R
+import kotlinx.coroutines.flow.combine
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
@@ -61,10 +63,14 @@ data class PlayerState(
     val videoAspect: Float = 0f,
     /** File location of the current item (identity for saved positions and playlists). */
     val location: String = "",
+    /** Played from the phone (file) or from the network (stream). */
+    val source: PlaySource = PlaySource.LOCAL,
+    /** Address of a streamed item (what "Keep" downloads); empty for a file. */
+    val sourceUrl: String = "",
 )
 
 /** One row of the queue screen. */
-data class QueueEntry(val index: Int, val id: Long, val title: String, val subtitle: String, val isVideo: Boolean, val thumbnailUrl: String?)
+data class QueueEntry(val index: Int, val id: Long, val title: String, val subtitle: String, val isVideo: Boolean, val thumbnailUrl: String?, val stream: Boolean = false)
 
 /** A selectable audio or subtitle track of the current media. */
 data class TrackOption(val label: String, val groupIndex: Int, val trackIndex: Int, val selected: Boolean)
@@ -77,7 +83,10 @@ data class PlayerProgress(val positionMs: Long = 0, val durationMs: Long = 0, va
  * App-wide handle on the playback session: connects to [PlaybackService] through a MediaController, mirrors its state
  * into flows for the UI and owns the sleep timer. Must be used from the main thread.
  */
-class PlayerController(private val app: Context, private val prefs: PlayerPrefsRepository, private val dao: app.grappin.data.PlayerDao) {
+class PlayerController(
+    private val app: Context, private val prefs: PlayerPrefsRepository, private val dao: app.grappin.data.PlayerDao,
+    private val streams: StreamServices? = null,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val connectLock = Mutex()
     private var controller: MediaController? = null
@@ -109,9 +118,28 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
     /** Titles of items that could not be played (missing or unreadable file). */
     val errors: SharedFlow<String> = _errors.asSharedFlow()
 
+    // ---- streaming state
+    private val streamItems = HashMap<Long, QueueItem>()
+    private var armedId: Long? = null
+    private val materializing = HashSet<Long>()
+    private val switching = HashSet<Long>()
+    private val refreshedAt = HashMap<Long, Long>()
+    private var mobileApproved = false
+    private var pendingPlay: Pair<PlayQueue, Long>? = null
+    private var latestRows: List<app.grappin.data.DownloadEntity> = emptyList()
+    private val curUrl = MutableStateFlow<String?>(null)
+    private val _download = MutableStateFlow<StreamDownload?>(null)
+    /** The download that runs for the streamed item now playing (null when there is none). */
+    val download: StateFlow<StreamDownload?> = _download.asStateFlow()
+    private val _events = MutableSharedFlow<StreamEvent>(extraBufferCapacity = 8)
+    /** Messages and the one-time mobile data question of streaming. */
+    val streamEvents: SharedFlow<StreamEvent> = _events.asSharedFlow()
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             refresh()
+            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || events.contains(Player.EVENT_TIMELINE_CHANGED)) onCurrentChanged(events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))
+            if (player.playbackState == Player.STATE_ENDED && armedId != null) { completed(armedId); armedId = null }
             if (events.contains(Player.EVENT_TIMELINE_CHANGED)) publishQueue()
             if (events.contains(Player.EVENT_TRACKS_CHANGED) || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) publishTracks()
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) trimPlayed()
@@ -121,6 +149,7 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             val loc = oldPosition.mediaItem?.mediaMetadata?.extras?.getString(EXTRA_LOCATION) ?: return
+            if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) completed(oldPosition.mediaItem?.mediaId?.toLongOrNull())
             if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && curDuration > 0) persist(loc, curDuration, curDuration)
             else if (reason == Player.DISCONTINUITY_REASON_SKIP) persist(loc, oldPosition.positionMs, curDuration)
             lastSavedFor = null
@@ -133,6 +162,15 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
 
         override fun onPlayerError(error: PlaybackException) {
             val c = controller ?: return
+            val ex = c.currentMediaItem?.mediaMetadata?.extras
+            // The address of this item is being found: the placeholder's error means nothing (and it is found now if nothing is on it yet).
+            if (ex?.getBoolean(PlayerMediaItems.EXTRA_PENDING, false) == true) { materialize(c.currentMediaItemIndex, fresh = false); return }
+            if (ex?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true) {
+                // A signed address can be revoked early or expire while paused: one new address per item every two minutes, then give up.
+                val id = c.currentMediaItem?.mediaId?.toLongOrNull()
+                val now = SystemClock.elapsedRealtime()
+                if (id != null && now - (refreshedAt[id] ?: -STREAM_RETRY_MS) >= STREAM_RETRY_MS) { refreshedAt[id] = now; materialize(c.currentMediaItemIndex, fresh = true); return }
+            }
             _errors.tryEmit(c.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty())
             // Skip the broken item and go on with the queue.
             if (c.hasNextMediaItem()) { c.seekToNextMediaItem(); c.prepare(); c.play() }
@@ -201,13 +239,21 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
             index = c.currentMediaItemIndex,
             count = c.mediaItemCount,
             location = itemMd?.extras?.getString(EXTRA_LOCATION).orEmpty(),
+            source = if (itemMd?.extras?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true) PlaySource.STREAM else PlaySource.LOCAL,
+            sourceUrl = itemMd?.extras?.getString(EXTRA_LOCATION)?.takeIf { StreamLocations.isStream(it) }?.let { StreamLocations.urlOf(it) }.orEmpty(),
             videoAspect = c.videoSize.let { v -> if (v.width > 0 && v.height > 0) v.width * v.pixelWidthHeightRatio / v.height else 0f },
         )
         if (next != _state.value) _state.value = next
+        curUrl.value = next.sourceUrl.takeIf { next.source == PlaySource.STREAM && it.isNotEmpty() }
         if (item == null) _progress.value = PlayerProgress() else updateProgress(c)
     }
 
-    private fun mediaItem(raw: QueueItem): MediaItem = PlayerMediaItems.of(decorate(raw))
+    private fun mediaItem(raw: QueueItem): MediaItem {
+        val d = decorate(raw)
+        // A stream item holds its place with a placeholder; its address is found when it is about to play (see materialize).
+        if (d.stream != null) { streamItems[d.id] = d; return PlayerMediaItems.pending(d) }
+        return PlayerMediaItems.of(d)
+    }
 
     private fun ids(c: MediaController) = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId.toLongOrNull() ?: 0L }
 
@@ -216,7 +262,8 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
         _queue.value = (0 until c.mediaItemCount).map { i ->
             val it = c.getMediaItemAt(i)
             QueueEntry(i, it.mediaId.toLongOrNull() ?: 0L, it.mediaMetadata.title?.toString().orEmpty(), it.mediaMetadata.artist?.toString().orEmpty(),
-                it.mediaMetadata.extras?.getBoolean(EXTRA_VIDEO, false) == true, it.mediaMetadata.artworkUri?.toString())
+                it.mediaMetadata.extras?.getBoolean(EXTRA_VIDEO, false) == true, it.mediaMetadata.artworkUri?.toString(),
+                it.mediaMetadata.extras?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true)
         }
     }
 
@@ -275,12 +322,13 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
         _queue.value = emptyList()
         _tracks.value = TrackChoices()
         lastSavedFor = null; lastSavedPos = null; continuationKey = null
+        streamItems.clear(); armedId = null; materializing.clear(); switching.clear(); curUrl.value = null
     }
 
     // ---------------------------------------------------------------- positions and continuous playback
 
     private fun persist(location: String, positionMs: Long, durationMs: Long) {
-        if (location.isEmpty()) return
+        if (location.isEmpty() || StreamLocations.isStream(location)) return
         scope.launch(Dispatchers.IO) { runCatching { dao.saveState(location, positionMs.coerceAtLeast(0), durationMs.coerceAtLeast(0), System.currentTimeMillis()) } }
     }
 
@@ -313,13 +361,24 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
 
     /** Replaces the queue and starts playing at [PlayQueue.startIndex], at [startPositionMs] in that item. */
     suspend fun play(queue: PlayQueue, startPositionMs: Long = 0) {
+        val start = queue.start
+        var first: MediaItem? = null
+        if (start?.stream != null) {
+            // Streaming: the gate first (offline, mobile data), then the address of the item that starts; the others wait for their turn.
+            when (gate()) {
+                GateDecision.OFFLINE -> { _events.tryEmit(StreamEvent.Info(R.string.stream_offline)); return }
+                GateDecision.ASK_MOBILE -> { pendingPlay = queue to startPositionMs; _events.tryEmit(StreamEvent.AskMobile); return }
+                GateDecision.ALLOW -> Unit
+            }
+            first = resolveItem(decorate(start)) ?: return
+        }
         val c = ensure()
         saveProgress(force = true)
         val current = ids(c).map { it.toString() }
         continuationKey = null
         if (current == queue.items.map { it.id.toString() }) c.seekTo(queue.startIndex, startPositionMs)
         else {
-            c.setMediaItems(queue.items.map(::mediaItem), queue.startIndex, startPositionMs)
+            c.setMediaItems(queue.items.map { if (first != null && it.id == start?.id) first else mediaItem(it) }, queue.startIndex, startPositionMs)
             c.setPlaybackSpeed(prefs.current.defaultSpeed)
         }
         c.prepare()
@@ -407,6 +466,162 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
         continuationKey = null
     }
 
+    // ---------------------------------------------------------------- streaming
+
+    private fun gate(): GateDecision {
+        val net = streams?.network ?: return GateDecision.ALLOW
+        return StreamGate.decide(net.isAllowed(false), net.isAllowed(true), prefs.current.streamWifiOnly, mobileApproved)
+    }
+
+    /** The answer to "Stream with mobile data?": [allow] this time, [always] also switches "Wi-Fi only" off. */
+    fun answerMobile(allow: Boolean, always: Boolean) {
+        val p = pendingPlay; pendingPlay = null
+        if (!allow || p == null) return
+        mobileApproved = true
+        if (always) prefs.update { it.copy(streamWifiOnly = false) }
+        scope.launch {
+            try { play(p.first, p.second) } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _events.tryEmit(StreamEvent.Info(R.string.player_unavailable))
+            }
+        }
+    }
+
+    /** The playable item of a stream queue item; null (with the reason told) when it cannot play. Never streams a protected media. */
+    private suspend fun resolveItem(item: QueueItem, fresh: Boolean = false): MediaItem? {
+        val spec = item.stream ?: return null
+        val svc = streams ?: return null
+        return try {
+            val r = svc.resolver.resolve(spec, item.kind == MediaKind.AUDIO, fresh)
+            streamItems[item.id] = item
+            PlayerMediaItems.ofStream(item, r)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: ProtectedStreamException) {
+            _events.tryEmit(StreamEvent.Info(R.string.media_err_drm)); null
+        } catch (e: Exception) {
+            _events.tryEmit(StreamEvent.Info(R.string.stream_failed, item.title)); null
+        }
+    }
+
+    private fun isPending(item: MediaItem) = item.mediaMetadata.extras?.getBoolean(PlayerMediaItems.EXTRA_PENDING, false) == true
+
+    /** The current item changed: arm the "played to the end" count, find the address of this and the next stream item, switch finished downloads. */
+    private fun onCurrentChanged(transition: Boolean) {
+        val c = controller ?: return
+        val item = c.currentMediaItem ?: return
+        val id = item.mediaId.toLongOrNull()
+        val stream = item.mediaMetadata.extras?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true
+        if (transition) {
+            armedId = if (stream) id else null
+            if (stream) {
+                Analytics.feature(FeatureProp.STREAM_PLAY)
+                streamItems[id ?: 0L]?.let { q -> scope.launch { runCatching { streams?.keeper?.noteStarted(q) } } }
+            }
+        }
+        val cur = c.currentMediaItemIndex
+        if (stream && isPending(item)) materialize(cur, fresh = false)
+        val n = cur + 1
+        if (n < c.mediaItemCount && isPending(c.getMediaItemAt(n)) && gate() == GateDecision.ALLOW) materialize(n, fresh = false)
+        if (transition) switchFinished(latestRows)
+    }
+
+    /** Finds the address of the stream item at [index] and puts the real item in its place ([fresh]: the known address was refused). */
+    private fun materialize(index: Int, fresh: Boolean) {
+        val c = controller ?: return
+        if (index !in 0 until c.mediaItemCount) return
+        val id = c.getMediaItemAt(index).mediaId.toLongOrNull() ?: return
+        val q = streamItems[id] ?: return
+        if (!materializing.add(id)) return
+        scope.launch {
+            try {
+                if (gate() != GateDecision.ALLOW) {
+                    controller?.let { cc -> if (ids(cc).indexOf(id) == cc.currentMediaItemIndex) { _events.tryEmit(StreamEvent.Info(R.string.stream_wifi_blocked)); skipBroken(cc) } }
+                    return@launch
+                }
+                val resolved = resolveItem(q, fresh)
+                val cc = controller ?: return@launch
+                // The same address can sit twice in the queue: the entry asked for (if it is still there), else the one playing, else the first.
+                val all = ids(cc)
+                val idx = when {
+                    all.getOrNull(index) == id -> index
+                    all.getOrNull(cc.currentMediaItemIndex) == id -> cc.currentMediaItemIndex
+                    else -> all.indexOf(id)
+                }
+                if (idx < 0) return@launch
+                val isCurrent = idx == cc.currentMediaItemIndex
+                if (resolved == null) { if (isCurrent) skipBroken(cc); return@launch }
+                val pos = if (isCurrent && fresh) cc.currentPosition else 0L
+                val was = cc.playWhenReady
+                cc.replaceMediaItem(idx, resolved)
+                if (isCurrent) {
+                    if (pos > 0) cc.seekTo(idx, pos)
+                    cc.prepare(); cc.playWhenReady = was
+                }
+            } finally { materializing.remove(id) }
+        }
+    }
+
+    private fun skipBroken(c: MediaController) { if (c.hasNextMediaItem()) { c.seekToNextMediaItem(); c.prepare(); c.play() } }
+
+    /**
+     * Streamed items whose download has finished play from the file: items further in the queue are simply replaced, the one playing
+     * is replaced at the same moment (see [SourceSwitch]); near its end it finishes from the stream and is replaced when it is left.
+     */
+    private fun switchFinished(rows: List<app.grappin.data.DownloadEntity>) {
+        val c = controller ?: return
+        if (streamItems.isEmpty()) return
+        for (i in 0 until c.mediaItemCount) {
+            val id = c.getMediaItemAt(i).mediaId.toLongOrNull() ?: continue
+            if (!StreamLocations.isStreamId(id)) continue
+            val url = streamItems[id]?.stream?.url ?: continue
+            val local = StreamLink.localFor(url, rows) ?: continue
+            if (!switching.add(id)) continue
+            scope.launch {
+                try {
+                    val item = QueueBuilder.toItem(local) ?: return@launch
+                    if (!kotlinx.coroutines.withContext(Dispatchers.IO) { PlaybackFiles.exists(app, item.location) }) return@launch
+                    val cc = controller ?: return@launch
+                    val idx = ids(cc).indexOf(id)
+                    if (idx < 0) return@launch
+                    var at = 0L
+                    if (idx == cc.currentMediaItemIndex) {
+                        val plan = SourceSwitch.plan(cc.currentPosition, cc.duration.takeIf { it > 0 } ?: -1L, cc.isPlaying)
+                        if (!plan.switch) return@launch
+                        at = plan.positionMs
+                    }
+                    cc.replaceMediaItem(idx, mediaItem(item))
+                    if (idx == cc.currentMediaItemIndex) cc.seekTo(idx, at)
+                    streamItems.remove(id)
+                    if (armedId == id) armedId = null
+                } finally { switching.remove(id) }
+            }
+        }
+    }
+
+    private fun completed(id: Long?) {
+        val q = streamItems[id ?: return] ?: return
+        val url = q.stream?.url ?: return
+        val keeper = streams?.keeper ?: return
+        scope.launch {
+            val kept = runCatching { keeper.noteCompleted(url, prefs.current.autoKeep) }.getOrDefault(false)
+            if (kept) _events.tryEmit(StreamEvent.Info(R.string.stream_auto_kept, q.title))
+        }
+    }
+
+    /** "Keep": queues the normal download of the streamed item now playing. */
+    fun keepCurrent() {
+        val c = controller ?: return
+        val id = c.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+        val q = streamItems[id] ?: return
+        val url = q.stream?.url ?: return
+        val keeper = streams?.keeper ?: return
+        scope.launch {
+            val started = runCatching { keeper.keep(url) }.getOrDefault(false)
+            _events.tryEmit(StreamEvent.Info(if (started) R.string.stream_kept else R.string.stream_kept_already, q.title))
+        }
+    }
+
     // ---- tracks
     fun selectText(option: TrackOption?) {
         val c = controller ?: return
@@ -468,6 +683,18 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
     }
 
     init {
+        streams?.let { s ->
+            scope.launch {
+                combine(curUrl, s.downloads, s.live, s.speeds, s.media) { url, rows, live, sp, md ->
+                    latestRows = rows
+                    rows to (url?.let { StreamLink.downloadFor(it, rows, live, sp, md) })
+                }.collect { (rows, dl) ->
+                    if (dl != _download.value) _download.value = dl
+                    if (dl != null) Analytics.feature(FeatureProp.PLAY_WHILE_DOWNLOADING)
+                    switchFinished(rows)
+                }
+            }
+        }
         // Application-lifetime scope (see above): this collector lives as long as the controller, i.e. the process.
         scope.launch { prefs.flow.collect { refresh(); continuationKey = null; maybeContinue() } }
     }
@@ -476,5 +703,6 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
         const val EXTRA_VIDEO = PlayerMediaItems.EXTRA_VIDEO
         const val EXTRA_LOCATION = PlayerMediaItems.EXTRA_LOCATION
         const val CONTINUATION_CHUNK = 200
+        const val STREAM_RETRY_MS = 120_000L
     }
 }

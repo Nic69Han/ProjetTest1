@@ -132,6 +132,11 @@ interface GrabberActions {
     fun streamToggleEpisode(id: Long, position: Int) {}
     fun streamCheckAll(id: Long, checked: Boolean) {}
     fun streamDownload(id: Long) {}
+    fun streamPlayRow(id: Long, index: Int) {}
+    fun streamPlayAll(id: Long) {}
+    /** "Play now": can this link be played without downloading it? */
+    fun canPlay(item: GrabItem): Boolean = false
+    fun playItem(itemId: Long) {}
 }
 
 class VmGrabberActions(private val vm: MainViewModel) : GrabberActions {
@@ -164,6 +169,10 @@ class VmGrabberActions(private val vm: MainViewModel) : GrabberActions {
     override fun streamSkip(id: Long, index: Int) = vm.streamSkip(id, index)
     override fun streamToggleEpisode(id: Long, position: Int) = vm.streamToggleEpisode(id, position)
     override fun streamCheckAll(id: Long, checked: Boolean) = vm.streamCheckAll(id, checked)
+    override fun streamPlayRow(id: Long, index: Int) = vm.streamPlayRow(id, index)
+    override fun streamPlayAll(id: Long) = vm.streamPlayAll(id)
+    override fun canPlay(item: GrabItem) = vm.canPlayItem(item)
+    override fun playItem(itemId: Long) = vm.playGrabItem(itemId)
     override fun streamDownload(id: Long) = vm.streamDownload(id)
 }
 
@@ -539,6 +548,7 @@ private fun GrabRow(item: GrabItem, actions: GrabberActions, packageName: String
         if (!item.resolving && !item.online && item.downloadable) {
             IconButton(onClick = { actions.retryResolve(item.id) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.action_retry), tint = g.muted) }
         }
+        if (actions.canPlay(item)) PlayNowButton(item.fileName, { actions.playItem(item.id) })
         IconButton(onClick = { actions.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete), Modifier.size(20.dp), tint = g.muted) }
     }
 }
@@ -586,6 +596,7 @@ private fun MediaCard(item: GrabItem, actions: GrabberActions, packageName: Stri
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     RoundCheck(item.checked, { actions.setChecked(item.id, it) }, description = m.title)
+                    if (actions.canPlay(item)) PlayNowButton(m.title, { actions.playItem(item.id) }, onDark = true)
                     IconButton(onClick = { actions.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete), Modifier.size(20.dp), tint = Color(0xFFC8CEE6)) }
                 }
             }
