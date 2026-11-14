@@ -91,8 +91,11 @@ sealed interface ImportState {
 
 data class PlaylistView(val id: Long, val name: String, val locations: List<String>, val items: List<app.grappin.player.LibraryItem?>)
 
-/** The tabs, in the order of the navigation bar. The analysed links awaiting review are a full-screen page ([Screen.Review]), not a tab. */
-enum class Tab { DOWNLOADS, PLAYER, SETTINGS }
+/**
+ * The two tabs of the navigation bar (the "+" between them is not a tab: it opens the add-links sheet). The analysed links awaiting
+ * review, the Settings and the photo viewer are full-screen pages ([Screen]), not tabs.
+ */
+enum class Tab { DOWNLOADS, LIBRARY }
 
 /** A full-screen page opened above the tabs. Editors carry the id of the rule being edited (null = a new one). */
 sealed interface Screen {
@@ -111,6 +114,12 @@ sealed interface Screen {
     data object Recents : Screen
     /** The in-app browser used to sign in to a site; [label] is the name shown in the title. */
     data class SignIn(val startUrl: String, val label: String) : Screen
+    /** Settings: the home page and its sub-pages (see [MainViewModel.settingsStack]), reached from the round button of the headers. */
+    data object Settings : Screen
+    /** The photo viewer over the photos [keys] (their locations), opened on [start]. */
+    data class PhotoViewer(val keys: List<String>, val start: Int) : Screen
+    /** The search over everything in the library. */
+    data object Search : Screen
 }
 
 /** One site found in a cookies.txt file, with the number of cookies it has. */

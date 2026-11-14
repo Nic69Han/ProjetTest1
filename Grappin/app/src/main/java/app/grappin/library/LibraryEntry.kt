@@ -1,0 +1,42 @@
+package app.grappin.library
+
+import app.grappin.reader.Shelf
+
+/** One file of the library, whatever its type: what the Home, the Bibliothèque and the category pages draw. */
+data class LibraryEntry(
+    /** content:// URI or absolute path: the identity used by favourites, playback positions and the book shelf. */
+    val location: String,
+    val fileName: String,
+    /** The file name without its extension (and without the " [video id]" tail of media downloads). */
+    val title: String,
+    val type: LibraryType,
+    val mime: String?,
+    /** -1 while unknown. */
+    val sizeBytes: Long,
+    /** Epoch millis the file was added (completion time of the download, MediaStore date for a file found on the disk). */
+    val addedAt: Long,
+    /** First folder under Download/Grappin (the package of the download), blank for files directly inside. */
+    val folder: String,
+    /** The id the player knows the item by (download id, negative for a file found on the disk): set for music, videos and podcasts. */
+    val mediaId: Long? = null,
+    val downloadId: Long? = null,
+    val durationMs: Long = 0,
+    val thumbnailUrl: String? = null,
+    val artist: String? = null,
+    /** Height in pixels of a video or a photo (0 = unknown). */
+    val height: Int = 0,
+    val hasSubtitles: Boolean = false,
+    /** The shelf the user chose for a book or a PDF (null = the default of the file type). */
+    val shelfOverride: Shelf? = null,
+    /** Reading progress 0..1 of a book that was opened in Grappin. */
+    val bookProgress: Float = 0f,
+    val bookUpdatedAt: Long = 0,
+) {
+    val extension: String get() = FileClassifier.extensionOf(fileName)
+    /** "EPUB", "PDF"... */
+    val format: String get() = FileClassifier.formatLabel(fileName)
+    val isPdf: Boolean get() = FileClassifier.isPdf(fileName)
+    val isPlayable: Boolean get() = type.isAudioVideo && mediaId != null
+    /** "4K" from 2 160 pixels of height. */
+    val is4k: Boolean get() = height >= 2160
+}

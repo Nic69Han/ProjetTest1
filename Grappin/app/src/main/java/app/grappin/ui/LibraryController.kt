@@ -64,6 +64,9 @@ internal class LibraryController(
     // ---- library, playlists, positions
     private val scanner = MediaScanner(application)
     private val _scan = MutableStateFlow(DiskScan())
+    private val _rows = MutableStateFlow<List<app.grappin.player.ScanRow>>(emptyList())
+    /** Every file of Download/Grappin as the last scan found it (media or not): the library index lists the non-media ones. */
+    val scanRows: StateFlow<List<app.grappin.player.ScanRow>> = _rows.asStateFlow()
     private val librarySearchFlow = MutableStateFlow("")
     val librarySearch: StateFlow<String> = librarySearchFlow.asStateFlow()
     private val completedDownloads = downloads.map { l -> l.filter { it.status == DownloadStatus.COMPLETED && it.removedAt == null } }.distinctUntilChanged()
@@ -151,9 +154,11 @@ internal class LibraryController(
         refreshJob?.cancel()
         val gen = ++refreshGen
         refreshJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val scan = scanner.scan()
+            val rows = scanner.scanRows()
+            val scan = app.grappin.player.ScanMerge.toScan(rows)
             if (gen != refreshGen) return@launch
             val previous = _scan.value
+            _rows.value = rows
             _scan.value = scan
             onScanned?.invoke(previous, scan)
             val signature = scan.media.mapTo(HashSet()) { it.location + "|" + it.stamp }

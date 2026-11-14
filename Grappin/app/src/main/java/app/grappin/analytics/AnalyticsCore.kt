@@ -29,6 +29,7 @@ class AnalyticsCore(
 
     private val flushLock = Mutex()
     private val featuresSeen = HashSet<FeatureProp>()
+    private val categoriesSeen = HashSet<CategoryProp>()
     // The session the features above were seen in, and the one app_started was reported for. A session can be opened by an event
     // of a background start (worker, widget, update_installed) before the app comes to the front: compared by id, not by isNew.
     private var featuresSession: String? = null
@@ -77,10 +78,21 @@ class AnalyticsCore(
         if (!enabled) return
         val id = session.touch(clock()).id
         val first = synchronized(featuresSeen) {
-            if (id != featuresSession) { featuresSession = id; featuresSeen.clear() }
+            if (id != featuresSession) { featuresSession = id; featuresSeen.clear(); categoriesSeen.clear() }
             featuresSeen.add(f)
         }
         if (first) track(AnalyticsEvents.featureUsed(f))
+    }
+
+    /** "Opened the Music / Photos / ... page of the library": once per session and category. */
+    fun category(c: CategoryProp) {
+        if (!enabled) return
+        val id = session.touch(clock()).id
+        val first = synchronized(featuresSeen) {
+            if (id != featuresSession) { featuresSession = id; featuresSeen.clear(); categoriesSeen.clear() }
+            categoriesSeen.add(c)
+        }
+        if (first) track(AnalyticsEvents.libraryCategory(c))
     }
 
     /** The app came to the front: a new session (after an hour away) reports app_started and forgets which features were seen. */
@@ -110,7 +122,7 @@ class AnalyticsCore(
         consent.set(Consent.DECLINED)
         // Off means off: the waiting events and a pending crash report are dropped, not sent later.
         queue.clear()
-        synchronized(featuresSeen) { featuresSeen.clear(); featuresSession = null; startedSession = null }
+        synchronized(featuresSeen) { featuresSeen.clear(); categoriesSeen.clear(); featuresSession = null; startedSession = null }
         // After the start-up read, which could otherwise put the old events back.
         scope.launch { ready?.join(); queue.clear(); queue.clearFile(); deleteCrashFile() }
     }

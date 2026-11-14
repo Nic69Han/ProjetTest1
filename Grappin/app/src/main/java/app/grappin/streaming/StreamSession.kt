@@ -181,7 +181,8 @@ data class StreamSession(
     fun episodeDownloads(): List<DownloadEntity> {
         val pkg = feed?.title?.ifBlank { null } ?: collection?.title ?: return emptyList()
         return selectedEpisodes.map { e ->
-            DownloadEntity(packageName = pkg, url = e.audioUrl, fileName = Podcasts.fileName(e), mimeType = e.mimeType)
+            // The "podcast:" key is how the library tells a podcast episode from a song.
+            DownloadEntity(packageName = pkg, url = e.audioUrl, fileName = Podcasts.fileName(e), mimeType = e.mimeType, mediaKey = app.grappin.library.PodcastKeys.keyOf(e.guid, e.audioUrl))
         }
     }
 }

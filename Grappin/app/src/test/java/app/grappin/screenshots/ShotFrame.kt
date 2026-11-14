@@ -26,7 +26,6 @@ import app.grappin.ui.GrappinTheme
 import app.grappin.ui.LocalArtworkResolver
 import app.grappin.ui.NavBarBottomGap
 import app.grappin.ui.NavBarHeight
-import app.grappin.ui.NavEntry
 import app.grappin.ui.ProvideBottomInset
 import app.grappin.ui.grappin
 import dev.chrisbanes.haze.HazeState
@@ -37,23 +36,25 @@ val StatusBarHeight: Dp = 28.dp
 val GestureBarHeight: Dp = 16.dp
 
 /**
- * Lays a screen out the way MainScreen does: the screen under a floating navigation bar ([selectedTab] 0..2 (Downloads, Player, Settings), or null for a
+ * Lays a screen out the way MainScreen does: the screen under a floating navigation bar ([selectedTab] 0..2 (0 = Downloads, anything else = Bibliothèque), or null for a
  * full-screen page / the full player, which cover the bar in the app), with code-drawn artwork instead of downloaded images.
  */
 @Composable
 fun ShotFrame(dark: Boolean, selectedTab: Int?, downloadsBadge: Int = 0, miniPlayer: PlayerHost? = null, content: @Composable () -> Unit) {
     GrappinTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
-        CompositionLocalProvider(LocalArtworkResolver provides ExampleArtwork::resolve) {
+        CompositionLocalProvider(
+            LocalArtworkResolver provides ExampleArtwork::resolve,
+            androidx.activity.compose.LocalActivityResultRegistryOwner provides object : androidx.activity.result.ActivityResultRegistryOwner {
+                override val activityResultRegistry = object : androidx.activity.result.ActivityResultRegistry() {
+                    override fun <I : Any?, O : Any?> onLaunch(requestCode: Int, contract: androidx.activity.result.contract.ActivityResultContract<I, O>, input: I, options: androidx.core.app.ActivityOptionsCompat?) {}
+                }
+            },
+        ) {
             Box(Modifier.fillMaxSize().background(grappin.ground)) {
                 if (selectedTab == null) {
                     Box(Modifier.fillMaxSize().padding(top = StatusBarHeight, bottom = GestureBarHeight)) { content() }
                 } else {
                     val hazeState = remember { HazeState() }
-                    val entries = listOf(
-                        NavEntry(stringResource(R.string.tab_downloads), Icons.Filled.CloudDownload, downloadsBadge),
-                        NavEntry(stringResource(R.string.tab_player), Icons.Filled.Headphones),
-                        NavEntry(stringResource(R.string.tab_settings), Icons.Filled.Settings),
-                    )
                     val miniExtra = if (miniPlayer != null) MiniPlayerHeight + 8.dp else 0.dp
                     ProvideBottomInset(NavBarHeight + NavBarBottomGap + GestureBarHeight + miniExtra) {
                         Box(Modifier.fillMaxSize().padding(top = StatusBarHeight).haze(hazeState)) { content() }
@@ -63,7 +64,7 @@ fun ShotFrame(dark: Boolean, selectedTab: Int?, downloadsBadge: Int = 0, miniPla
                         Modifier.align(Alignment.BottomCenter).padding(bottom = GestureBarHeight + NavBarHeight + NavBarBottomGap + 8.dp),
                     )
                     FloatingNavBar(
-                        entries, selectedTab, onSelect = {}, hazeState = hazeState,
+                        if (selectedTab == 0) app.grappin.ui.Tab.DOWNLOADS else app.grappin.ui.Tab.LIBRARY, downloadsBadge, onSelect = {}, onAdd = {}, hazeState = hazeState,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = GestureBarHeight),
                     )
                 }

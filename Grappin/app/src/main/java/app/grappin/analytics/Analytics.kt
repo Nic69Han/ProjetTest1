@@ -65,6 +65,12 @@ object Analytics {
 
     fun feature(f: FeatureProp) { core?.feature(f) }
 
+    /** A category page of the library was opened (Music, Photos...). */
+    fun libraryCategory(type: app.grappin.library.LibraryType) {
+        val c = CategoryProp.entries.firstOrNull { it.wire == type.wire } ?: return
+        core?.category(c)
+    }
+
     fun downloadCompleted(url: String, isMedia: Boolean, fileName: String?) {
         val c = core ?: return
         if (!c.enabled) return

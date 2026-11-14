@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -113,6 +114,10 @@ interface DownloadsActions {
 
     // Navigation and adding links
     fun open(s: Screen) {}
+    /** The add-links sheet (the "+" of the navigation bar opens the same one from anywhere), with this text in it. */
+    fun openAdd(text: String) {}
+    /** The Settings page (the round button of the header). */
+    fun openSettings() {}
     fun openReview() {}
     fun addText(text: String, packageName: String?, mediaMode: MediaMode?, deepAnalysis: Boolean?) {}
 
@@ -174,6 +179,8 @@ class VmDownloadsActions(private val vm: MainViewModel) : DownloadsActions {
     override fun clearSelection() = ui.clearSelection()
 
     override fun open(s: Screen) = vm.open(s)
+    override fun openAdd(text: String) = vm.openAddSheet(text)
+    override fun openSettings() = vm.showSettings()
     override fun openReview() = vm.openReview()
     override fun addText(text: String, packageName: String?, mediaMode: MediaMode?, deepAnalysis: Boolean?) { vm.addText(text, packageName, mediaMode, deepAnalysis) }
 
@@ -316,8 +323,6 @@ fun DownloadsContent(
     val selecting = ui.selecting
     app.grappin.comfort.ScrollToFocusedDownload(listState, segment == Segment.DONE)
 
-    var showAdd by rememberSaveable { mutableStateOf(false) }
-    var addText by rememberSaveable { mutableStateOf("") }
     var chooseServer by remember { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var dismissedClip by rememberSaveable { mutableStateOf(0) }
@@ -389,7 +394,7 @@ fun DownloadsContent(
 
     val bottomInset = LocalBottomBarInset.current
     val density = LocalDensity.current
-    val openAdd = { text: String -> addText = text; showAdd = true }
+    val openAdd = { text: String -> actions.openAdd(text) }
     val shownClip = clip?.takeIf { it.text.hashCode() != dismissedClip }
 
     Box(modifier.fillMaxSize()) {
@@ -399,8 +404,7 @@ fun DownloadsContent(
             contentPadding = PaddingValues(
                 start = 20.dp, end = 20.dp,
                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
-                // Room for the floating "+" under the last row.
-                bottom = bottomInset + 16.dp + if (selecting) 0.dp else 76.dp,
+                bottom = bottomInset + 16.dp,
             ),
         ) {
             item(key = "header") {
@@ -408,6 +412,7 @@ fun DownloadsContent(
                 else DownloadsHeader(
                     view, segment, speeds.values.sum(), searchOpen, freeBytes,
                     onStats = { actions.open(Screen.Stats) },
+                    onSettings = { actions.openSettings() },
                     onSpace = { actions.openSpace() },
                     onSearch = { searchOpen = !searchOpen; if (!searchOpen) actions.setQuery("") },
                     onPauseAll = { haptic(HapticFeedbackType.TextHandleMove); actions.stopAll() },
@@ -498,17 +503,6 @@ fun DownloadsContent(
             }
         }
 
-        if (!selecting) {
-            // Always there (both segments, empty state included); the list has bottom padding to scroll the last row clear of it.
-            Box(
-                Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = bottomInset + 16.dp).size(60.dp)
-                    .shadow(8.dp, CircleShape, ambientColor = g.ink.copy(alpha = 0.10f), spotColor = g.ink.copy(alpha = 0.25f))
-                    .clip(CircleShape).background(g.amber)
-                    .clickable(role = Role.Button) { openAdd("") },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Add, stringResource(R.string.add_title), Modifier.size(28.dp), tint = g.onAmber) }
-        }
-
         if (selecting) {
             SelectionBar(
                 valid = DownloadsLogic.validBulk(selectedRows), segment = segment,
@@ -527,12 +521,6 @@ fun DownloadsContent(
         }
     }
 
-    if (showAdd) {
-        AddLinksSheet(
-            settings = settings, initialText = addText, onDismiss = { showAdd = false },
-            onAnalyse = { text, name, mode, deep -> actions.addText(text, name, mode, deep) },
-        )
-    }
     if (chooseServer) {
         ServerChooser(servers, onDismiss = { chooseServer = false }, onPick = { url -> chooseServer = false; openAdd(url) }, onOther = { chooseServer = false; openAdd("") })
     }
@@ -761,13 +749,13 @@ fun AdaptiveText(candidates: List<String>, style: TextStyle, color: androidx.com
 @Composable
 private fun DownloadsHeader(
     view: DownloadsView, segment: Segment, speed: Long, searchOpen: Boolean, freeBytes: Long,
-    onStats: () -> Unit, onSpace: () -> Unit, onSearch: () -> Unit, onPauseAll: () -> Unit, onStartAll: () -> Unit, onClearCompleted: () -> Unit,
+    onStats: () -> Unit, onSettings: () -> Unit, onSpace: () -> Unit, onSearch: () -> Unit, onPauseAll: () -> Unit, onStartAll: () -> Unit, onClearCompleted: () -> Unit,
 ) {
     val g = grappin
     Column(Modifier.fillMaxWidth()) {
         // Buttons on their own row, aligned right; the title and the full-width summary line sit under them.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            HeaderButtons(view, segment, searchOpen, onStats, onSpace, onSearch, onPauseAll, onStartAll, onClearCompleted)
+            HeaderButtons(view, segment, searchOpen, onStats, onSettings, onSpace, onSearch, onPauseAll, onStartAll, onClearCompleted)
         }
         Text(stringResource(R.string.tab_downloads), style = GrappinType.LargeTitle.copy(fontSize = 32.sp, lineHeight = 38.sp), color = g.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Box(
@@ -779,22 +767,33 @@ private fun DownloadsHeader(
 
 @Composable
 private fun HeaderButtons(
-    view: DownloadsView, segment: Segment, searchOpen: Boolean, onStats: () -> Unit, onSpace: () -> Unit,
+    view: DownloadsView, segment: Segment, searchOpen: Boolean, onStats: () -> Unit, onSettings: () -> Unit, onSpace: () -> Unit,
     onSearch: () -> Unit, onPauseAll: () -> Unit, onStartAll: () -> Unit, onClearCompleted: () -> Unit,
 ) {
+    // Light header: only the round search and Settings buttons; pause / start all, the statistics and the rest sit in the "more" menu.
+    val pauseAll = segment == Segment.IN_PROGRESS && (view.inProgress.running > 0 || view.inProgress.waitingSpace > 0)
+    val startAll = segment == Segment.IN_PROGRESS && !pauseAll && view.inProgress.resumable
     Row(horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (segment == Segment.IN_PROGRESS) {
-            // Nothing to search in an empty list.
-            if (view.inProgress.total > 0) IconCircle(Icons.Filled.Search, stringResource(R.string.dl_search), onSearch, active = searchOpen)
-            if (view.inProgress.running > 0 || view.inProgress.waitingSpace > 0) IconCircle(Icons.Filled.Pause, stringResource(R.string.dl_pause_all), onPauseAll)
-            else if (view.inProgress.resumable) IconCircle(Icons.Filled.PlayArrow, stringResource(R.string.dl_start_all), onStartAll)
-        }
-        IconCircle(Icons.Filled.BarChart, stringResource(R.string.stats_open), onStats)
-        // The menu is in both segments: "Space" is always reachable, "Clear completed" only where there is something to clear.
+        // Nothing to search in an empty list.
+        if (segment == Segment.IN_PROGRESS && view.inProgress.total > 0) IconCircle(Icons.Filled.Search, stringResource(R.string.dl_search), onSearch, active = searchOpen)
+        IconCircle(Icons.Filled.Settings, stringResource(R.string.tab_settings), onSettings)
+        // The menu is in both segments: "Space" and the statistics are always reachable, "Clear completed" only where there is something to clear.
         var menu by remember { mutableStateOf(false) }
         Box {
             IconCircle(Icons.Filled.MoreVert, stringResource(R.string.action_more), { menu = true })
             DropdownMenu(menu, { menu = false }) {
+                if (pauseAll) DropdownMenuItem(
+                    text = { Text(stringResource(R.string.dl_pause_all)) }, leadingIcon = { Icon(Icons.Filled.Pause, null) },
+                    onClick = { menu = false; onPauseAll() },
+                )
+                if (startAll) DropdownMenuItem(
+                    text = { Text(stringResource(R.string.dl_start_all)) }, leadingIcon = { Icon(Icons.Filled.PlayArrow, null) },
+                    onClick = { menu = false; onStartAll() },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.stats_open)) }, leadingIcon = { Icon(Icons.Filled.BarChart, null) },
+                    onClick = { menu = false; onStats() },
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.space_title)) }, leadingIcon = { Icon(Icons.Filled.Storage, null) },
                     onClick = { menu = false; onSpace() },
@@ -811,7 +810,7 @@ private fun HeaderButtons(
 @Composable
 private fun CollapsedActions(view: DownloadsView, segment: Segment, searchOpen: Boolean, actions: DownloadsActions, onSearch: () -> Unit) {
     Box(Modifier.padding(end = 12.dp)) {
-        HeaderButtons(view, segment, searchOpen, { actions.open(Screen.Stats) }, { actions.openSpace() }, onSearch, { actions.stopAll() }, { actions.startAll() }, { actions.clearCompleted() })
+        HeaderButtons(view, segment, searchOpen, { actions.open(Screen.Stats) }, { actions.openSettings() }, { actions.openSpace() }, onSearch, { actions.stopAll() }, { actions.startAll() }, { actions.clearCompleted() })
     }
 }
 

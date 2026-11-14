@@ -6,7 +6,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import app.grappin.MainActivity
 import app.grappin.ui.MainViewModel
-import app.grappin.ui.Tab
+import app.grappin.ui.DeepLinks
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -28,8 +28,7 @@ object PlayerWidgetIntents {
     fun handle(activity: AppCompatActivity, vm: MainViewModel, intent: Intent?) {
         val what = intent?.getStringExtra(EXTRA_OPEN) ?: return
         intent.removeExtra(EXTRA_OPEN)
-        while (vm.screens.value.isNotEmpty()) vm.back()
-        vm.selectTab(Tab.PLAYER)
+        vm.navigate(DeepLinks.playerWidget())
         if (what == OPEN_TAB) return
         activity.lifecycleScope.launch {
             // The session may have been started by the widget while the app was closed: connect to it, then wait for its first state.

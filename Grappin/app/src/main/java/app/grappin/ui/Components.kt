@@ -81,6 +81,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
+import app.grappin.R
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -254,8 +256,6 @@ fun CollapsedTopBar(
 
 // ------------------------------------------------------------------ floating, frosted navigation bar
 
-data class NavEntry(val label: String, val icon: ImageVector, val badge: Int = 0)
-
 val NavBarHeight = 64.dp
 val NavBarBottomGap = 12.dp
 
@@ -273,10 +273,6 @@ fun frostedStyle(): HazeStyle {
     )
 }
 
-@Composable
-fun FloatingNavBar(entries: List<NavEntry>, selected: Int, onSelect: (Int) -> Unit, hazeState: HazeState, modifier: Modifier = Modifier) =
-    CappedFontScale { FloatingNavBarBody(entries, selected, onSelect, hazeState, modifier) }
-
 /**
  * Bars of a fixed height (navigation bar, selection bar, mini-player) keep their labels inside at the largest font sizes: the text
  * grows with the font scale only up to [max]. The rest of the screen follows the scale in full.
@@ -289,56 +285,75 @@ fun CappedFontScale(max: Float = 1.3f, content: @Composable () -> Unit) {
     )
 }
 
+/**
+ * The navigation bar: Downloads on the left, the amber "+" (add links, raised above the bar) in the middle, the Bibliothèque on the
+ * right. Labels sit under the two side icons; the one that is shown is amber (navy on the light theme). [selected] is null when no tab
+ * is shown (nothing is highlighted).
+ */
 @Composable
-private fun FloatingNavBarBody(entries: List<NavEntry>, selected: Int, onSelect: (Int) -> Unit, hazeState: HazeState, modifier: Modifier) {
+fun FloatingNavBar(
+    selected: Tab?, downloadsBadge: Int, onSelect: (Tab) -> Unit, onAdd: () -> Unit, hazeState: HazeState, modifier: Modifier = Modifier,
+) = CappedFontScale { FloatingNavBarBody(selected, downloadsBadge, onSelect, onAdd, hazeState, modifier) }
+
+@Composable
+private fun FloatingNavBarBody(selected: Tab?, badge: Int, onSelect: (Tab) -> Unit, onAdd: () -> Unit, hazeState: HazeState, modifier: Modifier) {
     val g = grappin
     val shape = RoundedCornerShape(32.dp)
     val style = frostedStyle()
-    Row(
+    val active = if (g.dark) g.amber else g.navy
+    Box(
         modifier
             .padding(horizontal = 20.dp)
             .navigationBarsPadding()
             .padding(bottom = NavBarBottomGap)
             .fillMaxWidth()
-            .height(NavBarHeight)
-            .shadow(if (g.dark) 0.dp else 14.dp, shape, ambientColor = g.ink.copy(alpha = 0.08f), spotColor = g.ink.copy(alpha = 0.10f))
-            .clip(shape)
-            .hazeChild(hazeState, shape, style)
-            .border(0.5.dp, g.ink.copy(alpha = 0.08f), shape)
-            .padding(horizontal = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
+            .height(NavBarHeight),
     ) {
-        entries.forEachIndexed { i, e ->
-            val sel = i == selected
-            val pillAlpha by animateFloatAsState(if (sel) 1f else 0f, spring(stiffness = Spring.StiffnessMedium), label = "pill")
-            Column(
-                Modifier.weight(1f).fillMaxHeight().clip(shape)
-                    .selectable(selected = sel, role = Role.Tab, onClick = { onSelect(i) }),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
+        Box(
+            Modifier.matchParentSize()
+                .shadow(if (g.dark) 0.dp else 14.dp, shape, ambientColor = g.ink.copy(alpha = 0.08f), spotColor = g.ink.copy(alpha = 0.10f))
+                .clip(shape)
+                .hazeChild(hazeState, shape, style)
+                .border(1.dp, g.ink.copy(alpha = 0.08f), shape),
+        )
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            NavSide(Tab.DOWNLOADS, LibGlyphs.Download, stringResource(R.string.tab_downloads), selected == Tab.DOWNLOADS, active, badge, onSelect, Modifier.weight(1f))
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                val addLabel = stringResource(R.string.add_title)
                 Box(
-                    Modifier.clip(RoundedCornerShape(99.dp))
-                        .background(if (g.dark) g.amber.copy(alpha = 0.18f * pillAlpha) else Color(0xFFE3E8FF).copy(alpha = pillAlpha))
-                        .padding(horizontal = 18.dp, vertical = 4.dp),
+                    Modifier.offset(y = (-9).dp).size(56.dp)
+                        .shadow(14.dp, CircleShape, ambientColor = g.amber.copy(alpha = 0.35f), spotColor = g.amber.copy(alpha = 0.55f))
+                        .clip(CircleShape).background(g.amber)
+                        .clickable(role = Role.Button, onClickLabel = addLabel, onClick = onAdd)
+                        .semantics { contentDescription = addLabel },
                     contentAlignment = Alignment.Center,
-                ) {
-                    Icon(e.icon, null, Modifier.size(22.dp), tint = if (sel) (if (g.dark) g.amber else g.navy) else g.muted)
-                    if (e.badge > 0) {
-                        Text(
-                            e.badge.coerceAtMost(99).toString(), color = g.onAmber, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-4).dp)
-                                .clip(RoundedCornerShape(99.dp)).background(g.amber).padding(horizontal = 5.dp),
-                        )
-                    }
-                }
+                ) { app.grappin.ui.settings.GlyphIcon(LibGlyphs.Plus, Color(0xFF12141F), 26.dp) }
+            }
+            NavSide(Tab.LIBRARY, LibGlyphs.Library, stringResource(R.string.tab_library), selected == Tab.LIBRARY, active, 0, onSelect, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun NavSide(
+    tab: Tab, glyph: app.grappin.ui.settings.Glyph, label: String, selected: Boolean, activeColor: Color, badge: Int, onSelect: (Tab) -> Unit, modifier: Modifier,
+) {
+    val g = grappin
+    val color = if (selected) activeColor else g.muted
+    Column(
+        modifier.fillMaxHeight().clip(RoundedCornerShape(32.dp)).selectable(selected = selected, role = Role.Tab, onClick = { onSelect(tab) }),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            app.grappin.ui.settings.GlyphIcon(glyph, color, 22.dp)
+            if (badge > 0) {
                 Text(
-                    e.label, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (sel) (if (g.dark) g.amber else g.navy) else g.muted, maxLines = 1,
+                    badge.coerceAtMost(99).toString(), color = g.onAmber, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-6).dp).clip(RoundedCornerShape(99.dp)).background(g.amber).padding(horizontal = 5.dp),
                 )
             }
         }
+        Text(label, fontSize = 11.sp, fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold, color = color, maxLines = 1)
     }
 }
 

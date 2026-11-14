@@ -102,7 +102,8 @@ private fun WidgetContent(m: WidgetModel) {
 
     Column(
         GlanceModifier.fillMaxSize().background(ColorProvider(R.color.cf_widget_bg)).cornerRadius(24.dp).padding(14.dp)
-            .clickable(actionStartActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))),
+            .clickable(actionStartActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(app.grappin.comfort.ComfortIntents.EXTRA_SHOW_DOWNLOADS, true))),
         verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
         Text(res.getString(R.string.app_name), style = TextStyle(color = muted, fontSize = 12.sp, fontWeight = FontWeight.Bold))

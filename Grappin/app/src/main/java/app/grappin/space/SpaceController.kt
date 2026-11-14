@@ -99,6 +99,11 @@ class SpaceController(
 
     fun trashRequest(uris: Collection<android.net.Uri>) = trash.trashRequest(uris)
 
+    /** The MediaStore URIs of these downloads' files, whatever their state: for a delete the person asked for, nothing is held back. */
+    suspend fun urisOf(ids: Collection<Long>): List<android.net.Uri> = withContext(Dispatchers.IO) {
+        dao.getMany(ids.toList()).mapNotNull { trash.uriOf(it.savedUri) }.distinct()
+    }
+
     /**
      * The consent request for permanently deleting the files of these finished downloads that Grappin does not own (null when it owns
      * them all: a plain delete works). Blocking work runs on the IO dispatcher.

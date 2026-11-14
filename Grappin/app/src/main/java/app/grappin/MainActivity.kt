@@ -22,7 +22,7 @@ import androidx.core.content.ContextCompat
 import app.grappin.ui.GrappinTheme
 import app.grappin.ui.MainScreen
 import app.grappin.ui.MainViewModel
-import app.grappin.ui.Tab
+import app.grappin.ui.DeepLinks
 
 class MainActivity : AppCompatActivity() {
     private val vm: MainViewModel by viewModels()
@@ -166,19 +166,22 @@ class MainActivity : AppCompatActivity() {
         // Tap on the "update available" notification: Settings, with the update sheet open.
         if (intent?.getBooleanExtra(app.grappin.update.UpdateNotifier.EXTRA_SHOW_UPDATE, false) == true) {
             intent.removeExtra(app.grappin.update.UpdateNotifier.EXTRA_SHOW_UPDATE)
-            vm.selectTab(Tab.SETTINGS)
-            vm.showUpdateSheet()
+            vm.navigate(DeepLinks.updateNotification())
         }
         // Tap on the auto-free notification: the Space page.
         if (intent?.getBooleanExtra(app.grappin.space.SpaceNotices.EXTRA_OPEN_SPACE, false) == true) {
             intent.removeExtra(app.grappin.space.SpaceNotices.EXTRA_OPEN_SPACE)
-            vm.selectTab(Tab.DOWNLOADS)
-            vm.openSpace()
+            vm.navigate(DeepLinks.spaceNotice())
+        }
+        // Long press on the quick settings tile: the Downloads (the tile is about them).
+        if (intent?.action == android.service.quicksettings.TileService.ACTION_QS_TILE_PREFERENCES) {
+            intent.action = Intent.ACTION_MAIN
+            vm.navigate(DeepLinks.downloads())
         }
         if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (!text.isNullOrBlank()) {
-                vm.selectTab(Tab.DOWNLOADS)
+                vm.navigate(DeepLinks.downloads())
                 vm.addText(text, null)
             }
         }

@@ -26,7 +26,7 @@ private data class Level(val depth: Int, val route: SettingsRoute?)
 
 /** The Settings tab: a home page (search, site-support card, grouped rows) and the sub-pages stacked on it. */
 @Composable
-fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
+fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier, onClose: (() -> Unit)? = null) {
     val stack by vm.settingsStack.collectAsStateWithLifecycle()
     val homeScroll = rememberScrollState()
     var query by rememberSaveable { mutableStateOf("") }
@@ -46,7 +46,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     ) { level ->
         CompositionLocalProvider(LocalSettingsHighlight provides level.route?.highlight) {
             val route = level.route
-            if (route == null) SettingsHome(vm, query, { query = it }, homeScroll)
+            if (route == null) SettingsHome(vm, query, { query = it }, homeScroll, onClose)
             else SettingsSubPage(route.page, vm) { vm.settingsBack() }
         }
     }

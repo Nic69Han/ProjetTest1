@@ -22,7 +22,12 @@ enum class FeatureProp(val wire: String) {
     PLAYER("player"), EPUB("epub"), WIDGET("widget"), QS_TILE("qs_tile"), SPACE_PAGE("space_page"),
     FIND_FILES("find_files"), UPDATE_INAPP("update_inapp"), SHARE_APP("share_app"),
     STREAM_PLAY("stream_play"), PLAY_WHILE_DOWNLOADING("play_while_downloading"),
-    VIDEO_AUDIO_MODE("video_audio_mode"),
+    VIDEO_AUDIO_MODE("video_audio_mode"), HOME_OPENED("home_opened"),
+}
+
+/** The eight kinds of the library (the Bibliothèque tiles): the only values of the `category` of a library_category event. */
+enum class CategoryProp(val wire: String) {
+    MUSIC("music"), VIDEOS("videos"), PHOTOS("photos"), PODCASTS("podcasts"), BOOKS("books"), DOCUMENTS("documents"), ARCHIVES("archives"), OTHERS("others"),
 }
 
 /**
@@ -36,6 +41,7 @@ object AnalyticsEvents {
     const val FEATURE_USED = "feature_used"
     const val UPDATE_INSTALLED = "update_installed"
     const val CRASH = "crash"
+    const val LIBRARY_CATEGORY = "library_category"
 
     fun appStarted() = AnalyticsEvent(APP_STARTED)
     fun updateInstalled() = AnalyticsEvent(UPDATE_INSTALLED)
@@ -44,6 +50,8 @@ object AnalyticsEvents {
     fun downloadFailed(kind: KindProp, source: SourceProp, error: ErrorClassProp) =
         AnalyticsEvent(DOWNLOAD_FAILED, mapOf("kind" to kind.wire, "source" to source.wire, "errorClass" to error.wire))
     fun featureUsed(feature: FeatureProp) = AnalyticsEvent(FEATURE_USED, mapOf("feature" to feature.wire))
+    /** A category page of the library was opened: the kind of the category, nothing about what is in it. */
+    fun libraryCategory(category: CategoryProp) = AnalyticsEvent(LIBRARY_CATEGORY, mapOf("category" to category.wire))
     /** [exception] and [where] come from [CrashFormat]: identifiers only, never a message. */
     fun crash(exception: String, where: String) = AnalyticsEvent(CRASH, mapOf("exception" to exception, "where" to where))
 
@@ -61,6 +69,7 @@ object AnalyticsEvents {
             "errorClass" to oneOf(ErrorClassProp.entries.map { it.wire }),
         ),
         FEATURE_USED to mapOf("feature" to oneOf(FeatureProp.entries.map { it.wire })),
+        LIBRARY_CATEGORY to mapOf("category" to oneOf(CategoryProp.entries.map { it.wire })),
         CRASH to mapOf("exception" to { v -> v is String && identifier.matches(v) }, "where" to { v -> v is String && identifier.matches(v) }),
     )
 

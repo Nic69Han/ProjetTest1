@@ -56,7 +56,7 @@ import app.grappin.ui.grappin
 import java.time.LocalDate
 
 @Composable
-fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, scroll: ScrollState) {
+fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, scroll: ScrollState, onClose: (() -> Unit)? = null) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val pp by vm.playerPrefs.collectAsStateWithLifecycle()
     val yt by vm.ytdlpState.collectAsStateWithLifecycle()
@@ -65,7 +65,7 @@ fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, sc
     val update by vm.updateState.collectAsStateWithLifecycle()
     SettingsHomeContent(
         s, pp, yt, stats, accounts.size, query, onQuery, scroll, onOpen = { page, highlight -> vm.openSettings(page, highlight) },
-        updateVersion = update.available?.version?.toString(), onUpdate = { vm.showUpdateSheet() },
+        updateVersion = update.available?.version?.toString(), onUpdate = { vm.showUpdateSheet() }, onClose = onClose,
     )
 }
 
@@ -76,13 +76,15 @@ fun SettingsHomeContent(
     query: String, onQuery: (String) -> Unit, scroll: ScrollState, onOpen: (SettingsPage, String?) -> Unit,
     /** Version of the newer release found by the update check (null: none): shows the "Update available" card. */
     updateVersion: String? = null, onUpdate: () -> Unit = {},
+    /** Settings is a full-screen page: the back button of its home closes it. Null: no back button (the screenshots). */
+    onClose: (() -> Unit)? = null,
 ) {
     val res = androidx.compose.ui.platform.LocalContext.current.resources
     val language = app.grappin.i18n.AppLocale.current(androidx.compose.ui.platform.LocalContext.current)
     var shareOpen by remember { mutableStateOf(false) }
 
     SettingsPageScaffold(
-        title = stringResource(R.string.tab_settings), onBack = null, scroll = scroll,
+        title = stringResource(R.string.tab_settings), onBack = onClose, backText = stringResource(R.string.rule_back), scroll = scroll,
         subtitle = stringResource(R.string.st_version, BuildConfig.VERSION_NAME),
     ) {
         SearchField(query, onQuery)

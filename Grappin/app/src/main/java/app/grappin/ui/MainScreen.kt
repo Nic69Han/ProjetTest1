@@ -55,6 +55,7 @@ import dev.chrisbanes.haze.haze
 @Composable
 fun MainScreen(vm: MainViewModel) {
     val tab by vm.tab.collectAsStateWithLifecycle()
+    val libraryStack by vm.libraryStack.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     val conflict by vm.conflict.collectAsStateWithLifecycle()
     val screens by vm.screens.collectAsStateWithLifecycle()
@@ -100,11 +101,9 @@ fun MainScreen(vm: MainViewModel) {
     if (selecting) BackHandler { vm.downloadsUi.clearSelection() }
     val miniVisible = player.loaded && !expanded && !selecting
     val miniExtra by animateDpAsState(if (miniVisible) MiniPlayerHeight + 8.dp else 0.dp, label = "miniInset")
-    val entries = listOf(
-        NavEntry(stringResource(R.string.tab_downloads), Icons.Filled.CloudDownload, active),
-        NavEntry(stringResource(R.string.tab_player), Icons.Filled.Headphones),
-        NavEntry(stringResource(R.string.tab_settings), Icons.Filled.Settings),
-    )
+    // Back inside the Bibliothèque (category -> grid -> home) before leaving the app; pages above and the full player have their own.
+    BackHandler(enabled = tab == Tab.LIBRARY && libraryStack.isNotEmpty() && screens.isEmpty() && !expanded) { vm.libraryBack() }
+    val covers = remember(vm) { VmCovers(vm) }
     // The review page closes itself once there is nothing left to review (all started or cleared, none being analysed).
     val grabPackages by vm.packages.collectAsStateWithLifecycle()
     val analyzing by vm.analyzing.collectAsStateWithLifecycle()
@@ -115,37 +114,36 @@ fun MainScreen(vm: MainViewModel) {
     }
 
     // Landscape: the navigation bar (three buttons) or a display cutout can sit at a side; everything keeps clear of it.
+    androidx.compose.runtime.CompositionLocalProvider(LocalCovers provides covers) {
     Box(Modifier.fillMaxSize().background(grappin.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         ProvideBottomInset(navInset + miniExtra) {
             Box(Modifier.fillMaxSize().haze(hazeState)) {
                 Crossfade(tab, label = "tab") { t ->
                     when (t) {
                         Tab.DOWNLOADS -> DownloadsScreen(vm, Modifier.fillMaxSize())
-                        Tab.PLAYER -> PlayerScreen(vm, Modifier.fillMaxSize())
-                        Tab.SETTINGS -> SettingsScreen(vm, Modifier.fillMaxSize())
+                        Tab.LIBRARY -> LibraryTabScreen(vm, Modifier.fillMaxSize())
                     }
                 }
             }
         }
-        // Above the "+" of the Downloads tab when that is what is on screen.
-        val fabRoom = if (tab == Tab.DOWNLOADS && screens.isEmpty() && !selecting) 76.dp else 0.dp
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + miniExtra + 4.dp + fabRoom)) { data ->
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + miniExtra + 4.dp)) { data ->
             // The action ("Undo") sits on the inverse surface: navy on the light one (dark theme), amber on the dark one (light theme).
             androidx.compose.material3.Snackbar(data, actionColor = if (grappin.dark) grappin.navy else grappin.amber)
         }
         // Optional anonymous statistics: a small card, once, never over the introduction or a full-screen page.
         val appCtx = androidx.compose.ui.platform.LocalContext.current
         val onboardingOpen by remember { app.grappin.comfort.ComfortState.onboarding(appCtx).visible }.collectAsStateWithLifecycle()
-        if (app.grappin.analytics.rememberConsentPending() && !onboardingOpen && tab == Tab.DOWNLOADS && screens.isEmpty() && !selecting && !expanded) {
+        // On the two main pages: the Bibliothèque's home and the Downloads.
+        val onMainPage = screens.isEmpty() && (tab == Tab.DOWNLOADS || libraryStack.isEmpty())
+        if (app.grappin.analytics.rememberConsentPending() && !onboardingOpen && onMainPage && !selecting && !expanded) {
             app.grappin.analytics.ConsentCard(
                 onYes = { app.grappin.analytics.Analytics.setConsent(true) }, onNo = { app.grappin.analytics.Analytics.setConsent(false) },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = navInset + miniExtra + 8.dp + fabRoom),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = navInset + miniExtra + 8.dp),
             )
         }
         if (!selecting) FloatingNavBar(
-            entries = entries,
-            selected = Tab.entries.indexOf(tab),
-            onSelect = { vm.selectTab(Tab.entries[it]) },
+            selected = tab, downloadsBadge = active,
+            onSelect = { vm.selectTab(it) }, onAdd = { vm.openAddSheet() },
             hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -167,6 +165,9 @@ fun MainScreen(vm: MainViewModel) {
                     Screen.Favorites -> FavoritesScreen(vm)
                     Screen.Recents -> RecentsScreen(vm)
                     is Screen.SignIn -> SignInScreen(vm, top.startUrl, top.label)
+                    Screen.Settings -> ProvideBottomInset(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) { SettingsScreen(vm, Modifier.fillMaxSize(), onClose = { vm.back() }) }
+                    is Screen.PhotoViewer -> PhotoViewerScreen(vm, top.keys, top.start)
+                    Screen.Search -> LibrarySearchScreen(vm)
                 }
             }
         }
@@ -178,6 +179,14 @@ fun MainScreen(vm: MainViewModel) {
         // The queue lies above everything, the full player included.
         val queueOpen by vm.queueOpen.collectAsStateWithLifecycle()
         if (queueOpen && player.loaded) QueueScreen(vm)
+    }
+    }
+
+    // The add-links sheet of the "+" (from any page).
+    val addSheet by vm.addSheet.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    addSheet?.let { text ->
+        AddLinksSheet(settings = settings, initialText = text, onDismiss = { vm.closeAddSheet() }, onAnalyse = { t, name, mode, deep -> vm.addText(t, name, mode, deep) })
     }
 
     val dupPrompt by vm.dupPrompt.collectAsStateWithLifecycle()

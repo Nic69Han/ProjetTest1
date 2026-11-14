@@ -98,8 +98,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .map { l -> l.map { DayStat(it.day, it.host, it.bytes, it.completed, it.failed, it.activeSeconds) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _tab = MutableStateFlow(Tab.DOWNLOADS)
+    private val _tab = MutableStateFlow(Tab.LIBRARY)
     val tab: StateFlow<Tab> = _tab.asStateFlow()
+    /** Where the Bibliothèque tab is (empty = its home); these pages sit under the navigation bar. */
+    private val _libraryStack = MutableStateFlow<List<LibraryRoute>>(emptyList())
+    val libraryStack: StateFlow<List<LibraryRoute>> = _libraryStack.asStateFlow()
+    /** The add-links sheet, opened by the "+" of the navigation bar from anywhere: null = closed, else the text it opens with. */
+    private val _addSheet = MutableStateFlow<String?>(null)
+    val addSheet: StateFlow<String?> = _addSheet.asStateFlow()
+    fun openAddSheet(text: String = "") { _addSheet.value = text }
+    fun closeAddSheet() { _addSheet.value = null }
 
     // ---- navigation state (declared before the controllers, whose callbacks use it)
     private val _screens = MutableStateFlow<List<Screen>>(emptyList())
@@ -109,7 +117,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- the controllers (see the class comment)
     private val lib = LibraryController(env, downloads, packageRows)
-    private val accountCtl = AccountsController(env, open = ::open, openAccountsSettings = { selectTab(Tab.SETTINGS); openSettings(SettingsPage.ACCOUNTS) })
+    private val accountCtl = AccountsController(env, open = ::open, openAccountsSettings = { navigate(DeepLinks.accountsSettings()) })
     private val playNow = PlayNowController(env, downloads)
     private val streaming = StreamingController(
         env, openReview = ::openReview, closeReview = ::closeReview, showDownloadsTab = { _tab.value = Tab.DOWNLOADS },
@@ -120,6 +128,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         showDownloadsTab = { _tab.value = Tab.DOWNLOADS }, warnPlainFtp = accountCtl::warnPlainFtp, onStreamLinks = streaming::add,
         onPlay = playNow::play,
     )
+    private val libIndex = LibraryIndexController(env, downloads, lib.library, lib.scanRows, refresh = lib::refreshLibrary)
     private val space = SpaceController(env, downloads, packageRows, settings, lib.positions, lib.favoriteLocations, refreshLibrary = lib::refreshLibrary)
     private val backup = BackupController(env)
     private val ytdlp = YtDlpController(env)
@@ -198,6 +207,64 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun removeFromPlaylist(id: Long, index: Int) = lib.removeFromPlaylist(id, index)
     fun movePlaylistItem(id: Long, from: Int, to: Int) = lib.movePlaylistItem(id, from, to)
 
+    // ---- the unified library: Home, Bibliothèque, category pages
+    val index: StateFlow<List<app.grappin.library.LibraryEntry>> = libIndex.entries
+    val indexCounts: StateFlow<Map<app.grappin.library.LibraryType, Int>> = libIndex.counts
+    val pdfPages: StateFlow<Map<String, Int>> get() = libIndex.pdfPages
+    fun pdfCover(e: app.grappin.library.LibraryEntry): java.io.File? = libIndex.pdfCover(e)
+    fun ensurePdfInfo(pdfs: List<app.grappin.library.LibraryEntry>) = libIndex.ensurePdfInfo(pdfs)
+    fun setShelf(location: String, shelf: app.grappin.reader.Shelf) = libIndex.setShelf(location, shelf)
+    /**
+     * Opens a file of the library by its type: music, videos and podcasts play (the full player when it is the one loaded), photos open
+     * in the viewer, an EPUB in the built-in reader, everything else in the phone's other apps.
+     */
+    fun openEntry(ctx: android.content.Context, e: app.grappin.library.LibraryEntry) {
+        when {
+            e.isPlayable -> {
+                val st = playerState.value
+                if (st.loaded && st.mediaId == e.mediaId) { if (!st.isPlaying) playerToggle(); expandPlayer(); return }
+                val item = library.value.firstOrNull { it.id == e.mediaId } ?: return
+                lib.playItems(listOf(item), shuffle = false, startId = item.id)
+            }
+            e.type == app.grappin.library.LibraryType.PHOTOS -> {
+                val photos = index.value.filter { it.type == app.grappin.library.LibraryType.PHOTOS }
+                open(Screen.PhotoViewer(photos.map { it.location }, photos.indexOfFirst { it.location == e.location }.coerceAtLeast(0)))
+            }
+            else -> FileActions.open(ctx, e.location, e.fileName)
+        }
+    }
+
+    /** The consent request that moves [e] to the trash (null when it cannot be asked: not a MediaStore file). */
+    suspend fun trashRequestFor(e: app.grappin.library.LibraryEntry): android.app.PendingIntent? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val uris = if (e.downloadId != null) c.space.urisOf(listOf(e.downloadId))
+        else listOfNotNull(e.location.takeIf { it.startsWith("content://") }?.let { android.net.Uri.parse(it) })
+        if (uris.isEmpty()) null else c.space.trashRequest(uris)
+    }
+
+    /** After the trash dialog: the download row follows the real state of the file, a file found on the disk is simply looked for again. */
+    suspend fun afterTrash(e: app.grappin.library.LibraryEntry) {
+        if (e.downloadId != null) c.space.commitTrashed(listOf(e.downloadId)) else refreshLibrary()
+    }
+
+    /** The picture of an EPUB (its cover) or a PDF (its first page); null for the rest. */
+    suspend fun coverOf(e: app.grappin.library.LibraryEntry): Any? = when {
+        e.extension == "epub" -> c.books.coverFile(e.location)
+        e.isPdf -> libIndex.pdfCoverAwait(e)
+        else -> null
+    }
+
+    /** "Flow": shuffles all the local music into one queue. */
+    fun playFlow() {
+        val ids = index.value.filter { it.type == app.grappin.library.LibraryType.MUSIC }.mapNotNull { it.mediaId }.toSet()
+        lib.playItems(library.value.filter { it.id in ids }, shuffle = true)
+    }
+    /** Plays the given podcast / music entries in this order, from [startId] (the item tapped). */
+    fun playEntries(entries: List<app.grappin.library.LibraryEntry>, startId: Long?) {
+        val ids = entries.mapNotNull { it.mediaId }
+        val byId = library.value.associateBy { it.id }
+        lib.playItems(ids.mapNotNull { byId[it] }, shuffle = false, startId = startId)
+    }
+
     // ---- storage
     fun refreshSpace() = space.refreshSpace()
     val spaceUi = space.spaceUi
@@ -259,11 +326,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun updateEngineWithFeedback() = ytdlp.updateEngineWithFeedback()
     fun copyDiagnostic(d: DownloadEntity) = ytdlp.copyDiagnostic(d)
 
+    private fun nav() = NavState(_tab.value, _libraryStack.value, _screens.value)
+    private fun apply(n: NavState) { _tab.value = n.tab; _libraryStack.value = n.library; _screens.value = n.pages }
+
     fun selectTab(t: Tab) {
-        if (t == Tab.PLAYER) refreshLibrary()
-        // Tapping the Settings tab again goes back to the Settings home, like in iOS.
-        if (t == Tab.SETTINGS && _tab.value == Tab.SETTINGS) _settingsStack.value = emptyList()
-        _tab.value = t
+        if (t == Tab.LIBRARY) refreshLibrary()
+        // Tapping the tab that is shown goes back to its home (the Bibliothèque closes the category it was in).
+        apply(nav().select(t))
+    }
+
+    /** Goes to a deep link: the pages above are closed, then the target's tab, Bibliothèque page and pages are shown. */
+    fun navigate(target: NavTarget) {
+        if (target.tab == Tab.LIBRARY) refreshLibrary()
+        val settings = Screen.Settings in target.pages
+        if (settings) _settingsStack.value = emptyList()
+        apply(nav().go(target))
+        target.settingsPage?.let { page -> openSettings(page) }
+        if (target.showUpdateSheet) showUpdateSheet()
+    }
+
+    /** Opens a category of the Bibliothèque (from the home chips or the grid). */
+    fun openCategory(type: app.grappin.library.LibraryType) {
+        app.grappin.analytics.Analytics.libraryCategory(type)
+        when (type) {
+            app.grappin.library.LibraryType.MUSIC -> updatePlayerPrefs { it.copy(tab = app.grappin.player.LibraryTab.MUSIC) }
+            app.grappin.library.LibraryType.VIDEOS -> updatePlayerPrefs { it.copy(tab = app.grappin.player.LibraryTab.VIDEOS) }
+            else -> Unit
+        }
+        apply(nav().openCategory(type))
+    }
+    fun openLibraryGrid() { _libraryStack.update { it + LibraryRoute.Grid } }
+    /** One step back inside the Bibliothèque; false when it was at its home. */
+    fun libraryBack(): Boolean {
+        if (_libraryStack.value.isEmpty()) return false
+        _libraryStack.update { it.dropLast(1) }
+        return true
     }
 
     // ---- full-screen pages above the tabs (statistics, rule lists and editors)
@@ -300,8 +397,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             SettingsPage.RULES -> open(Screen.Rules)
             SettingsPage.STATS -> open(Screen.Stats)
             SettingsPage.SPACE -> openSpace()
-            else -> _settingsStack.update { it + SettingsRoute(page, highlight) }
+            else -> {
+                showSettings()
+                _settingsStack.update { it + SettingsRoute(page, highlight) }
+            }
         }
+    }
+
+    /** The Settings page (the round button of the headers): opened once, at its home. Back returns to where the person was. */
+    fun showSettings() {
+        if (Screen.Settings in _screens.value) return
+        _settingsStack.value = emptyList()
+        _screens.update { it + Screen.Settings }
     }
     fun settingsBack() { _settingsStack.update { it.dropLast(1) } }
 

@@ -33,6 +33,8 @@ data class ScanRow(
     val album: String?,
     val albumArtist: String?,
     val uri: String,
+    /** Resolution of a video or an image: its short side in pixels (2 160 for 4K), 0 when MediaStore does not know it. */
+    val height: Int = 0,
 )
 
 /** Reads the rows of Downloads/Grappin from one collection. Blocking. Faked in the tests. */
@@ -82,6 +84,7 @@ class MediaStoreScanSource(private val resolver: ContentResolver) : ScanSource {
             MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DURATION,
             MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.ARTIST, MediaStore.MediaColumns.ALBUM, MediaStore.MediaColumns.ALBUM_ARTIST,
+            MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT,
         )
         val out = ArrayList<ScanRow>()
         resolver.query(uri, proj, "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("${ScanMerge.BASE}%"), null)?.use { c ->
@@ -98,11 +101,14 @@ class MediaStoreScanSource(private val resolver: ContentResolver) : ScanSource {
                     modifiedSeconds = if (c.isNull(7)) 0 else c.getLong(7),
                     artist = c.getString(8), album = c.getString(9), albumArtist = c.getString(10),
                     uri = ContentUris.withAppendedId(uri, id).toString(),
+                    height = shortSide(if (c.isNull(11)) 0 else c.getInt(11), if (c.isNull(12)) 0 else c.getInt(12)),
                 )
             }
         }
         return out
     }
+
+    private fun shortSide(w: Int, h: Int): Int = if (w > 0 && h > 0) minOf(w, h) else 0
 
     private fun uriOf(c: ScanCollection): Uri = when (c) {
         ScanCollection.DOWNLOADS -> MediaStore.Downloads.EXTERNAL_CONTENT_URI
@@ -119,9 +125,12 @@ class MediaStoreScanSource(private val resolver: ContentResolver) : ScanSource {
 class MediaScanner(private val access: () -> MediaAccess, private val source: ScanSource) {
     constructor(ctx: Context) : this({ MediaAccess.current(ctx) }, MediaStoreScanSource(ctx.contentResolver))
 
-    fun scan(): DiskScan = runCatching {
+    fun scan(): DiskScan = ScanMerge.toScan(scanRows())
+
+    /** Every file of Download/Grappin (media or not), one row per file: what the library index lists besides the playable media. */
+    fun scanRows(): List<ScanRow> = runCatching {
         // A failing secondary collection must not hide what the others found.
         val groups = access().collections().map { runCatching { source.query(it) }.getOrDefault(emptyList()) }
-        ScanMerge.toScan(ScanMerge.merge(groups))
-    }.getOrDefault(DiskScan())
+        ScanMerge.merge(groups)
+    }.getOrDefault(emptyList())
 }

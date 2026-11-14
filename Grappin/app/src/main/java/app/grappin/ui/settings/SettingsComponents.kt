@@ -133,6 +133,8 @@ fun SettingsPageScaffold(
     title: String,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** The label of the back button: the parent page's name (the Settings) unless the page has no parent (then "Back"). */
+    backText: String? = null,
     subtitle: String? = null,
     scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
@@ -140,7 +142,7 @@ fun SettingsPageScaffold(
     val g = grappin
     val collapse = rememberScrollCollapse(scroll)
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val backLabel = "${stringResource(R.string.rule_back)}: ${stringResource(R.string.tab_settings)}"
+    val backLabel = "${stringResource(R.string.rule_back)}: ${backText ?: stringResource(R.string.tab_settings)}"
     Box(modifier.fillMaxSize().background(g.ground)) {
         Column(
             Modifier.fillMaxSize().verticalScroll(scroll).padding(
@@ -169,7 +171,7 @@ fun SettingsPageScaffold(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             GlyphIcon(Glyphs.ChevronLeft, g.accent, 16.dp)
-                            Text(stringResource(R.string.tab_settings), color = g.accent, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
+                            Text(backText ?: stringResource(R.string.tab_settings), color = g.accent, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
                         }
                     }
                 }

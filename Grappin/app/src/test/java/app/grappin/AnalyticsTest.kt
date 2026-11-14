@@ -427,3 +427,15 @@ class AnalyticsTest {
         assertEquals(ev, AnalyticsEvents.sanitize(ev))
     }
 }
+
+class LibraryAnalyticsTest {
+    @org.junit.Test fun categoryEventIsWhitelisted() {
+        for (c in app.grappin.analytics.CategoryProp.entries) {
+            val ev = app.grappin.analytics.AnalyticsEvents.libraryCategory(c)
+            org.junit.Assert.assertEquals(ev, app.grappin.analytics.AnalyticsEvents.sanitize(ev))
+        }
+        org.junit.Assert.assertEquals(app.grappin.library.LibraryType.entries.map { it.wire }, app.grappin.analytics.CategoryProp.entries.map { it.wire })
+        org.junit.Assert.assertNull(app.grappin.analytics.AnalyticsEvents.sanitize(app.grappin.analytics.AnalyticsEvent("library_category", mapOf("category" to "my-folder"))))
+        org.junit.Assert.assertEquals("home_opened", app.grappin.analytics.FeatureProp.HOME_OPENED.wire)
+    }
+}

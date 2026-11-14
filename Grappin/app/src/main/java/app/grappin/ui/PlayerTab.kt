@@ -114,10 +114,15 @@ private val Tnum = TextStyle(fontFeatureSettings = "tnum")
 
 /** The Player tab: a header with the counts of the tab, Music / Videos / Lists, and the list of the chosen tab. */
 @Composable
-fun PlayerScreen(vm: MainViewModel, modifier: Modifier = Modifier) = PlayerScreen(remember(vm) { VmPlayerHost(vm) }, modifier)
+fun PlayerScreen(vm: MainViewModel, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null) =
+    PlayerScreen(remember(vm) { VmPlayerHost(vm) }, modifier, onBack, onSettings)
 
+/**
+ * Music, Videos and Lists: the pages the Bibliothèque's Musique and Vidéos categories open. [onBack] (the page was opened from the
+ * Bibliothèque) puts a back button before the title, which then names the tab; [onSettings] adds the round Settings button.
+ */
 @Composable
-fun PlayerScreen(vm: PlayerHost, modifier: Modifier = Modifier) {
+fun PlayerScreen(vm: PlayerHost, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null) {
     val g = grappin
     val view by vm.libraryView.collectAsStateWithLifecycle()
     val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
@@ -134,8 +139,10 @@ fun PlayerScreen(vm: PlayerHost, modifier: Modifier = Modifier) {
     val expanded = remember { mutableStateListOf<String>() }
     val listState = rememberLazyListState()
     val collapse = rememberCollapseFraction(listState)
-    val title = stringResource(R.string.tab_player)
     val tab = prefs.tab
+    val title = if (onBack == null) stringResource(R.string.tab_player) else stringResource(
+        when (tab) { LibraryTab.MUSIC -> R.string.lib_tab_music; LibraryTab.VIDEOS -> R.string.lib_tab_videos; LibraryTab.LISTS -> R.string.lib_tab_lists },
+    )
     val searchable = tab != LibraryTab.LISTS
     val findFiles = rememberFindFiles(onReady = vm::findExistingFiles)
 
@@ -151,17 +158,23 @@ fun PlayerScreen(vm: PlayerHost, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "header") {
-                LargeTitleHeader(
-                    title, summaryLine(tab, view.counts, playlists.size),
-                    trailing = if (searchable) ({
-                        PlayerIconButton(
-                            Icons.Filled.Search, stringResource(R.string.lib_search_hint),
-                            { if (searchOpen) { vm.setLibrarySearch(""); searchOpen = false } else searchOpen = true },
-                            modifier = Modifier.background(if (searchOpen) g.accentSoft else g.surface2, CircleShape),
-                            tint = if (searchOpen) g.accent else g.ink, iconSize = 22.dp,
-                        )
-                    }) else null,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onBack != null) RoundGlyphButton(LibGlyphs.ChevronLeft, stringResource(R.string.rule_back), onBack, Modifier.padding(end = 4.dp))
+                    LargeTitleHeader(
+                        title, summaryLine(tab, view.counts, playlists.size), Modifier.weight(1f),
+                        trailing = if (searchable || onSettings != null) ({
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (searchable) PlayerIconButton(
+                                    Icons.Filled.Search, stringResource(R.string.lib_search_hint),
+                                    { if (searchOpen) { vm.setLibrarySearch(""); searchOpen = false } else searchOpen = true },
+                                    modifier = Modifier.background(if (searchOpen) g.accentSoft else g.surface2, CircleShape),
+                                    tint = if (searchOpen) g.accent else g.ink, iconSize = 22.dp,
+                                )
+                                if (onSettings != null) RoundGlyphButton(LibGlyphs.Settings, stringResource(R.string.tab_settings), onSettings)
+                            }
+                        }) else null,
+                    )
+                }
             }
             if (searchable && searchOpen) item(key = "search") {
                 LibrarySearchField(search, vm::setLibrarySearch, onClose = { vm.setLibrarySearch(""); searchOpen = false }, Modifier.fillMaxWidth())

@@ -29,6 +29,7 @@ import androidx.lifecycle.lifecycleScope
 import app.grappin.engine.AppForeground
 import app.grappin.ui.MainViewModel
 import app.grappin.ui.Segment
+import app.grappin.ui.DeepLinks
 import app.grappin.ui.Tab
 import app.grappin.ui.grappin
 import kotlinx.coroutines.delay
@@ -102,8 +103,7 @@ object ComfortHooks {
     }
 
     private fun showDownloads(vm: MainViewModel, segment: Segment) {
-        while (vm.screens.value.isNotEmpty()) vm.back()
-        vm.selectTab(Tab.DOWNLOADS)
+        vm.navigate(DeepLinks.downloads())
         vm.downloadsUi.setSegment(segment)
     }
 }
