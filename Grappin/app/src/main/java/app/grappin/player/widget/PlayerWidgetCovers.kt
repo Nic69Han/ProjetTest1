@@ -1,5 +1,6 @@
 package app.grappin.player.widget
 
+import app.grappin.art.LocalThumb
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -30,12 +31,12 @@ class PlayerWidgetCovers(private val context: Context) {
     fun cached(key: String): CoverArt? = synchronized(cache) { cache.get(key) }
 
     /** Off the main thread. Never throws: a cover that cannot be read is cached as "none" so it is not retried at every redraw. */
-    suspend fun load(key: String, bytes: ByteArray?, uri: String?): CoverArt {
+    suspend fun load(key: String, bytes: ByteArray?, uri: String?, local: LocalThumb? = null): CoverArt {
         val art = runCatching {
             val src = when {
                 bytes != null -> decode(bytes)
-                uri != null -> fetch(uri)
-                else -> null
+                // The address first (it can be expired: then the picture made from the file).
+                else -> (uri?.let { fetch(it) }) ?: local?.let { fetch(it) }
             }
             if (src == null) CoverArt(null, null) else CoverArt(rounded(src), tintOf(src))
         }.getOrDefault(CoverArt(null, null))
@@ -53,7 +54,7 @@ class PlayerWidgetCovers(private val context: Context) {
     }
 
     /** Through the app's image loader: http, content and file addresses, with its memory and disk caches. */
-    private suspend fun fetch(uri: String): Bitmap? {
+    private suspend fun fetch(uri: Any): Bitmap? {
         val request = ImageRequest.Builder(context).data(uri).size(Size(SOURCE, SOURCE)).precision(Precision.INEXACT).allowHardware(false).build()
         return context.imageLoader.execute(request).drawable?.toBitmap()
     }

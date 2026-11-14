@@ -425,10 +425,12 @@ private fun GroupHeader(grp: LibraryGroup, open: Boolean, vm: PlayerHost, onTogg
             Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(role = Role.Button, onClickLabel = name, onClick = onToggle).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(g.surface2), contentAlignment = Alignment.Center) {
-                if (grp.artwork != null) ArtImage(grp.artwork, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else Icon(icon, null, tint = g.muted)
+            // The remote picture of a track, else the picture of the first track that has one in its file (album / artist / folder).
+            val groupLocal = remember(grp.items) {
+                val files = grp.items.filter { it.thumbnailUrl == null }.map { it.location }
+                app.grappin.art.LocalThumb.of(files.firstOrNull(), false, files.drop(1))
             }
+            MediaArt(grp.artwork, groupLocal, name, Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)), video = false)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(name, color = g.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val dur = if (grp.durationMs > 0) PlayerFormat.hoursMinutes(grp.durationMs) else null
@@ -511,9 +513,7 @@ private fun ContinueCard(c: ResumeInfo, onClick: () -> Unit) {
 /** Artwork filling its box, or a neutral tile with a film icon when the video has no thumbnail. */
 @Composable
 private fun ThumbFill(i: LibraryItem, iconSize: Dp) {
-    val g = grappin
-    if (i.thumbnailUrl != null) ArtImage(i.thumbnailUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-    else Icon(if (i.kind == MediaKind.VIDEO) Icons.Filled.Movie else Icons.Filled.MusicNote, null, Modifier.size(iconSize), tint = g.muted)
+    MediaArt(i.thumbnailUrl, remember(i.location, i.kind) { i.localThumb() }, i.title, Modifier.fillMaxSize(), video = i.kind == MediaKind.VIDEO)
 }
 
 @Composable
@@ -609,7 +609,7 @@ private fun PlaylistRow(p: PlaylistView, vm: PlayerHost) {
         Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { vm.open(Screen.Playlist(p.id)) }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Mosaic(usable.mapNotNull { it.thumbnailUrl }.distinct().take(4), Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)))
+        Mosaic(usable.distinctBy { it.thumbnailUrl ?: it.location }.take(4), Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(p.name, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = Tnum)
@@ -623,7 +623,7 @@ private fun PlaylistRow(p: PlaylistView, vm: PlayerHost) {
 
 /** 2×2 artwork of a list (pictures repeat when there are fewer than four); a list without any shows a list icon. */
 @Composable
-private fun Mosaic(arts: List<String>, modifier: Modifier) {
+private fun Mosaic(arts: List<LibraryItem>, modifier: Modifier) {
     val g = grappin
     if (arts.isEmpty()) {
         Box(modifier.background(g.surface2), contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Filled.QueueMusic, null, tint = g.muted) }
@@ -634,7 +634,7 @@ private fun Mosaic(arts: List<String>, modifier: Modifier) {
             for (c in 0..1) {
                 val a = arts[(r * 2 + c) % arts.size] // fewer than four pictures repeat, so no quarter stays empty
                 Box(Modifier.weight(1f).fillMaxHeight().background(g.surface2)) {
-                    if (a != null) ArtImage(a, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    MediaArt(a.thumbnailUrl, remember(a.location, a.kind) { a.localThumb() }, a.title, Modifier.fillMaxSize(), video = a.kind == MediaKind.VIDEO, dot = false)
                 }
             }
         }
@@ -747,9 +747,5 @@ private fun LibrarySearchField(query: String, onQuery: (String) -> Unit, onClose
 
 @Composable
 internal fun ItemArt(item: LibraryItem, modifier: Modifier, iconSize: Dp) {
-    val g = grappin
-    Box(modifier.background(g.surface2), contentAlignment = Alignment.Center) {
-        if (item.thumbnailUrl != null) ArtImage(item.thumbnailUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Icon(if (item.kind == MediaKind.VIDEO) Icons.Filled.Movie else Icons.Filled.MusicNote, null, Modifier.size(iconSize), tint = g.muted)
-    }
+    MediaArt(item.thumbnailUrl, remember(item.location, item.kind) { item.localThumb() }, item.title, modifier, video = item.kind == MediaKind.VIDEO)
 }

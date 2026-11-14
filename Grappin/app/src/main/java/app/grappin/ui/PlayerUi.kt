@@ -159,12 +159,11 @@ internal fun PlayerArtwork(st: PlayerState, modifier: Modifier, iconSize: Dp) {
     val bitmap = remember(st.artworkData) {
         st.artworkData?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
     }
+    val local = remember(st.location, st.isVideo) { app.grappin.art.LocalThumb.of(st.location, st.isVideo) }
     Box(modifier.background(g.surface2), contentAlignment = Alignment.Center) {
-        when {
-            bitmap != null -> Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            st.thumbnailUrl != null -> ArtImage(st.thumbnailUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else -> Icon(if (st.isVideo) Icons.Filled.Movie else Icons.Filled.MusicNote, null, Modifier.size(iconSize), tint = g.muted)
-        }
+        if (bitmap != null) Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else if (st.thumbnailUrl != null || local != null) MediaArt(st.thumbnailUrl, local, st.title, Modifier.fillMaxSize(), video = st.isVideo)
+        else Icon(if (st.isVideo) Icons.Filled.Movie else Icons.Filled.MusicNote, null, Modifier.size(iconSize), tint = g.muted)
     }
 }
 

@@ -30,8 +30,15 @@ class AudioModePlayer(player: ExoPlayer) : ForwardingPlayer(player) {
     /** The line shown under the title while in audio mode; null outside it. */
     @Volatile var audioLine: String? = null
 
+    /** A picture made from the file of the current item (media id, JPEG bytes), for an item that has none: notification and lock screen. */
+    @Volatile var localArt: Pair<String, ByteArray>? = null
+
     override fun getMediaMetadata(): MediaMetadata {
-        val md = super.getMediaMetadata()
+        var md = super.getMediaMetadata()
+        val art = localArt
+        if (art != null && md.artworkData == null && currentMediaItem?.mediaId == art.first) {
+            md = md.buildUpon().setArtworkData(art.second, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
+        }
         val line = audioLine ?: return md
         return md.buildUpon().setArtist(line).setSubtitle(line).build()
     }

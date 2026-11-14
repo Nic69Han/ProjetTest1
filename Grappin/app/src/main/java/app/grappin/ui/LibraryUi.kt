@@ -138,8 +138,15 @@ fun rememberCover(e: LibraryEntry): Any? {
 @Composable
 fun EntryArt(e: LibraryEntry, modifier: Modifier, shape: Shape, book: Boolean = false, content: @Composable BoxScope.() -> Unit = {}) {
     val cover = rememberCover(e)
-    GeneratedCover(e.title.ifBlank { e.fileName }, modifier.clip(shape)) {
-        if (cover != null) ArtImage(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    val local = remember(e.location, e.type, e.fileName, e.mime) { e.localThumb() }
+    val seed = e.title.ifBlank { e.fileName }
+    GeneratedCover(seed, modifier.clip(shape)) {
+        // A sound or a video: the library's picture, else the one made from the file, over a generated cover (initials / film mark).
+        if (local != null) {
+            CoverMark(seed, video = local.video)
+            ArtImage(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, fallback = local)
+        }
+        else if (cover != null) ArtImage(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else if (book) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             // The title sits under the format badge across the whole cover, so that words fit on a line (no break inside a word);
             // the small covers of the grid use a smaller font.

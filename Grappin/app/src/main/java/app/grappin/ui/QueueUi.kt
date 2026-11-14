@@ -81,6 +81,7 @@ private fun ScreenTopBar(title: String, onBack: () -> Unit, backLabel: String, a
 @Composable
 private fun EditableRow(
     title: String, subtitle: String, thumb: String?, video: Boolean, current: Boolean, removeLabel: String,
+    local: app.grappin.art.LocalThumb? = null,
     onRemove: (() -> Unit)?, onClick: () -> Unit, handle: Modifier?, dragging: Boolean, dimmed: Boolean = false, playing: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     /** Where the item plays from: a green tick (on the phone) or a blue cloud (streamed); null = not shown. */
@@ -93,10 +94,7 @@ private fun EditableRow(
                 .clickable(role = Role.Button, onClick = onClick).padding(start = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(g.surface2), contentAlignment = Alignment.Center) {
-                if (thumb != null) ArtImage(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else Icon(if (video) Icons.Filled.Movie else Icons.Filled.MusicNote, null, tint = g.muted)
-            }
+            MediaArt(thumb, local, title, Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)), video = video)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(title, color = if (current) g.accent else if (dimmed) g.muted else g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle.isNotBlank()) Text(subtitle, color = if (current) g.currentSubtitle else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -153,7 +151,7 @@ fun QueueScreen(vm: MainViewModel) {
                 ReorderableItem(reorder, key = "q-${e.id}") { dragging ->
                     EditableRow(
                         e.title, if (idx == st.index) stringResource(if (st.isPlaying) R.string.lib_playing else R.string.lib_paused) else e.subtitle, e.thumbnailUrl, e.isVideo, idx == st.index,
-                        stringResource(R.string.queue_remove), onRemove = { vm.removeQueueItem(idx) }, onClick = { vm.jumpToQueueItem(idx) },
+                        stringResource(R.string.queue_remove), local = app.grappin.art.LocalThumb.of(e.location, e.isVideo), onRemove = { vm.removeQueueItem(idx) }, onClick = { vm.jumpToQueueItem(idx) },
                         handle = Modifier.draggableHandle(onDragStarted = { haptic(HapticFeedbackType.LongPress) }), dragging = dragging,
                         dimmed = idx < st.index, playing = st.isPlaying,
                         source = if (e.stream) app.grappin.player.PlaySource.STREAM else app.grappin.player.PlaySource.LOCAL,
@@ -202,7 +200,7 @@ fun PlaylistScreen(vm: MainViewModel, id: Long) {
                         item?.title ?: p.locations[idx].substringAfterLast('/'),
                         if (item == null || !item.available) stringResource(R.string.lib_unavailable) else item.subtitle,
                         item?.thumbnailUrl, item?.kind == app.grappin.player.MediaKind.VIDEO, item != null && item.id == st.mediaId,
-                        stringResource(R.string.pl_remove), onRemove = { vm.removeFromPlaylist(id, idx) },
+                        stringResource(R.string.pl_remove), local = item?.localThumb(), onRemove = { vm.removeFromPlaylist(id, idx) },
                         onClick = { if (item != null && item.available) vm.playItems(p.items, startId = item.id) },
                         handle = Modifier.draggableHandle(onDragStarted = { haptic(HapticFeedbackType.LongPress) }), dragging = dragging,
                         dimmed = item == null || !item.available, playing = st.isPlaying,
@@ -275,7 +273,7 @@ private fun ReadOnlyListScreen(vm: MainViewModel, host: PlayerHost, title: Strin
                 EditableRow(
                     i?.title ?: e.location.substringAfterLast('/'), if (i == null) stringResource(R.string.lib_unavailable) else i.subtitle,
                     i?.thumbnailUrl, i?.kind == app.grappin.player.MediaKind.VIDEO, i != null && i.id == st.mediaId,
-                    stringResource(R.string.fav_remove), onRemove = if (removable) ({ vm.removeFavorite(e.location) }) else null,
+                    stringResource(R.string.fav_remove), local = i?.localThumb(), onRemove = if (removable) ({ vm.removeFavorite(e.location) }) else null,
                     onClick = { if (i != null) vm.playItems(items, startId = i.id) }, handle = null, dragging = false, dimmed = i == null, playing = st.isPlaying,
                     trailing = if (removable || i == null) null else ({
                         PlayerIconButton(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.pl_pick) + ": " + i.title, { pickFor = listOf(i.location) }, tint = g.muted)

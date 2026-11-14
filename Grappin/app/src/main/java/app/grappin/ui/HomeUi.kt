@@ -65,7 +65,7 @@ import app.grappin.player.PlayerFormat
 import app.grappin.ui.settings.GlyphIcon
 
 /** The "music now playing" card: the track playing (or paused), else the one heard last. */
-data class MusicCard(val title: String, val subtitle: String, val thumbnail: Any?, val playing: Boolean, val fraction: Float, val loaded: Boolean)
+data class MusicCard(val title: String, val subtitle: String, val thumbnail: Any?, val playing: Boolean, val fraction: Float, val loaded: Boolean, val location: String? = null)
 
 /** What the home page draws. */
 data class HomeData(
@@ -107,10 +107,10 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val data = remember(entries, counts, positions, player.loaded, player.isVideo, player.isPlaying, player.title, player.subtitle, player.thumbnailUrl) {
         val last = HomeLogic.lastMusic(entries, positions)
         val music = when {
-            player.loaded && !player.isVideo -> MusicCard(player.title, player.subtitle, player.thumbnailUrl, player.isPlaying, 0f, loaded = true)
+            player.loaded && !player.isVideo -> MusicCard(player.title, player.subtitle, player.thumbnailUrl, player.isPlaying, 0f, loaded = true, location = player.location)
             last != null -> {
                 val s = positions[last.location]
-                MusicCard(last.title, last.artist ?: last.folder, last.thumbnailUrl, false, if (s != null && s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f, loaded = false)
+                MusicCard(last.title, last.artist ?: last.folder, last.thumbnailUrl, false, if (s != null && s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f, loaded = false, location = last.location)
             }
             else -> null
         }
@@ -249,9 +249,7 @@ private fun MusicNowCard(m: MusicCard, fraction: () -> Float, actions: HomeActio
             .padding(start = 10.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        GeneratedCover(m.title, Modifier.size(66.dp).clip(RoundedCornerShape(12.dp))) {
-            if (m.thumbnail != null) ArtImage(m.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        }
+        MediaArt(m.thumbnail as? String, remember(m.location) { app.grappin.art.LocalThumb.of(m.location, false) }, m.title, Modifier.size(66.dp).clip(RoundedCornerShape(12.dp)), video = false)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(m.title, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Waveform(m.title, fraction, Modifier.fillMaxWidth().height(18.dp))

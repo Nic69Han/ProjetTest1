@@ -70,7 +70,7 @@ data class PlayerState(
 )
 
 /** One row of the queue screen. */
-data class QueueEntry(val index: Int, val id: Long, val title: String, val subtitle: String, val isVideo: Boolean, val thumbnailUrl: String?, val stream: Boolean = false)
+data class QueueEntry(val index: Int, val id: Long, val title: String, val subtitle: String, val isVideo: Boolean, val thumbnailUrl: String?, val stream: Boolean = false, val location: String = "")
 
 /** A selectable audio or subtitle track of the current media. */
 data class TrackOption(val label: String, val groupIndex: Int, val trackIndex: Int, val selected: Boolean)
@@ -263,7 +263,8 @@ class PlayerController(
             val it = c.getMediaItemAt(i)
             QueueEntry(i, it.mediaId.toLongOrNull() ?: 0L, it.mediaMetadata.title?.toString().orEmpty(), it.mediaMetadata.artist?.toString().orEmpty(),
                 it.mediaMetadata.extras?.getBoolean(EXTRA_VIDEO, false) == true, it.mediaMetadata.artworkUri?.toString(),
-                it.mediaMetadata.extras?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true)
+                it.mediaMetadata.extras?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true,
+                it.mediaMetadata.extras?.getString(EXTRA_LOCATION).orEmpty())
         }
     }
 

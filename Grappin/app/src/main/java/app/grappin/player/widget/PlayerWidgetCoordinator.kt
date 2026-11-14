@@ -1,5 +1,6 @@
 package app.grappin.player.widget
 
+import app.grappin.art.LocalThumb
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
@@ -212,13 +213,13 @@ object PlayerWidgetCoordinator {
         if (key != null && art == null && widgetsPresent && coverRequest != key) {
             coverRequest = key
             io.launch {
-                covers.load(key, snap.coverBytes, snap.coverUri)
+                covers.load(key, snap.coverBytes, snap.coverUri, snap.local)
                 main.launch { if (player != null) rebuildOnMain(false) }
             }
         }
     }
 
-    private class Snapshot(val live: PlayerLive, val location: String, val coverBytes: ByteArray?, val coverUri: String?)
+    private class Snapshot(val live: PlayerLive, val location: String, val coverBytes: ByteArray?, val coverUri: String?, val local: LocalThumb? = null)
 
     private fun snapshot(p: Player): Snapshot? {
         val item = p.currentMediaItem ?: return null
@@ -230,9 +231,11 @@ object PlayerWidgetCoordinator {
         else p.getMediaItemAt(nextIndex).mediaMetadata.title?.toString()
         val bytes = md.artworkData
         val uri = itemMd.artworkUri?.toString()
+        val local = LocalThumb.of(location, itemMd.extras?.getBoolean(PlayerMediaItems.EXTRA_VIDEO, false) == true)
         val key = when {
             bytes != null -> "emb:${item.mediaId}:${bytes.size}"
             uri != null -> "uri:$uri"
+            local != null -> "loc:$location"
             else -> null
         }
         val duration = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
@@ -248,7 +251,7 @@ object PlayerWidgetCoordinator {
             durationMs = duration,
             coverKey = key,
         )
-        return Snapshot(live, location, bytes, uri)
+        return Snapshot(live, location, bytes, uri, local)
     }
 
     private fun queueItemOf(item: MediaItem): QueueItem? {

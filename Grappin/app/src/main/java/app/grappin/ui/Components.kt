@@ -56,6 +56,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -483,8 +485,15 @@ val LocalArtworkResolver = staticCompositionLocalOf<((Any?) -> androidx.compose.
 fun ArtImage(
     model: Any?, contentDescription: String?, modifier: Modifier = Modifier,
     contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Fit,
+    /** Drawn when [model] is null or cannot be loaded (an expired address): the picture made from the local file. */
+    fallback: Any? = null,
 ) {
-    val painter = LocalArtworkResolver.current?.invoke(model)
+    var failed by remember(model) { mutableStateOf(false) }
+    val shown = if (model != null && !failed) model else fallback
+    val painter = LocalArtworkResolver.current?.invoke(shown)
     if (painter != null) androidx.compose.foundation.Image(painter, contentDescription, modifier, contentScale = contentScale)
-    else coil.compose.AsyncImage(model, contentDescription, modifier, contentScale = contentScale)
+    else if (shown != null) coil.compose.AsyncImage(
+        shown, contentDescription, modifier, contentScale = contentScale,
+        onError = { if (model != null && shown === model && fallback != null) failed = true },
+    )
 }

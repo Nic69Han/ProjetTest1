@@ -85,11 +85,43 @@ class PlaybackService : MediaSessionService() {
         val facade = AudioModePlayer(player)
         session = MediaSession.Builder(this, facade).setSessionActivity(open).setCallback(Callback(::resumeLast)).build()
         alive = true
+        watchLocalArtwork(player, facade)
         audioMode = VideoAudioModeCoordinator(this, player, facade, container.playerPrefs, scope!!, { getString(R.string.player_audio_mode) }) {
             session?.let { s -> onUpdateNotification(s, false) }
         }.also { it.start() }
         app.grappin.player.widget.PlayerWidgetCoordinator.attach(player)
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_stat_media) })
+    }
+
+    private var artworkFor: String? = null
+
+    /**
+     * The current item has no picture (no address, nothing embedded): it is made from the file (video frame, system thumbnail) and
+     * handed to the notification and the lock screen through the session's metadata. Small (320 px), made once per item.
+     */
+    private fun watchLocalArtwork(player: ExoPlayer, facade: AudioModePlayer) {
+        val check = {
+            val item = player.currentMediaItem
+            val md = item?.mediaMetadata
+            val spec = if (item == null || md == null || md.artworkUri != null || player.mediaMetadata.artworkData != null) null
+            else app.grappin.art.LocalThumb.of(md.extras?.getString(PlayerMediaItems.EXTRA_LOCATION), md.extras?.getBoolean(PlayerMediaItems.EXTRA_VIDEO, false) == true)
+            if (item != null && spec != null && artworkFor != item.mediaId) {
+                artworkFor = item.mediaId
+                val id = item.mediaId
+                scope?.launch {
+                    val bytes = app.grappin.art.LocalThumbs.get(this@PlaybackService).bytes(spec, 320) ?: return@launch
+                    if (player.currentMediaItem?.mediaId != id) return@launch
+                    facade.localArt = id to bytes
+                    facade.metadataChanged()
+                    session?.let { s -> onUpdateNotification(s, false) }
+                }
+            }
+        }
+        player.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = check()
+            override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) = check()
+        })
+        check()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session

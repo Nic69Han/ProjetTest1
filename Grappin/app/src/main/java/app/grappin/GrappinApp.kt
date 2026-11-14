@@ -189,6 +189,11 @@ class GrappinApp : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.12).build() }
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(IMAGE_DISK_BYTES).build() }
+        .components {
+            // Artwork of the files on the phone (video frames, embedded pictures, system thumbnails).
+            add(app.grappin.art.LocalThumbKeyer())
+            add(app.grappin.art.LocalThumbFetcher.Factory(this@GrappinApp))
+        }
         .build()
 
     private companion object {
