@@ -45,6 +45,9 @@ import app.grappin.engine.LinkResolver
 import app.grappin.engine.NetworkMonitor
 import app.grappin.engine.PageFetcher
 import app.grappin.player.PlayerController
+import app.grappin.reader.BookOpener
+import app.grappin.reader.BookRepository
+import app.grappin.reader.ReaderSettingsStore
 import app.grappin.player.PlayerPrefsRepository
 import app.grappin.engine.StatsRecorder
 import coil.ImageLoader
@@ -95,6 +98,10 @@ class AppContainer(app: Application) {
     val playerPrefs = PlayerPrefsRepository(app)
     val player = PlayerController(app, playerPrefs, db.playerDao())
     val spaceProbe = SpaceProbe(app)
+    /** EPUB reader: opens books (Readium), remembers positions / bookmarks / covers, and the text settings shared by every book. */
+    val bookOpener by lazy { BookOpener(app) }
+    val books = BookRepository(app.cacheDir, db.bookDao(), { bookOpener }, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    val readerSettings = ReaderSettingsStore(app)
     val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats, remote, spaceProbe, analyzer, resolver, cookies, db.playerDao())
     /** Storage management: suggestions, trash and restore, auto mode, the check of vanished files, re-download. */
     val space = SpaceController(

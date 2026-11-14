@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Built-in EPUB reader. -->
+<resources>
+    <string name="reader_back">Voltar</string>
+    <string name="reader_text_settings">Definições do texto</string>
+    <string name="reader_search">Pesquisar no livro</string>
+    <string name="reader_contents">Índice</string>
+    <string name="reader_bookmark_add">Adicionar marcador</string>
+    <string name="reader_bookmark_remove">Remover marcador</string>
+    <string name="reader_bookmark_delete">Eliminar marcador</string>
+    <string name="reader_loading">A abrir o livro…</string>
+    <string name="reader_error_protected">Este livro está protegido e não pode ser aberto</string>
+    <string name="reader_error_protected_hint">Os livros protegidos por DRM (Adobe, LCP) só podem ser lidos na aplicação de origem.</string>
+    <string name="reader_error_unreadable">Não é possível abrir este livro. O ficheiro pode estar danificado ou não ser um EPUB válido.</string>
+    <string name="reader_close">Fechar</string>
+    <string name="reader_percent">%1$d%%</string>
+    <string name="reader_time_left">Faltam %1$s</string>
+    <string name="reader_time_left_chapter">Faltam %1$s no capítulo</string>
+    <string name="reader_time_toggle">Alternar entre o tempo restante no capítulo e no livro</string>
+    <string name="reader_progress_cd">%1$d por cento lido</string>
+    <string name="reader_duration_hm">%1$d h %2$d min</string>
+    <string name="reader_duration_h">%1$d h</string>
+    <string name="reader_duration_m">%1$d min</string>
+    <string name="reader_duration_lt1">&lt; 1 min</string>
+    <string name="reader_theme">Tema</string>
+    <string name="reader_theme_paper">Papel</string>
+    <string name="reader_theme_light">Claro</string>
+    <string name="reader_theme_sepia">Sépia</string>
+    <string name="reader_theme_night">Noite</string>
+    <string name="reader_font_size">Tamanho do texto</string>
+    <string name="reader_font_smaller">Texto mais pequeno</string>
+    <string name="reader_font_larger">Texto maior</string>
+    <string name="reader_font">Tipo de letra</string>
+    <string name="reader_font_original">Original</string>
+    <string name="reader_font_serif">Serifa</string>
+    <string name="reader_font_sans">Sem serifa</string>
+    <string name="reader_font_dyslexic">Adequado à dislexia</string>
+    <string name="reader_line_spacing">Espaçamento entre linhas</string>
+    <string name="reader_margins">Margens</string>
+    <string name="reader_layout">Disposição</string>
+    <string name="reader_layout_pages">Páginas</string>
+    <string name="reader_layout_scroll">Deslocamento</string>
+    <string name="reader_volume_keys">As teclas de volume mudam de página</string>
+    <string name="reader_volume_keys_hint">Desativado: as teclas de volume continuam a controlar o volume</string>
+    <string name="reader_tab_contents">Índice</string>
+    <string name="reader_tab_bookmarks">Marcadores</string>
+    <string name="reader_no_toc">Este livro não tem índice</string>
+    <string name="reader_no_bookmarks">Ainda não há marcadores. Adicione um com a fita no topo.</string>
+    <string name="reader_search_hint">Pesquisar neste livro</string>
+    <string name="reader_search_clear">Limpar pesquisa</string>
+    <string name="reader_search_close">Fechar pesquisa</string>
+    <string name="reader_search_none">Sem resultados para %1$s</string>
+    <string name="reader_search_failed">A pesquisa falhou</string>
+    <string name="reader_search_truncated">São mostrados os primeiros %1$d resultados</string>
+    <string name="reader_mini_player">A reproduzir: %1$s</string>
+    <string name="reader_cd_cover">Capa de %1$s</string>
+</resources>

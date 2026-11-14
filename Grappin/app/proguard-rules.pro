@@ -117,3 +117,13 @@
 # eddsa (sshj's Ed25519): EdDSAEngine.engineInitVerify mentions the JDK-internal sun.security.x509.X509Key for a JDK-specific key
 # encoding; Android has no such class, and the key objects sshj hands it on Android are the library's own EdDSA keys.
 -dontwarn sun.security.x509.X509Key
+
+# ---- Readium Kotlin toolkit (EPUB reader) -------------------------------------------------------------------------------------------
+# The navigator / streamer / shared AARs (3.0.3) ship no consumer rules: the views their layouts inflate by name are kept by the rules
+# AAPT generates from those layouts, and nothing else of the toolkit is looked up by reflection (checked with :app:minifyReleaseWithR8:
+# no missing class, no warning). The page scripts call back into
+# Kotlin through @JavascriptInterface methods, which are looked up by name by the WebView: AGP's default rules keep them, restated here
+# for the navigator because a renamed bridge method would only show as a reader whose pages do not react.
+-keepclassmembers class org.readium.r2.navigator.** {
+    @android.webkit.JavascriptInterface <methods>;
+}

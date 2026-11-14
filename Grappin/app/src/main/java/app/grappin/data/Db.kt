@@ -284,6 +284,36 @@ data class PlaybackStateEntity(
     @ColumnInfo(defaultValue = "0") val playedAt: Long = 0,
 )
 
+/**
+ * v13: where the reader stopped in an EPUB, identified by the file location like [PlaybackStateEntity]. [locator] is the Readium
+ * Locator as JSON (the exact position, restored as is); [progress] is the position in the whole book, 0..1, shown as "34 %" in the lists.
+ * [shelf] / [userOverride] say whether the file is listed with the Books or with the Documents (EPUB = Books unless the user moved it).
+ */
+@Entity(tableName = "book_state")
+data class BookStateEntity(
+    @PrimaryKey val location: String,
+    /** Null for a file that was only filed on a shelf and never opened. */
+    val locator: String?,
+    val progress: Double,
+    val title: String?,
+    val updatedAt: Long,
+    /** "BOOK" or "DOCUMENT" (see app.grappin.reader.Shelf). */
+    val shelf: String,
+    /** True once the user chose the shelf: the default for the file type no longer applies. */
+    val userOverride: Boolean,
+)
+
+/** v13: a bookmark of an EPUB: the Locator as JSON, a short label (chapter title or text around the spot) and the progress in the book. */
+@Entity(tableName = "book_bookmarks")
+data class BookmarkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val location: String,
+    val locator: String,
+    val label: String,
+    val progress: Double,
+    val createdAt: Long,
+)
+
 /** v10: a favourite, identified by the file location like playlist items (it survives the download row being cleared). */
 @Entity(tableName = "favorites")
 data class FavoriteEntity(
@@ -397,6 +427,58 @@ abstract class PlayerDao {
     /** The file played last (null when nothing was ever played). */
     @Query("SELECT * FROM playback_state WHERE playedAt > 0 ORDER BY playedAt DESC LIMIT 1")
     abstract suspend fun lastPlayedState(): PlaybackStateEntity?
+}
+
+/** The statements of the reader tables, plain strings so that a JVM test can run them against SQLite (see MigrationV13SqlTest). */
+object BookSql {
+    /** Writes the position; the shelf of an existing row is kept (a new row starts on the Books shelf, not overridden). */
+    const val SAVE_STATE = "INSERT INTO book_state (location, locator, progress, title, updatedAt, shelf, userOverride) VALUES (:location, :locator, :progress, :title, :updatedAt, 'BOOK', 0) " +
+        "ON CONFLICT(location) DO UPDATE SET locator = excluded.locator, progress = excluded.progress, title = excluded.title, updatedAt = excluded.updatedAt"
+    /** Files the book on a shelf by the user's choice (creates the row when the file was never opened). */
+    const val SET_SHELF = "INSERT INTO book_state (location, locator, progress, title, updatedAt, shelf, userOverride) VALUES (:location, NULL, 0, NULL, :now, :shelf, 1) " +
+        "ON CONFLICT(location) DO UPDATE SET shelf = excluded.shelf, userOverride = 1"
+    /** Back to the default shelf of the file type. */
+    const val CLEAR_SHELF = "UPDATE book_state SET userOverride = 0, shelf = :shelf WHERE location = :location"
+    const val STATE_OF = "SELECT * FROM book_state WHERE location = :location"
+    const val OBSERVE_STATES = "SELECT * FROM book_state"
+    const val DELETE_STATE = "DELETE FROM book_state WHERE location = :location"
+    const val OBSERVE_BOOKMARKS = "SELECT * FROM book_bookmarks WHERE location = :location ORDER BY progress ASC, createdAt ASC"
+    const val ADD_BOOKMARK = "INSERT INTO book_bookmarks (location, locator, label, progress, createdAt) VALUES (:location, :locator, :label, :progress, :createdAt)"
+    const val DELETE_BOOKMARK = "DELETE FROM book_bookmarks WHERE id = :id"
+    const val DELETE_BOOKMARKS = "DELETE FROM book_bookmarks WHERE location = :location"
+}
+
+@Dao
+interface BookDao {
+    @Query(BookSql.SAVE_STATE)
+    suspend fun saveState(location: String, locator: String, progress: Double, title: String?, updatedAt: Long)
+
+    @Query(BookSql.SET_SHELF)
+    suspend fun setShelf(location: String, shelf: String, now: Long)
+
+    @Query(BookSql.CLEAR_SHELF)
+    suspend fun clearShelf(location: String, shelf: String)
+
+    @Query(BookSql.STATE_OF)
+    suspend fun stateOf(location: String): BookStateEntity?
+
+    @Query(BookSql.OBSERVE_STATES)
+    fun observeStates(): Flow<List<BookStateEntity>>
+
+    @Query(BookSql.DELETE_STATE)
+    suspend fun deleteState(location: String)
+
+    @Query(BookSql.OBSERVE_BOOKMARKS)
+    fun observeBookmarks(location: String): Flow<List<BookmarkEntity>>
+
+    @Query(BookSql.ADD_BOOKMARK)
+    suspend fun addBookmark(location: String, locator: String, label: String, progress: Double, createdAt: Long)
+
+    @Query(BookSql.DELETE_BOOKMARK)
+    suspend fun deleteBookmark(id: Long)
+
+    @Query(BookSql.DELETE_BOOKMARKS)
+    suspend fun deleteBookmarks(location: String)
 }
 
 @Dao
@@ -570,13 +652,14 @@ interface DownloadDao {
     suspend fun renewSource(id: Long, url: String, headers: String?, note: String?)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class], version = 12, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class], version = 13, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
     abstract fun statsDao(): StatsDao
     abstract fun playerDao(): PlayerDao
     abstract fun sessionDao(): SessionDao
+    abstract fun bookDao(): BookDao
 }
 
 /** v1 -> v2: per-download extra request headers (nullable, existing rows keep working untouched). */
@@ -733,7 +816,19 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
     }
 }
 
+/** v12 -> v13: the EPUB reader: last position of each book and its bookmarks. Two new tables, nothing existing is touched. */
+val MIGRATION_12_13_SQL: List<String> = listOf(
+    "CREATE TABLE IF NOT EXISTS book_state (location TEXT NOT NULL, locator TEXT, progress REAL NOT NULL, title TEXT, updatedAt INTEGER NOT NULL, shelf TEXT NOT NULL, userOverride INTEGER NOT NULL, PRIMARY KEY(location))",
+    "CREATE TABLE IF NOT EXISTS book_bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, location TEXT NOT NULL, locator TEXT NOT NULL, label TEXT NOT NULL, progress REAL NOT NULL, createdAt INTEGER NOT NULL)",
+)
+
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_12_13_SQL.forEach { db.execSQL(it) }
+    }
+}
+
 /** Every migration, oldest first: the one list the app registers with Room (see GrappinApp) and the on-device migration test replays. */
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
-    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
 )

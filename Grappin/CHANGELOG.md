@@ -7,6 +7,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- Built-in EPUB reader: opens books from the Downloads list or from other apps, remembers the exact page, with bookmarks, contents, search in the book, text settings (size, font, line spacing, margins, Paper / Light / Sepia / Night themes, pages or scroll), and a mini-player so you can read while listening. Protected (DRM) books are recognised and refused. EPUBs show their cover and progress in the Downloads list.
 - Pre-release versions (`-alpha.N`, `-beta.N`, `-rc.N`) with a versionCode that follows SemVer precedence; `version.properties` is the single source of the version.
 - The About page shows a Beta / Alpha / RC badge for a pre-release build, the update channel, and credits the author.
 - Release notes of a pre-release are marked as such in the update sheet.

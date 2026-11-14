@@ -100,6 +100,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // Readium (EPUB reader) declares that it needs java.time / java.util.* APIs desugared (AAR metadata check).
+        isCoreLibraryDesugaringEnabled = true
     }
     kotlinOptions {
         jvmTarget = "17"
@@ -209,6 +211,27 @@ tasks.withType<Test>().configureEach {
     else filter.excludeTestsMatching("app.grappin.screenshots.*")
     jvmArgs("-Duser.language=en", "-Duser.country=US")
 }
+// ---- Robolectric tests (Readium's Locator wraps android.net.Uri) run in a JVM of their own, after the normal unit tests: Robolectric registers
+// security providers and other state JVM-wide, which breaks the SFTP (sshd) tests when both share a JVM. Run with ./gradlew :app:testDebugUnitTest.
+val robolectricTests = listOf("app.grappin.BookLocatorsTest")
+afterEvaluate {
+    val unit = tasks.named<Test>("testDebugUnitTest")
+    val robolectric = tasks.register<Test>("testDebugUnitTestRobolectric") {
+        group = "verification"
+        description = "Unit tests that need Robolectric (own JVM)."
+        testClassesDirs = unit.get().testClassesDirs
+        classpath = unit.get().classpath
+        robolectricTests.forEach { filter.includeTestsMatching(it) }
+        jvmArgs("-Duser.language=en", "-Duser.country=US")
+        shouldRunAfter(unit)
+    }
+    unit.configure {
+        robolectricTests.forEach { filter.excludeTestsMatching(it) }
+        // Not for the Paparazzi tasks: they run testDebugUnitTest with only the screenshot classes, and the extra task would run
+        // those classes again (it gets the same screenshots-only filter) without Paparazzi's setup.
+        if (!paparazziRun) finalizedBy(robolectric)
+    }
+}
 // Copy the recorded PNGs to <repo>/marketing/screens as <shot>-<light|dark>.png
 val exportMarketingScreens by tasks.registering(Copy::class) {
     from(layout.projectDirectory.dir("src/test/snapshots/images"))
@@ -281,11 +304,22 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
 
+    // Built-in EPUB reader: Readium Kotlin toolkit (BSD-3-Clause). 3.0.3 is the newest release that builds with this project's Kotlin 2.0 /
+    // compileSdk 35 / Media3 1.5 (3.2+ needs Kotlin 2.3+, 3.4 needs Kotlin 2.4 and compileSdk 36+); see README "EPUB reader".
+    val readium = "3.0.3"
+    implementation("org.readium.kotlin-toolkit:readium-shared:$readium")
+    implementation("org.readium.kotlin-toolkit:readium-streamer:$readium")
+    implementation("org.readium.kotlin-toolkit:readium-navigator:$readium")
+
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
     // Local HTTP server for the download engine tests (same version as OkHttp; test-only)
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.json:json:20240303")
+    // Readium's Locator / Url wrap android.net.Uri: the reader's locator persistence test runs on Robolectric (only that test class)
+    testImplementation("org.robolectric:robolectric:4.14.1")
     // In-process servers for the FTP / SFTP integration tests (test-only, never shipped)
     testImplementation("org.apache.ftpserver:ftpserver-core:1.2.0")
     testImplementation("org.apache.sshd:sshd-core:2.13.1")

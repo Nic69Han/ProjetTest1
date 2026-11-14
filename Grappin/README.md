@@ -63,6 +63,25 @@ Les fichiers audio et vidéo terminés se lisent dans l'application, comme dans 
 - Code dans `player/` (`PlayQueue` : file ; `PlayerLogic` : formats de temps, vitesses, minuteur ; `PlayerController` ; `PlaybackService`)
   et `ui/PlayerUi.kt`. La logique pure (file, formats, minuteur) est testée unitairement (`PlayerLogicTest`).
 
+## Lecteur EPUB intégré
+
+Un fichier `.epub` terminé s'ouvre dans l'application (activité `ReaderActivity`, tâche à part : la musique et la vidéo en
+picture-in-picture de l'activité principale ne sont jamais interrompues ; aucun focus audio n'est demandé). Les EPUB venant d'autres
+applications (`ACTION_VIEW`, `application/epub+zip` ou nom en `.epub`) s'ouvrent aussi dans le lecteur.
+
+- Moteur : **Readium Kotlin toolkit 3.0.3** (`readium-shared`, `-streamer`, `-navigator`, licence BSD-3-Clause), la dernière version
+  qui compile avec Kotlin 2.0 / compileSdk 35 / Media3 1.5 (3.2+ demande Kotlin 2.3+, 3.4 Kotlin 2.4 et compileSdk 36+).
+- Page : fond « papier » et texte serif par défaut ; barre du haut (retour, titre · chapitre, marque-page, « Aa », recherche) qui se
+  masque d'un toucher ; barre de progression en bas (« 34 % », temps restant dans le livre ou le chapitre, estimé d'après les
+  positions Readium) ; toucher les bords gauche / droit ou glisser tourne les pages.
+- Réglages du texte : taille, police (Originale / Serif / Sans / adaptée à la dyslexie, OpenDyslexic fournie par Readium), thème
+  (Papier / Clair / Sépia / Nuit = noir pur pour OLED), interligne, marges, pages ou défilement, touches de volume (désactivé par défaut).
+- Sommaire, marque-pages, recherche dans le livre, reprise à la position exacte (Locator Readium en JSON, table Room `book_state`,
+  base en version 13, migration 12 → 13). Rayon **Livres** / **Documents** (`shelf` + `userOverride`) : EPUB = Livres par défaut.
+- Mini-lecteur dans le lecteur quand quelque chose est en lecture (le même lecteur que l'application, thème de lecture respecté).
+- Un livre protégé (Adobe ADEPT, LCP) est reconnu et refusé avec un message clair ; rien n'est contourné.
+- Pas encore : lecture à voix haute (TTS), surlignage des résultats de recherche, PDF dans le lecteur (l'adaptateur pdfium de Readium existe).
+
 ## Onglet Player (« Lecteur »)
 
 L'onglet **Player** (premier de la barre : Player · Liens · Téléchargements · Réglages ; libellé traduit : « Lecteur » en français et en portugais du Portugal, « 播放器 » en chinois, « Player » ailleurs) réunit
@@ -623,7 +642,8 @@ l'application dans son ensemble doit donc être distribuée sous une licence com
 | aria2 | GPL-2.0-or-later |
 | Python embarqué, QuickJS | PSF, MIT |
 | Jsoup | MIT |
-| Figtree (police) | SIL Open Font License 1.1 |
+| Figtree (police), OpenDyslexic (fournie par Readium) | SIL Open Font License 1.1 |
+| Readium Kotlin toolkit, Readium CSS | BSD-3-Clause |
 | Apache Commons Compress, Zip4j, Haze, Compose Reorderable, OkHttp, Coil, Jackson, AndroidX / Compose / Room / WorkManager / **Media3**, coroutines Kotlin | Apache-2.0 |
 | XZ for Java | Domaine public / 0BSD |
 | Junrar (extraction RAR) | Licence UnRAR (gratuite, extraction seule : interdit de recréer l'algorithme de compression RAR) |

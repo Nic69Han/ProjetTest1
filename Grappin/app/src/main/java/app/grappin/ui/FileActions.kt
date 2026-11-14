@@ -18,6 +18,15 @@ object FileActions {
         (ctx.applicationContext as app.grappin.GrappinApp).container.fileStore.guessMime(name)
 
     fun open(ctx: Context, location: String, fileName: String) {
+        // An EPUB opens in the built-in reader (its own task: music and picture-in-picture are left alone).
+        if (app.grappin.reader.ReaderLogic.isEpub(fileName, null)) {
+            try {
+                ctx.startActivity(app.grappin.reader.ReaderActivity.intent(ctx, location).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) {
+                Toast.makeText(ctx, R.string.dl_open_failed, Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         try {
             val i = Intent(Intent.ACTION_VIEW)
                 .setDataAndType(toUri(ctx, location), mimeOf(ctx, FileNames.sanitize(fileName)))

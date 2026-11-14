@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Built-in EPUB reader. -->
+<resources>
+    <string name="reader_back">Back</string>
+    <string name="reader_text_settings">Text settings</string>
+    <string name="reader_search">Search in book</string>
+    <string name="reader_contents">Contents</string>
+    <string name="reader_bookmark_add">Add bookmark</string>
+    <string name="reader_bookmark_remove">Remove bookmark</string>
+    <string name="reader_bookmark_delete">Delete bookmark</string>
+    <string name="reader_loading">Opening the book…</string>
+    <string name="reader_error_protected">This book is protected and can\'t be opened</string>
+    <string name="reader_error_protected_hint">Books protected by DRM (Adobe, LCP) can only be read in the app they came with.</string>
+    <string name="reader_error_unreadable">This book can\'t be opened. The file may be damaged or is not a valid EPUB.</string>
+    <string name="reader_close">Close</string>
+    <string name="reader_percent">%1$d%%</string>
+    <string name="reader_time_left">%1$s left</string>
+    <string name="reader_time_left_chapter">%1$s left in chapter</string>
+    <string name="reader_time_toggle">Switch between time left in the chapter and in the book</string>
+    <string name="reader_progress_cd">%1$d percent read</string>
+    <string name="reader_duration_hm">%1$d h %2$d min</string>
+    <string name="reader_duration_h">%1$d h</string>
+    <string name="reader_duration_m">%1$d min</string>
+    <string name="reader_duration_lt1">&lt; 1 min</string>
+    <string name="reader_theme">Theme</string>
+    <string name="reader_theme_paper">Paper</string>
+    <string name="reader_theme_light">Light</string>
+    <string name="reader_theme_sepia">Sepia</string>
+    <string name="reader_theme_night">Night</string>
+    <string name="reader_font_size">Text size</string>
+    <string name="reader_font_smaller">Smaller text</string>
+    <string name="reader_font_larger">Larger text</string>
+    <string name="reader_font">Font</string>
+    <string name="reader_font_original">Original</string>
+    <string name="reader_font_serif">Serif</string>
+    <string name="reader_font_sans">Sans</string>
+    <string name="reader_font_dyslexic">Dyslexia-friendly</string>
+    <string name="reader_line_spacing">Line spacing</string>
+    <string name="reader_margins">Margins</string>
+    <string name="reader_layout">Layout</string>
+    <string name="reader_layout_pages">Pages</string>
+    <string name="reader_layout_scroll">Scroll</string>
+    <string name="reader_volume_keys">Volume keys turn pages</string>
+    <string name="reader_volume_keys_hint">Off: the volume keys keep controlling the volume</string>
+    <string name="reader_tab_contents">Contents</string>
+    <string name="reader_tab_bookmarks">Bookmarks</string>
+    <string name="reader_no_toc">This book has no table of contents</string>
+    <string name="reader_no_bookmarks">No bookmarks yet. Add one with the ribbon at the top.</string>
+    <string name="reader_search_hint">Search in this book</string>
+    <string name="reader_search_clear">Clear search</string>
+    <string name="reader_search_close">Close search</string>
+    <string name="reader_search_none">No results for %1$s</string>
+    <string name="reader_search_failed">The search failed</string>
+    <string name="reader_search_truncated">The first %1$d results are shown</string>
+    <string name="reader_mini_player">Now playing: %1$s</string>
+    <string name="reader_cd_cover">Cover of %1$s</string>
+</resources>

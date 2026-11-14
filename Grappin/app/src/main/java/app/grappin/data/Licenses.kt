@@ -32,6 +32,10 @@ object Licenses {
         LicenseEntry("Bouncy Castle (cryptography for SFTP)", "MIT", "https://www.bouncycastle.org/java.html"),
         LicenseEntry("EdDSA-Java (Ed25519 keys for SFTP)", "CC0-1.0", "https://github.com/str4d/ed25519-java"),
         LicenseEntry("SLF4J API", "MIT", "https://www.slf4j.org"),
+        LicenseEntry("Readium Kotlin toolkit (EPUB reader: shared, streamer, navigator)", "BSD-3-Clause", "https://github.com/readium/kotlin-toolkit"),
+        LicenseEntry("Readium CSS (reader styles)", "BSD-3-Clause", "https://github.com/readium/readium-css"),
+        LicenseEntry("OpenDyslexic (font bundled with Readium)", "SIL Open Font License 1.1", "https://opendyslexic.org"),
+        LicenseEntry("Timber, Joda-Time, kotlinx.serialization (Readium dependencies)", "Apache-2.0", "https://github.com/JakeWharton/timber"),
         LicenseEntry("Kotlin coroutines", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
     )
 }

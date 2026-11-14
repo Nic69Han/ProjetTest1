@@ -86,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.grappin.R
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadStatus
 import app.grappin.data.Integrity
@@ -392,6 +393,12 @@ fun DoneRow(
     val playable = remember(d.status, d.savedUri, d.fileName, d.mimeType) { QueueBuilder.toItem(d) != null }
     val name = d.fileName.ifBlank { d.url }
     val uri = d.savedUri
+    // An EPUB: its cover instead of the type icon, and "34 %" once it was started (the reader saves the position).
+    val books = remember(d.fileName, d.mimeType) {
+        if (app.grappin.reader.ReaderLogic.isEpub(d.fileName, d.mimeType)) (context.applicationContext as? app.grappin.GrappinApp)?.container?.books else null
+    }
+    val bookPercent = books?.let { b -> b.percents.collectAsStateWithLifecycle().value[uri] }
+    val bookCover by androidx.compose.runtime.produceState<java.io.File?>(null, books, uri) { value = if (books != null && uri != null) books.coverFile(uri) else null }
     val shareLabel = stringResource(R.string.action_share)
     val deleteLabel = stringResource(R.string.action_delete)
     val swipe = remember(uri, shareLabel, deleteLabel, g.errorStrong) {
@@ -411,7 +418,11 @@ fun DoneRow(
         onClick = primary, onLongClick = { if (!selecting) { haptic(HapticFeedbackType.LongPress); h.onLong(d) } },
         modifier = modifier.comfortFocus(d.id),
     ) {
-        LeadingTile(category, selected)
+        val cover = bookCover
+        if (cover != null && !selected) ArtImage(
+            cover, stringResource(R.string.reader_cd_cover, name),
+            Modifier.size(width = 36.dp, height = 50.dp).clip(RoundedCornerShape(6.dp)), androidx.compose.ui.layout.ContentScale.Crop,
+        ) else LeadingTile(category, selected)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name, color = if (current) g.accent else g.ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val whenText = d.completedAt?.let { t ->
@@ -422,7 +433,7 @@ fun DoneRow(
                 // A pinned file is never suggested for removal: a small pin before the status text.
                 if (d.pinned) Icon(Icons.Filled.PushPin, null, Modifier.size(13.dp), tint = g.accent)
                 Text(
-                    listOfNotNull(if (d.pinned) stringResource(R.string.dl_pinned) else null, Format.size(DownloadsLogic.sizeOf(d)).nbsp(), whenText, d.packageName.takeIf { it.isNotBlank() }).joinToString(" · "),
+                    listOfNotNull(if (d.pinned) stringResource(R.string.dl_pinned) else null, bookPercent?.let { stringResource(R.string.reader_percent, it) }, Format.size(DownloadsLogic.sizeOf(d)).nbsp(), whenText, d.packageName.takeIf { it.isNotBlank() }).joinToString(" · "),
                     color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

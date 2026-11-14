@@ -54,6 +54,40 @@
             </intent-filter>
         </activity>
 
+        <!-- Built-in EPUB reader: its own task, so that music (PlaybackService) and a picture-in-picture video of the main activity are never touched.
+             Opens .epub files from other apps (file managers, mail, browsers) as well as from the Downloads list. -->
+        <activity
+            android:name=".reader.ReaderActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.reader"
+            android:documentLaunchMode="never"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode|fontScale|density">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/epub+zip" />
+            </intent-filter>
+            <!-- Senders that do not know the MIME type: recognised by the file name. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.epub" />
+                <data android:pathPattern=".*\\.EPUB" />
+                <data android:pathPattern=".*\\..*\\.epub" />
+                <data android:pathPattern=".*\\..*\\..*\\.epub" />
+            </intent-filter>
+        </activity>
+
         <!-- Quick settings tile: pause / resume everything. -->
         <service
             android:name=".comfort.GrappinTileService"
