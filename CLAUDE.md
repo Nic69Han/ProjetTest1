@@ -66,7 +66,7 @@ Grappin est **hors Play Store** : personne ne le trouve par hasard. Il faut du *
 |---|---|
 | 4 | Mise à jour in-app (autorisation « sources inconnues » demandée avant le téléchargement) ; versions DRM écartées (prêt). |
 | 5 | Versions protégées **affichées** avec badge (prêt) ; **lecteur EPUB** (Readium) ; **lire pendant le téléchargement** ; **streaming + local mélangés** ; **vidéo → audio écran éteint** ; nouvel accueil. |
-| 6 | **Moments** (films auto photos+vidéos+musique, signature « Fait avec Grappin ») ; **liens entre médias** ; invitation à partager l'app (QR). |
+| 6 | **Scan de tout le téléphone** (voir ci-dessous) ; paroles synchronisées (LRCLIB) dans le lecteur ; **Moments** (films auto photos+vidéos+musique, signature « Fait avec Grappin ») ; **liens entre médias** ; invitation à partager l'app (QR). |
 | 7 | **Recherche dans ce qui est dit** (transcription sur le téléphone, module optionnel) ; lecteur vidéo complet (gestes, chapitres, passer l'intro auto, sous-titres réglables, Cast, PiP). |
 | Ensuite | **Explorer** (MusicBrainz + Cover Art Archive + LRCLIB + classements publics) ; **moteurs** (NewPipeExtractor, aria2, gallery-dl, streamlink) ; photos et documents complets. |
 
@@ -78,6 +78,13 @@ Grappin est **hors Play Store** : personne ne le trouve par hasard. Il faut du *
 - **Recherche dans ce qui est dit** : une recherche couvre transcriptions de podcasts/vidéos, sous-titres, livres et paroles ; ouvre au bon moment ; tout est fait **sur le téléphone**, rien n'est envoyé.
 - **Liens entre médias** : « Aussi dans ta bibliothèque » (titres d'un live, clip, interview, film d'un livre…).
 - **Moments** : film automatique partageable, signé discrètement « Fait avec Grappin » + lien.
+
+### Scan de tout le téléphone (bêta 6)
+
+- La bibliothèque peut inclure les médias de tout le téléphone, pas seulement `Download/Grappin`, via MediaStore.
+- Filtres par défaut : musique = fichiers « musique »/« podcast » **≥ 60 s et ≥ 500 Ko**, sans sonneries/notifications/alarmes/notes vocales (WhatsApp, Telegram, « Recordings ») ; vidéos **≥ 10 s** (enregistrements d'écran en option) ; photos **≥ 50 Ko et ≥ 400 px**, sans miniatures/stickers/`Android/data` (captures d'écran en option).
+- Réglages › Bibliothèque › « Sources » : activation par type (musique et vidéos activées, **photos désactivées** par défaut), seuils réglables, dossiers inclus/exclus.
+- Marque d'origine « Grappin » / « Téléphone » et filtre correspondant. Index local uniquement, rien ne quitte le téléphone. Maquette de la page « Sources » avant le code.
 
 ### Pochette, paroles, sous-titres
 
