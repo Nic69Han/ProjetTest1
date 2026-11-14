@@ -222,6 +222,8 @@ fun AboutPage(vm: MainViewModel, onBack: () -> Unit) {
         onCheck = { if (update.available != null && update.lastResult == UpdateStore.Result.AVAILABLE) vm.showUpdateSheet() else vm.checkForUpdates() },
         onAuthor = { openAuthorPage(ctx) { vm.messages.tryEmit(noBrowser) } },
         onLicenses = { showLicenses = true }, onRar = { showRar = true },
+        analytics = if (app.grappin.analytics.Analytics.available) app.grappin.analytics.rememberConsentGranted() else null,
+        onAnalytics = { app.grappin.analytics.Analytics.setConsent(it) },
         onShare = { showShare = true }, onReplayIntro = { app.grappin.comfort.ComfortState.onboarding(ctx).reopen() },
     )
     if (showShare) app.grappin.comfort.ShareSheet { showShare = false }
@@ -235,6 +237,8 @@ fun AboutContent(
     s: AppSettings, update: UpdateUiState, versionName: String, onBack: () -> Unit,
     onAuto: (Boolean) -> Unit, onBeta: (Boolean) -> Unit, onCheck: () -> Unit, onAuthor: () -> Unit, onLicenses: () -> Unit, onRar: () -> Unit,
     onShare: () -> Unit = {}, onReplayIntro: () -> Unit = {},
+    /** Null: no analytics in this build (nothing is shown); otherwise whether the person agreed. */
+    analytics: Boolean? = null, onAnalytics: (Boolean) -> Unit = {},
 ) {
     val installed = remember(versionName) { Version.parse(versionName) }
     SettingsPageScaffold(stringResource(R.string.settings_about), onBack) {
@@ -276,6 +280,11 @@ fun AboutContent(
             }
         }
         app.grappin.comfort.AboutComfortGroup(onShare, onReplayIntro)
+        if (analytics != null) {
+            SettingsGroup(header = stringResource(R.string.an_group)) {
+                row { SwitchRow(stringResource(R.string.an_switch), analytics, onAnalytics, sub = stringResource(R.string.an_switch_sub), id = SettingId.ANALYTICS) }
+            }
+        }
         SettingsGroup(footer = stringResource(R.string.settings_legal_notice)) {
             row { ActionRow(stringResource(R.string.settings_licenses), onLicenses, id = SettingId.ABOUT_LICENSES) }
             row { ActionRow(stringResource(R.string.st_rar_licence_title), onRar, id = SettingId.ABOUT_RAR) }

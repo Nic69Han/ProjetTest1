@@ -133,6 +133,15 @@ fun MainScreen(vm: MainViewModel) {
             // The action ("Undo") sits on the inverse surface: navy on the light one (dark theme), amber on the dark one (light theme).
             androidx.compose.material3.Snackbar(data, actionColor = if (grappin.dark) grappin.navy else grappin.amber)
         }
+        // Optional anonymous statistics: a small card, once, never over the introduction or a full-screen page.
+        val appCtx = androidx.compose.ui.platform.LocalContext.current
+        val onboardingOpen by remember { app.grappin.comfort.ComfortState.onboarding(appCtx).visible }.collectAsStateWithLifecycle()
+        if (app.grappin.analytics.rememberConsentPending() && !onboardingOpen && tab == Tab.DOWNLOADS && screens.isEmpty() && !selecting && !expanded) {
+            app.grappin.analytics.ConsentCard(
+                onYes = { app.grappin.analytics.Analytics.setConsent(true) }, onNo = { app.grappin.analytics.Analytics.setConsent(false) },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = navInset + miniExtra + 8.dp + fabRoom),
+            )
+        }
         if (!selecting) FloatingNavBar(
             entries = entries,
             selected = Tab.entries.indexOf(tab),

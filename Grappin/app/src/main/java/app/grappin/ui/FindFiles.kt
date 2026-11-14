@@ -72,6 +72,7 @@ fun rememberFindFiles(onReady: () -> Unit): FindFiles {
     // Reading [resumes] makes this re-evaluate when the user comes back from the settings page.
     val needsSettings = denied && resumes >= 0 && !MediaAccess.current(ctx).any
     return FindFiles(needsSettings) {
+        app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.FIND_FILES)
         when {
             MediaAccess.current(ctx).any -> ready()
             needsSettings -> runCatching {

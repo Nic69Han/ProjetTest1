@@ -646,7 +646,10 @@ class DownloadEngine(
         } catch (e: Exception) {
             withContext(NonCancellable) {
                 dao.setStatus(id, DownloadStatus.FAILED, app.grappin.remote.RemoteUrls.scrub(e.message ?: e.javaClass.simpleName))
-                dao.get(id)?.let { stats.onFailed(it.url) }
+                dao.get(id)?.let {
+                    stats.onFailed(it.url)
+                    app.grappin.analytics.Analytics.downloadFailed(it.url, it.isMedia, it.fileName, e, e.message)
+                }
             }
         } finally {
             spaceThrottle.forget(id)
@@ -836,6 +839,7 @@ class DownloadEngine(
             item.redownloadOf?.let { dao.delete(it) }
             diagnostics.delete(id)
             stats.onCompleted(item.url, p.name, primarySize)
+            app.grappin.analytics.Analytics.downloadCompleted(item.url, true, p.name)
         }
     }
 
@@ -1150,6 +1154,7 @@ class DownloadEngine(
                 item.redownloadOf?.let { dao.delete(it) }
                 refreshBudget.forget(id)
                 stats.onCompleted(item.url, fin.name, size)
+                app.grappin.analytics.Analytics.downloadCompleted(item.url, false, fin.name)
             }
         }
     }
@@ -1177,6 +1182,7 @@ class DownloadEngine(
             dao.markCompleted(id, size, saved.location, listOfNotNull(saved.note, dup.note).joinToString(" · ").ifEmpty { null }, saved.name)
             item.redownloadOf?.let { dao.delete(it) }
             stats.onCompleted(item.url, saved.name, size)
+            app.grappin.analytics.Analytics.downloadCompleted(item.url, false, saved.name)
         }
     }
 

@@ -4,4 +4,5 @@
     <exclude domain="file" path="accounts" />
     <exclude domain="file" path="cookie-tmp" />
     <exclude domain="file" path="servers" />
+    <exclude domain="sharedpref" path="analytics.xml" />
 </full-backup-content>

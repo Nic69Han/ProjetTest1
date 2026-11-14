@@ -53,6 +53,7 @@ class GrappinTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
+        app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.QS_TILE)
         scope.launch {
             val toggle = ComfortActions.toggleAll(this@GrappinTileService)
             when (toggle.action) {

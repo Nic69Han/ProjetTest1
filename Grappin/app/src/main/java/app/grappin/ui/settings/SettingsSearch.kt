@@ -127,6 +127,7 @@ object SettingsSearch {
         SettingEntry(SettingId.UPDATE_CHECK, SettingsPage.ABOUT, R.string.upd_check, keywordsRes = R.string.kw_about_checkupdate),
         SettingEntry(SettingId.UPDATE_AUTO, SettingsPage.ABOUT, R.string.upd_auto, keywordsRes = R.string.kw_about_autoupdate),
         SettingEntry(SettingId.UPDATE_BETA, SettingsPage.ABOUT, R.string.upd_beta, keywordsRes = R.string.kw_about_betaupdates),
+        SettingEntry(SettingId.ANALYTICS, SettingsPage.ABOUT, R.string.an_switch, keywordsRes = R.string.an_kw),
         SettingEntry(SettingId.ABOUT_LICENSES, SettingsPage.ABOUT, R.string.settings_licenses, keywordsRes = R.string.kw_about_licenses),
         SettingEntry(SettingId.ABOUT_RAR, SettingsPage.ABOUT, R.string.st_rar_licence_title, keywordsRes = R.string.kw_about_rar),
 

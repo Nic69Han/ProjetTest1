@@ -94,4 +94,5 @@ object SettingId {
     const val UPDATE_AUTO = "about.autoUpdate"
     const val UPDATE_BETA = "about.betaUpdates"
     const val UPDATE_CHECK = "about.checkUpdate"
+    const val ANALYTICS = "about.analytics"
 }

@@ -1,5 +1,7 @@
 package app.grappin.player
 
+import app.grappin.analytics.Analytics
+import app.grappin.analytics.FeatureProp
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
@@ -322,6 +324,7 @@ class PlayerController(private val app: Context, private val prefs: PlayerPrefsR
         }
         c.prepare()
         c.play()
+        Analytics.feature(FeatureProp.PLAYER)
         refresh()
     }
 

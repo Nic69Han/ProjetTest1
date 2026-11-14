@@ -31,6 +31,7 @@ class ReaderActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // The page view is rebuilt from the saved position, never restored by the system: nothing from an earlier instance is read back.
         super.onCreate(null)
+        app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.EPUB)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),

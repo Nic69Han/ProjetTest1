@@ -221,7 +221,7 @@ private fun SearchResults(query: String, onOpen: (SettingsPage, String?) -> Unit
         // Keywords of the current language plus the English ones (people often type English terms).
         val english = ctx.createConfigurationContext(android.content.res.Configuration(ctx.resources.configuration).apply { setLocale(java.util.Locale.ENGLISH) })
         SettingsSearch.search(
-            query, SettingsSearch.index, { ctx.getString(it.titleRes) }, { p -> ctx.getString(p.titleRes) },
+            query, SettingsSearch.index.filter { it.id != SettingId.ANALYTICS || app.grappin.analytics.Analytics.available }, { ctx.getString(it.titleRes) }, { p -> ctx.getString(p.titleRes) },
             { e -> if (e.keywordsRes == 0) "" else ctx.getString(e.keywordsRes) + " " + english.getString(e.keywordsRes) },
         )
     }

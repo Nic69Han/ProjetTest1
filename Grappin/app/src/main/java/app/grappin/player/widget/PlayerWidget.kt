@@ -121,6 +121,7 @@ class PlayerWidgetFavoriteAction : ActionCallback {
 class PlayerWidgetTransportAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val command = parameters[COMMAND] ?: return
+        app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.WIDGET)
         withContext(Dispatchers.Main) { PlayerWidgetCoordinator.transport(command) }
     }
 

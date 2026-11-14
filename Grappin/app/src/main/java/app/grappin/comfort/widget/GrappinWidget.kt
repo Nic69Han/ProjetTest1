@@ -71,6 +71,7 @@ class GrappinWidgetReceiver : GlanceAppWidgetReceiver() {
 /** The Pause / Resume button: same decision as the quick settings tile. */
 class ToggleAllAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.WIDGET)
         val toggle = ComfortActions.toggleAll(context)
         // The button flips right away (the feed is read by the composition); the real state replaces it a moment later.
         ComfortCoordinator.showToggleResult(toggle)

@@ -258,7 +258,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun open(s: Screen) { _screens.update { it + s } }
     fun back() { _screens.update { it.dropLast(1) } }
     /** Opens the Space page once (from Settings, the Downloads menu, the "not enough space" card or the auto-free notification). */
-    fun openSpace() { _screens.update { l -> if (Screen.Space in l) l else l + Screen.Space } }
+    fun openSpace() { app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.SPACE_PAGE); _screens.update { l -> if (Screen.Space in l) l else l + Screen.Space } }
 
     /** Opens the review page of the analysed links (once: it is not stacked on itself). */
     fun openReview() {

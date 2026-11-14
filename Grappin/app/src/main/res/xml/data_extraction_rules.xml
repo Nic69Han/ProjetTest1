@@ -8,10 +8,13 @@
         <exclude domain="file" path="accounts" />
         <exclude domain="file" path="cookie-tmp" />
     <exclude domain="file" path="servers" />
+        <!-- The anonymous-statistics answer is asked again on a new device: a restore never turns it on. -->
+        <exclude domain="sharedpref" path="analytics.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="accounts" />
         <exclude domain="file" path="cookie-tmp" />
     <exclude domain="file" path="servers" />
+        <exclude domain="sharedpref" path="analytics.xml" />
     </device-transfer>
 </data-extraction-rules>

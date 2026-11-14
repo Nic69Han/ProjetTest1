@@ -61,6 +61,7 @@ enum class ShareStage { OPTIONS, QR }
 /** The "Partager Grappin" bottom sheet: send the link, show a QR code, send the installed APK. */
 @Composable
 fun ShareSheet(onDismiss: () -> Unit) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.SHARE_APP) }
     val g = grappin
     val ctx = LocalContext.current
     var stage by remember { mutableStateOf(ShareStage.OPTIONS) }

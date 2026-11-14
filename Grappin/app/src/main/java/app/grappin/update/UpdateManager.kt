@@ -159,6 +159,7 @@ class UpdateManager(
                 }
                 _state.update { it.copy(install = InstallState.Installing) }
                 ApkInstaller.install(context, file)
+                app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.UPDATE_INAPP)
             } catch (e: UpdateException) {
                 _state.update { it.copy(install = InstallState.Failed(e.error, e.detail)) }
             } catch (e: kotlinx.coroutines.CancellationException) {

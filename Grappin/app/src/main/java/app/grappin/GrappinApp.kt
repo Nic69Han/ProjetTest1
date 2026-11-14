@@ -146,6 +146,11 @@ class GrappinApp : Application(), ImageLoaderFactory {
             .onEach { (on, wifi) -> runCatching { UpdateScheduler.apply(this, on, wifi) } }
             .launchIn(appScope)
         container.updates.checkAtLaunch()
+        // Optional anonymous statistics: nothing happens unless this build has a key and the person said yes (see app.grappin.analytics).
+        app.grappin.analytics.Analytics.install(this)
+        app.grappin.engine.AppForeground.resumed
+            .onEach { on -> if (on) app.grappin.analytics.Analytics.onForeground() else app.grappin.analytics.Analytics.onBackground() }
+            .launchIn(appScope)
         // Auto mode (off by default): a daily check through WorkManager, and the guard asks for a clean-up when a download has to wait.
         container.settings.flow.map { it.autoFree }.distinctUntilChanged()
             .onEach { on -> runCatching { SpaceScheduler.apply(this, on) } }

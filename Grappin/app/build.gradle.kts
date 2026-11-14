@@ -41,6 +41,12 @@ val debugSuffix: String = run {
     if (sha != null) "+debug.$sha" else "+debug"
 }
 
+val aptabaseKey: String = run {
+    val raw = ((project.findProperty("GRAPPIN_APTABASE_KEY") as String?) ?: System.getenv("GRAPPIN_APTABASE_KEY")).orEmpty().trim()
+    if (raw.isEmpty() || Regex("A-[A-Z]{2}-[0-9]{6,20}").matches(raw)) raw
+    else { logger.warn("GRAPPIN_APTABASE_KEY ignored: not an Aptabase app key (A-EU-... / A-US-...)."); "" }
+}
+
 android {
     namespace = "app.grappin"
     compileSdk = 35
@@ -52,6 +58,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = appVersionCode
         versionName = appVersion.toString()
+        // Optional anonymous analytics (opt-in in the app). The Aptabase app key is never in the source: it comes from the Gradle property
+        // GRAPPIN_APTABASE_KEY or the environment variable of the same name. Absent or malformed: empty, and analytics are completely off.
+        buildConfigField("String", "APTABASE_KEY", "\"$aptabaseKey\"")
     }
 
     // Release signing: the keystore is never in the repository. The release workflow decodes it to a temporary file and

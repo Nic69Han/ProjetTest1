@@ -144,6 +144,8 @@ jobs:
           GRAPPIN_KEYSTORE_PASSWORD: ${{ secrets.GRAPPIN_KEYSTORE_PASSWORD }}
           GRAPPIN_KEY_ALIAS: ${{ secrets.GRAPPIN_KEY_ALIAS }}
           GRAPPIN_KEY_PASSWORD: ${{ secrets.GRAPPIN_KEY_PASSWORD }}
+          # Optional (not in "Check the secrets"): without it the build still works and the anonymous statistics are simply absent.
+          GRAPPIN_APTABASE_KEY: ${{ secrets.GRAPPIN_APTABASE_KEY }}
           VERSION: ${{ steps.ver.outputs.version }}
         run: ./gradlew assembleRelease --no-daemon
 
