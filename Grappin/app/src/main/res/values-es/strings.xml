@@ -16,6 +16,8 @@
     <string name="grabber_start_all">Iniciar todos los paquetes</string>
     <string name="grabber_nothing_to_start">No hay ningún enlace disponible para iniciar</string>
     <string name="grabber_clear">Vaciar lista</string>
+    <string name="grabber_clear_title">¿Vaciar la lista?</string>
+    <string name="grabber_clear_confirm">Se quitan todos los enlaces y listas pendientes. No se toca nada de lo ya descargado.</string>
     <string name="grabber_rename_package">Renombrar paquete</string>
     <string name="grabber_package_default">Paquete %1$d</string>
     <string name="grabber_package_summary">%1$d archivo(s) · %2$s</string>

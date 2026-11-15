@@ -76,6 +76,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -203,6 +204,7 @@ fun GrabberContent(
     var showSheet by rememberSaveable { mutableStateOf(false) }
     var sheetText by rememberSaveable { mutableStateOf("") }
     var renaming by remember { mutableStateOf<GrabPackage?>(null) }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
 
     // Link in the clipboard: read only while the app is in the foreground and its window has focus (Android 10+ rule).
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -248,7 +250,7 @@ fun GrabberContent(
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (packages.isNotEmpty() || streams.isNotEmpty()) {
-                                IconButton(onClick = { actions.clearGrabber() }) { Icon(Icons.Filled.Delete, stringResource(R.string.grabber_clear), tint = g.muted) }
+                                IconButton(onClick = { confirmClear = true }) { Icon(Icons.Filled.Delete, stringResource(R.string.grabber_clear), tint = g.muted) }
                             }
                             Box(
                                 Modifier.size(48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { sheetText = ""; showSheet = true },
@@ -294,7 +296,14 @@ fun GrabberContent(
             }
         }
 
-        CollapsedTopBar(stringResource(R.string.review_title), collapse, Modifier.align(Alignment.TopCenter))
+        CollapsedTopBar(stringResource(R.string.review_title), collapse, Modifier.align(Alignment.TopCenter)) {
+            // The header's trash scrolls away with the list: keep "Clear list" reachable from the collapsed bar.
+            if (collapse > 0.5f && (packages.isNotEmpty() || streams.isNotEmpty())) {
+                IconButton(onClick = { confirmClear = true }, modifier = Modifier.padding(end = 8.dp).alpha(collapse)) {
+                    Icon(Icons.Filled.Delete, stringResource(R.string.grabber_clear), tint = g.muted)
+                }
+            }
+        }
         if (onBack != null) {
             // Pinned: the back button stays reachable while the list scrolls.
             Box(Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = 8.dp, top = 8.dp)) {
@@ -335,6 +344,16 @@ fun GrabberContent(
             settings = settings, initialText = sheetText,
             onDismiss = { showSheet = false },
             onAnalyse = { text, name, mode, deep -> actions.addText(text, name, mode, deep) },
+        )
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(stringResource(R.string.grabber_clear_title)) },
+            text = { Text(stringResource(R.string.grabber_clear_confirm)) },
+            confirmButton = { TextButton(onClick = { actions.clearGrabber(); confirmClear = false }) { Text(stringResource(R.string.grabber_clear)) } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 

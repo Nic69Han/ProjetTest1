@@ -144,10 +144,10 @@ class SpaceGuardTest {
 
     // ---- the settings choices
     @Test fun onlyTheOfferedChoicesAreKept() {
-        assertEquals(listOf(1, 2, 5, 10), GuardLimits.CHOICES_GB)
+        assertEquals(listOf(2, 5, 10, 25, 50, 100), GuardLimits.CHOICES_GB)
         assertEquals(2, GuardLimits.DEFAULT_GB)
-        assertEquals(1, GuardLimits.normalizeGb(0)); assertEquals(2, GuardLimits.normalizeGb(2)); assertEquals(5, GuardLimits.normalizeGb(3))
-        assertEquals(10, GuardLimits.normalizeGb(99))
+        assertEquals(2, GuardLimits.normalizeGb(0)); assertEquals(2, GuardLimits.normalizeGb(1)); assertEquals(2, GuardLimits.normalizeGb(2)); assertEquals(5, GuardLimits.normalizeGb(3))
+        assertEquals(100, GuardLimits.normalizeGb(99)); assertEquals(25, GuardLimits.normalizeGb(11)); assertEquals(100, GuardLimits.normalizeGb(500))
     }
 
     // ---- the throttle: the transfer loop asks for every block, the free space is read every few seconds

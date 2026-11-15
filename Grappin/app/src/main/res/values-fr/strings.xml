@@ -18,6 +18,8 @@
     <string name="grabber_start_all">Démarrer tous les paquets</string>
     <string name="grabber_nothing_to_start">Aucun lien en ligne à démarrer</string>
     <string name="grabber_clear">Vider la liste</string>
+    <string name="grabber_clear_title">Vider la liste ?</string>
+    <string name="grabber_clear_confirm">Tous les liens et listes en attente ici sont retirés. Rien de ce qui est déjà téléchargé n’est touché.</string>
     <string name="grabber_rename_package">Renommer le paquet</string>
     <string name="grabber_package_default">Paquet %1$d</string>
     <string name="grabber_package_summary">%1$d fichier(s) · %2$s</string>

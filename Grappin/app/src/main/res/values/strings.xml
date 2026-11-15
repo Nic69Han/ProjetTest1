@@ -17,6 +17,8 @@
     <string name="grabber_start_all">Start all packages</string>
     <string name="grabber_nothing_to_start">No online link to start</string>
     <string name="grabber_clear">Clear list</string>
+    <string name="grabber_clear_title">Clear the list?</string>
+    <string name="grabber_clear_confirm">Every link and playlist waiting here is removed. Nothing already downloaded is touched.</string>
     <string name="grabber_rename_package">Rename package</string>
     <string name="grabber_package_default">Package %1$d</string>
     <string name="grabber_package_summary">%1$d file(s) · %2$s</string>

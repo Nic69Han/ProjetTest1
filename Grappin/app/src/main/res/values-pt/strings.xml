@@ -16,6 +16,8 @@
     <string name="grabber_start_all">Iniciar todos os pacotes</string>
     <string name="grabber_nothing_to_start">Nenhum link disponível para iniciar</string>
     <string name="grabber_clear">Limpar lista</string>
+    <string name="grabber_clear_title">Limpar a lista?</string>
+    <string name="grabber_clear_confirm">Todas as ligações e listas pendentes aqui são removidas. Nada do que já foi transferido é afetado.</string>
     <string name="grabber_rename_package">Renomear pacote</string>
     <string name="grabber_package_default">Pacote %1$d</string>
     <string name="grabber_package_summary">%1$d ficheiro(s) · %2$s</string>

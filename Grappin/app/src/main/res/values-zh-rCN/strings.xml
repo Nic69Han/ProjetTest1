@@ -16,6 +16,8 @@
     <string name="grabber_start_all">开始所有下载包</string>
     <string name="grabber_nothing_to_start">没有可开始的在线链接</string>
     <string name="grabber_clear">清空列表</string>
+    <string name="grabber_clear_title">清空列表？</string>
+    <string name="grabber_clear_confirm">将移除此处所有待处理的链接和列表。已下载的内容不受影响。</string>
     <string name="grabber_rename_package">重命名下载包</string>
     <string name="grabber_package_default">下载包 %1$d</string>
     <string name="grabber_package_summary">%1$d 个文件 · %2$s</string>

@@ -4,7 +4,7 @@ package app.grappin.space
 object GuardLimits {
     const val GB = 1L shl 30
     /** "Keep at least N GB free" choices, in GB. */
-    val CHOICES_GB = listOf(1, 2, 5, 10)
+    val CHOICES_GB = listOf(2, 5, 10, 25, 50, 100)
     const val DEFAULT_GB = 2
     /** Not even a forced download may take the phone below this (the system needs room to work). */
     const val PHYSICAL_MARGIN = 32L * 1024 * 1024
