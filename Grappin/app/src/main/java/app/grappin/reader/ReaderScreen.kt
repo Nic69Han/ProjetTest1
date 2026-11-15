@@ -305,7 +305,7 @@ private fun TopBar(
     onBack: () -> Unit, onBookmark: () -> Unit, onText: () -> Unit, onSearch: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().background(pal.bg).padding(top = topInset).height(TopBarHeight + topInset).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().background(pal.bg).height(TopBarHeight + topInset).padding(top = topInset).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BarButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.reader_back), pal.text, onBack)
@@ -333,7 +333,7 @@ private fun Footer(pal: ReaderPalette, position: ReadingPosition?, bottomInset: 
     val leftText = left?.let { stringResource(if (chapterMode) R.string.reader_time_left_chapter else R.string.reader_time_left, durationText(it)) }
     val summary = stringResource(R.string.reader_progress_cd, percent) + (leftText?.let { ", $it" } ?: "")
     Row(
-        Modifier.fillMaxWidth().background(pal.bg).padding(bottom = bottomInset).height(FooterHeight + bottomInset).padding(start = 4.dp, end = 16.dp),
+        Modifier.fillMaxWidth().background(pal.bg).height(FooterHeight + bottomInset).padding(bottom = bottomInset).padding(start = 4.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BarButton(Icons.AutoMirrored.Filled.FormatListBulleted, stringResource(R.string.reader_contents), pal.text, onContents)
@@ -367,7 +367,7 @@ private fun MiniPlayerBar(pal: ReaderPalette, player: app.grappin.player.PlayerC
     val st by player.state.collectAsStateWithLifecycle()
     val now = stringResource(R.string.reader_mini_player, st.title)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp).height(MiniHeight - 4.dp).clip(RoundedCornerShape(14.dp)).background(pal.card)
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp).height(MiniHeight - 4.dp).clip(RoundedCornerShape(14.dp)).background(pal.bg).background(pal.card)
             .padding(start = 8.dp, end = 2.dp).semantics(mergeDescendants = true) { contentDescription = now },
         verticalAlignment = Alignment.CenterVertically,
     ) {
