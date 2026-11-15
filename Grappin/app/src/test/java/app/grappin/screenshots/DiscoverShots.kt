@@ -77,10 +77,10 @@ class DiscoverShots {
     private fun tracks() = titles.mapIndexed { i, (t, a) -> StreamTrack(t, a.split(", "), coverUrl = arts[i % arts.size], position = i + 1) }
     private fun chart(source: ChartSource, region: ChartRegion = ChartRegion.FR) = Chart(ChartKey(source, region), "Top 50", tracks(), now)
 
-    private fun charts(dark: Boolean, source: ChartSource = ChartSource.SPOTIFY, load: ChartLoad = ChartLoad.Ready(chart(source), false), region: ChartRegion = ChartRegion.FR, work: ChartWork? = null) = rule.snapshot {
+    private fun charts(dark: Boolean, source: ChartSource = ChartSource.SPOTIFY, load: ChartLoad = ChartLoad.Ready(chart(source), false), region: ChartRegion = ChartRegion.FR, work: ChartWork? = null, rows: app.grappin.discover.ChartRows = app.grappin.discover.ChartRows(), playing: app.grappin.discover.ChartPlaying? = null) = rule.snapshot {
         ShotFrame(dark, null) {
             ChartsContent(
-                ChartsState(ChartRegion.chips("FR"), region, source, load, { t -> t.title == "Dracula" || t.title == "Glass Tide" }, work), object : ChartsActions {},
+                ChartsState(ChartRegion.chips("FR"), region, source, load, { t -> t.title == "Dracula" || t.title == "Glass Tide" }, work, rows, playing), object : ChartsActions {},
             )
         }
     }
@@ -90,6 +90,12 @@ class DiscoverShots {
     @Test fun charts_deezer_dark() = charts(true, ChartSource.DEEZER)
     @Test fun charts_world_dark() = charts(true, region = ChartRegion.WORLD)
     @Test fun charts_finding_titles_dark() = charts(true, work = ChartWork("Top 50", ChartWork.Kind.PLAY, 12, 50))
+    // A tapped row waits (spinner), another one plays (bars); the keep buttons are on the rows that are not on the phone; one is being found, one is queued.
+    private val chartUrl get() = chart(ChartSource.SPOTIFY).key.sourceUrl
+    private fun rowsState() = app.grappin.discover.ChartRows().playRequested(chartUrl, 2)
+        .keepRequested(tracks()[4])!!.keepRequested(tracks()[5])!!.keepDone(tracks()[5])
+    @Test fun charts_row_pending_playing_keep_dark() = charts(true, rows = rowsState(), playing = app.grappin.discover.ChartPlaying(chartUrl, 1))
+    @Test fun charts_row_pending_playing_keep_light() = charts(false, rows = rowsState(), playing = app.grappin.discover.ChartPlaying(chartUrl, 1))
     @Test fun charts_offline_dark() = charts(true, load = ChartLoad.Ready(chart(ChartSource.SPOTIFY), true))
     @Test fun charts_unavailable_dark() = charts(true, load = ChartLoad.Failed)
 

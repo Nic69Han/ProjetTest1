@@ -45,6 +45,8 @@ object DiscoverGlyphs {
     val Chart = Glyph(strokes = listOf("M4 20V12M10 20V5M16 20v-6M21 20H3"), strokeWidth = 2.6f)
     val Radio = Glyph(strokes = listOf("M4 9h16v11H4zM8 9l9-5M8.5 13.5a2 2 0 1 0 0 .01M13.5 13h3.5M13.5 16.5H17"))
     val Check = Glyph(strokes = listOf("M5 12.5l4.5 4.5L19 7"), strokeWidth = 2.6f)
+    /** Three bars: the title of the chart that plays. */
+    val Playing = Glyph(strokes = listOf("M5 20V11M12 20V4M19 20v-7"), strokeWidth = 3f)
     val Cloud = Glyph(strokes = listOf("M7 18a4 4 0 0 1-.6-7.9A5.5 5.5 0 0 1 17 8.8 3.6 3.6 0 0 1 17 18z"))
 }
 

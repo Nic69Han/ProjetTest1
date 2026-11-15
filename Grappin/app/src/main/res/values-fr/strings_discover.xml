@@ -24,6 +24,11 @@
     <string name="disc_chart_nothing_to_keep">Rien de nouveau à garder : tout ce qui a été trouvé est déjà sur ton téléphone.</string>
     <string name="disc_chart_failed">Les titres de ce classement n\'ont pas pu être trouvés.</string>
     <string name="disc_chart_row_cd">%1$d. %2$s, %3$s, %4$s</string>
+    <string name="disc_chart_keep_cd">Garder “%1$s”</string>
+    <string name="disc_chart_kept">Ajouté aux téléchargements</string>
+    <string name="disc_chart_title_not_found">Titre introuvable : “%1$s”.</string>
+    <string name="disc_chart_row_playing">En lecture</string>
+    <string name="disc_chart_row_finding">Recherche du titre…</string>
     <string name="disc_radio">Radio</string>
     <string name="disc_radio_sub">En direct</string>
     <string name="disc_radio_page_sub">Des radios en direct, partout dans le monde</string>

@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +50,8 @@ import app.grappin.R
 import app.grappin.discover.Chart
 import app.grappin.discover.ChartKey
 import app.grappin.discover.ChartMarks
+import app.grappin.discover.ChartPlaying
+import app.grappin.discover.ChartRows
 import app.grappin.discover.ChartRegion
 import app.grappin.discover.ChartSource
 import app.grappin.discover.ChartWork
@@ -73,6 +77,10 @@ data class ChartsState(
     /** True for a title that is already among the music of the phone. */
     val onPhone: (StreamTrack) -> Boolean = { false },
     val work: ChartWork? = null,
+    /** The row waiting for its title to be found (tapped), the titles being kept or queued. */
+    val rows: ChartRows = ChartRows(),
+    /** The title of a chart that plays right now. */
+    val playing: ChartPlaying? = null,
 )
 
 interface ChartsActions {
@@ -83,7 +91,40 @@ interface ChartsActions {
     fun playAll() {}
     fun playFrom(index: Int) {}
     fun keepAll() {}
+    /** The download button of one row. */
+    fun keepOne(index: Int) {}
     fun cancelWork() {}
+}
+
+/** What the page does to the player and the download queue (the controller, or a fake in tests). */
+interface ChartsSink {
+    fun play(chart: Chart, start: Int, fromRow: Boolean)
+    fun keepAll(chart: Chart)
+    fun keepOne(chart: Chart, index: Int)
+    fun cancel()
+}
+
+/**
+ * The actions of the charts page. [shown] is read at the moment of each tap: it is the chart that is on screen NOW (null while another chart is
+ * loading), never the one that was there when the actions were made, so a tap after a change of country or of service acts on the right chart.
+ */
+class ChartsPageActions(
+    private val shown: () -> Chart?,
+    private val sink: ChartsSink,
+    private val onBack: () -> Unit = {},
+    private val onRegion: (ChartRegion) -> Unit = {},
+    private val onSource: (ChartSource) -> Unit = {},
+    private val onRetry: () -> Unit = {},
+) : ChartsActions {
+    override fun back() = onBack()
+    override fun region(r: ChartRegion) = onRegion(r)
+    override fun source(s: ChartSource) = onSource(s)
+    override fun retry() = onRetry()
+    override fun playAll() { shown()?.let { sink.play(it, 0, false) } }
+    override fun playFrom(index: Int) { shown()?.let { sink.play(it, index, true) } }
+    override fun keepAll() { shown()?.let(sink::keepAll) }
+    override fun keepOne(index: Int) { shown()?.let { sink.keepOne(it, index) } }
+    override fun cancelWork() = sink.cancel()
 }
 
 private val sourceColors = mapOf(
@@ -119,18 +160,23 @@ fun ChartsScreen(vm: MainViewModel) {
     // Matching the library takes a moment on a big one: off the main thread.
     val marks by produceState<ChartMarks?>(null, entries) { value = withContext(Dispatchers.Default) { vm.discover.marksFor() } }
     val work by vm.discover.chartWork.collectAsStateWithLifecycle()
-    val state = ChartsState(regions, region, source, load, { t -> marks?.isOnPhone(t) == true }, work)
+    val rows by vm.discover.chartRows.collectAsStateWithLifecycle()
+    val playing by vm.discover.chartPlaying.collectAsStateWithLifecycle(null)
+    val state = ChartsState(regions, region, source, load, { t -> marks?.isOnPhone(t) == true }, work, rows, playing)
+    // The actions live as long as the page, while `load` is a new state at each change of country or service: they read the chart on screen at the
+    // time of the tap (and only a chart of the key on screen), never the one the first composition saw.
+    val shown by rememberUpdatedState((load as? ChartLoad.Ready)?.chart?.takeIf { it.key == key })
     val actions = remember(vm) {
-        object : ChartsActions {
-            override fun back() = vm.back()
-            override fun region(r: ChartRegion) { regionName = r.name }
-            override fun source(s: ChartSource) { sourceName = s.name }
-            override fun retry() { attempt++ }
-            override fun playAll() { (load as? ChartLoad.Ready)?.let { vm.discover.playChart(it.chart) } }
-            override fun playFrom(index: Int) { (load as? ChartLoad.Ready)?.let { r -> vm.discover.playChart(r.chart.copy(tracks = r.chart.tracks.drop(index))) } }
-            override fun keepAll() { (load as? ChartLoad.Ready)?.let { vm.discover.keepChart(it.chart) } }
-            override fun cancelWork() = vm.discover.cancelChartWork()
-        }
+        ChartsPageActions(
+            shown = { shown },
+            sink = object : ChartsSink {
+                override fun play(chart: Chart, start: Int, fromRow: Boolean) = vm.discover.playChart(chart, start, fromRow)
+                override fun keepAll(chart: Chart) = vm.discover.keepChart(chart)
+                override fun keepOne(chart: Chart, index: Int) = vm.discover.keepChartTrack(chart, index)
+                override fun cancel() = vm.discover.cancelChartWork()
+            },
+            onBack = { vm.back() }, onRegion = { regionName = it.name }, onSource = { sourceName = it.name }, onRetry = { attempt++ },
+        )
     }
     ChartsContent(state, actions)
 }
@@ -168,7 +214,22 @@ fun ChartsContent(state: ChartsState, actions: ChartsActions, modifier: Modifier
             is ChartLoad.Ready -> {
                 item(key = "actions") { ChartButtons(state.work, actions, Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
                 if (l.offline) item(key = "offline") { Text(stringResource(R.string.disc_offline_copy), color = g.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)) }
-                itemsIndexed(l.chart.tracks, key = { i, _ -> "t$i" }) { i, t -> ChartRow(i + 1, t, state.onPhone(t)) { actions.playFrom(i) } }
+                val url = l.chart.key.sourceUrl
+                val pending = state.rows.pendingFor(url)
+                val playing = state.playing?.takeIf { it.chartUrl == url }?.index
+                itemsIndexed(l.chart.tracks, key = { i, _ -> "t$i" }) { i, t ->
+                    val rowState = when {
+                        i == pending -> ChartRowState.FINDING
+                        i == playing -> ChartRowState.PLAYING
+                        else -> ChartRowState.IDLE
+                    }
+                    val onPhone = state.onPhone(t)
+                    ChartRow(
+                        i + 1, t, onPhone, rowState,
+                        keeping = state.rows.isKeeping(t), kept = state.rows.isKept(t),
+                        onPlay = { actions.playFrom(i) }, onKeep = { actions.keepOne(i) },
+                    )
+                }
             }
         }
     }
@@ -209,22 +270,64 @@ private fun ChartButtons(work: ChartWork?, actions: ChartsActions, modifier: Mod
     }
 }
 
+/** What the mark at the end of a row shows for the title: nothing special, its title is being found (tapped), or it plays. */
+enum class ChartRowState { IDLE, FINDING, PLAYING }
+
 @Composable
-private fun ChartRow(rank: Int, t: StreamTrack, onPhone: Boolean, onClick: () -> Unit) {
+private fun ChartRow(
+    rank: Int, t: StreamTrack, onPhone: Boolean, rowState: ChartRowState, keeping: Boolean, kept: Boolean,
+    onPlay: () -> Unit, onKeep: () -> Unit,
+) {
     val g = grappin
-    val mark = stringResource(if (onPhone) R.string.stream_cd_local else R.string.stream_cd_cloud)
+    val here = onPhone || kept
+    val mark = stringResource(if (here) R.string.stream_cd_local else R.string.stream_cd_cloud)
     val desc = stringResource(R.string.disc_chart_row_cd, rank, t.title, t.artist, mark)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button, onClickLabel = stringResource(R.string.menu_play), onClick = onClick).padding(horizontal = 20.dp, vertical = 6.dp)
-            .semantics(mergeDescendants = true) { contentDescription = desc },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(rank.toString(), color = g.amber, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.width(26.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        MediaArt(t.coverUrl, null, t.title, Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)), video = false, dot = false)
-        Column(Modifier.weight(1f)) {
-            Text(t.title, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (t.artist.isNotBlank()) Text(t.artist, color = g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val stateText = when (rowState) {
+        ChartRowState.FINDING -> stringResource(R.string.disc_chart_row_finding)
+        ChartRowState.PLAYING -> stringResource(R.string.disc_chart_row_playing)
+        ChartRowState.IDLE -> null
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The play area and the download button are two separate targets: the first is one merged item for screen readers, the button has its own label.
+        Row(
+            Modifier.weight(1f).heightIn(min = 60.dp).clickable(role = Role.Button, onClickLabel = stringResource(R.string.menu_play), onClick = onPlay)
+                .padding(start = 20.dp, top = 6.dp, bottom = 6.dp)
+                .semantics(mergeDescendants = true) { contentDescription = desc; if (stateText != null) stateDescription = stateText },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(rank.toString(), color = g.amber, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.width(26.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            MediaArt(t.coverUrl, null, t.title, Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)), video = false, dot = false)
+            Column(Modifier.weight(1f)) {
+                Text(t.title, color = if (rowState == ChartRowState.PLAYING) g.amber else g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (t.artist.isNotBlank()) Text(t.artist, color = g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                when (rowState) {
+                    ChartRowState.FINDING -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = g.amber, strokeWidth = 2.dp)
+                    ChartRowState.PLAYING -> GlyphIcon(DiscoverGlyphs.Playing, g.amber, 20.dp)
+                    ChartRowState.IDLE -> GlyphIcon(if (here) DiscoverGlyphs.Check else DiscoverGlyphs.Cloud, if (here) SourceColors.Local else SourceColors.Stream, 20.dp)
+                }
+            }
         }
-        GlyphIcon(if (onPhone) DiscoverGlyphs.Check else DiscoverGlyphs.Cloud, if (onPhone) SourceColors.Local else SourceColors.Stream, 20.dp)
+        // Keep this title only: for a title that is not on the phone (the check stays for the others).
+        Box(Modifier.size(width = 52.dp, height = 48.dp), contentAlignment = Alignment.Center) {
+            when {
+                keeping -> {
+                    val finding = stringResource(R.string.disc_chart_row_finding)
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = finding }, color = g.amber, strokeWidth = 2.dp)
+                }
+                !here -> {
+                    val cd = keepCd(t.title)
+                    Box(
+                    Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onKeep)
+                        .semantics { contentDescription = cd },
+                    contentAlignment = Alignment.Center,
+                ) { GlyphIcon(LibGlyphs.Download, g.muted, 22.dp) }
+                }
+            }
+        }
     }
 }
+
+@Composable
+private fun keepCd(title: String): String = stringResource(R.string.disc_chart_keep_cd, title)

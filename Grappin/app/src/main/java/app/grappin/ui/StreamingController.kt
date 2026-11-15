@@ -27,9 +27,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Spotify, Deezer, Shazam and Boomplay links on the review page. Only the PUBLIC metadata of a link is read (title, artists, duration, cover); the audio
@@ -266,7 +269,7 @@ internal class StreamingController(
     }
 
     /** Puts the ticked titles (or episodes) of [s] in the download queue. The list is a streaming playlist: its titles show as cloud until they are files. */
-    private suspend fun enqueue(s: StreamSession) {
+    private suspend fun enqueue(s: StreamSession, announce: Boolean = true) {
         val entities = if (s.isPodcast) s.episodeDownloads() else {
             if (s.createList) StreamingPlaylists.planOf(s, s.selectedRows)?.let { playlistStore.save(it, str(R.string.st_list_default)) }
             s.trackDownloads(null)
@@ -277,7 +280,7 @@ internal class StreamingController(
         dao.insertPackages(entities.map { it.packageName }.distinct().mapIndexed { i, n -> PackageEntity(n, position = pbase + 1 + i) })
         dao.insertAll(entities.mapIndexed { i, e -> e.copy(position = base + 1 + i) })
         c.engine.kick()
-        env.messages.tryEmit(str(R.string.grabber_auto_started, entities.size))
+        if (announce) env.messages.tryEmit(str(R.string.grabber_auto_started, entities.size))
     }
 
     // ---------------------------------------------------------------- charts ("Découvrir")
@@ -287,36 +290,61 @@ internal class StreamingController(
     val chartWork: StateFlow<app.grappin.discover.ChartWork?> = _chartWork.asStateFlow()
     private var chartJob: Job? = null
 
+    private val _chartRows = MutableStateFlow(app.grappin.discover.ChartRows())
+    /** What the rows of the chart page show: the tapped title being found, the titles being kept or already queued. */
+    val chartRows: StateFlow<app.grappin.discover.ChartRows> = _chartRows.asStateFlow()
+
+    @Volatile private var chartPlay: app.grappin.discover.ChartPlayMap? = null
+
+    /** The title of a chart that plays now (null when what plays does not come from a chart). */
+    val chartPlaying: kotlinx.coroutines.flow.Flow<app.grappin.discover.ChartPlaying?> by lazy {
+        c.player.state.map { st -> chartPlay?.playing(st.from, st.location) }.distinctUntilChanged()
+    }
+
+    // Two keeps (or a keep and "keep all") never write the queue positions at the same time.
+    private val enqueueLock = kotlinx.coroutines.sync.Mutex()
+
     /** A chart as a session that is never shown: it only carries the titles through the same matching, playing and download code as a pasted list. */
     private fun chartSession(chart: app.grappin.discover.Chart): StreamSession = StreamSession(
         id = -1, sourceUrl = chart.key.sourceUrl, service = null, phase = StreamPhase.SEARCHING, collection = chart.collection,
         rows = chart.tracks.mapIndexed { i, t -> StreamRow(i, t) },
     )
 
-    fun cancelChartWork() { chartJob?.cancel(); chartJob = null; _chartWork.value = null }
+    fun cancelChartWork() { chartJob?.cancel(); chartJob = null; _chartWork.value = null; _chartRows.update { it.playCleared() } }
 
     /**
-     * "Play all": the titles are found three at a time with the usual matching; the first one that is found starts playing, and the others join the
-     * queue in the order of the chart as soon as everything before them is known. The streaming rules (Wi-Fi only, protected versions) are the player's.
+     * "Play all" (from the first title) or a tap on a row ([start], absolute, with [fromRow]): the titles from [start] on are found three at a time
+     * with the usual matching; the first one that is found starts playing (the tapped one, when it is found: it is matched first), and the others join
+     * the queue in the order of the chart as soon as everything before them is known. If the tapped title is not found or is protected, the row stops
+     * waiting, it is told, and the chart goes on with the next title that is found. The streaming rules (Wi-Fi only, protected versions) are the player's.
      */
-    fun playChart(chart: app.grappin.discover.Chart) {
+    fun playChart(chart: app.grappin.discover.Chart, start: Int = 0, fromRow: Boolean = false) {
         chartJob?.cancel()
-        var s = chartSession(chart)
-        val total = chart.tracks.size
-        val release = app.grappin.discover.OrderedRelease<app.grappin.player.QueueItem>(total)
-        val ready = kotlinx.coroutines.channels.Channel<app.grappin.player.QueueItem>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val first = start.coerceIn(0, (chart.tracks.size - 1).coerceAtLeast(0))
+        val tracks = chart.tracks.drop(first)
+        if (tracks.isEmpty()) return
+        var s = chartSession(chart.copy(tracks = tracks))
+        val total = tracks.size
+        val url = chart.key.sourceUrl
+        val map = app.grappin.discover.ChartPlayMap(url, chart.title)
+        chartPlay = map
+        val release = app.grappin.discover.OrderedRelease<Pair<Int, app.grappin.player.QueueItem>>(total)
+        val ready = kotlinx.coroutines.channels.Channel<Pair<Int, app.grappin.player.QueueItem>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
         _chartWork.value = app.grappin.discover.ChartWork(chart.title, app.grappin.discover.ChartWork.Kind.PLAY, 0, total)
+        _chartRows.update { if (fromRow) it.playRequested(url, first) else it.playCleared() }
         val job = scope.launch {
             try {
                 // Joins the queue one title at a time, in order, once the first one is really playing.
                 val adder = launch {
-                    var first = true
-                    for (q in ready) {
-                        if (first) {
-                            first = false
+                    var firstOne = true
+                    for ((abs, q) in ready) {
+                        map.put(q.location, abs)
+                        if (firstOne) {
+                            firstOne = false
                             onPlay(listOf(q), 0, chart.title)
                             val started = kotlinx.coroutines.withTimeoutOrNull(CHART_START_TIMEOUT_MS) { c.player.state.first { it.loaded && it.location == q.location } }
                             if (started == null) { cancelChartWork(); return@launch }
+                            _chartRows.update { it.playCleared() }
                         } else {
                             // Something else was started meanwhile: the chart stops adding to somebody else's queue.
                             if (c.player.state.value.from != chart.title) { cancelChartWork(); return@launch }
@@ -324,11 +352,15 @@ internal class StreamingController(
                         }
                     }
                 }
-                MatchRunner(MediaTrackSearch(c.ytdlp)).run(chart.tracks) { i, m ->
-                    s = s.withMatch(i, m)
+                MatchRunner(MediaTrackSearch(c.ytdlp)).run(tracks) { n, m ->
+                    s = s.withMatch(n, m)
                     _chartWork.update { it?.copy(done = s.searched) }
-                    val item = s.rows.firstOrNull { it.index == i }?.let { queueItemOf(s, it) }
-                    release.offer(i, item).forEach { ready.trySend(it) }
+                    val item = s.rows.firstOrNull { it.index == n }?.let { queueItemOf(s, it) }
+                    if (n == 0 && fromRow && item == null) {
+                        _chartRows.update { it.playCleared() }
+                        env.messages.tryEmit(str(R.string.disc_chart_title_not_found, tracks[0].title))
+                    }
+                    release.offer(n, item?.let { first + n to it }).forEach { ready.trySend(it) }
                 }
                 ready.close()
                 adder.join()
@@ -341,11 +373,54 @@ internal class StreamingController(
                 env.messages.tryEmit(str(R.string.disc_chart_failed))
             } finally {
                 ready.close()
-                // A chart started meanwhile owns the progress line now: only this chart's own work is cleared.
-                if (chartJob?.isActive != true || chartJob === coroutineContext[Job]) _chartWork.value = null
+                // A chart started meanwhile owns the progress line (and the waiting row) now: only this chart's own work is cleared.
+                if (chartJob?.isActive != true || chartJob === coroutineContext[Job]) { _chartWork.value = null; _chartRows.update { it.playCleared() } }
             }
         }
         chartJob = job
+    }
+
+    /**
+     * Keeps ONE title of a chart: it is found, then queued like "Keep all" does (same format, tags and folder). It never touches an ongoing play-all or
+     * keep-all job nor the progress line; the row has its own state ([chartRows]). A second tap on the same title does nothing.
+     */
+    fun keepChartTrack(chart: app.grappin.discover.Chart, index: Int) {
+        val t = chart.tracks.getOrNull(index) ?: return
+        while (true) {
+            val cur = _chartRows.value
+            val next = cur.keepRequested(t) ?: return
+            if (_chartRows.compareAndSet(cur, next)) break
+        }
+        scope.launch {
+            try {
+                // One title only, so that it is not a playlist of its own: the folder is still the chart's.
+                var s = chartSession(chart.copy(tracks = listOf(t))).copy(createList = false)
+                val m = MatchRunner(MediaTrackSearch(c.ytdlp)).run(listOf(t)).first()
+                s = s.withMatch(0, m)
+                // The person asked for this very title: any version that is not protected is taken.
+                s = s.copy(rows = s.rows.map { r -> if (r.downloadable) r.copy(included = true) else r }, phase = StreamPhase.RESULTS)
+                if (s.downloadCount == 0) {
+                    _chartRows.update { it.keepFailed(t) }
+                    env.messages.tryEmit(str(R.string.disc_chart_title_not_found, t.title))
+                } else {
+                    // "Keep all" may have queued this very title meanwhile: it is never queued twice.
+                    val queued = enqueueLock.withLock {
+                        if (_chartRows.value.isKept(t)) false
+                        else { kotlinx.coroutines.withContext(Dispatchers.IO) { enqueue(s, announce = false) }; _chartRows.update { it.keepDone(t) }; true }
+                    }
+                    if (queued) {
+                        env.haptics.tryEmit(Haptic.START)
+                        env.messages.tryEmit(str(R.string.disc_chart_kept))
+                    } else _chartRows.update { it.keepFailed(t) }
+                }
+            } catch (e: CancellationException) {
+                _chartRows.update { it.keepFailed(t) }
+                throw e
+            } catch (e: Exception) {
+                _chartRows.update { it.keepFailed(t) }
+                env.messages.tryEmit(str(R.string.disc_chart_failed))
+            }
+        }
     }
 
     /** "Keep all": the titles are found, then every one that is not already on the phone goes to the download queue (same format, tags and folders as a pasted list). */
@@ -354,6 +429,8 @@ internal class StreamingController(
         var s = chartSession(chart)
         val total = chart.tracks.size
         _chartWork.value = app.grappin.discover.ChartWork(chart.title, app.grappin.discover.ChartWork.Kind.KEEP, 0, total)
+        // The play job cancelled above no longer owns the waiting row: it stops waiting here.
+        _chartRows.update { it.playCleared() }
         chartJob = scope.launch {
             try {
                 val wanted = chart.tracks.withIndex().filter { !onPhone(it.value) }
@@ -363,11 +440,18 @@ internal class StreamingController(
                 }
                 // What is already on the phone is not asked for again.
                 s = s.copy(rows = s.rows.map { r -> if (onPhone(r.track)) r.copy(included = false) else r }, phase = StreamPhase.RESULTS)
-                if (s.downloadCount == 0) env.messages.tryEmit(str(R.string.disc_chart_nothing_to_keep))
-                else {
-                    kotlinx.coroutines.withContext(Dispatchers.IO) { enqueue(s) }
-                    env.haptics.tryEmit(Haptic.START)
+                // Titles kept one by one (queued, or being found) are not queued a second time; the ones queued here count as kept for their rows.
+                val todo = enqueueLock.withLock {
+                    val rows = _chartRows.value
+                    val t = s.copy(rows = s.rows.map { r -> if (rows.isKept(r.track) || rows.isKeeping(r.track)) r.copy(included = false) else r })
+                    if (t.downloadCount > 0) {
+                        kotlinx.coroutines.withContext(Dispatchers.IO) { enqueue(t) }
+                        _chartRows.update { cur -> t.selectedRows.fold(cur) { acc, r -> acc.keepDone(r.track) } }
+                    }
+                    t
                 }
+                if (todo.downloadCount == 0) env.messages.tryEmit(str(R.string.disc_chart_nothing_to_keep))
+                else env.haptics.tryEmit(Haptic.START)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

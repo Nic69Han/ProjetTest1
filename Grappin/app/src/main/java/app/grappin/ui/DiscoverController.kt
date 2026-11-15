@@ -65,7 +65,14 @@ class DiscoverController internal constructor(
     /** Which titles of [chart] are already among the music of the phone. */
     fun marksFor(): ChartMarks = ChartMarks(entries.value.filter { it.type == LibraryType.MUSIC }.map { it.title to it.artist })
 
-    fun playChart(chart: Chart) = streaming.playChart(chart)
+    val chartRows: StateFlow<app.grappin.discover.ChartRows> get() = streaming.chartRows
+    val chartPlaying: kotlinx.coroutines.flow.Flow<app.grappin.discover.ChartPlaying?> get() = streaming.chartPlaying
+
+    /** [start]: the absolute index of the title to play first (a tapped row); the following titles of the chart join the queue after it. */
+    fun playChart(chart: Chart, start: Int = 0, fromRow: Boolean = false) = streaming.playChart(chart, start, fromRow)
+
+    /** Keeps one title of the chart (a row's download button). */
+    fun keepChartTrack(chart: Chart, index: Int) = streaming.keepChartTrack(chart, index)
 
     fun keepChart(chart: Chart) {
         val marks = marksFor()

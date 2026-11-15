@@ -9,6 +9,9 @@ import app.grappin.discover.ChartCachePolicy
 import app.grappin.discover.ChartCodec
 import app.grappin.discover.ChartKey
 import app.grappin.discover.ChartMarks
+import app.grappin.discover.ChartPlayMap
+import app.grappin.discover.ChartPlaying
+import app.grappin.discover.ChartRows
 import app.grappin.discover.ChartRegion
 import app.grappin.discover.ChartRepository
 import app.grappin.discover.ChartSource
@@ -31,6 +34,8 @@ import app.grappin.engine.LiveProgress
 import app.grappin.streaming.StreamFetcher
 import app.grappin.streaming.StreamReadException
 import app.grappin.streaming.StreamTrack
+import app.grappin.ui.ChartsPageActions
+import app.grappin.ui.ChartsSink
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -450,5 +455,71 @@ class DiscoverBooksTest {
         assertEquals(FreeBookState.Ready("content://x/Book.epub", "Book.epub"), done)
         // A new attempt after a failure shows as running.
         assertTrue(FreeBookState.of(book, listOf(row(DownloadStatus.FAILED, id = 1), row(DownloadStatus.QUEUED, id = 2)), emptyMap()) is FreeBookState.Downloading)
+    }
+}
+
+
+class DiscoverChartRowsTest {
+    private val a = StreamTrack("Dracula", listOf("Tame Impala"))
+    private val b = StreamTrack("Coastline", listOf("Marée"))
+
+    @Test fun aTappedRowWaitsUntilItIsClearedAndOnlyForItsChart() {
+        val r = ChartRows().playRequested("grappin-chart://spotify/fr", 7)
+        assertEquals(7, r.pendingFor("grappin-chart://spotify/fr"))
+        assertNull(r.pendingFor("grappin-chart://spotify/us"))
+        assertNull(r.playCleared().pendingFor("grappin-chart://spotify/fr"))
+        // A new tap replaces the previous one.
+        assertEquals(2, r.playRequested("grappin-chart://deezer/fr", 2).pendingFor("grappin-chart://deezer/fr"))
+    }
+
+    @Test fun keepingATitleCannotBeRequestedTwice() {
+        val r1 = ChartRows().keepRequested(a)!!
+        assertTrue(r1.isKeeping(a)); assertFalse(r1.isKeeping(b))
+        assertNull(r1.keepRequested(a))
+        val done = r1.keepDone(a)
+        assertFalse(done.isKeeping(a)); assertTrue(done.isKept(a))
+        assertNull(done.keepRequested(a))
+        // A failure frees the title again; another title is independent.
+        assertNotNull(r1.keepFailed(a).keepRequested(a))
+        assertNotNull(done.keepRequested(b))
+    }
+
+    @Test fun aKeepAndAPlayDoNotTouchEachOther() {
+        val r = ChartRows().playRequested("u", 1).keepRequested(a)!!
+        assertEquals(1, r.playCleared().let { r.pendingFor("u") })
+        assertTrue(r.playCleared().isKeeping(a))
+        assertEquals(1, r.keepDone(a).pendingFor("u"))
+    }
+
+    @Test fun theRowThatPlaysIsFoundByTheLocationOfItsItem() {
+        val m = ChartPlayMap("u", "Top 50")
+        m.put("stream:x", 4)
+        assertEquals(ChartPlaying("u", 4), m.playing("Top 50", "stream:x"))
+        assertNull(m.playing("Another list", "stream:x"))
+        assertNull(m.playing("Top 50", "stream:y"))
+    }
+
+    private class Sink : ChartsSink {
+        val calls = ArrayList<String>()
+        override fun play(chart: Chart, start: Int, fromRow: Boolean) { calls += "play ${chart.key.region.code} $start $fromRow" }
+        override fun keepAll(chart: Chart) { calls += "keepAll ${chart.key.region.code}" }
+        override fun keepOne(chart: Chart, index: Int) { calls += "keepOne ${chart.key.region.code} $index" }
+        override fun cancel() { calls += "cancel" }
+    }
+
+    private fun chart(region: ChartRegion, source: ChartSource = ChartSource.SPOTIFY) = Chart(ChartKey(source, region), "t", listOf(a, b), 0)
+
+    @Test fun actionsActOnTheChartShownAtTheTimeOfTheTapNotTheFirstOne() {
+        var shown: Chart? = chart(ChartRegion.FR)
+        val sink = Sink()
+        val actions = ChartsPageActions({ shown }, sink)
+        actions.playFrom(1)
+        shown = null // the other country is loading: nothing to act on
+        actions.playAll(); actions.keepAll(); actions.keepOne(0)
+        shown = chart(ChartRegion.US)
+        actions.playFrom(1); actions.playAll(); actions.keepAll(); actions.keepOne(1)
+        shown = chart(ChartRegion.US, ChartSource.DEEZER)
+        actions.keepAll()
+        assertEquals(listOf("play FR 1 true", "play US 1 true", "play US 0 false", "keepAll US", "keepOne US 1", "keepAll US"), sink.calls)
     }
 }

@@ -24,6 +24,11 @@
     <string name="disc_chart_nothing_to_keep">没有需要保存的新歌曲：找到的都已在手机上。</string>
     <string name="disc_chart_failed">无法找到此榜单的歌曲。</string>
     <string name="disc_chart_row_cd">%1$d. %2$s，%3$s，%4$s</string>
+    <string name="disc_chart_keep_cd">保存“%1$s”</string>
+    <string name="disc_chart_kept">已添加到下载</string>
+    <string name="disc_chart_title_not_found">找不到“%1$s”。</string>
+    <string name="disc_chart_row_playing">正在播放</string>
+    <string name="disc_chart_row_finding">正在查找歌曲…</string>
     <string name="disc_radio">电台</string>
     <string name="disc_radio_sub">直播</string>
     <string name="disc_radio_page_sub">来自世界各地的直播电台</string>

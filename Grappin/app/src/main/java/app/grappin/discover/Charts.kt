@@ -298,3 +298,56 @@ class OrderedRelease<T : Any>(private val size: Int) {
 data class ChartWork(val title: String, val kind: Kind, val done: Int, val total: Int) {
     enum class Kind { PLAY, KEEP }
 }
+
+
+/**
+ * What the rows of the chart page show besides the title itself. Pure: the controller keeps one value of it and replaces it at each step.
+ * [pending]: the absolute index (in the chart [chartUrl]) of the row that was tapped and whose title is still being found, until it plays,
+ * is not found, or the work is cancelled. [keeping]: titles being found to be kept; [kept]: titles that were queued for download.
+ */
+data class ChartRows(
+    val chartUrl: String = "",
+    val pending: Int? = null,
+    val keeping: Set<String> = emptySet(),
+    val kept: Set<String> = emptySet(),
+) {
+    fun playRequested(chartUrl: String, index: Int) = copy(chartUrl = chartUrl, pending = index)
+
+    /** The tapped title started playing, was not found, or the work ended: no row waits any more. */
+    fun playCleared() = copy(pending = null)
+
+    /** The pending row of the chart [url], if that is the chart whose row is waiting. */
+    fun pendingFor(url: String): Int? = pending.takeIf { chartUrl == url }
+
+    /** Null for a second tap: the title is already being found or already queued. */
+    fun keepRequested(t: StreamTrack): ChartRows? {
+        val k = trackKey(t)
+        return if (k in keeping || k in kept) null else copy(keeping = keeping + k)
+    }
+
+    fun keepDone(t: StreamTrack): ChartRows = trackKey(t).let { copy(keeping = keeping - it, kept = kept + it) }
+
+    fun keepFailed(t: StreamTrack): ChartRows = copy(keeping = keeping - trackKey(t))
+
+    fun isKeeping(t: StreamTrack) = trackKey(t) in keeping
+
+    fun isKept(t: StreamTrack) = trackKey(t) in kept
+
+    companion object {
+        fun trackKey(t: StreamTrack): String = TrackMatcher.normalize(t.title) + "\u0000" + TrackMatcher.normalize(t.primaryArtist)
+    }
+}
+
+/** The title of a chart that is playing right now: its chart and its absolute index in it. */
+data class ChartPlaying(val chartUrl: String, val index: Int)
+
+/** Which row of a played chart a queue item is (by the location of the item), so the page can mark the row that plays. */
+class ChartPlayMap(val chartUrl: String, val title: String) {
+    private val locations = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    fun put(location: String, index: Int) { locations[location] = index }
+
+    /** The row playing, when the queue was started from this chart ([from] is its name) and [location] is one of its items. */
+    fun playing(from: String, location: String): ChartPlaying? =
+        if (from != title) null else locations[location]?.let { ChartPlaying(chartUrl, it) }
+}
