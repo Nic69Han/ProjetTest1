@@ -172,7 +172,13 @@ internal fun MusicRow(
         Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(i.title, color = if (current) g.accent else g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val parts = listOfNotNull(i.subtitle, i.durationMs.takeIf { it > 0 }?.let { PlayerFormat.clock(it) }, if (current) stringResource(if (playing) R.string.lib_playing else R.string.lib_paused) else null)
-            Text(parts.joinToString(" · "), color = if (current) g.currentSubtitle else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Tnum)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    parts.joinToString(" · "), color = if (current) g.currentSubtitle else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = Tnum, modifier = Modifier.weight(1f, fill = false),
+                )
+                if (LocalOriginMarks.current) OriginBadge(i.origin)
+            }
             if (frac > 0f) ProgressBar(frac, Modifier.fillMaxWidth().padding(top = 2.dp))
         }
         if (current) NowPlayingBars(playing, Modifier.padding(horizontal = 6.dp), g.accent)
@@ -298,6 +304,7 @@ internal fun VideoTile(
                     .clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 2.dp),
             )
             if (frac > 0f) ProgressBar(frac, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), track = Color.Black.copy(alpha = 0.4f), height = 4.dp)
+            if (LocalOriginMarks.current) OriginBadge(i.origin, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
         Row(verticalAlignment = Alignment.Top) {
             Text(

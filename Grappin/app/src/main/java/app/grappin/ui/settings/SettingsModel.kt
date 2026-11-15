@@ -17,6 +17,8 @@ enum class SettingsPage(val titleRes: Int) {
     FORMAT(R.string.st_format_title),
     MEDIA_EXTRAS(R.string.st_extras_title),
     PLAYER(R.string.tab_player),
+    SOURCES(R.string.sources_title),
+    SOURCES_ADVANCED(R.string.st_advanced),
     STATS(R.string.stats_title),
     SPACE(R.string.space_title),
     BACKUP(R.string.settings_backup),
@@ -75,6 +77,16 @@ object SettingId {
     const val PLAYER_STREAM_WIFI = "player.streamWifi"
     const val PLAYER_AUTO_KEEP = "player.autoKeep"
     const val PLAYER_STREAM_CACHE = "player.streamCache"
+    const val SOURCES_MUSIC = "sources.music"
+    const val SOURCES_VIDEOS = "sources.videos"
+    const val SOURCES_PHOTOS = "sources.photos"
+    const val SOURCES_MIN_MUSIC_LEN = "sources.minMusicLen"
+    const val SOURCES_MIN_MUSIC_SIZE = "sources.minMusicSize"
+    const val SOURCES_MIN_VIDEO_LEN = "sources.minVideoLen"
+    const val SOURCES_MIN_PHOTO_SIZE = "sources.minPhotoSize"
+    const val SOURCES_MIN_PHOTO_PX = "sources.minPhotoPx"
+    const val SOURCES_SCREEN_REC = "sources.screenRecordings"
+    const val SOURCES_SCREENSHOTS = "sources.screenshots"
     const val SUPPORT_VERSION = "support.version"
     const val SUPPORT_AUTO = "support.autoUpdate"
     const val SUPPORT_CHANNEL = "support.channel"

@@ -117,6 +117,16 @@ object SettingsSearch {
         SettingEntry(SettingId.BACKUP_EXPORT, SettingsPage.BACKUP, R.string.backup_export, keywordsRes = R.string.kw_backup_export),
         SettingEntry(SettingId.BACKUP_IMPORT, SettingsPage.BACKUP, R.string.backup_import, keywordsRes = R.string.kw_backup_import),
 
+        SettingEntry("page.sources", SettingsPage.SOURCES, R.string.sources_title, keywordsRes = R.string.kw_sources_page),
+        SettingEntry(SettingId.SOURCES_MUSIC, SettingsPage.SOURCES, R.string.lib_type_music, keywordsRes = R.string.kw_sources_page),
+        SettingEntry(SettingId.SOURCES_VIDEOS, SettingsPage.SOURCES, R.string.lib_type_videos, keywordsRes = R.string.kw_sources_page),
+        SettingEntry(SettingId.SOURCES_PHOTOS, SettingsPage.SOURCES, R.string.lib_type_photos, keywordsRes = R.string.kw_sources_page),
+        SettingEntry(SettingId.SOURCES_SCREEN_REC, SettingsPage.SOURCES_ADVANCED, R.string.sources_screen_rec, keywordsRes = R.string.kw_sources_advanced),
+        SettingEntry(SettingId.SOURCES_SCREENSHOTS, SettingsPage.SOURCES_ADVANCED, R.string.sources_screenshots, keywordsRes = R.string.kw_sources_advanced),
+        SettingEntry(SettingId.SOURCES_MIN_MUSIC_LEN, SettingsPage.SOURCES_ADVANCED, R.string.sources_min_music_len, keywordsRes = R.string.kw_sources_advanced),
+        SettingEntry(SettingId.SOURCES_MIN_VIDEO_LEN, SettingsPage.SOURCES_ADVANCED, R.string.sources_min_video_len, keywordsRes = R.string.kw_sources_advanced),
+        SettingEntry(SettingId.SOURCES_MIN_PHOTO_PX, SettingsPage.SOURCES_ADVANCED, R.string.sources_min_photo_px, keywordsRes = R.string.kw_sources_advanced),
+
         SettingEntry(SettingId.SUPPORT_VERSION, SettingsPage.SITE_SUPPORT, R.string.ytdlp_update, keywordsRes = R.string.kw_support_version),
         SettingEntry(SettingId.SUPPORT_AUTO, SettingsPage.SITE_SUPPORT, R.string.st_support_auto, keywordsRes = R.string.kw_support_autoupdate),
         SettingEntry(SettingId.SUPPORT_CHANNEL, SettingsPage.SITE_SUPPORT, R.string.st_channel, keywordsRes = R.string.kw_support_channel),

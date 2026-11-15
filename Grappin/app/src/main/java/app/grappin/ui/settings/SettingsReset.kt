@@ -34,6 +34,8 @@ object SettingsReset {
         mediaSubtitles = d.mediaSubtitles, mediaSubtitleLangs = d.mediaSubtitleLangs, mediaSponsorBlock = d.mediaSponsorBlock,
     )
 
+    fun sourcesFilters(s: AppSettings) = s.copy(phoneSources = s.phoneSources.withDefaultFilters())
+
     fun siteSupport(s: AppSettings) = s.copy(ytdlpOtherSites = d.ytdlpOtherSites, ytdlpAutoUpdate = d.ytdlpAutoUpdate, ytdlpChannel = d.ytdlpChannel)
 }
 

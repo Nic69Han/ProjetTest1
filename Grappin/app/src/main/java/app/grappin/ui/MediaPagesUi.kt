@@ -135,6 +135,7 @@ fun MediaPagesScreen(host: MediaHost, modifier: Modifier = Modifier, onBack: (()
     val resumeAudio by host.resumeAudio.collectAsStateWithLifecycle()
     val groups by host.musicGroups.collectAsStateWithLifecycle()
     val sections by host.videoSections.collectAsStateWithLifecycle()
+    val phone by host.phoneResult.collectAsStateWithLifecycle()
     var pickFor by remember { mutableStateOf<List<String>?>(null) }
     var newList by remember { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(search.isNotEmpty()) }
@@ -150,6 +151,9 @@ fun MediaPagesScreen(host: MediaHost, modifier: Modifier = Modifier, onBack: (()
     // The albums and artists rows replace the old grouping of the list: a stored grouping would reorder what "play all" plays.
     LaunchedEffect(prefs.groupBy) { if (prefs.groupBy != LibraryGroupBy.NONE) host.updatePlayerPrefs { it.copy(groupBy = LibraryGroupBy.NONE) } }
 
+    // The phone's files are in the library (or a chip is on): the Tout / Grappin / Téléphone chips and the origin marks show.
+    val originChips = view.hasPhone || prefs.origin != app.grappin.phone.OriginFilter.ALL
+    androidx.compose.runtime.CompositionLocalProvider(LocalOriginMarks provides view.hasPhone) {
     Box(modifier.fillMaxSize()) {
         LazyColumn(
             state = listState, modifier = Modifier.fillMaxSize(),
@@ -190,6 +194,9 @@ fun MediaPagesScreen(host: MediaHost, modifier: Modifier = Modifier, onBack: (()
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
                 )
             }
+            if (tab != LibraryTab.LISTS && originChips) item(key = "origin-chips") {
+                OriginChips(prefs.origin, { f -> host.updatePlayerPrefs { it.copy(origin = f) } }, Modifier.padding(horizontal = 20.dp))
+            }
             // Nothing in the library at all (typically right after a reinstall): offer to find what is already in Download/Grappin.
             if (tab != LibraryTab.LISTS && search.isBlank() && view.counts.tracks == 0 && view.counts.videos == 0) {
                 item(key = "find-files") { FindFilesCard(findFiles, Modifier.padding(horizontal = 20.dp)) }
@@ -199,8 +206,12 @@ fun MediaPagesScreen(host: MediaHost, modifier: Modifier = Modifier, onBack: (()
                 LibraryTab.VIDEOS -> videosSection(host, view, sections, prefs.videoSort, search, st.mediaId, st.isPlaying, positions, favorites) { pickFor = it }
                 LibraryTab.LISTS -> listsSection(host, playlists, favItems.count { it.item != null }, recents.size, onNew = { newList = true })
             }
+            if (tab != LibraryTab.LISTS && view.hasPhone && phone.added > 0 && search.isBlank()) item(key = "phone-note") {
+                PhoneSummaryNote(phone.added, phone.ignored, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp))
+            }
         }
         CollapsedTopBar(title, collapse, Modifier.align(Alignment.TopCenter))
+    }
     }
 
     PlaylistPicker(host, pickFor) { pickFor = null }

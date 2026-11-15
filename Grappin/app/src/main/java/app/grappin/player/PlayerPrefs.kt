@@ -30,6 +30,8 @@ data class PlayerPrefs(
     val sort: LibrarySort = LibrarySort.DATE_ADDED,
     val groupBy: LibraryGroupBy = LibraryGroupBy.NONE,
     val videoSort: LibrarySort = LibrarySort.DATE_ADDED,
+    /** The "Tout / Grappin / Téléphone" chip of the music, videos and photos pages. */
+    val origin: app.grappin.phone.OriginFilter = app.grappin.phone.OriginFilter.ALL,
     // Streaming
     /** Stream only on Wi-Fi (or Ethernet); on mobile data the first stream asks. */
     val streamWifiOnly: Boolean = true,
@@ -43,8 +45,8 @@ data class PlayerPrefs(
 
     /** The query of the music or the video list (whatever tab is open). */
     fun queryFor(video: Boolean, search: String = "") =
-        if (video) LibraryQuery(LibraryFilter.VIDEOS, search, videoSort, LibraryGroupBy.NONE)
-        else LibraryQuery(LibraryFilter.MUSIC, search, LibraryPrefsRules.sanitize(sort, groupBy).first, groupBy)
+        if (video) LibraryQuery(LibraryFilter.VIDEOS, search, videoSort, LibraryGroupBy.NONE, origin)
+        else LibraryQuery(LibraryFilter.MUSIC, search, LibraryPrefsRules.sanitize(sort, groupBy).first, groupBy, origin)
 
     /** The query of what the open tab shows; the lists tab has no list of its own and counts as music. */
     fun libraryQuery(search: String = "") = queryFor(tab == LibraryTab.VIDEOS, search)
@@ -106,6 +108,7 @@ class PlayerPrefsRepository(context: Context) {
         // The old "group by package" switch became the "by folder" grouping.
         groupBy = parse(LibraryGroupBy.entries.toTypedArray(), "libGroupBy", if (prefs.getBoolean("libGroup", false)) LibraryGroupBy.FOLDER else LibraryGroupBy.NONE),
         videoSort = parse(LibrarySort.entries.toTypedArray(), "libVideoSort", LibrarySort.DATE_ADDED).let { if (it in VideoSorts) it else LibrarySort.DATE_ADDED },
+        origin = parse(app.grappin.phone.OriginFilter.entries.toTypedArray(), "libOrigin", app.grappin.phone.OriginFilter.ALL),
         streamWifiOnly = prefs.getBoolean("streamWifiOnly", true),
         autoKeep = prefs.getBoolean("autoKeep", true),
         streamCacheMb = StreamCachePolicy.normalizeMb(prefs.getInt("streamCacheMb", StreamCachePolicy.DEFAULT_MB)),
@@ -118,7 +121,7 @@ class PlayerPrefsRepository(context: Context) {
             .putFloat("defaultSpeed", PlaybackSpeeds.clamp(n.defaultSpeed)).putBoolean("pip", n.pip).putInt("seekSeconds", n.seekSeconds)
             .putBoolean("shuffle", n.shuffle).putString("repeat", n.repeat.name)
             .putBoolean("eqOn", n.eq.enabled).putString("eqPreset", n.eq.preset).putString("eqLevels", n.eq.levelsMb.joinToString(","))
-            .putString("libTab", n.tab.name).putString("libSort", n.sort.name).putString("libGroupBy", n.groupBy.name).putString("libVideoSort", n.videoSort.name)
+            .putString("libTab", n.tab.name).putString("libSort", n.sort.name).putString("libGroupBy", n.groupBy.name).putString("libVideoSort", n.videoSort.name).putString("libOrigin", n.origin.name)
             .putBoolean("streamWifiOnly", n.streamWifiOnly).putBoolean("autoKeep", n.autoKeep).putInt("streamCacheMb", StreamCachePolicy.normalizeMb(n.streamCacheMb))
             .apply()
         _flow.value = load()

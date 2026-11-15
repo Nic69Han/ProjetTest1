@@ -28,6 +28,8 @@ data class LibraryItem(
     val artist: String? = null,
     val album: String? = null,
     val albumArtist: String? = null,
+    /** Saved by Grappin, or a file of the phone added by the phone scan. */
+    val origin: app.grappin.phone.Origin = app.grappin.phone.Origin.GRAPPIN,
 ) {
     /** What the player shows under the title: the artist when known, else the package, so the list, the mini-player and the full player agree. */
     val subtitle: String get() = artist ?: packageName
@@ -53,6 +55,8 @@ data class DiskMedia(
     val albumArtist: String? = null,
     /** "size:modified" of the file, the key of the tag cache. */
     val stamp: String = "",
+    /** Download/Grappin, or elsewhere on the phone. */
+    val origin: app.grappin.phone.Origin = app.grappin.phone.Origin.GRAPPIN,
 )
 
 enum class LibraryFilter { ALL, VIDEOS, MUSIC }
@@ -66,6 +70,8 @@ data class LibraryQuery(
     val search: String = "",
     val sort: LibrarySort = LibrarySort.DATE_ADDED,
     val groupBy: LibraryGroupBy = LibraryGroupBy.NONE,
+    /** The Tout / Grappin / Téléphone chip. */
+    val origin: app.grappin.phone.OriginFilter = app.grappin.phone.OriginFilter.ALL,
 )
 
 /**
@@ -125,7 +131,7 @@ object Library {
                 packageName = f.folder.ifBlank { DEFAULT_PACKAGE }, kind = kind, thumbnailUrl = null, addedAt = f.addedAtMs,
                 durationMs = f.durationMs, position = 0, available = true,
                 artist = tags[f.location]?.artist ?: MediaTags.clean(f.artist), album = tags[f.location]?.album ?: MediaTags.clean(f.album),
-                albumArtist = tags[f.location]?.albumArtist ?: MediaTags.clean(f.albumArtist),
+                albumArtist = tags[f.location]?.albumArtist ?: MediaTags.clean(f.albumArtist), origin = f.origin,
             )
         }
 
@@ -138,7 +144,7 @@ object Library {
     /** Unavailable items hidden, then filter, search and sort. */
     fun apply(items: List<LibraryItem>, q: LibraryQuery): List<LibraryItem> {
         val tokens = normalize(q.search).split(' ').filter { it.isNotEmpty() }
-        val filtered = items.filter { it.available }
+        val filtered = items.filter { it.available && q.origin.matches(it.origin) }
             .filter {
                 when (q.filter) {
                     LibraryFilter.ALL -> true

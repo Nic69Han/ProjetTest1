@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Library sources: the media of the whole phone (Settings > Library > Sources) and the Grappin / Phone origin chips. -->
+    <string name="sources_title">Fontes</string>
+    <string name="sources_intro">Adicione à sua biblioteca as mídias que já estão no seu celular. Tudo fica no aparelho.</string>
+    <string name="sources_music_line">≥ %1$s e %2$s · sem toques nem notas de voz</string>
+    <string name="sources_video_line_off">≥ %1$s · sem gravações de tela</string>
+    <string name="sources_video_line_on">≥ %1$s · com gravações de tela</string>
+    <string name="sources_photo_line_off">≥ %1$d px · sem miniaturas nem figurinhas</string>
+    <string name="sources_photo_line_on">≥ %1$d px · com capturas de tela</string>
+    <string name="sources_folders">Pastas</string>
+    <string name="sources_folders_hint">Toque em uma pasta para incluí-la ou excluí-la.</string>
+    <string name="sources_folders_empty">Nenhuma pasta encontrada ainda.</string>
+    <string name="sources_excluded">excluída</string>
+    <string name="sources_state_included">Incluída</string>
+    <string name="sources_state_excluded">Excluída</string>
+    <string name="sources_advanced_link">Configurações avançadas (limites, pastas) ›</string>
+    <string name="sources_need_access">É preciso ter acesso às suas mídias para adicioná-las do celular.</string>
+    <string name="sources_allow">Permitir acesso</string>
+    <string name="sources_denied">Acesso recusado. Você pode permitir nas configurações do Android.</string>
+    <string name="sources_open_settings">Abrir as configurações do Android</string>
+    <string name="sources_photos_partial">Só as fotos que você selecionou estão visíveis. Permita todas as fotos para adicioná-las todas.</string>
+    <string name="sources_min_music_len">Faixa mais curta</string>
+    <string name="sources_min_music_size">Faixa menor</string>
+    <string name="sources_min_video_len">Vídeo mais curto</string>
+    <string name="sources_min_photo_size">Foto mais leve</string>
+    <string name="sources_min_photo_px">Lado menor da foto</string>
+    <string name="sources_screen_rec">Incluir gravações de tela</string>
+    <string name="sources_screenshots">Incluir capturas de tela</string>
+    <string name="sources_advanced_footer">Os arquivos abaixo desses limites são ignorados: toques, notas de voz, miniaturas e figurinhas ficam fora da sua biblioteca. Seus arquivos nunca são movidos nem alterados.</string>
+    <string name="sources_no_limit">Sem limite</string>
+    <string name="sources_unit_sec">%1$d s</string>
+    <string name="sources_unit_kb">%1$d KB</string>
+    <string name="sources_unit_mb">%1$d MB</string>
+    <string name="sources_unit_px">%1$d px</string>
+    <string name="sum_sources_off">Desativado</string>
+    <string name="origin_all">Tudo</string>
+    <string name="origin_grappin">Grappin</string>
+    <string name="origin_phone">Celular</string>
+    <string name="origin_filter_label">Filtro de origem</string>
+    <string name="origin_badge_grappin_desc">Salvo pelo Grappin</string>
+    <string name="origin_badge_phone_desc">No seu celular</string>
+    <string name="kw_sources_page">varredura celular dispositivo mídias música vídeos fotos pastas incluir excluir biblioteca</string>
+    <string name="kw_sources_advanced">limites mínimo duração tamanho resolução capturas gravações toques</string>
+    <plurals name="phone_added_n">
+        <item quantity="one">%1$d mídia do celular adicionada</item>
+        <item quantity="many">%1$d mídias do celular adicionadas</item>
+        <item quantity="other">%1$d mídias do celular adicionadas</item>
+    </plurals>
+    <plurals name="phone_ignored_n">
+        <item quantity="one">%1$d arquivo ignorado (toques, notas de voz…)</item>
+        <item quantity="many">%1$d arquivos ignorados (toques, notas de voz…)</item>
+        <item quantity="other">%1$d arquivos ignorados (toques, notas de voz…)</item>
+    </plurals>
+</resources>

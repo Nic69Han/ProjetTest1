@@ -60,7 +60,7 @@ object LibraryIndex {
                 sizeBytes = row?.sizeBytes?.takeIf { it > 0 } ?: d?.totalBytes?.takeIf { it > 0 } ?: -1L, addedAt = i.addedAt,
                 folder = i.packageName, mediaId = i.id, downloadId = d?.id, durationMs = i.durationMs, thumbnailUrl = i.thumbnailUrl,
                 artist = i.artist, height = row?.height ?: 0,
-                hasSubtitles = type == LibraryType.VIDEOS && SubtitleMatcher.match(i.fileName, subtitles).isNotEmpty(),
+                hasSubtitles = type == LibraryType.VIDEOS && SubtitleMatcher.match(i.fileName, subtitles).isNotEmpty(), origin = i.origin,
             )
         }
 
@@ -88,11 +88,11 @@ object LibraryIndex {
             if (r.name.startsWith(".")) continue
             seen.add(r.uri)
             val shelf = shelfOf(r.uri)
-            val folder = ScanMerge.groupOf(r.relativePath)
+            val folder = if (r.origin == app.grappin.phone.Origin.PHONE) app.grappin.phone.PhoneRules.groupOf(r.relativePath) else ScanMerge.groupOf(r.relativePath)
             out += LibraryEntry(
                 location = r.uri, fileName = r.name, title = baseName(r.name), type = FileClassifier.classify(r.name, r.mime, userShelf = shelf), mime = r.mime,
                 sizeBytes = r.sizeBytes.takeIf { it > 0 } ?: -1L, addedAt = r.addedSeconds * 1000, folder = folder, height = r.height,
-                shelfOverride = shelf, bookProgress = progressOf(r.uri), bookUpdatedAt = stampOf(r.uri),
+                shelfOverride = shelf, bookProgress = progressOf(r.uri), bookUpdatedAt = stampOf(r.uri), origin = r.origin,
             )
         }
         return out.sortedWith(compareByDescending<LibraryEntry> { it.addedAt }.thenBy { it.location })

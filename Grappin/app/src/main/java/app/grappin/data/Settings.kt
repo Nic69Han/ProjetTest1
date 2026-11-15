@@ -100,6 +100,9 @@ data class AppSettings(
     val keepFreeGb: Int = app.grappin.space.GuardLimits.DEFAULT_GB,
     /** Under the threshold, move the suggested files that are safe to remove (watched, extracted, duplicates) to the trash by itself. */
     val autoFree: Boolean = false,
+    // ---- library sources (Settings > Library > Sources)
+    /** The media of the whole phone that join the library, and the filters that keep out the noise. */
+    val phoneSources: app.grappin.phone.PhoneSources = app.grappin.phone.PhoneSources(),
 ) {
     /** The threshold in bytes. */
     val keepFreeBytes: Long get() = app.grappin.space.GuardLimits.bytes(keepFreeGb)
@@ -199,6 +202,13 @@ class SettingsRepository(private val context: Context) {
         betaUpdates = UpdateLogic.effectiveBeta(UpdateLogic.storedBetaChoice(prefs.all)),
         keepFreeGb = app.grappin.space.GuardLimits.normalizeGb(prefs.getInt("keepFreeGb", app.grappin.space.GuardLimits.DEFAULT_GB)),
         autoFree = prefs.getBoolean("autoFree", false),
+        phoneSources = app.grappin.phone.PhoneSources(
+            music = prefs.getBoolean("psMusic", true), videos = prefs.getBoolean("psVideos", true), photos = prefs.getBoolean("psPhotos", false),
+            minMusicSeconds = prefs.getInt("psMinMusicSec", 60), minMusicKb = prefs.getInt("psMinMusicKb", 500),
+            minVideoSeconds = prefs.getInt("psMinVideoSec", 10), minPhotoKb = prefs.getInt("psMinPhotoKb", 50), minPhotoPx = prefs.getInt("psMinPhotoPx", 400),
+            screenRecordings = prefs.getBoolean("psScreenRec", false), screenshots = prefs.getBoolean("psScreenshots", false),
+            folders = app.grappin.phone.PhoneSources.decodeFolders(prefs.getStringSet("psFolders", null)),
+        ).sanitized(),
     )
 
     /** A pre-release build without a choice records "beta on" once, so that the next stable release keeps the tester on the beta channel. */
@@ -257,6 +267,12 @@ class SettingsRepository(private val context: Context) {
             .putBoolean("appAutoUpdate", n.appAutoUpdate)
             .putInt("keepFreeGb", app.grappin.space.GuardLimits.normalizeGb(n.keepFreeGb))
             .putBoolean("autoFree", n.autoFree)
+            .putBoolean("psMusic", n.phoneSources.music).putBoolean("psVideos", n.phoneSources.videos).putBoolean("psPhotos", n.phoneSources.photos)
+            .putInt("psMinMusicSec", n.phoneSources.sanitized().minMusicSeconds).putInt("psMinMusicKb", n.phoneSources.sanitized().minMusicKb)
+            .putInt("psMinVideoSec", n.phoneSources.sanitized().minVideoSeconds).putInt("psMinPhotoKb", n.phoneSources.sanitized().minPhotoKb)
+            .putInt("psMinPhotoPx", n.phoneSources.sanitized().minPhotoPx)
+            .putBoolean("psScreenRec", n.phoneSources.screenRecordings).putBoolean("psScreenshots", n.phoneSources.screenshots)
+            .putStringSet("psFolders", app.grappin.phone.PhoneSources.encodeFolders(n.phoneSources.folders))
         UpdateLogic.betaChoiceToStore(_flow.value.betaUpdates, n.betaUpdates)?.let { ed.putBoolean(UpdateLogic.BETA_CHOICE_KEY, it) }
         ed.remove("betaUpdates")   // legacy key
         ed.apply()

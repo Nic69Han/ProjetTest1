@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Library sources: the media of the whole phone (Settings > Library > Sources) and the Grappin / Phone origin chips. -->
+    <string name="sources_title">Sources</string>
+    <string name="sources_intro">Ajoute à ta bibliothèque les médias déjà sur ton téléphone. Tout reste sur l’appareil.</string>
+    <string name="sources_music_line">≥ %1$s et %2$s · sans sonneries ni notes vocales</string>
+    <string name="sources_video_line_off">≥ %1$s · enregistrements d’écran exclus</string>
+    <string name="sources_video_line_on">≥ %1$s · enregistrements d’écran inclus</string>
+    <string name="sources_photo_line_off">≥ %1$d px · sans miniatures ni stickers</string>
+    <string name="sources_photo_line_on">≥ %1$d px · captures d’écran incluses</string>
+    <string name="sources_folders">Dossiers</string>
+    <string name="sources_folders_hint">Touche un dossier pour l’inclure ou l’exclure.</string>
+    <string name="sources_folders_empty">Aucun dossier trouvé pour l’instant.</string>
+    <string name="sources_excluded">exclu</string>
+    <string name="sources_state_included">Inclus</string>
+    <string name="sources_state_excluded">Exclu</string>
+    <string name="sources_advanced_link">Réglages avancés (seuils, dossiers) ›</string>
+    <string name="sources_need_access">L’accès à tes médias est nécessaire pour les ajouter depuis le téléphone.</string>
+    <string name="sources_allow">Autoriser l’accès</string>
+    <string name="sources_denied">Accès refusé. Tu peux l’autoriser dans les réglages d’Android.</string>
+    <string name="sources_open_settings">Ouvrir les réglages d’Android</string>
+    <string name="sources_photos_partial">Seules les photos que tu as choisies sont visibles. Autorise toutes les photos pour les ajouter toutes.</string>
+    <string name="sources_min_music_len">Titre le plus court</string>
+    <string name="sources_min_music_size">Titre le plus léger</string>
+    <string name="sources_min_video_len">Vidéo la plus courte</string>
+    <string name="sources_min_photo_size">Photo la plus légère</string>
+    <string name="sources_min_photo_px">Plus petit côté de la photo</string>
+    <string name="sources_screen_rec">Inclure les enregistrements d’écran</string>
+    <string name="sources_screenshots">Inclure les captures d’écran</string>
+    <string name="sources_advanced_footer">Les fichiers sous ces seuils sont ignorés : sonneries, notes vocales, miniatures et stickers restent hors de ta bibliothèque. Tes fichiers ne sont jamais déplacés ni modifiés.</string>
+    <string name="sources_no_limit">Aucune limite</string>
+    <string name="sources_unit_sec">%1$d s</string>
+    <string name="sources_unit_kb">%1$d Ko</string>
+    <string name="sources_unit_mb">%1$d Mo</string>
+    <string name="sources_unit_px">%1$d px</string>
+    <string name="sum_sources_off">Désactivé</string>
+    <string name="origin_all">Tout</string>
+    <string name="origin_grappin">Grappin</string>
+    <string name="origin_phone">Téléphone</string>
+    <string name="origin_filter_label">Filtre de provenance</string>
+    <string name="origin_badge_grappin_desc">Enregistré par Grappin</string>
+    <string name="origin_badge_phone_desc">Sur ton téléphone</string>
+    <string name="kw_sources_page">scan téléphone appareil médias musique vidéos photos dossiers inclure exclure bibliothèque</string>
+    <string name="kw_sources_advanced">seuils minimum durée taille résolution captures enregistrements sonneries</string>
+    <plurals name="phone_added_n">
+        <item quantity="one">%1$d média du téléphone ajouté</item>
+        <item quantity="other">%1$d médias du téléphone ajoutés</item>
+    </plurals>
+    <plurals name="phone_ignored_n">
+        <item quantity="one">%1$d fichier ignoré (sonneries, notes vocales…)</item>
+        <item quantity="other">%1$d fichiers ignorés (sonneries, notes vocales…)</item>
+    </plurals>
+</resources>

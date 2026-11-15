@@ -56,11 +56,13 @@ object Glyphs {
     val Stats = Glyph(strokes = listOf("M4 18l5-6 4 3 7-9"), strokeWidth = 2.4f)
     val Backup = Glyph(strokes = listOf("M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-1 9z", "M12 11v5M10 14l2 2 2-2"))
     val About = Glyph(strokes = listOf(circle(12, 12, 8), "M12 11v5M12 8v.01"), strokeWidth = 2.4f)
+    val Sources = Glyph(strokes = listOf("M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M11 18h2"), strokeWidth = 2.2f)
+    val Folder = Glyph(strokes = listOf("M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"), strokeWidth = 2f)
     val Search = Glyph(strokes = listOf(circle(11, 11, 6), "M20 20l-4.2-4.2"), strokeWidth = 2.2f)
     val Close = Glyph(strokes = listOf("M6 6l12 12M18 6L6 18"), strokeWidth = 2.4f)
 
     val all: List<Glyph> = listOf(
-        Chevron, ChevronLeft, Language, Appearance, Downloads, Scheduler, Archives, Pages, Filters, Rules, Modules, Accounts, Format, Extras, Player, Stats, Space, Backup, About, Search, Close,
+        Chevron, ChevronLeft, Language, Appearance, Downloads, Scheduler, Archives, Pages, Filters, Rules, Modules, Accounts, Format, Extras, Player, Stats, Space, Backup, About, Sources, Folder, Search, Close,
     )
 }
 
@@ -99,6 +101,7 @@ fun tileStyle(page: SettingsPage): TileStyle {
         SettingsPage.FORMAT -> TileStyle(Glyphs.Format, Color(0xFFF04438))
         SettingsPage.MEDIA_EXTRAS -> TileStyle(Glyphs.Extras, Color(0xFF6172F3))
         SettingsPage.PLAYER -> TileStyle(Glyphs.Player, Color(0xFF1D2B6B))
+        SettingsPage.SOURCES, SettingsPage.SOURCES_ADVANCED -> TileStyle(Glyphs.Sources, Color(0xFF0E9384))
         SettingsPage.STATS -> TileStyle(Glyphs.Stats, Color(0xFF12B76A))
         SettingsPage.SPACE -> TileStyle(Glyphs.Space, Color(0xFF444CE7))
         SettingsPage.BACKUP -> TileStyle(Glyphs.Backup, Color(0xFF667085))

@@ -85,7 +85,11 @@ interface PhotoActions : ShelfActions {
 @Composable
 fun PhotosScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val entries by vm.index.collectAsStateWithLifecycle()
-    val photos = remember(entries) { entries.filter { it.type == LibraryType.PHOTOS } }
+    val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
+    val phone by vm.phoneResult.collectAsStateWithLifecycle()
+    val allPhotos = remember(entries) { entries.filter { it.type == LibraryType.PHOTOS } }
+    val hasPhone = remember(allPhotos) { allPhotos.any { it.origin == app.grappin.phone.Origin.PHONE } }
+    val photos = remember(allPhotos, prefs.origin) { allPhotos.filter { prefs.origin.matches(it.origin) } }
     var album by rememberSaveable { mutableStateOf<String?>(null) }
     val actions = remember(vm) {
         object : PhotoActions {
@@ -95,7 +99,10 @@ fun PhotosScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             override fun openPhoto(all: List<LibraryEntry>, index: Int) = vm.open(Screen.PhotoViewer(all.map { it.location }, index))
         }
     }
-    PhotosContent(photos, album, { album = it }, actions, modifier)
+    PhotosContent(
+        photos, album, { album = it }, actions, modifier,
+        origin = prefs.origin, onOrigin = { f -> vm.updatePlayerPrefs { it.copy(origin = f) } }, hasPhone = hasPhone, phoneAdded = phone.added, phoneIgnored = phone.ignored,
+    )
 }
 
 /** Albums by source folder, then the photos by period (this week, then month by month). */
@@ -103,6 +110,9 @@ fun PhotosScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 fun PhotosContent(
     photos: List<LibraryEntry>, album: String?, onAlbum: (String?) -> Unit, actions: PhotoActions, modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(),
+    /** The "Tout / Grappin / Téléphone" chip, shown when the library has photos of the phone ([hasPhone]) or a chip is on. */
+    origin: app.grappin.phone.OriginFilter = app.grappin.phone.OriginFilter.ALL, onOrigin: (app.grappin.phone.OriginFilter) -> Unit = {},
+    hasPhone: Boolean = false, phoneAdded: Int = 0, phoneIgnored: Int = 0,
 ) {
     val g = grappin
     val albums = remember(photos) { PhotoLogic.albums(photos) }
@@ -114,6 +124,7 @@ fun PhotosContent(
         contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, bottom = LocalBottomBarInset.current + 24.dp),
     ) {
         item(key = "header") { LibraryHeader(stringResource(R.string.lib_type_photos), actions::search, actions::settings, Modifier.padding(horizontal = 20.dp), onBack = actions::back) }
+        if (hasPhone || origin != app.grappin.phone.OriginFilter.ALL) item(key = "origin-chips") { OriginChips(origin, onOrigin, Modifier.padding(horizontal = 20.dp)) }
         if (photos.isEmpty()) {
             item(key = "empty") { EmptyShelf(LibraryType.PHOTOS, stringResource(R.string.photos_empty), Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) }
             return@LazyColumn
@@ -145,6 +156,7 @@ fun PhotosContent(
                 }
             }
         }
+        if (hasPhone && phoneAdded > 0) item(key = "phone-note") { PhoneSummaryNote(phoneAdded, phoneIgnored, Modifier.padding(horizontal = 20.dp).padding(top = 14.dp)) }
     }
 }
 

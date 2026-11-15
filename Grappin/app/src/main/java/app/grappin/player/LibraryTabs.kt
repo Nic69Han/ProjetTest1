@@ -50,6 +50,8 @@ data class LibraryView(
     /** Available items of the current tab's kind, before the search (to tell "nothing yet" from "no match"). */
     val total: Int = 0,
     val counts: LibraryCounts = LibraryCounts(),
+    /** Some of the library comes from the phone scan: the "Tout / Grappin / Téléphone" chips and the origin marks are shown. */
+    val hasPhone: Boolean = false,
 )
 
 /** Per-tab library logic: counts, the "continue" video, recent plays, favourites and the lists to draw. Pure, unit-tested. */
@@ -110,8 +112,8 @@ object LibraryTabs {
     fun list(all: List<LibraryItem>, prefs: PlayerPrefs, search: String): LibraryView {
         val q = prefs.libraryQuery(search)
         val shown = Library.apply(all, q)
-        val total = all.count { it.available && (q.filter == LibraryFilter.ALL || (q.filter == LibraryFilter.MUSIC) == (it.kind == MediaKind.AUDIO)) }
-        return LibraryView(shown, Library.groups(shown, q.groupBy), total, counts(all, emptyMap()))
+        val total = all.count { it.available && q.origin.matches(it.origin) && (q.filter == LibraryFilter.ALL || (q.filter == LibraryFilter.MUSIC) == (it.kind == MediaKind.AUDIO)) }
+        return LibraryView(shown, Library.groups(shown, q.groupBy), total, counts(all, emptyMap()), hasPhone = all.any { it.origin == app.grappin.phone.Origin.PHONE })
     }
 
     fun view(all: List<LibraryItem>, prefs: PlayerPrefs, search: String, positions: Map<String, PlaybackStateEntity>): LibraryView {

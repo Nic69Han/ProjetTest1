@@ -31,6 +31,8 @@ data class LibraryEntry(
     /** Reading progress 0..1 of a book that was opened in Grappin. */
     val bookProgress: Float = 0f,
     val bookUpdatedAt: Long = 0,
+    /** Saved by Grappin, or a file of the phone added by the phone scan (never moved, renamed nor deleted without the person asking). */
+    val origin: app.grappin.phone.Origin = app.grappin.phone.Origin.GRAPPIN,
 ) {
     val extension: String get() = FileClassifier.extensionOf(fileName)
     /** "EPUB", "PDF"... */

@@ -37,6 +37,8 @@ data class ScanRow(
     val height: Int = 0,
     /** Saved by this install (MediaStore's owner is this app). False for what an earlier install left: Android 11+ no longer lets this one change or delete it silently. */
     val owned: Boolean = true,
+    /** Saved by Grappin (Download/Grappin) or found elsewhere on the phone (see app.grappin.phone). */
+    val origin: app.grappin.phone.Origin = app.grappin.phone.Origin.GRAPPIN,
 )
 
 /** Reads the rows of Downloads/Grappin from one collection. Blocking. Faked in the tests. */
@@ -73,12 +75,13 @@ object ScanMerge {
             val ext = r.name.substringAfterLast('.', "").lowercase()
             if (ext == "srt" || ext == "vtt") { subs += r.name to r.uri; continue }
             if (MediaKinds.of(r.name, r.mime) == null) continue
-            val folder = groupOf(r.relativePath)
+            val phone = r.origin == app.grappin.phone.Origin.PHONE
+            val folder = if (phone) app.grappin.phone.PhoneRules.groupOf(r.relativePath) else groupOf(r.relativePath)
             val tags = MediaTags.of(r.artist, r.album, r.albumArtist)
             media += DiskMedia(
                 r.uri, r.name, r.mime, folder, r.addedSeconds * 1000, r.durationMs, r.id,
                 artist = tags.artist, album = tags.album, albumArtist = tags.albumArtist,
-                stamp = TagCache.stamp(r.sizeBytes, r.modifiedSeconds),
+                stamp = TagCache.stamp(r.sizeBytes, r.modifiedSeconds), origin = r.origin,
             )
         }
         return DiskScan(media, subs)

@@ -54,6 +54,15 @@ object SettingsSummaries {
         res(if (s.wifiOnly) R.string.sum_wifi else R.string.sum_any_network),
     )
 
+    /** "Music · Videos": the kinds of media of the phone that join the library; "Off" when none does. */
+    fun sources(s: AppSettings): Summary {
+        val p = s.phoneSources
+        val on = listOfNotNull(
+            if (p.music) res(R.string.lib_type_music) else null, if (p.videos) res(R.string.lib_type_videos) else null, if (p.photos) res(R.string.lib_type_photos) else null,
+        )
+        return if (on.isEmpty()) Summary(res(R.string.sum_sources_off)) else Summary(on)
+    }
+
     /** "Keep 2 GB free": the guard threshold. */
     fun space(s: AppSettings) = Summary(res(R.string.sum_space, res(R.string.space_gb, s.keepFreeGb)))
 

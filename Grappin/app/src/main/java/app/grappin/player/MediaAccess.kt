@@ -12,8 +12,15 @@ enum class ScanCollection { DOWNLOADS, AUDIO, VIDEO }
  * Which media permissions the app holds. Files saved by an earlier install are no longer owned by this one (Android 11+), so they are
  * only visible through the Audio and Video collections and only with the matching permission.
  */
-data class MediaAccess(val audio: Boolean, val video: Boolean) {
+data class MediaAccess(val audio: Boolean, val video: Boolean, val images: Boolean = false) {
     val any: Boolean get() = audio || video
+
+    /** Whether the phone scan may read this kind. Photos may be a partial grant (Android 14 "selected photos only"): the scan then sees what was shared. */
+    fun allows(kind: app.grappin.phone.PhoneKind): Boolean = when (kind) {
+        app.grappin.phone.PhoneKind.AUDIO -> audio
+        app.grappin.phone.PhoneKind.VIDEO -> video
+        app.grappin.phone.PhoneKind.IMAGE -> images
+    }
 
     /** The collections to read: Downloads always (own files need no permission), Audio / Video when allowed. */
     fun collections(): List<ScanCollection> = buildList {
@@ -27,8 +34,30 @@ data class MediaAccess(val audio: Boolean, val video: Boolean) {
 
         /** Android 13 split the storage permission by media type; before it, READ_EXTERNAL_STORAGE covers both. */
         fun of(sdk: Int, isGranted: (String) -> Boolean): MediaAccess =
-            if (sdk >= Build.VERSION_CODES.TIRAMISU) MediaAccess(isGranted(Manifest.permission.READ_MEDIA_AUDIO), isGranted(Manifest.permission.READ_MEDIA_VIDEO))
-            else isGranted(Manifest.permission.READ_EXTERNAL_STORAGE).let { MediaAccess(it, it) }
+            if (sdk >= Build.VERSION_CODES.TIRAMISU) MediaAccess(
+                isGranted(Manifest.permission.READ_MEDIA_AUDIO), isGranted(Manifest.permission.READ_MEDIA_VIDEO),
+                // Android 14: "Select photos and videos" grants only READ_MEDIA_VISUAL_USER_SELECTED; the scan then lists what was shared.
+                images = isGranted(Manifest.permission.READ_MEDIA_IMAGES) || (sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && isGranted(VISUAL_USER_SELECTED)),
+            )
+            else isGranted(Manifest.permission.READ_EXTERNAL_STORAGE).let { MediaAccess(it, it, it) }
+
+        const val VISUAL_USER_SELECTED = "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+
+        /**
+         * The permissions that unlock [kinds] on this Android version: asked only when the person switches a source on. Photos also ask for
+         * the "selected photos" permission on Android 14, which lets the person share only some of them.
+         */
+        fun permissionsFor(sdk: Int, kinds: Collection<app.grappin.phone.PhoneKind>): Array<String> {
+            if (kinds.isEmpty()) return emptyArray()
+            if (sdk < Build.VERSION_CODES.TIRAMISU) return arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            val out = LinkedHashSet<String>()
+            for (k in kinds) when (k) {
+                app.grappin.phone.PhoneKind.AUDIO -> out += Manifest.permission.READ_MEDIA_AUDIO
+                app.grappin.phone.PhoneKind.VIDEO -> out += Manifest.permission.READ_MEDIA_VIDEO
+                app.grappin.phone.PhoneKind.IMAGE -> { out += Manifest.permission.READ_MEDIA_IMAGES; if (sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) out += VISUAL_USER_SELECTED }
+            }
+            return out.toTypedArray()
+        }
 
         /** The permissions to ask for on this Android version. */
         fun permissions(sdk: Int): Array<String> =

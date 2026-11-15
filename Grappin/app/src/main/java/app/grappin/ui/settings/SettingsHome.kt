@@ -121,6 +121,9 @@ fun SettingsHomeContent(
             row(nav(SettingsPage.MEDIA_EXTRAS, SettingsSummaries.mediaExtras(s)))
             row(nav(SettingsPage.PLAYER, SettingsSummaries.player(pp)))
         }
+        SettingsGroup(header = stringResource(R.string.tab_library)) {
+            row(nav(SettingsPage.SOURCES, SettingsSummaries.sources(s)))
+        }
         SettingsGroup(header = stringResource(R.string.st_group_data)) {
             row(nav(SettingsPage.STATS, statsSummary))
             row(nav(SettingsPage.SPACE, SettingsSummaries.space(s)))

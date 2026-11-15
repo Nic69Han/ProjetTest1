@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -75,6 +76,11 @@ internal class LibraryController(
 
     // ---- library, playlists, positions
     private val scanner = MediaScanner(application)
+    // ---- the media of the whole phone (Settings > Library > Sources, see app.grappin.phone)
+    private val phoneScanner = app.grappin.phone.PhoneScanner(application)
+    private val _phone = MutableStateFlow(app.grappin.phone.PhoneScanResult.EMPTY)
+    /** What the last phone scan added and left out, and the folders it found (the Sources page and the summary line). */
+    val phoneResult: StateFlow<app.grappin.phone.PhoneScanResult> = _phone.asStateFlow()
     private val _scan = MutableStateFlow(DiskScan())
     private val _rows = MutableStateFlow<List<app.grappin.player.ScanRow>>(emptyList())
     /**
@@ -181,11 +187,16 @@ internal class LibraryController(
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** The albums and the artists of the music (independent of the open tab and of the search). */
-    val musicGroups: StateFlow<MusicGroups> = library.map { MediaPages.musicGroups(it) }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+    /** The library the album, artist and video pages draw: the open "Tout / Grappin / Téléphone" chip applies. */
+    private val shownLibrary: Flow<List<LibraryItem>> = combine(library, c.playerPrefs.flow.map { it.origin }.distinctUntilChanged()) { all, o ->
+        if (o == app.grappin.phone.OriginFilter.ALL) all else all.filter { o.matches(it.origin) }
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+
+    val musicGroups: StateFlow<MusicGroups> = shownLibrary.map { MediaPages.musicGroups(it) }.flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), MusicGroups())
 
     /** The sections of the Videos page: resume, continue, recent, series. */
-    val videoSections: StateFlow<VideoSections> = combine(library, positions) { lib, pos -> MediaPages.videoSections(lib, pos) }
+    val videoSections: StateFlow<VideoSections> = combine(shownLibrary, positions) { lib, pos -> MediaPages.videoSections(lib, pos) }
         .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), VideoSections())
 
     /** Looks at Downloads/Grappin again (durations, files without a download row, deleted files). */
@@ -218,25 +229,45 @@ internal class LibraryController(
         val gen = ++refreshGen
         refreshJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val rows = scanner.scanRows()
-            val scan = app.grappin.player.ScanMerge.toScan(rows)
+            val sources = c.settings.current.phoneSources
+            // The phone's own files stay listed while the new scan runs (they would flicker away at every download otherwise); a source that was switched off leaves at once.
+            var phone = if (sources.any) _phone.value else app.grappin.phone.PhoneScanResult.EMPTY
+            if (!sources.any) _phone.value = phone
+            val scan = app.grappin.player.ScanMerge.toScan(app.grappin.phone.PhoneScanLogic.merge(rows, phone.rows))
             if (gen != refreshGen) return@launch
-            val previous = _scan.value
+            val previous = _scan.value.grappinOnly()
             _mediaRows = rows
             previousInstall.value = PreviousInstall.detected(rows)
-            _rows.value = if (treeFiles.isEmpty()) rows else TreeLogic.merged(rows, treeFiles)
+            _rows.value = (if (treeFiles.isEmpty()) rows else TreeLogic.merged(rows, treeFiles)) + phone.rows
             _scan.value = scan
+            // The phone scan: Audio, Video and Images outside Download/Grappin. Unchanged media (same MediaStore generation, same settings) cost nothing.
+            if (sources.any) {
+                val fresh = phoneScanner.scan(sources)
+                if (gen != refreshGen) return@launch
+                if (fresh != phone) {
+                    phone = fresh
+                    _phone.value = fresh
+                    _rows.value = (if (treeFiles.isEmpty()) rows else TreeLogic.merged(rows, treeFiles)) + fresh.rows
+                    _scan.value = app.grappin.player.ScanMerge.toScan(app.grappin.phone.PhoneScanLogic.merge(rows, fresh.rows))
+                }
+            }
             // The folder access (if given): listed after the media so that the list appears at once; the listing is kept for a while.
             val listed = listTree(forceTree)
             if (gen != refreshGen) return@launch
-            if (listed != null) { treeFiles = listed; _rows.value = TreeLogic.merged(rows, listed) }
-            else if (!tree.granted.value && treeFiles.isNotEmpty()) { treeFiles = emptyList(); _rows.value = rows } // the access was withdrawn
-            onScanned?.invoke(previous, scan)
-            val signature = scan.media.mapTo(HashSet()) { it.location + "|" + it.stamp }
+            if (listed != null) { treeFiles = listed; _rows.value = TreeLogic.merged(rows, listed) + phone.rows }
+            else if (!tree.granted.value && treeFiles.isNotEmpty()) { treeFiles = emptyList(); _rows.value = rows + phone.rows } // the access was withdrawn
+            onScanned?.invoke(previous, _scan.value.grappinOnly())
+            // Only what Grappin saved needs its tags read from the files: MediaStore already knows the tags of the phone's own files.
+            val own = _scan.value.grappinOnly().media
+            val signature = own.mapTo(HashSet()) { it.location + "|" + it.stamp }
             if (signature == taggedSignature) return@launch
-            tagResolver.resolve(scan.media) { found -> kotlinx.coroutines.yield(); if (gen == refreshGen) _tags.value = found }
+            tagResolver.resolve(own) { found -> kotlinx.coroutines.yield(); if (gen == refreshGen) _tags.value = found }
             taggedSignature = signature
         }
     }
+
+    /** What Download/Grappin holds: the "found by a scan" count and the tag reading only concern it. */
+    private fun DiskScan.grappinOnly() = DiskScan(media.filter { it.origin == app.grappin.phone.Origin.GRAPPIN }, subtitles)
 
     /** The files below the granted folder (kept for two minutes unless [force]); null without access. A listing that fails keeps the previous one. */
     private suspend fun listTree(force: Boolean): List<TreeFile>? {
@@ -303,7 +334,7 @@ internal class LibraryController(
         scope.launch {
             var order = visibleOrder()
             // The "Continue" card can be hidden from the search results: then the order is the whole list of its kind.
-            if (order.none { it.id == id }) order = Library.playOrder(library.value, c.playerPrefs.current.libraryQuery())
+            if (order.none { it.id == id }) order = Library.playOrder(library.value, c.playerPrefs.current.libraryQuery().copy(origin = app.grappin.phone.OriginFilter.ALL))
             setShuffle(false)
             startedOrder = order
             startQueue(ContinuousPlayback.fromLibrary(order, id, shuffle = false)?.copy(from = visibleListName()), startOver)
@@ -393,6 +424,24 @@ internal class LibraryController(
             }
         }
         refreshLibrary()
+        // Switching a source, a threshold or a folder on the Sources page rescans at once.
+        scope.launch { c.settings.flow.map { it.phoneSources }.distinctUntilChanged().drop(1).collect { phoneScanner.invalidate(); refreshLibrary() } }
+        // With every source off there is nothing to tell apart: a "Téléphone" chip left on would show an empty library.
+        scope.launch {
+            c.settings.flow.map { it.phoneSources.any }.distinctUntilChanged().collect { on ->
+                if (!on && c.playerPrefs.current.origin != app.grappin.phone.OriginFilter.ALL) c.playerPrefs.update { it.copy(origin = app.grappin.phone.OriginFilter.ALL) }
+            }
+        }
+        // The phone's media change (a new photo, a deleted track): rescan once the changes stop (a burst of events counts as one).
+        scope.launch {
+            val changes = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+            val watcher = app.grappin.phone.PhoneMediaWatcher(application.contentResolver) { changes.tryEmit(Unit) }
+            // The observer is unregistered when the scope ends (it would keep the view model alive otherwise).
+            scope.launch { try { c.settings.flow.map { it.phoneSources.any }.distinctUntilChanged().collect { on -> if (on) watcher.start() else watcher.stop() } } finally { watcher.stop() } }
+            // A deletion does not always move MediaStore's generation number: the cached phone scan is dropped so a deleted file leaves the library.
+            @OptIn(kotlinx.coroutines.FlowPreview::class)
+            changes.debounce(PHONE_CHANGE_DEBOUNCE_MS).collect { phoneScanner.invalidate(); refreshLibrary() }
+        }
         // A finished download may add a file: look at the disk again.
         scope.launch { completedDownloads.map { it.size }.distinctUntilChanged().drop(1).collect { refreshLibrary() } }
         // Items that cannot be played (file moved or deleted): tell the user, the player skips to the next one.
@@ -402,5 +451,7 @@ internal class LibraryController(
     private companion object {
         /** A listing of the granted folder stays valid this long (a finished download triggers a scan: it must not list thousands of files each time). */
         const val TREE_KEEP_MS = 120_000L
+        /** A burst of MediaStore change events (a photo burst, a sync) triggers one rescan, this long after the last one. */
+        const val PHONE_CHANGE_DEBOUNCE_MS = 2_000L
     }
 }

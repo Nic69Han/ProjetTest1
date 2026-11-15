@@ -113,6 +113,8 @@ class Housekeeper(
         val completed = db.downloadDao().getAll().filter { it.status == DownloadStatus.COMPLETED && !it.savedUri.isNullOrBlank() }
         val present = scan.locations.toHashSet()
         for (d in completed) { val u = d.savedUri!!; if (u !in present && fileStore.exists(u)) present += u }
+        // A file of the phone (see app.grappin.phone) is not in this scan, which only lists Download/Grappin: it keeps its saved position while it still opens.
+        for (u in stored) if (u !in present && app.grappin.player.PlaybackFiles.exists(context, u)) present += u
         val stale = Retention.stalePlaybackLocations(stored, present, scanLooksValid = scan.media.isNotEmpty() || completed.isEmpty())
         // SQLite allows 999 variables per statement.
         stale.chunked(500).forEach { dao.deletePlaybackStates(it) }

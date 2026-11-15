@@ -134,7 +134,7 @@ class MediaScannerTest {
     }
 
     @Test fun olderAndroidUsesReadExternalStorageForBoth() {
-        assertEquals(MediaAccess(true, true), MediaAccess.of(30) { it == Manifest.permission.READ_EXTERNAL_STORAGE })
+        assertEquals(MediaAccess(true, true, true), MediaAccess.of(30) { it == Manifest.permission.READ_EXTERNAL_STORAGE })
         assertEquals(MediaAccess.NONE, MediaAccess.of(32) { false })
     }
 

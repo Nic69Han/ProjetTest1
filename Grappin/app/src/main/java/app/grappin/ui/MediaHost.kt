@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** What the media pages (Music, Videos, Lists, albums, artists, streaming playlists) need on top of the player: groups, sections, and playlist actions. */
 interface MediaHost : PlayerHost {
+    /** What the phone scan added and left out (the summary line under the lists). */
+    val phoneResult: StateFlow<app.grappin.phone.PhoneScanResult> get() = NO_PHONE
     val musicGroups: StateFlow<MusicGroups>
     val videoSections: StateFlow<VideoSections>
 
@@ -23,8 +25,11 @@ interface MediaHost : PlayerHost {
     fun back() {}
 }
 
+private val NO_PHONE: StateFlow<app.grappin.phone.PhoneScanResult> = kotlinx.coroutines.flow.MutableStateFlow(app.grappin.phone.PhoneScanResult.EMPTY)
+
 /** The real thing: every call goes to the view model. */
 class VmMediaHost(private val vm: MainViewModel, base: PlayerHost = VmPlayerHost(vm)) : MediaHost, PlayerHost by base {
+    override val phoneResult get() = vm.phoneResult
     override val musicGroups get() = vm.musicGroups
     override val videoSections get() = vm.videoSections
     override fun playFlow() = vm.playFlow()

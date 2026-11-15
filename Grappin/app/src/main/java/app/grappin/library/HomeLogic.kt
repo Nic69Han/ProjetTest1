@@ -69,9 +69,9 @@ object HomeLogic {
         }.sortedByDescending { it.addedAt }
     }
 
-    /** "Ajoutés récemment": the newest files of every type (the list is already newest first). */
+    /** "Ajoutés récemment": the newest files Grappin saved, of every type. The phone's own files are not "added": a new camera clip would crowd the list. */
     fun recentlyAdded(entries: List<LibraryEntry>, limit: Int = RECENT_CAP): List<LibraryEntry> =
-        entries.sortedByDescending { it.addedAt }.take(limit)
+        entries.filter { it.origin == app.grappin.phone.Origin.GRAPPIN }.sortedByDescending { it.addedAt }.take(limit)
 }
 
 /** Which reading state a book is in. */
