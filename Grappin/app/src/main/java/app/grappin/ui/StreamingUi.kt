@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,7 +119,7 @@ fun LazyListScope.streamSessions(sessions: List<StreamSession>, actions: Grabber
                             Column {
                                 chunk.forEachIndexed { i, r ->
                                     StreamTrackRow(s, r, actions)
-                                    if (i < chunk.lastIndex) Box(Modifier.fillMaxWidth().padding(start = 68.dp).height(1.dp).background(grappin.divider))
+                                    if (i < chunk.lastIndex) Box(Modifier.fillMaxWidth().padding(start = 72.dp).height(1.dp).background(grappin.divider))
                                 }
                             }
                         }
@@ -318,7 +319,6 @@ private fun StreamResultsHeader(s: StreamSession, actions: GrabberActions) {
             }
         } else {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (s.foundCount > 0) Pill("▶ " + stringResource(R.string.play_all), false, { actions.streamPlayAll(s.id) })
                 Pill(stringResource(R.string.st_filter_all, s.rows.size), s.filter == StreamFilter.ALL, { actions.streamSetFilter(s.id, StreamFilter.ALL) })
                 Pill(stringResource(R.string.st_filter_check, s.checkCount), s.filter == StreamFilter.CHECK, { actions.streamSetFilter(s.id, StreamFilter.CHECK) })
                 Pill(stringResource(R.string.st_filter_missing, s.missingCount), s.filter == StreamFilter.NOT_FOUND, { actions.streamSetFilter(s.id, StreamFilter.NOT_FOUND) })
@@ -356,6 +356,8 @@ private fun StreamTrackRow(s: StreamSession, r: StreamRow, actions: GrabberActio
     val g = grappin
     val t = r.track
     val state = r.state
+    val url = r.version?.candidate?.url
+    val mark = if (url == null) PlayMark.IDLE else PlayMarks.markFor(PlayFeedback.status.collectAsStateWithLifecycle().value, url)
     val detail = when {
         state == MatchState.CHECK && r.version?.reason != null -> reasonText(r.version!!.reason!!)
         state == MatchState.NOT_FOUND -> stringResource(R.string.st_no_version)
@@ -364,6 +366,7 @@ private fun StreamTrackRow(s: StreamSession, r: StreamRow, actions: GrabberActio
     }
     val sub = listOf(t.artist, detail).filter { it.isNotEmpty() }.joinToString(" · ")
     val pickable = s.canPick(r)
+    val active = mark == PlayMark.PLAYING || mark == PlayMark.PAUSED
     Row(
         Modifier.fillMaxWidth()
             .then(
@@ -371,16 +374,24 @@ private fun StreamTrackRow(s: StreamSession, r: StreamRow, actions: GrabberActio
                 else if (r.downloadable) Modifier.clickable(role = Role.Checkbox) { actions.streamToggleRow(s.id, r.index) }
                 else Modifier
             )
-            .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 0.dp),
+            .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 0.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        StreamCover(t.coverUrl ?: s.collection?.coverUrl, 44.dp, 10.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(t.title, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub.isNotEmpty()) Text(sub, color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            StateChip(state)
+        Box(contentAlignment = Alignment.Center) {
+            StreamCover(r.coverFor(s.collection?.coverUrl), 48.dp, 10.dp)
+            if (active) Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+                NowPlayingBars(mark == PlayMark.PLAYING, Modifier, g.amber)
+            }
         }
-        if (r.downloadable) PlayNowButton(t.title, { actions.streamPlayRow(s.id, r.index) })
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(t.title, color = if (active) g.accent else g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (mark == PlayMark.PREPARING) Text(stringResource(R.string.play_preparing), color = g.amber, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                else if (sub.isNotEmpty()) Text(sub, color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                StateChip(state)
+            }
+        }
+        if (r.downloadable) PlayNowButton(t.title, { actions.streamPlayRow(s.id, r.index) }, url = url)
         RoundCheck(checked = r.included && r.downloadable, onCheckedChange = { actions.streamToggleRow(s.id, r.index) }, enabled = r.downloadable, description = t.title)
     }
 }
@@ -398,12 +409,9 @@ fun StreamDownloadBar(s: StreamSession, actions: GrabberActions, modifier: Modif
         if (size > 0) stringResource(R.string.st_join, count, Format.size(size)) else count
     } else pluralStringResource(R.plurals.st_summary, n, n, formatLabel(s.format), Format.size(size))
     val haptic = rememberHaptic()
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        // On an opaque pill: the bar floats over the list, whose rows scroll underneath.
-        Text(
-            summary, color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(g.card).padding(horizontal = 12.dp, vertical = 4.dp),
-        )
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // The bar has its own opaque background (see the review page): the summary sits in it, above the buttons.
+        Text(summary, color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!s.isPodcast && s.foundCount > 0) {
                 val playAll = stringResource(R.string.play_all_cd)

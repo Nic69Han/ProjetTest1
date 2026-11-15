@@ -1190,7 +1190,9 @@
     <string name="home_empty_title">粘贴链接即可开始</string>
     <string name="home_empty_text">视频、音乐、照片、图书……Grappin 什么都能下载，并全部收在这里。</string>
     <string name="grid_recent">最近</string>
-    <string name="grid_left">剩余 %1$s</string>
+    <plurals name="grid_left">
+        <item quantity="other">剩余 %1$s</item>
+    </plurals>
     <string name="books_all">全部</string>
     <string name="books_in_progress">进行中</string>
     <string name="books_comics">漫画</string>

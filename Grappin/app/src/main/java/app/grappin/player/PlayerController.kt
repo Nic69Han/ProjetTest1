@@ -67,6 +67,8 @@ data class PlayerState(
     val source: PlaySource = PlaySource.LOCAL,
     /** Address of a streamed item (what "Keep" downloads); empty for a file. */
     val sourceUrl: String = "",
+    /** The list, album or playlist the queue was started from (the "Playing from" header); empty: the generic label. */
+    val from: String = "",
 )
 
 /** One row of the queue screen. */
@@ -126,6 +128,8 @@ class PlayerController(
     private val refreshedAt = HashMap<Long, Long>()
     private var mobileApproved = false
     private var pendingPlay: Pair<PlayQueue, Long>? = null
+    /** The name the current queue was started from (see [PlayQueue.from]); kept while the queue goes on, replaced by the next [play]. */
+    @Volatile private var playingFrom: String = ""
     private var latestRows: List<app.grappin.data.DownloadEntity> = emptyList()
     private val curUrl = MutableStateFlow<String?>(null)
     private val _download = MutableStateFlow<StreamDownload?>(null)
@@ -241,6 +245,7 @@ class PlayerController(
             location = itemMd?.extras?.getString(EXTRA_LOCATION).orEmpty(),
             source = if (itemMd?.extras?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true) PlaySource.STREAM else PlaySource.LOCAL,
             sourceUrl = itemMd?.extras?.getString(EXTRA_LOCATION)?.takeIf { StreamLocations.isStream(it) }?.let { StreamLocations.urlOf(it) }.orEmpty(),
+            from = playingFrom,
             videoAspect = c.videoSize.let { v -> if (v.width > 0 && v.height > 0) v.width * v.pixelWidthHeightRatio / v.height else 0f },
         )
         if (next != _state.value) _state.value = next
@@ -382,6 +387,7 @@ class PlayerController(
             c.setMediaItems(queue.items.map { if (first != null && it.id == start?.id) first else mediaItem(it) }, queue.startIndex, startPositionMs)
             c.setPlaybackSpeed(prefs.current.defaultSpeed)
         }
+        playingFrom = queue.from
         c.prepare()
         c.play()
         Analytics.feature(FeatureProp.PLAYER)
@@ -435,6 +441,8 @@ class PlayerController(
     // ---- queue editing
     fun moveQueueItem(from: Int, to: Int) { controller?.let { if (from in 0 until it.mediaItemCount && to in 0 until it.mediaItemCount) it.moveMediaItem(from, to) } }
     fun removeQueueItem(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount) it.removeMediaItem(index) } }
+    /** Moves to queue entry [index] at its start, keeping the playing / paused state. */
+    fun seekToIndex(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount && index != it.currentMediaItemIndex) it.seekTo(index, 0) } }
     fun jumpTo(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount) { it.seekTo(index, 0); it.prepare(); it.play() } } }
     /** Only the playing item stays. */
     fun clearQueue() {

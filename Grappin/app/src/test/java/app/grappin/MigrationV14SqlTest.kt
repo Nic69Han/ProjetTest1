@@ -1,6 +1,7 @@
 package app.grappin
 
 import app.grappin.data.MIGRATION_13_14_SQL
+import app.grappin.data.MIGRATION_14_15_SQL
 import app.grappin.data.StreamPlaySql
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -20,7 +21,7 @@ class MigrationV14SqlTest {
     }
     @After fun tearDown() { c.close() }
 
-    private fun migrate() = c.createStatement().use { st -> MIGRATION_13_14_SQL.forEach { st.execute(it) } }
+    private fun migrate() = c.createStatement().use { st -> MIGRATION_13_14_SQL.forEach { st.execute(it) }; MIGRATION_14_15_SQL.forEach { st.execute(it) } }
     private fun count(sql: String) = c.createStatement().use { st -> st.executeQuery(sql).use { rs -> rs.next(); rs.getInt(1) } }
     private fun columns(table: String): Map<String, Triple<String, Boolean, Boolean>> {
         val out = HashMap<String, Triple<String, Boolean, Boolean>>()

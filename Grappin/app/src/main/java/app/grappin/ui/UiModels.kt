@@ -89,7 +89,11 @@ sealed interface ImportState {
     data class Failed(val message: String) : ImportState
 }
 
-data class PlaylistView(val id: Long, val name: String, val locations: List<String>, val items: List<app.grappin.player.LibraryItem?>)
+data class PlaylistView(
+    val id: Long, val name: String, val locations: List<String>, val items: List<app.grappin.player.LibraryItem?>,
+    /** Set for a playlist made from a streaming link: its source and cover (its [items] mix files and streamed titles). */
+    val streaming: app.grappin.player.StreamingInfo? = null,
+)
 
 /**
  * The two tabs of the navigation bar (the "+" between them is not a tab: it opens the add-links sheet). The analysed links awaiting
@@ -109,6 +113,9 @@ sealed interface Screen {
     data object Review : Screen
     data class RuleEditor(val id: String?) : Screen
     data class Playlist(val id: Long) : Screen
+    /** An album or an artist of the music on the phone, by its group key (see [app.grappin.player.LibraryGroup]). */
+    data class Album(val key: String) : Screen
+    data class Artist(val key: String) : Screen
     /** The favourites and the recent plays: read-only variants of the playlist page. */
     data object Favorites : Screen
     data object Recents : Screen

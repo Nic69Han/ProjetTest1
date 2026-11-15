@@ -16,6 +16,8 @@ import app.grappin.engine.media.MediaPreset
 import app.grappin.R
 import app.grappin.player.LibraryItem
 import app.grappin.player.StreamEvent
+import app.grappin.player.StreamingPlaylists
+import app.grappin.library.LibraryType
 import app.grappin.player.PlayerPrefs
 import app.grappin.player.SleepOption
 import app.grappin.player.TrackOption
@@ -29,6 +31,7 @@ import app.grappin.ui.settings.SettingsPage
 import app.grappin.ui.settings.SettingsRoute
 import app.grappin.util.Priority
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -188,6 +191,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val favoriteLocations = lib.favoriteLocations
     val favoriteItems = lib.favoriteItems
     val playlists = lib.playlists
+    val musicGroups = lib.musicGroups
+    val videoSections = lib.videoSections
+    private val streamingStore = StreamingPlaylistStore(c)
+
+    /** "Flow" of the music page, then the streaming playlists: plays a playlist that mixes files and streamed titles, from [startLocation] or shuffled. */
+    fun playPlaylist(id: Long, startLocation: String? = null, shuffle: Boolean = false) {
+        val p = playlists.value.firstOrNull { it.id == id } ?: return
+        viewModelScope.launch {
+            val queue = withContext(Dispatchers.IO) {
+                val plays = c.db.streamDao()
+                p.locations.zip(p.items).mapNotNull { (loc, item) ->
+                    when {
+                        item == null || !item.available -> null
+                        app.grappin.player.StreamLocations.isStream(item.location) -> {
+                            val url = app.grappin.player.StreamLocations.urlOf(item.location)
+                            val keep = plays.get(url)?.let { r ->
+                                app.grappin.player.KeepTemplate(app.grappin.data.DownloadKind.valueOf(r.dlKind), r.packageName, r.fileName, r.ytdlpOptions, r.headers, r.mimeType, r.thumbnailUrl)
+                            }
+                            loc to app.grappin.player.QueueItem.streamed(app.grappin.player.StreamSpec(url, direct = false, keep = keep), item.title, item.subtitle, app.grappin.player.MediaKind.AUDIO, item.thumbnailUrl)
+                        }
+                        else -> loc to item.toQueueItem()
+                    }
+                }
+            }
+            if (queue.isEmpty()) { messages.tryEmit(env.str(R.string.lib_nothing_to_play)); return@launch }
+            val ordered = if (shuffle) queue.shuffled() else queue
+            playNow.play(ordered.map { it.second }, if (shuffle) 0 else queue.indexOfFirst { it.first == startLocation }.coerceAtLeast(0), from = p.name)
+        }
+    }
+
+    /** "Keep all": downloads every streamed title of a streaming playlist; each one turns from cloud into tick when it is on the phone. */
+    fun keepPlaylist(id: Long) {
+        val urls = StreamingPlaylists.cloudUrls(playlists.value.firstOrNull { it.id == id }?.items.orEmpty())
+        if (urls.isEmpty()) { messages.tryEmit(env.str(R.string.mp_keep_none)); return }
+        viewModelScope.launch {
+            val n = streamingStore.keep(urls)
+            messages.tryEmit(if (n > 0) env.app.resources.getQuantityString(R.plurals.mp_keep_started, n, n) else env.str(R.string.mp_keep_none))
+        }
+    }
     fun refreshLibrary() = lib.refreshLibrary()
     fun findExistingFiles() = lib.findExistingFiles()
     fun playDownload(id: Long) = lib.playDownload(id)
@@ -195,7 +237,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) = lib.updatePlayerPrefs(f)
     fun playLibraryItem(id: Long, startOver: Boolean = false) = lib.playLibraryItem(id, startOver)
     fun playAll(shuffle: Boolean) = lib.playAll(shuffle)
-    fun playItems(items: List<LibraryItem?>, shuffle: Boolean = false, startId: Long? = null) = lib.playItems(items, shuffle, startId)
+    fun playItems(items: List<LibraryItem?>, shuffle: Boolean = false, startId: Long? = null, from: String = "") = lib.playItems(items, shuffle, startId, from)
     fun toggleFavorite(location: String) = lib.toggleFavorite(location)
     fun removeFavorite(location: String) = lib.removeFavorite(location)
     fun playNext(item: LibraryItem) = lib.playNext(item)
@@ -209,6 +251,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- the unified library: Home, Bibliothèque, category pages
     val index: StateFlow<List<app.grappin.library.LibraryEntry>> = libIndex.entries
+    val podcastIds: StateFlow<Set<Long>> = libIndex.entries
+        .map { l -> l.mapNotNull { e -> e.mediaId?.takeIf { e.type == LibraryType.PODCASTS } }.toSet() }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
     val indexCounts: StateFlow<Map<app.grappin.library.LibraryType, Int>> = libIndex.counts
     val pdfPages: StateFlow<Map<String, Int>> get() = libIndex.pdfPages
     fun pdfCover(e: app.grappin.library.LibraryEntry): java.io.File? = libIndex.pdfCover(e)
@@ -256,7 +301,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** "Flow": shuffles all the local music into one queue. */
     fun playFlow() {
         val ids = index.value.filter { it.type == app.grappin.library.LibraryType.MUSIC }.mapNotNull { it.mediaId }.toSet()
-        lib.playItems(library.value.filter { it.id in ids }, shuffle = true)
+        lib.playItems(library.value.filter { it.id in ids }, shuffle = true, from = env.str(R.string.mp_flow))
     }
     /** Plays the given podcast / music entries in this order, from [startId] (the item tapped). */
     fun playEntries(entries: List<app.grappin.library.LibraryEntry>, startId: Long?) {
@@ -433,6 +478,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun playerToggle() = c.player.toggle()
     fun playerNext() = c.player.next()
     fun playerPrevious() = c.player.previous()
+    fun playerSeekToIndex(index: Int) = c.player.seekToIndex(index)
     fun playerSeekTo(ms: Long) = c.player.seekTo(ms)
     fun playerSkip(deltaMs: Long) = c.player.skip(deltaMs)
     fun playerSetSpeed(s: Float) = c.player.setSpeed(s)

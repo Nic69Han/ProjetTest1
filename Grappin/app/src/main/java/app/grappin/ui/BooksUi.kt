@@ -184,5 +184,15 @@ fun EmptyShelf(type: LibraryType, text: String, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(64.dp).background(c.tile, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) { GlyphIcon(LibGlyphs.of(type), c.accent, 28.dp) }
         Text(text, color = g.muted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+        Text(stringResource(emptyHint(type)), color = g.ink, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
+}
+
+private fun emptyHint(t: LibraryType): Int = when (t) {
+    LibraryType.BOOKS -> R.string.empty_hint_books
+    LibraryType.PHOTOS -> R.string.empty_hint_photos
+    LibraryType.PODCASTS -> R.string.empty_hint_podcasts
+    LibraryType.DOCUMENTS -> R.string.empty_hint_documents
+    LibraryType.ARCHIVES -> R.string.empty_hint_archives
+    else -> R.string.empty_hint_others
 }

@@ -14,6 +14,13 @@ import app.grappin.player.Library
 import app.grappin.player.LibraryItem
 import app.grappin.player.LibraryTabs
 import app.grappin.player.LibraryView
+import app.grappin.player.MediaPages
+import app.grappin.player.MusicGroups
+import app.grappin.player.StreamEntryMeta
+import app.grappin.player.StreamLocations
+import app.grappin.player.StreamingInfo
+import app.grappin.player.StreamingPlaylists
+import app.grappin.player.VideoSections
 import app.grappin.player.MediaKind
 import app.grappin.player.MediaScanner
 import app.grappin.player.MediaTags
@@ -115,16 +122,34 @@ internal class LibraryController(
     val favoriteItems: StateFlow<List<FavoriteEntry>> = combine(library, favoriteRows) { lib, favs -> LibraryTabs.favorites(lib, favs.map { it.location }) }
         .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val playlists: StateFlow<List<PlaylistView>> = combine(
-        c.db.playerDao().observePlaylists(), c.db.playerDao().observePlaylistItems(), library,
-    ) { pls, items, lib ->
+    private val playlistRows = combine(c.db.playerDao().observePlaylists(), c.db.playerDao().observePlaylistItems(), library) { pls, items, lib -> Triple(pls, items, lib) }
+    private val streamingRows = combine(c.db.playerDao().observeStreamingPlaylists(), c.db.playerDao().observePlaylistStreams(), completedDownloads) { marks, streams, done -> Triple(marks, streams, done) }
+
+    /** The playlists. A streaming playlist mixes files (on the phone) and streamed titles; a title becomes a file as soon as its download is finished. */
+    val playlists: StateFlow<List<PlaylistView>> = combine(playlistRows, streamingRows) { (pls, items, lib), (marks, streams, done) ->
         val byLoc = lib.associateBy { it.location }
         val byList = items.groupBy { it.playlistId }
+        val markOf = marks.associateBy { it.playlistId }
+        val metaOf = streams.groupBy { it.playlistId }
+        val savedUri = HashMap<String, String>().also { m -> for (d in done) d.savedUri?.let { m.putIfAbsent(d.url, it) } }
         pls.map { p ->
             val locs = byList[p.id].orEmpty().sortedBy { it.position }.map { it.location }
-            PlaylistView(p.id, p.name, locs, locs.map { byLoc[it] })
+            val mark = markOf[p.id]
+            val resolved = if (mark == null && locs.none { StreamLocations.isStream(it) }) locs.map { byLoc[it] } else {
+                val meta = metaOf[p.id].orEmpty().associate { it.location to StreamEntryMeta(it.location, it.title, it.artist, it.coverUrl, it.durationMs) }
+                StreamingPlaylists.resolve(locs, byLoc, meta) { savedUri[it] }
+            }
+            PlaylistView(p.id, p.name, locs, resolved, mark?.let { StreamingInfo(it.sourceUrl, it.service, it.coverUrl) })
         }
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** The albums and the artists of the music (independent of the open tab and of the search). */
+    val musicGroups: StateFlow<MusicGroups> = library.map { MediaPages.musicGroups(it) }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000), MusicGroups())
+
+    /** The sections of the Videos page: resume, continue, recent, series. */
+    val videoSections: StateFlow<VideoSections> = combine(library, positions) { lib, pos -> MediaPages.videoSections(lib, pos) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), VideoSections())
 
     /** Looks at Downloads/Grappin again (durations, files without a download row, deleted files). */
     private var refreshJob: kotlinx.coroutines.Job? = null
@@ -225,8 +250,15 @@ internal class LibraryController(
             if (order.none { it.id == id }) order = Library.playOrder(library.value, c.playerPrefs.current.libraryQuery())
             setShuffle(false)
             startedOrder = order
-            startQueue(ContinuousPlayback.fromLibrary(order, id, shuffle = false), startOver)
+            startQueue(ContinuousPlayback.fromLibrary(order, id, shuffle = false)?.copy(from = visibleListName()), startOver)
         }
+    }
+
+    /** The "Playing from" name of the open list: "All tracks" for the music, "Videos" for the videos. */
+    private fun visibleListName(): String = when (c.playerPrefs.current.tab) {
+        app.grappin.player.LibraryTab.MUSIC -> str(R.string.mp_all_tracks)
+        app.grappin.player.LibraryTab.VIDEOS -> str(R.string.lib_tab_videos)
+        else -> ""
     }
 
     /** "Lecture aléatoire": shuffles the visible list into this one queue (the shuffle button reflects it). */
@@ -235,23 +267,25 @@ internal class LibraryController(
             val order = visibleOrder()
             setShuffle(shuffle)
             startedOrder = order
-            startQueue(ContinuousPlayback.all(order, shuffle), startOver = true)
+            startQueue(ContinuousPlayback.all(order, shuffle)?.copy(from = visibleListName()), startOver = true)
         }
     }
 
     /** Plays a group, a playlist, the favourites or the recents as the queue: in order from [startId] (or the first item), or shuffled. */
-    fun playItems(items: List<LibraryItem?>, shuffle: Boolean = false, startId: Long? = null) {
+    fun playItems(items: List<LibraryItem?>, shuffle: Boolean = false, startId: Long? = null, from: String = "") {
         scope.launch {
             val usable = items.filterNotNull().filter { it.available }
             val q = if (startId != null) ContinuousPlayback.fromList(usable, startId) else ContinuousPlayback.all(usable, shuffle)
             setShuffle(shuffle && startId == null)
             // Short lists end by going on with the library, as before; one cut to a window goes on with the rest of itself.
             startedOrder = if (usable.size > ContinuousPlayback.QUEUE_WINDOW) usable else emptyList()
-            startQueue(q, startOver = startId == null)
+            startQueue(q?.copy(from = from), startOver = startId == null)
         }
     }
 
     fun toggleFavorite(location: String) {
+        // A streamed title is not a file: favourites only hold files.
+        if (StreamLocations.isStream(location)) return
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             if (location in favoriteLocations.value) c.db.playerDao().removeFavorite(location) else c.db.playerDao().addFavorite(location, System.currentTimeMillis())
         }
@@ -268,7 +302,8 @@ internal class LibraryController(
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val unique = PlaylistOps.uniqueName(clean, playlists.value.map { it.name })
             val id = c.db.playerDao().insertPlaylist(PlaylistEntity(name = unique))
-            if (first.isNotEmpty()) c.db.playerDao().replaceItems(id, PlaylistOps.add(emptyList(), first))
+            val files = StreamingPlaylists.acceptable(first, intoStreaming = false)
+            if (files.isNotEmpty()) c.db.playerDao().replaceItems(id, PlaylistOps.add(emptyList(), files))
         }
     }
     fun renamePlaylist(id: Long, name: String) {
@@ -280,7 +315,10 @@ internal class LibraryController(
     }
     fun deletePlaylist(id: Long) { scope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().deletePlaylist(id) } }
     fun addToPlaylist(id: Long, locations: List<String>) {
-        scope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().replaceItems(id, PlaylistOps.add(playlistLocations(id), locations)) }
+        val streaming = playlists.value.firstOrNull { it.id == id }?.streaming != null
+        val accepted = StreamingPlaylists.acceptable(locations, streaming)
+        if (accepted.isEmpty()) return
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().replaceItems(id, PlaylistOps.add(playlistLocations(id), accepted)) }
         messages.tryEmit(str(R.string.pl_added))
     }
     fun removeFromPlaylist(id: Long, index: Int) {

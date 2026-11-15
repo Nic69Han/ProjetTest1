@@ -146,7 +146,7 @@ fun PodcastsContent(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(e.title, color = if (now) g.accent else g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val parts = listOfNotNull(
-                        e.folder.ifBlank { null }, if (frac > 0f) stringResource(R.string.grid_left, PlayerFormat.hoursMinutes(dur - s!!.positionMs)) else dur.takeIf { it > 0 }?.let { PlayerFormat.hoursMinutes(it) },
+                        e.folder.ifBlank { null }, if (frac > 0f) leftText(dur - s!!.positionMs) else dur.takeIf { it > 0 }?.let { PlayerFormat.hoursMinutes(it) },
                         if (now) stringResource(if (playing) R.string.lib_playing else R.string.lib_paused) else null,
                     )
                     Text(parts.joinToString(" · "), color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

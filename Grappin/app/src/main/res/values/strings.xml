@@ -1243,7 +1243,10 @@
     <string name="home_empty_title">Paste a link to start</string>
     <string name="home_empty_text">Videos, music, photos, books… Grappin downloads anything and keeps it all here.</string>
     <string name="grid_recent">Recent</string>
-    <string name="grid_left">%1$s left</string>
+    <plurals name="grid_left">
+        <item quantity="one">%1$s left</item>
+        <item quantity="other">%1$s left</item>
+    </plurals>
     <string name="books_all">All</string>
     <string name="books_in_progress">In progress</string>
     <string name="books_comics">Comics</string>

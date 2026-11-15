@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mp_liked">Me gusta</string>
+    <string name="mp_shuffle">Aleatorio</string>
+    <string name="mp_flow">Flow</string>
+    <string name="mp_albums">Álbumes</string>
+    <string name="mp_artists">Artistas</string>
+    <string name="mp_all_tracks">Todos los temas</string>
+    <string name="mp_play">Reproducir</string>
+    <string name="mp_play_all">Reproducir todo</string>
+    <string name="mp_keep_all">Guardar todo</string>
+    <string name="mp_recent_plays">Escuchados hace poco</string>
+    <string name="mp_open_album">Abrir el álbum %1$s</string>
+    <string name="mp_open_artist">Abrir el artista %1$s</string>
+    <string name="mp_continue_watching">Seguir viendo</string>
+    <string name="mp_recently_added">Añadidos recientemente</string>
+    <string name="mp_series">Series y canales</string>
+    <string name="mp_split">%1$d en el teléfono · %2$d en streaming</string>
+    <string name="mp_stream_note">Se reproduce en streaming, sin esperar. Lo que repites se guarda solo en el teléfono.</string>
+    <string name="mp_keep_none">Todo está ya en el teléfono.</string>
+    <string name="mp_stream_list">Lista de streaming</string>
+    <string name="mp_empty_list">Todavía no hay nada en esta lista.</string>
+    <string name="play_preparing">Preparando…</string>
+    <string name="play_preparing_cd">Preparando: %1$s</string>
+    <string name="play_pause_cd">Pausar: %1$s</string>
+    <string name="empty_hint_books">Añade un libro con ＋ o abre un .epub con Grappin.</string>
+    <string name="empty_hint_photos">Las fotos descargadas aparecerán aquí.</string>
+    <string name="empty_hint_podcasts">Pega un enlace de podcast con ＋ para obtener sus episodios.</string>
+    <string name="empty_hint_documents">Descarga un PDF o un texto con ＋ y aparecerá aquí.</string>
+    <string name="empty_hint_archives">Añade un .zip o un .7z con ＋ y ábrelo desde aquí.</string>
+    <string name="empty_hint_others">Todo lo demás que descargues llegará aquí.</string>
+    <string name="mp_empty_tile_cd">%1$s, vacío</string>
+    <plurals name="mp_albums_n">
+        <item quantity="one">%1$d álbum</item>
+        <item quantity="many">%1$d de álbumes</item>
+        <item quantity="other">%1$d álbumes</item>
+    </plurals>
+    <plurals name="mp_keep_started">
+        <item quantity="one">%1$d tema añadido a las descargas</item>
+        <item quantity="many">%1$d de temas añadidos a las descargas</item>
+        <item quantity="other">%1$d temas añadidos a las descargas</item>
+    </plurals>
+</resources>

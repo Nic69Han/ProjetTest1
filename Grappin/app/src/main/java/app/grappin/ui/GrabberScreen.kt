@@ -70,6 +70,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -219,6 +221,8 @@ fun GrabberContent(
     val readyCount = allItems.count { it.checked && it.downloadable && it.online && !it.resolving }
     val bottomInset = LocalBottomBarInset.current
     val streamReady = streams.downloadable()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var barHeight by remember { mutableStateOf(0.dp) }
 
     Box(modifier.fillMaxSize()) {
         LazyColumn(
@@ -227,7 +231,8 @@ fun GrabberContent(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 20.dp, end = 20.dp,
                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
-                bottom = bottomInset + (if (streamReady != null) 148.dp else 0.dp) + if (readyCount > 0) 84.dp else 16.dp,
+                // The bar below is opaque and as tall as it is (measured): the last row can scroll fully above it.
+                bottom = if (streamReady != null || readyCount > 0) barHeight + 16.dp else bottomInset + 16.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -299,20 +304,26 @@ fun GrabberContent(
             }
         }
 
-        Column(
-            Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp).padding(bottom = bottomInset + 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        if (streamReady != null || readyCount > 0) Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barHeight = with(density) { it.height.toDp() } },
         ) {
-            if (streamReady != null) StreamDownloadBar(streamReady, actions)
-            AnimatedVisibility(
-                visible = readyCount > 0,
-                enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically(),
+            // A fade, then an opaque base: the rows scroll under it and never show through the buttons or the gesture bar.
+            Box(Modifier.fillMaxWidth().height(20.dp).background(Brush.verticalGradient(listOf(Color.Transparent, g.ground))))
+            Column(
+                Modifier.fillMaxWidth().background(g.ground).padding(horizontal = 20.dp).padding(bottom = 8.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                BigPillButton(
-                    text = pluralStringResource(R.plurals.download_n_files, readyCount, readyCount),
-                    onClick = { haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); actions.start(null) },
-                    amber = true, icon = Icons.Filled.Download,
-                )
+                if (streamReady != null) StreamDownloadBar(streamReady, actions)
+                AnimatedVisibility(
+                    visible = readyCount > 0,
+                    enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically(),
+                ) {
+                    BigPillButton(
+                        text = pluralStringResource(R.plurals.download_n_files, readyCount, readyCount),
+                        onClick = { haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); actions.start(null) },
+                        amber = true, icon = Icons.Filled.Download,
+                    )
+                }
             }
         }
     }
@@ -548,7 +559,7 @@ private fun GrabRow(item: GrabItem, actions: GrabberActions, packageName: String
         if (!item.resolving && !item.online && item.downloadable) {
             IconButton(onClick = { actions.retryResolve(item.id) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.action_retry), tint = g.muted) }
         }
-        if (actions.canPlay(item)) PlayNowButton(item.fileName, { actions.playItem(item.id) })
+        if (actions.canPlay(item)) PlayNowButton(item.fileName, { actions.playItem(item.id) }, url = item.url)
         IconButton(onClick = { actions.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete), Modifier.size(20.dp), tint = g.muted) }
     }
 }
@@ -596,7 +607,7 @@ private fun MediaCard(item: GrabItem, actions: GrabberActions, packageName: Stri
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     RoundCheck(item.checked, { actions.setChecked(item.id, it) }, description = m.title)
-                    if (actions.canPlay(item)) PlayNowButton(m.title, { actions.playItem(item.id) }, onDark = true)
+                    if (actions.canPlay(item)) PlayNowButton(m.title, { actions.playItem(item.id) }, onDark = true, url = item.url)
                     IconButton(onClick = { actions.removeItem(item.id) }) { Icon(Icons.Filled.Close, stringResource(R.string.action_delete), Modifier.size(20.dp), tint = Color(0xFFC8CEE6)) }
                 }
             }

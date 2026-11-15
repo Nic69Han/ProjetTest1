@@ -12,7 +12,7 @@ import app.grappin.ui.DownloadsUi
 import app.grappin.ui.FullPlayer
 import app.grappin.ui.GrabberActions
 import app.grappin.ui.GrabberContent
-import app.grappin.ui.PlayerScreen
+import app.grappin.ui.MediaPagesScreen
 import app.grappin.ui.StatsContent
 import app.grappin.ui.settings.SettingsHomeContent
 import com.android.resources.Density
@@ -42,7 +42,7 @@ class MarketingShots {
     // ---- Player tab
     private val playerHost = ExamplePlayerHost.nowPlaying()
     private fun player(dark: Boolean) = light.shot(dark, tab = 1, badge = 3, mini = playerHost) {
-        PlayerScreen(playerHost, Modifier)
+        MediaPagesScreen(ExampleMediaHost(playerHost, app.grappin.player.PlayerPrefs(), lib = ExampleData.library, pos = ExampleData.positions), Modifier)
     }
     @Test fun player_light() = player(false)
     @Test fun player_dark() = player(true)

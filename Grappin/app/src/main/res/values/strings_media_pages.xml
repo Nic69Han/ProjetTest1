@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mp_liked">Liked titles</string>
+    <string name="mp_shuffle">Shuffle</string>
+    <string name="mp_flow">Flow</string>
+    <string name="mp_albums">Albums</string>
+    <string name="mp_artists">Artists</string>
+    <string name="mp_all_tracks">All tracks</string>
+    <string name="mp_play">Play</string>
+    <string name="mp_play_all">Play all</string>
+    <string name="mp_keep_all">Keep all</string>
+    <string name="mp_recent_plays">Recently played</string>
+    <string name="mp_open_album">Open the album %1$s</string>
+    <string name="mp_open_artist">Open the artist %1$s</string>
+    <string name="mp_continue_watching">Continue watching</string>
+    <string name="mp_recently_added">Recently added</string>
+    <string name="mp_series">Series and channels</string>
+    <string name="mp_split">%1$d on this phone · %2$d streaming</string>
+    <string name="mp_stream_note">Played by streaming, no waiting. What you replay is kept on the phone by itself.</string>
+    <string name="mp_keep_none">Everything is already on the phone.</string>
+    <string name="mp_stream_list">Streaming list</string>
+    <string name="mp_empty_list">Nothing in this list yet.</string>
+    <string name="play_preparing">Getting ready…</string>
+    <string name="play_preparing_cd">Getting ready: %1$s</string>
+    <string name="play_pause_cd">Pause: %1$s</string>
+    <string name="empty_hint_books">Add a book with ＋ or open an .epub with Grappin.</string>
+    <string name="empty_hint_photos">Downloaded photos will appear here.</string>
+    <string name="empty_hint_podcasts">Paste a podcast link with ＋ to get its episodes.</string>
+    <string name="empty_hint_documents">Download a PDF or a text file with ＋ and it shows up here.</string>
+    <string name="empty_hint_archives">Add a .zip or .7z with ＋ and open it from here.</string>
+    <string name="empty_hint_others">Anything else you download lands here.</string>
+    <string name="mp_empty_tile_cd">%1$s, empty</string>
+    <plurals name="mp_albums_n">
+        <item quantity="one">%1$d album</item>
+        <item quantity="other">%1$d albums</item>
+    </plurals>
+    <plurals name="mp_keep_started">
+        <item quantity="one">%1$d title added to the downloads</item>
+        <item quantity="other">%1$d titles added to the downloads</item>
+    </plurals>
+</resources>

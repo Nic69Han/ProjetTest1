@@ -126,6 +126,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import app.grappin.R
+import app.grappin.data.ThemeMode
 import app.grappin.player.FullscreenOrientation
 import app.grappin.player.PlaybackSpeeds
 import app.grappin.player.PlayerFormat
@@ -291,7 +292,16 @@ fun MiniPlayer(vm: PlayerHost, hazeState: HazeState, modifier: Modifier = Modifi
 
 @Composable
 private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modifier) {
-    val st by vm.playerState.collectAsStateWithLifecycle()
+    val real by vm.playerState.collectAsStateWithLifecycle()
+    val feedback by PlayFeedback.status.collectAsStateWithLifecycle()
+    // Something was just tapped and is not playing yet: the mini-player already shows it, with a progress circle instead of play / pause.
+    val pend = feedback.pending
+    val preparing = pend != null && !(real.loaded && real.location == pend.location)
+    val st = if (preparing && pend != null) PlayerState(
+        loaded = true, title = pend.title, subtitle = pend.artist, thumbnailUrl = pend.cover, isVideo = pend.isVideo,
+        source = if (pend.url.startsWith("http")) PlaySource.STREAM else PlaySource.LOCAL,
+    ) else real
+    val loading = preparing || (real.buffering && !real.isPlaying)
     val dl by vm.playerDownload.collectAsStateWithLifecycle()
     val g = grappin
     val haptic = rememberHaptic()
@@ -306,7 +316,7 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
             .shadow(if (g.dark) 0.dp else 12.dp, shape, ambientColor = g.ink.copy(alpha = 0.08f), spotColor = g.ink.copy(alpha = 0.10f))
             .clip(shape)
             .hazeChild(hazeState, shape, frostedStyle())
-            .clickable(role = Role.Button, onClickLabel = open) { vm.expandPlayer() },
+            .clickable(enabled = !preparing, role = Role.Button, onClickLabel = open) { vm.expandPlayer() },
     ) {
         Row(Modifier.fillMaxSize().padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             PlayerArtwork(st, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), 22.dp)
@@ -317,15 +327,17 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
                 }
                 else if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (st.source == PlaySource.STREAM && dl == null) PlayerIconButton(Icons.Filled.Download, stringResource(R.string.stream_keep_cd, st.title), { vm.playerKeep() }, tint = g.amber)
-            PlayerIconButton(
+            if (st.source == PlaySource.STREAM && dl == null && !preparing) PlayerIconButton(Icons.Filled.Download, stringResource(R.string.stream_keep_cd, st.title), { vm.playerKeep() }, tint = g.amber)
+            if (loading) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), color = g.amber, strokeWidth = 2.5.dp)
+            } else PlayerIconButton(
                 if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play),
                 { haptic(HapticFeedbackType.TextHandleMove); vm.playerToggle() },
             )
-            PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), { vm.playerNext() }, enabled = st.hasNext)
+            PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), { vm.playerNext() }, enabled = st.hasNext && !preparing)
             Box {
-                PlayerIconButton(Icons.Filled.MoreVert, stringResource(R.string.player_more), { menu = true })
+                PlayerIconButton(Icons.Filled.MoreVert, stringResource(R.string.player_more), { menu = true }, enabled = !preparing)
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.player_shuffle) + if (st.shuffle) " ✓" else "") },
@@ -340,7 +352,7 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
                 }
             }
         }
-        ProgressLine(vm, Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp))
+        if (!preparing) ProgressLine(vm, Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp))
     }
 }
 
@@ -382,6 +394,7 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
     var fullscreen by remember { mutableStateOf(false) }
     var controls by remember { mutableStateOf(false) }
     var fill by remember { mutableStateOf(false) }
+    var tint by remember { mutableStateOf<Int?>(null) }
     val offset = remember { Animatable(0f) }
 
     // Fullscreen = landscape + hidden system bars. Leaving (button, back, rotating to portrait, a non-video item,
@@ -429,12 +442,22 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
         if (controls && st.isPlaying) { kotlinx.coroutines.delay(3500); controls = false }
     }
     BackHandler { if (fullscreen) fullscreen = false else onCollapse() }
+    // The music page is dark whatever the theme: the system bars keep light icons while it is shown.
+    val darkPage = !st.isVideo && !fullscreen
+    DisposableEffect(darkPage) {
+        val win = ctx.findActivity()?.window
+        if (!darkPage || win == null) return@DisposableEffect onDispose { }
+        val bars = WindowCompat.getInsetsController(win, win.decorView)
+        val before = bars.isAppearanceLightStatusBars to bars.isAppearanceLightNavigationBars
+        bars.isAppearanceLightStatusBars = false; bars.isAppearanceLightNavigationBars = false
+        onDispose { bars.isAppearanceLightStatusBars = before.first; bars.isAppearanceLightNavigationBars = before.second }
+    }
 
     val collapseThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 140.dp.toPx() }
     Box(
         Modifier.fillMaxSize()
             .offset { IntOffset(0, offset.value.roundToInt()) }
-            .background(if (fullscreen) Color.Black else g.ground)
+            .background(if (fullscreen || !st.isVideo) Color.Black else g.ground)
             .pointerInput(fullscreen) {
                 if (fullscreen) return@pointerInput
                 detectVerticalDragGestures(
@@ -444,6 +467,7 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
                 )
             },
     ) {
+        if (darkPage) MusicBackdrop(tint)
         if (fullscreen && st.isVideo) {
             Box(Modifier.fillMaxSize()) {
                 VideoSurface(vm, Modifier.fillMaxSize(), fill)
@@ -454,6 +478,10 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
             // does not fit (small screen, big font) scrolls instead of being cut off, and everything keeps clear of the system bars.
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 val landscape = maxWidth > maxHeight
+                if (!st.isVideo) {
+                    GrappinTheme(ThemeMode.DARK) { MusicPage(vm, st, dl, landscape, maxWidth, maxHeight, onCollapse) { c -> tint = c } }
+                    return@BoxWithConstraints
+                }
                 val header: @Composable () -> Unit = {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         PlayerIconButton(Icons.Filled.KeyboardArrowDown, stringResource(R.string.player_collapse), onCollapse, iconSize = 30.dp)

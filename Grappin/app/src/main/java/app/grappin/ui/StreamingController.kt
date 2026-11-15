@@ -1,9 +1,8 @@
 package app.grappin.ui
 
 import app.grappin.R
-import app.grappin.data.PlaylistEntity
 import app.grappin.data.PackageEntity
-import app.grappin.player.PlaylistOps
+import app.grappin.player.StreamingPlaylists
 import app.grappin.streaming.EpisodeRow
 import app.grappin.streaming.MatchRunner
 import app.grappin.streaming.MediaTrackSearch
@@ -42,14 +41,15 @@ internal class StreamingController(
     private val showDownloadsTab: () -> Unit,
     /** True when the review page still has something else to show (links being checked) after the sessions are gone. */
     private val hasOtherContent: () -> Boolean,
-    /** "Play now": starts the player on these items (see [PlayNowController]). */
-    private val onPlay: (List<app.grappin.player.QueueItem>, Int) -> Unit = { _, _ -> },
+    /** "Play now": starts the player on these items from the index (see [PlayNowController]); the text is the "Playing from" name. */
+    private val onPlay: (List<app.grappin.player.QueueItem>, Int, String) -> Unit = { _, _, _ -> },
 ) {
     private val c = env.c
     private val scope = env.scope
     private val fetcher: StreamFetcher = OkHttpStreamFetcher(c.client)
     private val reader = StreamReader(fetcher)
     private fun str(id: Int, vararg a: Any) = env.str(id, *a)
+    private val playlistStore = StreamingPlaylistStore(c)
 
     private val _sessions = MutableStateFlow<List<StreamSession>>(emptyList())
     val sessions: StateFlow<List<StreamSession>> = _sessions.asStateFlow()
@@ -236,14 +236,16 @@ internal class StreamingController(
     fun playRow(id: Long, index: Int) {
         val s = get(id) ?: return
         val r = s.rows.firstOrNull { it.index == index } ?: return
-        onPlay(listOfNotNull(queueItemOf(s, r)), 0)
+        onPlay(listOfNotNull(queueItemOf(s, r)), 0, "")
     }
 
     /** "Play all": every matched track in the order of the list; the ones already on the phone play from their file. */
     fun playAll(id: Long) {
         val s = get(id) ?: return
         val items = s.rows.sortedBy { it.index }.mapNotNull { queueItemOf(s, it) }
-        onPlay(items, 0)
+        // Playing a list saves it as a playlist (name and cover of the list): its titles show ☁ until they are kept.
+        StreamingPlaylists.planOf(s)?.let { plan -> scope.launch { runCatching { playlistStore.save(plan, str(R.string.st_list_default)) } } }
+        onPlay(items, 0, s.collection?.title.orEmpty())
     }
 
     // ---------------------------------------------------------------- download
@@ -257,13 +259,10 @@ internal class StreamingController(
         jobs.remove(id)?.cancel()
         _sessions.update { l -> l.filter { it.id != id } }
         scope.launch(Dispatchers.IO) {
-            val playerDao = c.db.playerDao()
             val entities = if (s.isPodcast) s.episodeDownloads() else {
-                val listId = if (s.createList) {
-                    val name = PlaylistOps.uniqueName(PlaylistOps.cleanName(col.title) ?: str(R.string.st_list_default), playerDao.playlistNames())
-                    playerDao.insertPlaylist(PlaylistEntity(name = name))
-                } else null
-                s.trackDownloads(listId)
+                // The list is a streaming playlist: every ticked title is in it at once (cloud), and turns into a file as it finishes.
+                if (s.createList) StreamingPlaylists.planOf(s, s.selectedRows)?.let { playlistStore.save(it, str(R.string.st_list_default)) }
+                s.trackDownloads(null)
             }
             val dao = c.db.downloadDao()
             val base = dao.maxPosition()

@@ -40,11 +40,15 @@ interface PlayerHost {
     val positions: StateFlow<Map<String, PlaybackStateEntity>>
     /** The download that runs for the streamed item now playing (drives the two-level bar); null when there is none. */
     val playerDownload: StateFlow<StreamDownload?> get() = NO_DOWNLOAD
+    /** Player ids of the podcast episodes of the library (the music player then shows the 15 s / 30 s skip buttons). */
+    val podcastIds: StateFlow<Set<Long>> get() = NO_IDS
 
     fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) {}
     fun playerToggle() {}
     fun playerNext() {}
     fun playerPrevious() {}
+    /** Moves to the queue entry [index] without changing whether it plays (the swipeable cover of the music player). */
+    fun playerSeekToIndex(index: Int) {}
     fun playerSeekTo(ms: Long) {}
     fun playerSkip(deltaMs: Long) {}
     fun playerSetSpeed(s: Float) {}
@@ -74,6 +78,7 @@ interface PlayerHost {
 }
 
 private val NO_DOWNLOAD: StateFlow<StreamDownload?> = kotlinx.coroutines.flow.MutableStateFlow(null)
+private val NO_IDS: StateFlow<Set<Long>> = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
 
 /** The real thing: every call goes to the view model. */
 class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
@@ -94,11 +99,13 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override val playlists get() = vm.playlists
     override val positions get() = vm.positions
     override val playerDownload get() = vm.playerDownload
+    override val podcastIds get() = vm.podcastIds
 
     override fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) { vm.updatePlayerPrefs(f) }
     override fun playerToggle() = vm.playerToggle()
     override fun playerNext() = vm.playerNext()
     override fun playerPrevious() = vm.playerPrevious()
+    override fun playerSeekToIndex(index: Int) = vm.playerSeekToIndex(index)
     override fun playerSeekTo(ms: Long) = vm.playerSeekTo(ms)
     override fun playerSkip(deltaMs: Long) = vm.playerSkip(deltaMs)
     override fun playerSetSpeed(s: Float) = vm.playerSetSpeed(s)

@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -100,14 +102,23 @@ fun StreamStatusRow(st: PlayerState, download: StreamDownload?, onKeep: () -> Un
     }
 }
 
-/** The round "Play now" button of a link, a track or a running download: plays it from its source at once. */
+/**
+ * The round "Play now" button of a link, a track or a running download: plays it from its source at once. With the item's source [url] it shows
+ * what happens next: a progress circle while it gets ready, a pause symbol while it plays (a tap pauses it), play when paused.
+ */
 @Composable
-fun PlayNowButton(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, onDark: Boolean = false) {
+fun PlayNowButton(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, onDark: Boolean = false, url: String? = null) {
     val g = grappin
-    val cd = stringResource(R.string.play_now_cd, title)
     val tint = if (onDark) Color(0xFFFFB547) else g.amber
-    androidx.compose.material3.IconButton(onClick = onClick, modifier = modifier) {
-        androidx.compose.material3.Icon(Icons.Filled.PlayCircle, cd, Modifier.size(28.dp), tint = tint)
+    val mark = if (url == null) PlayMark.IDLE else PlayMarks.markFor(PlayFeedback.status.collectAsStateWithLifecycle().value, url)
+    val cd = stringResource(
+        when (mark) { PlayMark.PREPARING -> R.string.play_preparing_cd; PlayMark.PLAYING -> R.string.play_pause_cd; else -> R.string.play_now_cd }, title,
+    )
+    androidx.compose.material3.IconButton(onClick = onClick, enabled = mark != PlayMark.PREPARING, modifier = modifier.semantics { contentDescription = cd }) {
+        when (mark) {
+            PlayMark.PREPARING -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), color = tint, strokeWidth = 2.5.dp)
+            PlayMark.PLAYING -> androidx.compose.material3.Icon(Icons.Filled.PauseCircle, null, Modifier.size(28.dp), tint = tint)
+            else -> androidx.compose.material3.Icon(Icons.Filled.PlayCircle, null, Modifier.size(28.dp), tint = tint)
+        }
     }
 }
-

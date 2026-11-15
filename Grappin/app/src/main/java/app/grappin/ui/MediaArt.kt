@@ -37,10 +37,12 @@ fun LibraryItem.localThumb(): LocalThumb? = LocalThumb.of(location, kind == Medi
 fun MediaArt(
     url: String?, local: LocalThumb?, seed: String, modifier: Modifier = Modifier, video: Boolean = local?.video == true,
     contentScale: ContentScale = ContentScale.Crop, dot: Boolean = true,
+    /** Called with the average colour of the picture once it is loaded (the tint of an album page). */
+    onColor: ((Color) -> Unit)? = null,
 ) {
     GeneratedCover(seed, modifier, dot) {
         CoverMark(seed, video)
-        if (url != null || local != null) ArtImage(url, null, Modifier.fillMaxSize(), contentScale, fallback = local)
+        if (url != null || local != null) ArtImage(url, null, Modifier.fillMaxSize(), contentScale, fallback = local, onLoaded = if (onColor != null) ({ d -> averageColor(d)?.let(onColor) }) else null)
     }
 }
 
@@ -59,3 +61,11 @@ fun BoxScope.CoverMark(seed: String, video: Boolean) {
         }
     }
 }
+
+/** The average colour of a loaded picture (a 1 x 1 reduction), or null when it cannot be read. */
+fun averageColor(d: android.graphics.drawable.Drawable): Color? = runCatching {
+    val bmp = (d as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return null
+    val soft = bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: return null
+    val px = android.graphics.Bitmap.createScaledBitmap(soft, 1, 1, true).getPixel(0, 0)
+    Color(px or 0xFF000000.toInt())
+}.getOrNull()

@@ -308,7 +308,7 @@ fun InProgressRow(
                 if (tooBigNeeded != null) g.onErrorSoft else if (waitingSpace) g.onBannerMuted else g.muted,
             )
         }
-        if (!selecting && !finishing && (running || d.status == DownloadStatus.QUEUED) && actions.canPlayRunning(d)) PlayNowButton(name, { actions.playRunning(d) })
+        if (!selecting && !finishing && (running || d.status == DownloadStatus.QUEUED) && actions.canPlayRunning(d)) PlayNowButton(name, { actions.playRunning(d) }, url = d.url)
         if (selecting || finishing) Spacer(Modifier.width(8.dp))
         else TrailingButton(toggleIcon, stringResource(if (pausing) R.string.dl_cd_pause else R.string.dl_cd_resume, name), Color.Transparent, g.ink, toggle)
         if (handle != null && !selecting) DragHandle(handle)

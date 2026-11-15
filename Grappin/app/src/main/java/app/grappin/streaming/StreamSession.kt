@@ -62,6 +62,12 @@ data class StreamRow(
     val protectedVersion: Boolean get() = version?.candidate?.isProtected == true
 
     val downloadable: Boolean get() = version != null && !protectedVersion
+
+    /**
+     * The picture of this track: its own cover from the service, else the thumbnail of the version found for it, and only as the last
+     * resort the cover of the whole list ([listCover]), so that a playlist does not show its own picture on every row.
+     */
+    fun coverFor(listCover: String?): String? = track.coverUrl ?: version?.candidate?.thumbnail ?: listCover
 }
 
 /** A podcast episode with its box. */
@@ -173,7 +179,7 @@ data class StreamSession(
         )
         return DownloadEntity(
             packageName = c.title, url = v.url, fileName = t.title, kind = DownloadKind.MEDIA,
-            ytdlpOptions = MediaOptionsCodec.toJson(opts), thumbnailUrl = t.coverUrl ?: c.coverUrl ?: v.thumbnail,
+            ytdlpOptions = MediaOptionsCodec.toJson(opts), thumbnailUrl = r.coverFor(c.coverUrl),
         )
     }
 

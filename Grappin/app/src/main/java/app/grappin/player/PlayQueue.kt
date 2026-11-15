@@ -54,7 +54,8 @@ data class QueueItem(
     }
 }
 
-data class PlayQueue(val items: List<QueueItem>, val startIndex: Int) {
+/** [from]: the name of the list, album or playlist the queue was started from ("Playing from"), empty when it has none. */
+data class PlayQueue(val items: List<QueueItem>, val startIndex: Int, val from: String = "") {
     val start: QueueItem? get() = items.getOrNull(startIndex)
 }
 

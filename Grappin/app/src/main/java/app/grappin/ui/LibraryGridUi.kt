@@ -104,16 +104,20 @@ private fun TypeTile(t: LibraryType, count: Int, onClick: () -> Unit, modifier: 
     val g = grappin
     val c = typeColors(t)
     val label = stringResource(typeLabel(t))
+    val empty = count == 0
+    // An empty tile keeps its place in the grid but is quieter: lower contrast, no count.
+    val dim = if (empty) 0.45f else 1f
+    val desc = if (empty) stringResource(R.string.mp_empty_tile_cd, label) else "$label, $count"
     Column(
-        modifier.height(84.dp).clip(RoundedCornerShape(16.dp)).background(c.tile).clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = "$label, $count" }.padding(9.dp),
+        modifier.height(84.dp).clip(RoundedCornerShape(16.dp)).background(if (empty) g.card else c.tile).clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = desc }.padding(9.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            GlyphIcon(LibGlyphs.of(t), c.accent, 18.dp)
-            Text(count.toString(), color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            GlyphIcon(LibGlyphs.of(t), c.accent.copy(alpha = dim), 18.dp)
+            if (!empty) Text(count.toString(), color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
-        Text(label, color = g.ink, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = g.ink.copy(alpha = if (empty) 0.5f else 1f), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -128,7 +132,7 @@ private fun RecentGridTile(e: LibraryEntry, saved: PlaybackStateEntity?, actions
         else -> 0f
     }
     val sub = when {
-        inProgress && dur > 0 -> stringResource(R.string.grid_left, PlayerFormat.hoursMinutes(dur - saved!!.positionMs))
+        inProgress && dur > 0 -> leftText(dur - saved!!.positionMs)
         e.bookProgress > 0f -> stringResource(R.string.books_percent_read, (e.bookProgress * 100).toInt())
         e.type == LibraryType.MUSIC || e.type == LibraryType.PODCASTS -> e.artist ?: e.folder
         e.durationMs > 0 -> PlayerFormat.hoursMinutes(e.durationMs)

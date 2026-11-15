@@ -25,7 +25,7 @@ fun LibraryTabScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 null -> HomeScreen(vm)
                 LibraryRoute.Grid -> LibraryGridScreen(vm)
                 is LibraryRoute.Category -> when (r.type) {
-                    LibraryType.MUSIC, LibraryType.VIDEOS -> PlayerScreen(vm, Modifier.fillMaxSize(), onBack = { vm.libraryBack() }, onSettings = { vm.showSettings() })
+                    LibraryType.MUSIC, LibraryType.VIDEOS -> MediaPagesScreen(vm, Modifier.fillMaxSize(), onBack = { vm.libraryBack() }, onSettings = { vm.showSettings() })
                     LibraryType.PHOTOS -> PhotosScreen(vm)
                     LibraryType.PODCASTS -> PodcastsScreen(vm)
                     LibraryType.BOOKS -> BooksScreen(vm)

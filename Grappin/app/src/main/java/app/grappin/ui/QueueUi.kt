@@ -178,6 +178,8 @@ fun PlaylistScreen(vm: MainViewModel, id: Long) {
     }
     BackHandler { vm.back() }
     if (p == null) return
+    // A playlist made from a streaming link has its own page: cover, Play all / Keep all, files and streamed titles.
+    if (p.streaming != null) { StreamingPlaylistScreen(vm, p); return }
     Column(Modifier.fillMaxSize().background(g.ground)) {
         ScreenTopBar(p.name, { vm.back() }, stringResource(R.string.pl_back)) {
             PlayerIconButton(Icons.Filled.Edit, stringResource(R.string.pl_rename), { rename = true }, tint = g.ink)
@@ -186,8 +188,8 @@ fun PlaylistScreen(vm: MainViewModel, id: Long) {
         val count = p.items.count { it != null && it.available }
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(pluralStringResource(R.plurals.lib_items, count, count), color = g.muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            PlaylistButton(Icons.Filled.PlayArrow, stringResource(R.string.menu_play), count > 0) { vm.playItems(p.items, shuffle = false) }
-            PlaylistButton(Icons.Filled.Shuffle, stringResource(R.string.lib_shuffle_all), count > 0) { vm.playItems(p.items, shuffle = true) }
+            PlaylistButton(Icons.Filled.PlayArrow, stringResource(R.string.menu_play), count > 0) { vm.playItems(p.items, shuffle = false, from = p.name) }
+            PlaylistButton(Icons.Filled.Shuffle, stringResource(R.string.lib_shuffle_all), count > 0) { vm.playItems(p.items, shuffle = true, from = p.name) }
         }
         if (p.items.isEmpty()) Text(stringResource(R.string.pl_empty_detail), color = g.muted, modifier = Modifier.padding(24.dp))
         LazyColumn(
@@ -201,7 +203,7 @@ fun PlaylistScreen(vm: MainViewModel, id: Long) {
                         if (item == null || !item.available) stringResource(R.string.lib_unavailable) else item.subtitle,
                         item?.thumbnailUrl, item?.kind == app.grappin.player.MediaKind.VIDEO, item != null && item.id == st.mediaId,
                         stringResource(R.string.pl_remove), local = item?.localThumb(), onRemove = { vm.removeFromPlaylist(id, idx) },
-                        onClick = { if (item != null && item.available) vm.playItems(p.items, startId = item.id) },
+                        onClick = { if (item != null && item.available) vm.playItems(p.items, startId = item.id, from = p.name) },
                         handle = Modifier.draggableHandle(onDragStarted = { haptic(HapticFeedbackType.LongPress) }), dragging = dragging,
                         dimmed = item == null || !item.available, playing = st.isPlaying,
                     )
@@ -260,8 +262,8 @@ private fun ReadOnlyListScreen(vm: MainViewModel, host: PlayerHost, title: Strin
         ScreenTopBar(title, { vm.back() }, stringResource(R.string.pl_back))
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(pluralStringResource(R.plurals.lib_items, items.size, items.size), color = g.muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            PlaylistButton(Icons.Filled.PlayArrow, stringResource(R.string.menu_play), items.isNotEmpty()) { vm.playItems(items, shuffle = false) }
-            PlaylistButton(Icons.Filled.Shuffle, stringResource(R.string.lib_shuffle_all), items.isNotEmpty()) { vm.playItems(items, shuffle = true) }
+            PlaylistButton(Icons.Filled.PlayArrow, stringResource(R.string.menu_play), items.isNotEmpty()) { vm.playItems(items, shuffle = false, from = title) }
+            PlaylistButton(Icons.Filled.Shuffle, stringResource(R.string.lib_shuffle_all), items.isNotEmpty()) { vm.playItems(items, shuffle = true, from = title) }
         }
         if (entries.isEmpty()) Text(empty, color = g.muted, modifier = Modifier.padding(24.dp))
         LazyColumn(
@@ -274,7 +276,7 @@ private fun ReadOnlyListScreen(vm: MainViewModel, host: PlayerHost, title: Strin
                     i?.title ?: e.location.substringAfterLast('/'), if (i == null) stringResource(R.string.lib_unavailable) else i.subtitle,
                     i?.thumbnailUrl, i?.kind == app.grappin.player.MediaKind.VIDEO, i != null && i.id == st.mediaId,
                     stringResource(R.string.fav_remove), local = i?.localThumb(), onRemove = if (removable) ({ vm.removeFavorite(e.location) }) else null,
-                    onClick = { if (i != null) vm.playItems(items, startId = i.id) }, handle = null, dragging = false, dimmed = i == null, playing = st.isPlaying,
+                    onClick = { if (i != null) vm.playItems(items, startId = i.id, from = title) }, handle = null, dragging = false, dimmed = i == null, playing = st.isPlaying,
                     trailing = if (removable || i == null) null else ({
                         PlayerIconButton(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.pl_pick) + ": " + i.title, { pickFor = listOf(i.location) }, tint = g.muted)
                     }),

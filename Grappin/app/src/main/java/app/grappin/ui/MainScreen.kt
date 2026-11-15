@@ -99,7 +99,9 @@ fun MainScreen(vm: MainViewModel) {
     val selecting = dlUi.selecting && tab == Tab.DOWNLOADS && screens.isEmpty()
     // Selected downloads: the action bar takes the place of the navigation bar (and the mini-player), back leaves the selection.
     if (selecting) BackHandler { vm.downloadsUi.clearSelection() }
-    val miniVisible = player.loaded && !expanded && !selecting
+    val feedback by PlayFeedback.status.collectAsStateWithLifecycle()
+    // The mini-player shows at once when something is about to play (see PlayFeedback), before the player has loaded it.
+    val miniVisible = (player.loaded || feedback.pending != null) && !expanded && !selecting
     val miniExtra by animateDpAsState(if (miniVisible) MiniPlayerHeight + 8.dp else 0.dp, label = "miniInset")
     // Back inside the Bibliothèque (category -> grid -> home) before leaving the app; pages above and the full player have their own.
     BackHandler(enabled = tab == Tab.LIBRARY && libraryStack.isNotEmpty() && screens.isEmpty() && !expanded) { vm.libraryBack() }
@@ -162,6 +164,8 @@ fun MainScreen(vm: MainViewModel) {
                     Screen.Review -> ProvideBottomInset(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) { GrabberScreen(vm, Modifier.fillMaxSize()) }
                     is Screen.RuleEditor -> AutoRuleEditorScreen(vm, top.id)
                     is Screen.Playlist -> PlaylistScreen(vm, top.id)
+                    is Screen.Album -> AlbumScreen(vm, top.key)
+                    is Screen.Artist -> ArtistScreen(vm, top.key)
                     Screen.Favorites -> FavoritesScreen(vm)
                     Screen.Recents -> RecentsScreen(vm)
                     is Screen.SignIn -> SignInScreen(vm, top.startUrl, top.label)

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full music player: waveform, header, cover. -->
+<resources>
+    <string name="player_full_from">正在播放来自</string>
+    <string name="player_full_from_library">你的资料库</string>
+    <string name="player_full_from_stream">在线播放</string>
+    <string name="player_full_position">进度</string>
+    <string name="player_full_position_state">%1$s / %2$s</string>
+    <string name="player_full_cover_cd">封面：%1$s</string>
+    <string name="player_full_on">开</string>
+    <string name="player_full_off">关</string>
+    <string name="player_full_rewind15">后退 15 秒</string>
+    <string name="player_full_forward30">前进 30 秒</string>
+</resources>

@@ -133,7 +133,7 @@ object SpotifyParser {
                     val title = x.text("title", "name") ?: return@mapNotNull null
                     StreamTrack(
                         title = title, artists = artistsOf(x), album = albumName ?: x.optJSONObject("album")?.text("name", "title"),
-                        durationMs = x.optLong("duration", 0), isrc = x.text("isrc"), coverUrl = bestImage(x) ?: cover, position = i + 1,
+                        durationMs = x.optLong("duration", 0), isrc = x.text("isrc"), coverUrl = bestImage(x) ?: cover.takeIf { link.kind == StreamKind.ALBUM }, position = i + 1,
                     )
                 }
                 StreamCollection(link.kind, StreamService.SPOTIFY, name, cover, tracks, owner = owner, declaredCount = declaredCount(e), link = link)

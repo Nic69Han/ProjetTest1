@@ -26,12 +26,25 @@ import kotlinx.coroutines.withContext
 internal class PlayNowController(private val env: UiEnv, private val downloads: StateFlow<List<DownloadEntity>>) {
     private val c = env.c
 
+    init {
+        // Feeds the instant feedback: what the player has loaded, and the end of "getting ready" when something goes wrong.
+        env.scope.launch { c.player.state.collect { PlayFeedback.onPlayer(it.loaded, it.location, it.sourceUrl, it.isPlaying) } }
+        env.scope.launch { c.player.errors.collect { PlayFeedback.clear() } }
+        env.scope.launch { c.player.streamEvents.collect { PlayFeedback.clear() } }
+    }
+
     /** [items] in this order, starting at [start]; each one from the phone when its file is there, else from the network. */
-    fun play(items: List<QueueItem>, start: Int) {
+    fun play(items: List<QueueItem>, start: Int, from: String = "") {
         if (items.isEmpty()) return
         val cur = c.player.state.value
         val first = items.getOrNull(start)
         if (items.size == 1 && first?.stream != null && cur.loaded && cur.location == first.location) { c.player.toggle(); return }
+        val pending = first?.let { PendingPlay(it.stream?.url ?: it.location, it.location, it.title, it.subtitle, it.thumbnailUrl, it.kind == MediaKind.VIDEO) }
+        if (pending != null) {
+            PlayFeedback.begin(pending)
+            // Never stay "getting ready" for ever (a refused stream, a question left unanswered).
+            env.scope.launch { kotlinx.coroutines.delay(PREPARING_TIMEOUT_MS); PlayFeedback.clearIf(pending) }
+        }
         env.scope.launch {
             val rows = downloads.value
             val mapped = withContext(Dispatchers.IO) {
@@ -40,8 +53,14 @@ internal class PlayNowController(private val env: UiEnv, private val downloads: 
                     if (local != null && PlaybackFiles.exists(env.app, local.location)) local else qi
                 }
             }
-            try { c.player.play(PlayQueue(mapped, start.coerceIn(0, mapped.lastIndex))) } catch (e: Exception) {
+            mapped.getOrNull(start)?.let { PlayFeedback.relocate(it.location) }
+            try {
+                c.player.play(PlayQueue(mapped, start.coerceIn(0, mapped.lastIndex), from))
+                // Already playing that very item (same queue tapped again): the state does not change, so nothing else would end "getting ready".
+                c.player.state.value.let { PlayFeedback.onPlayer(it.loaded, it.location, it.sourceUrl, it.isPlaying) }
+            } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
+                PlayFeedback.clear()
                 env.messages.tryEmit(env.str(R.string.player_unavailable))
             }
         }
@@ -64,6 +83,8 @@ internal class PlayNowController(private val env: UiEnv, private val downloads: 
     }
 
     companion object {
+        const val PREPARING_TIMEOUT_MS = 25_000L
+
         /** True for a download row that can be played while it runs: a media download, or a plain web file (HTTP) that is audio or video. */
         fun canPlayRunning(d: DownloadEntity): Boolean =
             d.kind == DownloadKind.MEDIA || (isWeb(d.url) && MediaKinds.of(d.fileName, d.mimeType) != null)

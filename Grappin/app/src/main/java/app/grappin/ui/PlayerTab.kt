@@ -112,151 +112,13 @@ import app.grappin.player.VideoSorts
 
 private val Tnum = TextStyle(fontFeatureSettings = "tnum")
 
-/** The Player tab: a header with the counts of the tab, Music / Videos / Lists, and the list of the chosen tab. */
-@Composable
-fun PlayerScreen(vm: MainViewModel, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null) =
-    PlayerScreen(remember(vm) { VmPlayerHost(vm) }, modifier, onBack, onSettings)
-
-/**
- * Music, Videos and Lists: the pages the Bibliothèque's Musique and Vidéos categories open. [onBack] (the page was opened from the
- * Bibliothèque) puts a back button before the title, which then names the tab; [onSettings] adds the round Settings button.
- */
-@Composable
-fun PlayerScreen(vm: PlayerHost, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null) {
-    val g = grappin
-    val view by vm.libraryView.collectAsStateWithLifecycle()
-    val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
-    val st by vm.playerState.collectAsStateWithLifecycle()
-    val playlists by vm.playlists.collectAsStateWithLifecycle()
-    val search by vm.librarySearch.collectAsStateWithLifecycle()
-    val positions by vm.positions.collectAsStateWithLifecycle()
-    val favorites by vm.favoriteLocations.collectAsStateWithLifecycle()
-    val cont by vm.continueVideo.collectAsStateWithLifecycle()
-    val resumeAudio by vm.resumeAudio.collectAsStateWithLifecycle()
-    var pickFor by remember { mutableStateOf<List<String>?>(null) }
-    var newList by remember { mutableStateOf(false) }
-    var searchOpen by rememberSaveable { mutableStateOf(search.isNotEmpty()) }
-    val expanded = remember { mutableStateListOf<String>() }
-    val listState = rememberLazyListState()
-    val collapse = rememberCollapseFraction(listState)
-    val tab = prefs.tab
-    val title = if (onBack == null) stringResource(R.string.tab_player) else stringResource(
-        when (tab) { LibraryTab.MUSIC -> R.string.lib_tab_music; LibraryTab.VIDEOS -> R.string.lib_tab_videos; LibraryTab.LISTS -> R.string.lib_tab_lists },
-    )
-    val searchable = tab != LibraryTab.LISTS
-    val findFiles = rememberFindFiles(onReady = vm::findExistingFiles)
-
-    Box(modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 20.dp, end = 20.dp,
-                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
-                // The mini-player and the navigation bar float over the list: LocalBottomBarInset covers both.
-                bottom = LocalBottomBarInset.current + 16.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item(key = "header") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (onBack != null) RoundGlyphButton(LibGlyphs.ChevronLeft, stringResource(R.string.rule_back), onBack, Modifier.padding(end = 4.dp))
-                    LargeTitleHeader(
-                        title, summaryLine(tab, view.counts, playlists.size), Modifier.weight(1f),
-                        trailing = if (searchable || onSettings != null) ({
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (searchable) PlayerIconButton(
-                                    Icons.Filled.Search, stringResource(R.string.lib_search_hint),
-                                    { if (searchOpen) { vm.setLibrarySearch(""); searchOpen = false } else searchOpen = true },
-                                    modifier = Modifier.background(if (searchOpen) g.accentSoft else g.surface2, CircleShape),
-                                    tint = if (searchOpen) g.accent else g.ink, iconSize = 22.dp,
-                                )
-                                if (onSettings != null) RoundGlyphButton(LibGlyphs.Settings, stringResource(R.string.tab_settings), onSettings)
-                            }
-                        }) else null,
-                    )
-                }
-            }
-            if (searchable && searchOpen) item(key = "search") {
-                LibrarySearchField(search, vm::setLibrarySearch, onClose = { vm.setLibrarySearch(""); searchOpen = false }, Modifier.fillMaxWidth())
-            }
-            item(key = "tabs") {
-                SegmentedControl(
-                    listOf(stringResource(R.string.lib_tab_music), stringResource(R.string.lib_tab_videos), stringResource(R.string.lib_tab_lists)),
-                    tab.ordinal, { i -> vm.updatePlayerPrefs { it.copy(tab = LibraryTab.entries[i]) } },
-                    minHeight = 44.dp, role = Role.Tab,
-                    modifier = Modifier.padding(vertical = 2.dp),
-                )
-            }
-            // Nothing in the library at all (typically right after a reinstall): offer to find what is already in Download/Grappin.
-            if (tab != LibraryTab.LISTS && search.isBlank() && view.counts.tracks == 0 && view.counts.videos == 0) {
-                item(key = "find-files") { FindFilesCard(findFiles) }
-            }
-            when (tab) {
-                LibraryTab.MUSIC -> musicTab(vm, view, prefs.musicChoice, search, st.mediaId, st.isPlaying, positions, favorites, expanded, resumeAudio.takeIf { !st.loaded && search.isBlank() }) { pickFor = it }
-                LibraryTab.VIDEOS -> videosTab(vm, view, cont, prefs.videoSort, search, st.mediaId, st.isPlaying, positions, favorites) { pickFor = it }
-                LibraryTab.LISTS -> listsTab(vm, playlists, onNew = { newList = true })
-            }
-        }
-        CollapsedTopBar(title, collapse, Modifier.align(Alignment.TopCenter))
-    }
-
-    PlaylistPicker(vm, pickFor) { pickFor = null }
-    if (newList) NameDialog(stringResource(R.string.pl_new), "", stringResource(R.string.pl_create), onDismiss = { newList = false }) { vm.createPlaylist(it, emptyList()); newList = false }
-}
-
 // ------------------------------------------------------------------ music
 
-private fun androidx.compose.foundation.lazy.LazyListScope.musicTab(
-    vm: PlayerHost, view: LibraryView, choice: MusicSortChoice, search: String, currentId: Long?, playing: Boolean,
-    positions: Map<String, PlaybackStateEntity>, favorites: Set<String>, toggled: MutableList<String>, resume: ResumeInfo?, onPlaylist: (List<String>) -> Unit,
-) {
-    // Nothing loaded and the last played item is music that can be resumed: one compact row, not a card.
-    if (resume != null) item(key = "music-resume") { ResumeRow(resume) { vm.playLibraryItem(resume.item.id) } }
-    item(key = "music-actions") {
-        val haptic = rememberHaptic()
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PillAction(stringResource(R.string.lib_shuffle_all), Icons.Filled.Shuffle, Modifier.weight(1f), filled = true, enabled = view.items.isNotEmpty()) {
-                haptic(HapticFeedbackType.TextHandleMove); vm.playAll(true)
-            }
-            SortButton(
-                stringResource(musicChoiceLabel(choice)),
-                MusicSortChoice.entries.map { SortEntry(stringResource(musicChoiceLabel(it)), it == choice, separatorBefore = it == MusicSortChoice.BY_ARTIST) { vm.updatePlayerPrefs { p -> p.copy(sort = it.sort, groupBy = it.groupBy) } } },
-            )
-        }
-    }
-    if (view.items.isEmpty()) {
-        item(key = "music-empty") { EmptyNote(if (view.total == 0) stringResource(R.string.lib_empty_music) else stringResource(R.string.lib_no_match, search.trim().ifBlank { "…" })) }
-        return
-    }
-    if (choice.groupBy != LibraryGroupBy.NONE) {
-        // Artist and album groups start open (so the view is not only headers), folders start closed; a tap on a header flips that.
-        val openByDefault = choice.groupBy != LibraryGroupBy.FOLDER
-        for (grp in view.groups) {
-            val open = openByDefault != (grp.key in toggled)
-            item(key = "g-${grp.key}") { GroupHeader(grp, open, vm, onToggle = { if (!toggled.remove(grp.key)) toggled.add(grp.key) }) }
-            if (open) items(grp.items, key = { "gi-${it.id}" }) { i ->
-                MusicRow(i, vm, currentId == i.id, playing, positions[i.location], i.location in favorites, onPlaylist)
-            }
-        }
-    } else {
-        items(view.items, key = { "i-${it.id}" }) { i -> MusicRow(i, vm, currentId == i.id, playing, positions[i.location], i.location in favorites, onPlaylist) }
-    }
-}
-
-private fun musicChoiceLabel(c: MusicSortChoice): Int = when (c) {
-    MusicSortChoice.RECENT -> R.string.lib_sort_recent
-    MusicSortChoice.TITLE -> R.string.lib_sort_title
-    MusicSortChoice.DURATION -> R.string.lib_sort_duration
-    MusicSortChoice.BY_ARTIST -> R.string.lib_sort_artist
-    MusicSortChoice.BY_ALBUM -> R.string.lib_sort_album
-    MusicSortChoice.BY_FOLDER -> R.string.lib_sort_folder
-}
-
-private class SortEntry(val label: String, val selected: Boolean, val separatorBefore: Boolean = false, val onPick: () -> Unit)
+internal class SortEntry(val label: String, val selected: Boolean, val separatorBefore: Boolean = false, val onPick: () -> Unit)
 
 /** The sort button: its label is the current choice, it opens a menu of the choices (check mark on the current one). */
 @Composable
-private fun SortButton(label: String, entries: List<SortEntry>, modifier: Modifier = Modifier) {
+internal fun SortButton(label: String, entries: List<SortEntry>, modifier: Modifier = Modifier) {
     val g = grappin
     var open by remember { mutableStateOf(false) }
     val desc = stringResource(R.string.lib_sort) + ": " + label
@@ -285,25 +147,12 @@ private fun SortButton(label: String, entries: List<SortEntry>, modifier: Modifi
 }
 
 @Composable
-private fun EmptyNote(text: String) {
-    Text(text, color = grappin.muted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+internal fun EmptyNote(text: String, modifier: Modifier = Modifier) {
+    Text(text, color = grappin.muted, fontSize = 14.sp, modifier = modifier.padding(top = 8.dp))
 }
 
 @Composable
-private fun summaryLine(tab: LibraryTab, c: LibraryCounts, lists: Int): String = when (tab) {
-    LibraryTab.MUSIC -> listOfNotNull(
-        pluralStringResource(R.plurals.lib_tracks, c.tracks, c.tracks),
-        c.tracksDurationMs.takeIf { it > 0 }?.let { PlayerFormat.hoursMinutes(it) },
-    ).joinToString(" · ")
-    LibraryTab.VIDEOS -> listOfNotNull(
-        pluralStringResource(R.plurals.lib_videos_count, c.videos, c.videos),
-        c.videosInProgress.takeIf { it > 0 }?.let { stringResource(R.string.lib_in_progress, it) },
-    ).joinToString(" · ")
-    LibraryTab.LISTS -> pluralStringResource(R.plurals.lib_lists_count, lists, lists)
-}
-
-@Composable
-private fun MusicRow(
+internal fun MusicRow(
     i: LibraryItem, vm: PlayerHost, current: Boolean, playing: Boolean, saved: PlaybackStateEntity?, favorite: Boolean, onPlaylist: (List<String>) -> Unit,
 ) {
     val g = grappin
@@ -333,7 +182,7 @@ private fun MusicRow(
 
 /** "Resume" for the last played music when nothing is loaded: title, where it stopped, a play button. */
 @Composable
-private fun ResumeRow(r: ResumeInfo, onClick: () -> Unit) {
+internal fun ResumeRow(r: ResumeInfo, onClick: () -> Unit) {
     val g = grappin
     val at = stringResource(R.string.lib_resume_at, PlayerFormat.clock(r.positionMs))
     val desc = stringResource(R.string.lib_resume) + ": " + r.item.title + ", " + at
@@ -355,22 +204,22 @@ private fun ResumeRow(r: ResumeInfo, onClick: () -> Unit) {
 }
 
 /** 0 unless the item is started and not finished. */
-private fun resumeFraction(i: LibraryItem, saved: PlaybackStateEntity?): Float {
+internal fun resumeFraction(i: LibraryItem, saved: PlaybackStateEntity?): Float {
     if (!LibraryTabs.inProgress(i, saved)) return 0f
     val s = saved!!
     return PlayerFormat.fraction(s.positionMs, s.durationMs.takeIf { it > 0 } ?: i.durationMs)
 }
 
 @Composable
-private fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, track: Color = grappin.ink.copy(alpha = 0.08f), height: Dp = 3.dp) {
+internal fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, track: Color = grappin.ink.copy(alpha = 0.08f), height: Dp = 3.dp, fill: Color = grappin.amber) {
     Box(modifier.height(height).clip(CircleShape).background(track)) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(grappin.amber))
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(fill))
     }
 }
 
 /** The ⋮ of a row or tile: the actions of an item. */
 @Composable
-private fun ItemMenuButton(
+internal fun ItemMenuButton(
     i: LibraryItem, vm: PlayerHost, current: Boolean, playing: Boolean, saved: PlaybackStateEntity?, favorite: Boolean,
     onPlaylist: (List<String>) -> Unit, modifier: Modifier = Modifier, open: Boolean? = null, onOpenChange: ((Boolean) -> Unit)? = null,
 ) {
@@ -385,7 +234,7 @@ private fun ItemMenuButton(
 }
 
 @Composable
-private fun ItemMenu(
+internal fun ItemMenu(
     open: Boolean, onDismiss: () -> Unit, i: LibraryItem, vm: PlayerHost, current: Boolean, playing: Boolean,
     saved: PlaybackStateEntity?, favorite: Boolean, onPlaylist: (List<String>) -> Unit,
 ) {
@@ -407,117 +256,16 @@ private fun ItemMenu(
     }
 }
 
-@Composable
-private fun GroupHeader(grp: LibraryGroup, open: Boolean, vm: PlayerHost, onToggle: () -> Unit) {
-    val g = grappin
-    val name = when {
-        !grp.unknown -> grp.name
-        grp.key.startsWith("artist") -> stringResource(R.string.lib_unknown_artist)
-        else -> stringResource(R.string.lib_unknown_album)
-    }
-    val icon = when {
-        grp.key.startsWith("artist") -> Icons.Filled.Person
-        grp.key.startsWith("album") -> Icons.Filled.Album
-        else -> Icons.Filled.Folder
-    }
-    GCard(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(role = Role.Button, onClickLabel = name, onClick = onToggle).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // The remote picture of a track, else the picture of the first track that has one in its file (album / artist / folder).
-            val groupLocal = remember(grp.items) {
-                val files = grp.items.filter { it.thumbnailUrl == null }.map { it.location }
-                app.grappin.art.LocalThumb.of(files.firstOrNull(), false, files.drop(1))
-            }
-            MediaArt(grp.artwork, groupLocal, name, Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)), video = false)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(name, color = g.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val dur = if (grp.durationMs > 0) PlayerFormat.hoursMinutes(grp.durationMs) else null
-                val line = listOfNotNull(grp.subtitle, pluralStringResource(R.plurals.lib_tracks, grp.count, grp.count), dur).joinToString(" · ")
-                Text(line, color = g.muted, fontSize = 13.sp, style = Tnum, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            PlayerIconButton(Icons.Filled.PlayArrow, stringResource(R.string.menu_group_play) + ": " + name, { vm.playItems(grp.items) }, tint = g.accent)
-            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, Modifier.padding(end = 12.dp), tint = g.muted)
-        }
-    }
-}
-
 // ------------------------------------------------------------------ videos
 
-private fun androidx.compose.foundation.lazy.LazyListScope.videosTab(
-    vm: PlayerHost, view: LibraryView, cont: ResumeInfo?, sort: LibrarySort, search: String, currentId: Long?, playing: Boolean,
-    positions: Map<String, PlaybackStateEntity>, favorites: Set<String>, onPlaylist: (List<String>) -> Unit,
-) {
-    // The "Continue" card is hidden while searching: it is not a search result.
-    if (cont != null && search.isBlank()) item(key = "continue") {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionLabel(stringResource(R.string.lib_continue))
-            ContinueCard(cont) { vm.playLibraryItem(cont.item.id) }
-        }
-    }
-    item(key = "videos-head") {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel(stringResource(R.string.lib_all_videos), Modifier.weight(1f))
-            val label = videoSortLabel(sort)
-            SortButton(
-                stringResource(label),
-                VideoSorts.map { s -> SortEntry(stringResource(videoSortLabel(s)), s == sort) { vm.updatePlayerPrefs { p -> p.copy(videoSort = s) } } },
-            )
-        }
-    }
-    if (view.items.isEmpty()) {
-        item(key = "videos-empty") { EmptyNote(if (view.total == 0) stringResource(R.string.lib_empty_videos) else stringResource(R.string.lib_no_match, search.trim().ifBlank { "…" })) }
-        return
-    }
-    // A two-column grid: rows of two tiles (a lazy list item per row keeps long libraries cheap).
-    items(view.items.chunked(2), key = { row -> "v-" + row.first().id }) { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (i in row) VideoTile(i, vm, currentId == i.id, playing, positions[i.location], i.location in favorites, onPlaylist, Modifier.weight(1f))
-            if (row.size == 1) Spacer(Modifier.weight(1f))
-        }
-    }
-}
-
-private fun videoSortLabel(s: LibrarySort): Int = when (s) {
-    LibrarySort.TITLE -> R.string.lib_sort_title
-    LibrarySort.DURATION -> R.string.lib_sort_duration
-    else -> R.string.lib_sort_recent_videos
-}
-
+/** Artwork filling its box, or a generated cover when the video has no thumbnail. */
 @Composable
-private fun ContinueCard(c: ResumeInfo, onClick: () -> Unit) {
-    val g = grappin
-    val remaining = stringResource(R.string.lib_remaining, PlayerFormat.hoursMinutes(c.remainingMs))
-    val desc = stringResource(R.string.lib_resume_video, c.item.title) + ", " + remaining
-    GCard(Modifier.fillMaxWidth(), radius = 20.dp) {
-        Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.menu_play), onClick = onClick).semantics(mergeDescendants = true) { contentDescription = desc }) {
-            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(g.surface2), contentAlignment = Alignment.Center) {
-                ThumbFill(c.item, 40.dp)
-                Box(Modifier.size(56.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(30.dp), tint = Color.White)
-                }
-                ProgressBar(
-                    PlayerFormat.fraction(c.positionMs, c.durationMs), Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                    track = Color.Black.copy(alpha = 0.4f), height = 4.dp,
-                )
-            }
-            Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(c.item.title, color = g.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(remaining + " · " + c.item.packageName, color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Tnum)
-            }
-        }
-    }
-}
-
-/** Artwork filling its box, or a neutral tile with a film icon when the video has no thumbnail. */
-@Composable
-private fun ThumbFill(i: LibraryItem, iconSize: Dp) {
+internal fun ThumbFill(i: LibraryItem, iconSize: Dp) {
     MediaArt(i.thumbnailUrl, remember(i.location, i.kind) { i.localThumb() }, i.title, Modifier.fillMaxSize(), video = i.kind == MediaKind.VIDEO)
 }
 
 @Composable
-private fun VideoTile(
+internal fun VideoTile(
     i: LibraryItem, vm: PlayerHost, current: Boolean, playing: Boolean, saved: PlaybackStateEntity?, favorite: Boolean,
     onPlaylist: (List<String>) -> Unit, modifier: Modifier = Modifier,
 ) {
@@ -561,69 +309,11 @@ private fun VideoTile(
     }
 }
 
-// ------------------------------------------------------------------ lists
-
-private fun androidx.compose.foundation.lazy.LazyListScope.listsTab(vm: PlayerHost, playlists: List<PlaylistView>, onNew: () -> Unit) {
-    item(key = "tiles") {
-        val favs by vm.favoriteItems.collectAsStateWithLifecycle()
-        val recents by vm.recents.collectAsStateWithLifecycle()
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SmartTile(
-                Icons.Filled.Favorite, stringResource(R.string.lib_favorites), pluralStringResource(R.plurals.lib_items, favs.count { it.item != null }, favs.count { it.item != null }),
-                grappin.errorSoft, grappin.onErrorSoft, Modifier.weight(1f),
-            ) { vm.open(Screen.Favorites) }
-            SmartTile(
-                Icons.Filled.History, stringResource(R.string.lib_recents), pluralStringResource(R.plurals.lib_items, recents.size, recents.size),
-                grappin.accentSoft, grappin.accent, Modifier.weight(1f),
-            ) { vm.open(Screen.Recents) }
-        }
-    }
-    item(key = "lists-head") { SectionLabel(stringResource(R.string.lib_my_lists), Modifier.padding(top = 10.dp)) }
-    if (playlists.isEmpty()) item(key = "lists-empty") { EmptyNote(stringResource(R.string.pl_empty)) }
-    items(playlists, key = { "pl-${it.id}" }) { p -> PlaylistRow(p, vm) }
-    item(key = "new-list") { NewListRow(onNew) }
-}
-
-@Composable
-private fun SmartTile(icon: ImageVector, title: String, count: String, chipBg: Color, chipFg: Color, modifier: Modifier, onClick: () -> Unit) {
-    val g = grappin
-    Column(
-        modifier.clip(RoundedCornerShape(20.dp)).background(g.card).clickable(role = Role.Button, onClick = onClick).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
-    ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(chipBg), contentAlignment = Alignment.Center) { Icon(icon, null, tint = chipFg) }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = g.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(count, color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = Tnum)
-        }
-    }
-}
-
-@Composable
-private fun PlaylistRow(p: PlaylistView, vm: PlayerHost) {
-    val g = grappin
-    val usable = p.items.filter { it != null && it.available }.filterNotNull()
-    val dur = usable.sumOf { it.durationMs }
-    val sub = listOfNotNull(pluralStringResource(R.plurals.lib_items, usable.size, usable.size), dur.takeIf { it > 0 }?.let { PlayerFormat.hoursMinutes(it) }).joinToString(" · ")
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { vm.open(Screen.Playlist(p.id)) }.padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Mosaic(usable.distinctBy { it.thumbnailUrl ?: it.location }.take(4), Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)))
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(p.name, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = Tnum)
-        }
-        PlayerIconButton(
-            Icons.Filled.PlayArrow, stringResource(R.string.menu_play) + ": " + p.name, { vm.playItems(p.items) },
-            modifier = Modifier.background(g.accentSoft, CircleShape), enabled = usable.isNotEmpty(), tint = g.accent,
-        )
-    }
-}
+// ------------------------------------------------------------------ shared pieces
 
 /** 2×2 artwork of a list (pictures repeat when there are fewer than four); a list without any shows a list icon. */
 @Composable
-private fun Mosaic(arts: List<LibraryItem>, modifier: Modifier) {
+internal fun Mosaic(arts: List<LibraryItem>, modifier: Modifier) {
     val g = grappin
     if (arts.isEmpty()) {
         Box(modifier.background(g.surface2), contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Filled.QueueMusic, null, tint = g.muted) }
@@ -638,25 +328,6 @@ private fun Mosaic(arts: List<LibraryItem>, modifier: Modifier) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun NewListRow(onClick: () -> Unit) {
-    val g = grappin
-    val line = g.fieldBorder
-    val label = stringResource(R.string.pl_new)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(56.dp).drawBehind {
-                drawRoundRect(line, cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
-            },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Filled.Add, null, tint = g.accent) }
-        Text(label, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
     }
 }
 
@@ -721,7 +392,7 @@ private fun PillAction(text: String, icon: ImageVector, modifier: Modifier, fill
 }
 
 @Composable
-private fun LibrarySearchField(query: String, onQuery: (String) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+internal fun LibrarySearchField(query: String, onQuery: (String) -> Unit, onClose: () -> Unit, modifier: Modifier) {
     val g = grappin
     val hint = stringResource(R.string.lib_search_hint)
     val focus = remember { FocusRequester() }

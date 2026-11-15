@@ -1263,7 +1263,11 @@
     <string name="home_empty_title">Collez un lien pour commencer</string>
     <string name="home_empty_text">Vidéos, musique, photos, livres… Grappin télécharge tout et range tout ici.</string>
     <string name="grid_recent">Récents</string>
-    <string name="grid_left">%1$s restantes</string>
+    <plurals name="grid_left">
+        <item quantity="one">%1$s restante</item>
+        <item quantity="many">%1$s restantes</item>
+        <item quantity="other">%1$s restantes</item>
+    </plurals>
     <string name="books_all">Tout</string>
     <string name="books_in_progress">En cours</string>
     <string name="books_comics">BD</string>

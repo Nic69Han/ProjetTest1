@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mp_liked">Curtidas</string>
+    <string name="mp_shuffle">Aleatório</string>
+    <string name="mp_flow">Flow</string>
+    <string name="mp_albums">Álbuns</string>
+    <string name="mp_artists">Artistas</string>
+    <string name="mp_all_tracks">Todas as faixas</string>
+    <string name="mp_play">Reproduzir</string>
+    <string name="mp_play_all">Reproduzir tudo</string>
+    <string name="mp_keep_all">Guardar tudo</string>
+    <string name="mp_recent_plays">Ouvidas recentemente</string>
+    <string name="mp_open_album">Abrir o álbum %1$s</string>
+    <string name="mp_open_artist">Abrir o artista %1$s</string>
+    <string name="mp_continue_watching">Continuar a ver</string>
+    <string name="mp_recently_added">Adicionados recentemente</string>
+    <string name="mp_series">Séries e canais</string>
+    <string name="mp_split">%1$d no telemóvel · %2$d em streaming</string>
+    <string name="mp_stream_note">Reproduzido em streaming, sem esperar. O que repetes fica guardado no telemóvel sozinho.</string>
+    <string name="mp_keep_none">Tudo já está no telemóvel.</string>
+    <string name="mp_stream_list">Lista de streaming</string>
+    <string name="mp_empty_list">Ainda não há nada nesta lista.</string>
+    <string name="play_preparing">A preparar…</string>
+    <string name="play_preparing_cd">A preparar: %1$s</string>
+    <string name="play_pause_cd">Pausar: %1$s</string>
+    <string name="empty_hint_books">Adiciona um livro com ＋ ou abre um .epub com o Grappin.</string>
+    <string name="empty_hint_photos">As fotos transferidas aparecerão aqui.</string>
+    <string name="empty_hint_podcasts">Cola um link de podcast com ＋ para obter os episódios.</string>
+    <string name="empty_hint_documents">Transfere um PDF ou um texto com ＋ e aparece aqui.</string>
+    <string name="empty_hint_archives">Adiciona um .zip ou .7z com ＋ e abre-o a partir daqui.</string>
+    <string name="empty_hint_others">Tudo o resto que transferires chega aqui.</string>
+    <string name="mp_empty_tile_cd">%1$s, vazio</string>
+    <plurals name="mp_albums_n">
+        <item quantity="one">%1$d álbum</item>
+        <item quantity="many">%1$d de álbuns</item>
+        <item quantity="other">%1$d álbuns</item>
+    </plurals>
+    <plurals name="mp_keep_started">
+        <item quantity="one">%1$d faixa adicionada às transferências</item>
+        <item quantity="many">%1$d de faixas adicionadas às transferências</item>
+        <item quantity="other">%1$d faixas adicionadas às transferências</item>
+    </plurals>
+</resources>

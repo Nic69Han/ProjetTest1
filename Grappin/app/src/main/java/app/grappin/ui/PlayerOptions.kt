@@ -87,7 +87,7 @@ internal class PlusActions(
  * continuous playback, subtitles, audio track, picture-in-picture, add to a playlist) is in the More sheet.
  */
 @Composable
-internal fun PlayerOptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier) {
+internal fun PlayerOptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier, shuffleRepeat: Boolean = true) {
     val ctx = LocalContext.current
     var speedSheet by remember { mutableStateOf(false) }
     var plus by remember { mutableStateOf(false) }
@@ -100,6 +100,7 @@ internal fun PlayerOptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean =
 
     val repeatText = stringResource(when (st.repeat) { Repeat.OFF -> R.string.player_repeat_off; Repeat.ALL -> R.string.player_repeat_all; Repeat.ONE -> R.string.player_repeat_one })
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (shuffleRepeat) {
         OptionButton(
             stringResource(R.string.player_shuffle), onDark, st.shuffle, st.loaded, Modifier.weight(1f),
             icon = Icons.Filled.Shuffle, toggle = { vm.playerToggleShuffle() },
@@ -108,6 +109,7 @@ internal fun PlayerOptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean =
             stringResource(R.string.player_repeat), onDark, st.repeat != Repeat.OFF, st.loaded, Modifier.weight(1f),
             icon = if (st.repeat == Repeat.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, state = repeatText, click = { vm.playerCycleRepeat() },
         )
+        }
         OptionButton(
             stringResource(R.string.player_speed_short), onDark, st.speed != 1f, true, Modifier.weight(1f),
             glyph = PlayerFormat.speed(st.speed), state = PlayerFormat.speed(st.speed), click = { speedSheet = true },

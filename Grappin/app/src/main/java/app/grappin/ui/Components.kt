@@ -432,11 +432,12 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
 @Composable
 fun BigPillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, amber: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null) {
     val g = grappin
-    val bg = if (amber) g.amber else g.accent
-    val fg = if (amber) g.onAmber else g.onAccent
+    // Disabled: a quiet surface with a readable muted label (a faded amber or navy fill made the label unreadable).
+    val bg = if (!enabled) g.surface2 else if (amber) g.amber else g.accent
+    val fg = if (!enabled) g.muted else if (amber) g.onAmber else g.onAccent
     Row(
         modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(27.dp))
-            .background(if (enabled) bg else bg.copy(alpha = 0.35f))
+            .background(bg)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -487,6 +488,8 @@ fun ArtImage(
     contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Fit,
     /** Drawn when [model] is null or cannot be loaded (an expired address): the picture made from the local file. */
     fallback: Any? = null,
+    /** Called with the loaded picture (not for the artwork resolver of the previews). */
+    onLoaded: ((android.graphics.drawable.Drawable) -> Unit)? = null,
 ) {
     var failed by remember(model) { mutableStateOf(false) }
     val shown = if (model != null && !failed) model else fallback
@@ -495,5 +498,6 @@ fun ArtImage(
     else if (shown != null) coil.compose.AsyncImage(
         shown, contentDescription, modifier, contentScale = contentScale,
         onError = { if (model != null && shown === model && fallback != null) failed = true },
+        onSuccess = if (onLoaded != null) ({ st -> onLoaded(st.result.drawable) }) else null,
     )
 }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full music player: waveform, header, cover. -->
+<resources>
+    <string name="player_full_from">Tocando de</string>
+    <string name="player_full_from_library">Sua biblioteca</string>
+    <string name="player_full_from_stream">Streaming</string>
+    <string name="player_full_position">Posição</string>
+    <string name="player_full_position_state">%1$s de %2$s</string>
+    <string name="player_full_cover_cd">Capa: %1$s</string>
+    <string name="player_full_on">Ativado</string>
+    <string name="player_full_off">Desativado</string>
+    <string name="player_full_rewind15">Voltar 15 segundos</string>
+    <string name="player_full_forward30">Avançar 30 segundos</string>
+</resources>

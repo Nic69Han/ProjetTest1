@@ -275,6 +275,29 @@ data class PlaylistItemEntity(
     val position: Int,
 )
 
+/**
+ * v15: marks a playlist as made from a streaming link (Spotify, Deezer, Shazam, Boomplay): [sourceUrl] is that link, [coverUrl] the cover of
+ * its list. Only these playlists hold "stream:<address>" entries (see [PlaylistStreamEntity]).
+ */
+@Entity(tableName = "streaming_playlists")
+data class StreamingPlaylistEntity(
+    @PrimaryKey val playlistId: Long,
+    val sourceUrl: String,
+    val service: String?,
+    val coverUrl: String?,
+)
+
+/** v15: what a streaming playlist knows about one of its "stream:<address>" entries: title, artist, cover and length. */
+@Entity(tableName = "playlist_streams", primaryKeys = ["playlistId", "location"])
+data class PlaylistStreamEntity(
+    val playlistId: Long,
+    val location: String,
+    val title: String,
+    val artist: String,
+    val coverUrl: String?,
+    val durationMs: Long,
+)
+
 /** v6: last known playback position of a media file (playedAt = 0: never played). */
 @Entity(tableName = "playback_state")
 data class PlaybackStateEntity(
@@ -393,7 +416,46 @@ abstract class PlayerDao {
     abstract suspend fun insertItems(items: List<PlaylistItemEntity>)
 
     @Transaction
-    open suspend fun deletePlaylist(id: Long) { clearItems(id); deletePlaylistRow(id) }
+    open suspend fun deletePlaylist(id: Long) { clearItems(id); deletePlaylistRow(id); deleteStreamsOf(id); deleteStreamingMark(id) }
+
+    @Query("SELECT * FROM streaming_playlists")
+    abstract fun observeStreamingPlaylists(): Flow<List<StreamingPlaylistEntity>>
+
+    @Query("SELECT * FROM playlist_streams")
+    abstract fun observePlaylistStreams(): Flow<List<PlaylistStreamEntity>>
+
+    @Query("SELECT * FROM streaming_playlists WHERE sourceUrl = :sourceUrl LIMIT 1")
+    abstract suspend fun streamingPlaylistFor(sourceUrl: String): StreamingPlaylistEntity?
+
+    @Upsert
+    abstract suspend fun saveStreamingMark(e: StreamingPlaylistEntity)
+
+    @Upsert
+    abstract suspend fun saveStreams(rows: List<PlaylistStreamEntity>)
+
+    @Query("DELETE FROM playlist_streams WHERE playlistId = :id")
+    abstract suspend fun deleteStreamsOf(id: Long)
+
+    @Query("DELETE FROM streaming_playlists WHERE playlistId = :id")
+    abstract suspend fun deleteStreamingMark(id: Long)
+
+    @Query("DELETE FROM playlist_streams WHERE playlistId = :id AND location = :location")
+    abstract suspend fun deleteStream(id: Long, location: String)
+
+    /**
+     * Saves a streaming list as a playlist: the one already made from the same [sourceUrl] (the list is updated in place), else a new one named
+     * [name]. The entries are the "stream:<address>" locations of [tracks], in order, followed by whatever the playlist already held.
+     */
+    @Transaction
+    open suspend fun saveStreamingPlaylist(sourceUrl: String, name: String, service: String?, coverUrl: String?, tracks: List<PlaylistStreamEntity>): Long {
+        val known = streamingPlaylistFor(sourceUrl)?.playlistId?.takeIf { playlistCount(it) > 0 }
+        val id = known ?: insertPlaylist(PlaylistEntity(name = app.grappin.player.PlaylistOps.uniqueName(name, playlistNames())))
+        saveStreamingMark(StreamingPlaylistEntity(id, sourceUrl, service, coverUrl))
+        saveStreams(tracks.map { it.copy(playlistId = id) })
+        val existing = if (known != null) playlistLocations(id) else emptyList()
+        replaceItems(id, app.grappin.player.StreamingPlaylists.merge(existing, tracks.map { it.location }))
+        return id
+    }
 
     /** Rewrites a playlist with [locations] in this order (add, remove and reorder all go through here). */
     @Transaction
@@ -652,7 +714,7 @@ interface DownloadDao {
     suspend fun renewSource(id: Long, url: String, headers: String?, note: String?)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class], version = 14, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class, StreamingPlaylistEntity::class, PlaylistStreamEntity::class], version = 15, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -863,7 +925,7 @@ object StreamPlaySql {
     const val MARK_KEPT = "UPDATE stream_plays SET keptAt = :now WHERE url = :url"
     const val GET = "SELECT * FROM stream_plays WHERE url = :url"
     /** Old rows that were never kept go; a kept row stays (it tells the item is on the phone). */
-    const val PURGE = "DELETE FROM stream_plays WHERE keptAt IS NULL AND lastPlayedAt < :cutoff"
+    const val PURGE = "DELETE FROM stream_plays WHERE keptAt IS NULL AND lastPlayedAt < :cutoff AND 'stream:' || url NOT IN (SELECT location FROM playlist_streams)"
 }
 
 @Dao
@@ -895,7 +957,19 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
     }
 }
 
+/** v14 -> v15: streaming playlists (the playlist's source and cover, and the title / artist / cover of its streamed entries). Nothing existing is touched. */
+val MIGRATION_14_15_SQL: List<String> = listOf(
+    "CREATE TABLE IF NOT EXISTS streaming_playlists (playlistId INTEGER NOT NULL, sourceUrl TEXT NOT NULL, service TEXT, coverUrl TEXT, PRIMARY KEY(playlistId))",
+    "CREATE TABLE IF NOT EXISTS playlist_streams (playlistId INTEGER NOT NULL, location TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, coverUrl TEXT, durationMs INTEGER NOT NULL, PRIMARY KEY(playlistId, location))",
+)
+
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_14_15_SQL.forEach { db.execSQL(it) }
+    }
+}
+
 /** Every migration, oldest first: the one list the app registers with Room (see GrappinApp) and the on-device migration test replays. */
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
-    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
 )

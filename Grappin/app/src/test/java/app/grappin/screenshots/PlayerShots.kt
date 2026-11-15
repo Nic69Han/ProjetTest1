@@ -22,7 +22,7 @@ import app.grappin.player.LibraryTab
 import app.grappin.player.PlayerPrefs
 import app.grappin.player.SleepTimer
 import app.grappin.ui.FullPlayer
-import app.grappin.ui.PlayerScreen
+import app.grappin.ui.MediaPagesScreen
 import app.grappin.ui.PlusActions
 import app.grappin.ui.PlusSheetBody
 import app.grappin.ui.grappin
@@ -48,7 +48,7 @@ class PlayerShots {
         rule.unsafeUpdateConfig(config(dark, locale, fontScale))
         rule.snapshot {
             val host = remember { ExamplePlayerHost.nowPlaying(playing, prefs.copy(tab = tab), search = search) }
-            ShotFrame(dark, 1, 3, miniPlayer = host) { PlayerScreen(host, Modifier) }
+            ShotFrame(dark, 1, 3, miniPlayer = host) { MediaPagesScreen(ExampleMediaHost(host, host.playerPrefs.value, search = search, resume = host.resumeAudio.value, lib = ExampleData.library, pos = ExampleData.positions), Modifier) }
         }
     }
 
@@ -58,7 +58,7 @@ class PlayerShots {
         rule.snapshot {
             val pos = ExampleData.positions + (ExampleData.library[2].location to ExampleData.positions.getValue(ExampleData.library[2].location).copy(playedAt = System.currentTimeMillis()))
             val host = remember { ExamplePlayerHost.nowPlaying(loaded = false, positions = pos) }
-            ShotFrame(false, 1, 3) { PlayerScreen(host, Modifier) }
+            ShotFrame(false, 1, 3) { MediaPagesScreen(ExampleMediaHost(host, host.playerPrefs.value, lib = ExampleData.library, pos = pos, resume = host.resumeAudio.value), Modifier) }
         }
     }
 
