@@ -46,7 +46,8 @@ class MainActivity : AppCompatActivity() {
         }
         // A playback session started while the app was closed (player widget, headset): show it.
         lifecycleScope.launch { runCatching { vm.attachPlayer() } }
-        if (savedInstanceState == null) handleIntent(intent)
+        // Reopened from Recents (the task's first intent comes back, e.g. a link shared earlier): it was already handled.
+        if (savedInstanceState == null && ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handleIntent(intent)
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()

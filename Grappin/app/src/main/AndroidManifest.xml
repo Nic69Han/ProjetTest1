@@ -31,10 +31,12 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.Grappin">
 
+        <!-- singleTask: a link shared from another app (browser, Spotify…) reaches the one Grappin window
+             through onNewIntent instead of opening another copy of Grappin inside that app's task. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
