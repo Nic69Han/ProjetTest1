@@ -72,7 +72,10 @@ fun LibraryGridScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val recent = remember(entries) { HomeLogic.recentlyAdded(entries, 30) }
     // The newest covers of every type, worked out off the main thread so a big library never stalls the page.
-    val latest by produceState(emptyMap<LibraryType, List<LibraryEntry>>(), entries) { value = withContext(Dispatchers.Default) { TypeTiles.latest(entries) } }
+    // Starts from the last result, so coming back to the page shows the covers at once instead of a frame of bare tiles.
+    val latest by produceState(TypeTiles.lastLatest, entries) {
+        value = withContext(Dispatchers.Default) { TypeTiles.latest(entries) }.also { TypeTiles.lastLatest = it }
+    }
     val actions = remember(vm, ctx) {
         object : GridActions {
             override fun back() { vm.libraryBack() }
@@ -146,7 +149,7 @@ private fun TypeTile(t: LibraryType, count: Int, latest: List<LibraryEntry>, onC
             Box(
                 Modifier.offset(x = 14.dp + spec.dx, y = 13.dp + spec.dy).size(58.dp).graphicsLayer { rotationZ = spec.rotation }
                     .shadow(6.dp, shape, clip = false).clip(shape),
-            ) { key(e.location) { EntryArt(e, Modifier.fillMaxSize(), shape) } }
+            ) { key(e.location) { EntryArt(e, Modifier.fillMaxSize(), shape, book = e.type == LibraryType.BOOKS) } }
         }
         if (!empty) Text(count.toString(), color = if (g.dark) g.amber else Color(0xFF9A6200), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp))
         Row(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

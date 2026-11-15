@@ -20,6 +20,9 @@ object TypeTiles {
         return if (filled) LibraryType.entries.filter { (counts[it] ?: 0) == 0 } else emptyList()
     }
 
+    /** The last [latest] result shown, kept for the process so the tiles reopen with their covers (refreshed right after). */
+    @Volatile var lastLatest: Map<LibraryType, List<LibraryEntry>> = emptyMap()
+
     /** The [STACK] most recently added items of each type, newest first. */
     fun latest(entries: List<LibraryEntry>, n: Int = STACK): Map<LibraryType, List<LibraryEntry>> =
         entries.groupBy { it.type }.mapValues { (_, l) -> l.sortedByDescending { it.addedAt }.take(n) }
