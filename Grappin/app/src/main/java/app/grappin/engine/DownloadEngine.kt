@@ -668,7 +668,7 @@ class DownloadEngine(
     private suspend fun skippedAtStart(item: DownloadEntity): Boolean {
         if (item.pendingUri != null || item.dupAction != null || item.downloadedBytes > 0 || settings.current.existsPolicy != ExistsPolicy.SKIP) return false
         val desired = FileNames.sanitize(item.fileName)
-        val existing = withContext(Dispatchers.IO) { fileStore.find(post.packageDir(item.packageName, item.folder), desired) } ?: return false
+        val existing = withContext(Dispatchers.IO) { fileStore.find(post.destDir(item, desired), desired) } ?: return false
         val size = item.totalBytes.takeIf { it > 0 } ?: withContext(Dispatchers.IO) { fileStore.sizeOf(existing) }.coerceAtLeast(0)
         dao.markCompleted(item.id, size, existing, context.getString(R.string.dl_note_skipped), desired)
         item.redownloadOf?.let { dao.delete(it) }
@@ -813,7 +813,8 @@ class DownloadEngine(
             val all = dir.listFiles()?.filter { it.isFile }.orEmpty()
             val names = MediaFiles.pick(all.map { it.name }) { n -> all.firstOrNull { it.name == n }?.length() ?: 0L }
             if (names.isEmpty()) throw IOException("no file was produced")
-            val pkgDir = post.packageDir(item.packageName, item.folder)
+            // Everything yt-dlp produced (the media, its subtitles) goes next to the main file, in the folder its kind and tags decide.
+            val pkgDir = post.destDir(item, FileNames.sanitize(names.first())) { app.grappin.player.MediaTagReader.read(context, File(dir, names.first()).absolutePath) }
             var primary: Saved? = null
             var primarySize = 0L
             val saved = ArrayList<String>()
@@ -992,8 +993,8 @@ class DownloadEngine(
      */
     private suspend fun destinationFor(id: Long): PendingDestination {
         val item = dao.get(id) ?: throw CancellationException("deleted")
-        val relDir = post.packageDir(item.packageName, item.folder)
         val desired = FileNames.sanitize(item.fileName)
+        val relDir = post.destDir(item, desired)
         val name = if (fileStore.find(relDir, desired) == null) desired else fileStore.uniqueName(relDir, desired)
         return PendingDestination(relDir, name, fileStore.guessMime(desired, item.mimeType))
     }
@@ -1133,8 +1134,9 @@ class DownloadEngine(
                 }
                 size = verified.first; checksum = verified.second; integrity = verified.third
             }
-            val relDir = post.packageDir(item.packageName, item.folder)
             val desired = FileNames.sanitize(item.fileName)
+            // The final folder may depend on the tags of the file itself (a music file): read them from the finished entry.
+            val relDir = post.destDir(item, desired) { app.grappin.player.MediaTagReader.read(context, uri) }
             var dup = DupResult(false, null)
             // From the first change to the entry to the row's completion nothing can be canceled half-way (see InPlaceFinish).
             InPlaceFinish.run(
@@ -1173,7 +1175,7 @@ class DownloadEngine(
             }
             val (checksum, integrity) = post.verifyLocal(item, part)
             val name = FileNames.sanitize(item.fileName)
-            val pkgDir = post.packageDir(item.packageName, item.folder)
+            val pkgDir = post.destDir(item, name) { app.grappin.player.MediaTagReader.read(context, part.absolutePath) }
             val mime = fileStore.guessMime(name, item.mimeType)
             val dup = applyDuplicate(item)
             val saved = saveFile(id, part, pkgDir, name, mime, dup.keepBoth)

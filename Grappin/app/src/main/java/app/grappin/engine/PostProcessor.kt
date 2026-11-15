@@ -7,6 +7,11 @@ import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadStatus
 import app.grappin.data.Integrity
 import app.grappin.data.SettingsRepository
+import app.grappin.engine.media.MediaOptionsCodec
+import app.grappin.library.FileClassifier
+import app.grappin.library.LibraryType
+import app.grappin.library.PodcastKeys
+import app.grappin.player.MediaTags
 import app.grappin.util.ArchivePasswords
 import app.grappin.util.ArchiveSets
 import app.grappin.util.Checksum
@@ -35,13 +40,41 @@ class PostProcessor(
     /** Ids of the download rows whose archive is being extracted right now: their files must not be trashed meanwhile. */
     fun extractingIds(): Set<Long> = activeParts.toSet()
 
-    /** Destination folder under Downloads/Grappin: the file's own sub-folder (automatic rule), else the package's, else its name. */
-    suspend fun packageDir(packageName: String, itemFolder: String? = null): String {
-        val own = itemFolder?.trim().orEmpty()
-        if (own.isNotEmpty()) return FileNames.sanitizePath(own)
-        val folder = dao.getPackage(packageName)?.folder?.trim().orEmpty()
-        return FileNames.sanitize(folder.ifEmpty { packageName })
+    /**
+     * Destination folder of a download under Downloads/Grappin. What the user chose wins and is used as it is: the file's own sub-folder
+     * (an automatic rule), else the folder set on its package. Otherwise the file is filed by kind and group (see [DownloadLayout]):
+     * Music/<Artist>/<Album>, Music/<Playlist>, Videos/<Channel or playlist>, Podcasts/<Show>, Images/<Gallery>, Books, Documents,
+     * Archives, Other. [fileName] is the name the file really has (its extension decides the kind). [tags] reads the artist / album
+     * tags of the file itself; it is only asked for a music file that no streaming link or playlist described.
+     */
+    suspend fun destDir(item: DownloadEntity, fileName: String = item.fileName, tags: () -> MediaTags? = { null }): String =
+        DownloadLayout.destination(item.folder, dao.getPackage(item.packageName)?.folder) { layoutInfo(item, fileName, tags) }
+
+    private suspend fun layoutInfo(item: DownloadEntity, fileName: String, tags: () -> MediaTags?): LayoutInfo {
+        val opts = if (item.isMedia) MediaOptionsCodec.fromJson(item.ytdlpOptions) else null
+        val hint = opts?.layout
+        var info = LayoutInfo(
+            fileName = fileName, mime = item.mimeType, podcast = PodcastKeys.isPodcast(item.mediaKey),
+            artist = hint?.artist ?: opts?.tags?.artist, album = hint?.album ?: opts?.tags?.album, albumArtist = hint?.albumArtist ?: opts?.tags?.albumArtist,
+            list = hint?.list, channel = hint?.channel,
+        )
+        when (DownloadLayout.typeOf(info)) {
+            LibraryType.PODCASTS -> info = info.copy(list = item.packageName) // the package of an episode is its show
+            LibraryType.PHOTOS -> if (!item.isMedia && isGallery(item)) info = info.copy(list = item.packageName)
+            LibraryType.MUSIC -> if (info.list == null && info.artist == null && info.albumArtist == null) {
+                tags()?.let { t -> info = info.copy(artist = t.artist, album = t.album, albumArtist = t.albumArtist) }
+            }
+            else -> Unit
+        }
+        return info
     }
+
+    /** Several pictures that came together (one package): a gallery. A single picture is not filed in a folder of its own. */
+    private suspend fun isGallery(item: DownloadEntity): Boolean =
+        dao.byPackage(item.packageName).count { !it.isMedia && FileClassifier.classify(it.fileName, it.mimeType) == LibraryType.PHOTOS } >= 2
+
+    /** Where the files of an archive are extracted: next to the archive's own folder, in a folder named like the archive set. */
+    suspend fun extractionDir(archive: DownloadEntity, setName: String): String = DownloadLayout.extractionDir(destDir(archive), setName)
 
     // ---------------------------------------------------------------- integrity
 
@@ -117,7 +150,7 @@ class PostProcessor(
             val pkgRow = dao.getPackage(item.packageName)
             val passwords = ArchivePasswords.candidates(pkgRow?.password, ArchivePasswords.parseList(settings.current.archivePasswords))
                 .let { base -> (parts.mapNotNull { it.archivePassword?.trim()?.takeIf { p -> p.isNotEmpty() } } + base).distinct() }
-            val relDir = packageDir(item.packageName, parts.first().folder) + "/" + FileNames.sanitize(set.base)
+            val relDir = extractionDir(parts.first(), set.base)
             val result = withContext(Dispatchers.IO) { extract(set.format, parts, passwords, relDir) }
             val note = when (result) {
                 is ExtractResult.Success -> context.getString(R.string.archive_extracted, result.count)

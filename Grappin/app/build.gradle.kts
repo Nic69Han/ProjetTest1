@@ -61,6 +61,11 @@ android {
         // Optional anonymous analytics (opt-in in the app). The Aptabase app key is never in the source: it comes from the Gradle property
         // GRAPPIN_APTABASE_KEY or the environment variable of the same name. Absent or malformed: empty, and analytics are completely off.
         buildConfigField("String", "APTABASE_KEY", "\"$aptabaseKey\"")
+        // In-app updates check the public releases of the app. Only the release build has anything to update to: the test build
+        // (see "debug" below) is another app and must never offer to "update" itself to the release APK.
+        buildConfigField("boolean", "UPDATES_ENABLED", "true")
+        // The label of the launcher entry, the widgets and the quick settings tile (AndroidManifest.xml).
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
     // Release signing: the keystore is never in the repository. The release workflow decodes it to a temporary file and
@@ -80,6 +85,11 @@ android {
     buildTypes {
         debug {
             versionNameSuffix = debugSuffix
+            // The debug build is a "test build" that installs next to the real app: own package, own data, own label.
+            // Everything keyed on the application id in the manifest uses ${applicationId} (FileProvider authority, reader task affinity).
+            applicationIdSuffix = ".test"
+            manifestPlaceholders["appLabel"] = "Grappin test"
+            buildConfigField("boolean", "UPDATES_ENABLED", "false")
         }
         release {
             // R8 (code shrinking, obfuscation) + resource shrinking. The keep rules and the reason for each block are in

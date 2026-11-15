@@ -45,6 +45,7 @@ import app.grappin.engine.LinkResolver
 import app.grappin.engine.NetworkMonitor
 import app.grappin.engine.PageFetcher
 import app.grappin.player.PlayerController
+import app.grappin.recover.TreeAccess
 import app.grappin.player.StreamCache
 import app.grappin.player.StreamKeeper
 import app.grappin.player.StreamResolver
@@ -96,6 +97,8 @@ class AppContainer(app: Application) {
     /** NewPipeExtractor for fast search and stream addresses (its HTTP layer is a cookie-free derivative of the app's client). */
     init { NewPipeHolder.install(client.newBuilder().apply { networkInterceptors().clear() }.build()) }
     val fileStore = FileStore(app)
+    /** The lasting access to Download/Grappin that the person may give (folder picker): how books and documents of an earlier install come back. */
+    val tree = TreeAccess(app)
     val network = NetworkMonitor(app)
     val resolver = LinkResolver(client)
     val analyzer = PageFetcher(client).let { f -> DeepAnalyzer({ f.fetch(it) }) }
@@ -174,6 +177,8 @@ class GrappinApp : Application(), ImageLoaderFactory {
         container.engine.onNeedSpace = { appScope.launch { runCatching { container.space.autoFreeIfNeeded() } } }
         // Orphaned working files, oversized logs and old rows are removed now and then every day.
         container.housekeeper.start(appScope)
+        // Once: the files saved by an earlier version are filed by kind and group (Music/<Artist>/<Album>...). A unique background job.
+        runCatching { app.grappin.engine.LayoutMigrator.schedule(this) }
         // The playback cache gives back what is over its limit (or what the phone needs) at launch.
         appScope.launch(Dispatchers.IO) { runCatching { container.streamCache.trim() } }
         // Completion notifications and the home screen widget follow the downloads for as long as the process lives.

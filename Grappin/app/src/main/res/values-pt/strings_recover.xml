@@ -14,4 +14,15 @@
         <item quantity="many">%1$d de ficheiros encontrados</item>
         <item quantity="other">%1$d ficheiros encontrados</item>
     </plurals>
+    <!-- Getting back books and documents: lasting access to Download/Grappin through Android's folder picker -->
+    <string name="recover_tree_title">Encontrar também os seus livros e documentos?</string>
+    <string name="recover_tree_text">Escolha a pasta Grappin dentro de Download. O Grappin só a lê no seu telemóvel, nada é enviado.</string>
+    <string name="recover_tree_button">Escolher a pasta</string>
+    <string name="recover_tree_dismiss">Agora não</string>
+    <string name="recover_tree_action">Livros e documentos</string>
+    <string name="recover_tree_sub">Escolha Download/Grappin para recuperar livros, documentos, arquivos e imagens.</string>
+    <string name="recover_tree_granted">Acesso à pasta concedido. Escolha de novo para o alterar.</string>
+    <string name="recover_tree_wrong">Esta não é a pasta Grappin. Escolha Grappin dentro de Download.</string>
+    <string name="recover_tree_failed">O Android não deu acesso a essa pasta.</string>
+    <string name="kw_backup_findtree">encontrar livros documentos arquivos imagens fotos recuperar restaurar reinstalar pasta acesso armazenamento transferencias grappin</string>
 </resources>

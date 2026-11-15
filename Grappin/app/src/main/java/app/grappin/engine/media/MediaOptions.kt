@@ -45,6 +45,21 @@ data class TrackTags(
     val number: Int = 0,
 )
 
+/**
+ * What decides the folder a media download is saved in (see DownloadLayout), known when the link is added: the playlist it came from,
+ * the channel / uploader, and for a track found from a streaming link its artist, album and album artist. Everything else (the tags
+ * of a plain video or track) is read from the finished file. Stored with the options, so an older row simply has none.
+ */
+data class LayoutHint(
+    val list: String? = null,
+    val channel: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val albumArtist: String? = null,
+) {
+    val isEmpty: Boolean get() = list == null && channel == null && artist == null && album == null && albumArtist == null
+}
+
 /** A place in a Player playlist: the finished download is added to playlist [id] at its [position] in the list it was started from. */
 data class PlaylistSlot(val id: Long, val position: Int)
 
@@ -72,6 +87,8 @@ data class MediaOptions(
      * download that did not come from a streaming link; an empty list for one that did but has no other version.
      */
     val alternates: List<String>? = null,
+    /** What decides the destination folder (see [LayoutHint]); null = nothing known up front. */
+    val layout: LayoutHint? = null,
 )
 
 /** (De)serialises the persisted part of [MediaOptions] (stored in the `ytdlpOptions` column). */
@@ -90,6 +107,12 @@ object MediaOptionsCodec {
             }
             o.playlist?.let { p -> j.put("playlist", JSONObject().put("id", p.id).put("position", p.position)) }
             o.alternates?.let { a -> j.put("alternates", org.json.JSONArray(a)) }
+            o.layout?.takeIf { !it.isEmpty }?.let { l ->
+                j.put("layout", JSONObject().apply {
+                    l.list?.let { put("list", it) }; l.channel?.let { put("channel", it) }; l.artist?.let { put("artist", it) }
+                    l.album?.let { put("album", it) }; l.albumArtist?.let { put("albumArtist", it) }
+                })
+            }
         }
         .toString()
 
@@ -110,6 +133,10 @@ object MediaOptionsCodec {
                 },
                 playlist = j.optJSONObject("playlist")?.let { p -> if (p.has("id")) PlaylistSlot(p.optLong("id"), p.optInt("position", 0)) else null },
                 alternates = j.optJSONArray("alternates")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optString(i).ifBlank { null } } },
+                layout = j.optJSONObject("layout")?.let { l ->
+                    fun opt(k: String) = if (l.isNull(k)) null else l.optString(k).ifBlank { null }
+                    LayoutHint(opt("list"), opt("channel"), opt("artist"), opt("album"), opt("albumArtist")).takeIf { !it.isEmpty }
+                },
             )
         } catch (e: org.json.JSONException) {
             MediaOptions()

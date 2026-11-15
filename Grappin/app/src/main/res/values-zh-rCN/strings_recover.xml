@@ -12,4 +12,15 @@
     <plurals name="recover_found">
         <item quantity="other">找到 %1$d 个文件</item>
     </plurals>
+    <!-- Getting back books and documents: lasting access to Download/Grappin through Android's folder picker -->
+    <string name="recover_tree_title">也找回你的图书和文档吗？</string>
+    <string name="recover_tree_text">请选择 Download 中的 Grappin 文件夹。Grappin 只在你的手机上读取它，不会发送任何内容。</string>
+    <string name="recover_tree_button">选择文件夹</string>
+    <string name="recover_tree_dismiss">以后再说</string>
+    <string name="recover_tree_action">图书和文档</string>
+    <string name="recover_tree_sub">选择 Download/Grappin 以找回图书、文档、压缩包和图片。</string>
+    <string name="recover_tree_granted">已授予文件夹访问权限。再次选择可更改。</string>
+    <string name="recover_tree_wrong">这不是 Grappin 文件夹。请选择 Download 中的 Grappin。</string>
+    <string name="recover_tree_failed">Android 未授予对该文件夹的访问权限。</string>
+    <string name="kw_backup_findtree">找回 图书 文档 压缩包 图片 照片 恢复 重新安装 文件夹 访问 存储 下载 grappin</string>
 </resources>

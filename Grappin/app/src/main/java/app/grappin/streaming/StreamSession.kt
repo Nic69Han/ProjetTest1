@@ -176,6 +176,12 @@ data class StreamSession(
             ) else null,
             playlist = playlistId?.let { PlaylistSlot(it, r.index) },
             alternates = DrmFallback.alternatesFor(r),
+            // Where the file goes: Music/<Playlist> for a playlist, else Music/<Artist>/<Album> (see DownloadLayout).
+            layout = app.grappin.engine.media.LayoutHint(
+                list = if (c.kind == StreamKind.PLAYLIST) c.title.ifBlank { null } else null,
+                artist = t.artist.ifEmpty { null }, album = t.album,
+                albumArtist = if (c.kind == StreamKind.ALBUM) c.owner else null,
+            ),
         )
         return DownloadEntity(
             packageName = c.title, url = v.url, fileName = t.title, kind = DownloadKind.MEDIA,

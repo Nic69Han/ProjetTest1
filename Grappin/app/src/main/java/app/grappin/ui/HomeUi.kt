@@ -128,12 +128,16 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         )
     }
     val actions = remember(vm, ctx) { VmHomeActions(vm, ctx) }
-    val findFiles = rememberFindFiles(onReady = vm::findExistingFiles)
+    val treeGranted by vm.treeGranted.collectAsStateWithLifecycle()
+    val offer by vm.recoveryOffer.collectAsStateWithLifecycle()
+    val findFiles = rememberFindFiles(onReady = vm::findExistingFiles, onTree = vm::onTreePicked, treeGranted = treeGranted)
+    // "Find your books and documents too?": offered once after a reinstall, one tap opens the folder picker on Download/Grappin.
+    val recovery = if (offer) findFiles.tree?.let { t -> RecoveryActions(pick = t.pick, dismiss = vm::dismissRecovery) } else null
     // The waveform follows the player's position; only the drawing reads it, so the page is not recomposed on every tick.
     val fraction = remember(progress, data.music) {
         { if (data.music?.loaded == true) PlayerFormat.fraction(progress.value.positionMs, progress.value.durationMs) else data.music?.fraction ?: 0f }
     }
-    HomeContent(data, actions, fraction, findFiles, modifier)
+    HomeContent(data, actions, fraction, findFiles, modifier, recovery = recovery)
 }
 
 private class VmHomeActions(private val vm: MainViewModel, private val ctx: android.content.Context) : HomeActions {
@@ -165,7 +169,7 @@ private class VmHomeActions(private val vm: MainViewModel, private val ctx: andr
 @Composable
 fun HomeContent(
     data: HomeData, actions: HomeActions, musicFraction: () -> Float, findFiles: FindFiles?, modifier: Modifier = Modifier,
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState = rememberLazyListState(), recovery: RecoveryActions? = null,
 ) {
     val g = grappin
     LazyColumn(
@@ -173,6 +177,7 @@ fun HomeContent(
         contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, bottom = LocalBottomBarInset.current + 24.dp),
     ) {
         item(key = "header") { LibraryHeader(stringResource(R.string.app_name), actions::search, actions::settings, Modifier.padding(horizontal = 20.dp)) }
+        recovery?.let { r -> item(key = "recovery") { RecoveryOfferCard(r.pick, r.dismiss, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         if (data.total == 0) {
             item(key = "empty") { HomeEmpty(actions::add, findFiles, Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
             return@LazyColumn

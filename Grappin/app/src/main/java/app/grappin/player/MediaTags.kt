@@ -83,11 +83,18 @@ class TagResolver(private val ctx: Context, private val dao: PlayerDao) {
     }
 
     /** Blocking. A file that cannot be read has no tags; a failing release never loses what was read. */
-    private fun readFile(location: String): MediaTags {
+    private fun readFile(location: String): MediaTags = MediaTagReader.read(ctx, location)
+
+    private companion object { const val BATCH = 100 }
+}
+
+/** Reads the artist / album tags of one file with [MediaMetadataRetriever] (a content:// URI or a path). Blocking; never throws. */
+object MediaTagReader {
+    fun read(ctx: Context, location: String): MediaTags {
         val r = try { MediaMetadataRetriever() } catch (e: Exception) { return MediaTags() }
         var tags = MediaTags()
         try {
-            if (location.startsWith("content://")) r.setDataSource(ctx, Uri.parse(location)) else r.setDataSource(location)
+            if (location.startsWith("content://")) r.setDataSource(ctx, Uri.parse(location)) else r.setDataSource(location.removePrefix("file://"))
             tags = MediaTags.of(
                 r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST),
                 r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM),
@@ -97,6 +104,4 @@ class TagResolver(private val ctx: Context, private val dao: PlayerDao) {
         finally { try { r.release() } catch (e: Exception) { /* the tags are already read */ } }
         return tags
     }
-
-    private companion object { const val BATCH = 100 }
 }

@@ -75,10 +75,14 @@ interface PlayerHost {
     fun setLibrarySearch(q: String) {}
     /** Rescans Download/Grappin after the media permission was given (files left by an earlier install). */
     fun findExistingFiles() {}
+    /** The person picked the Download/Grappin folder (books and documents of an earlier install) / whether that access is there. */
+    fun onTreePicked(uri: android.net.Uri) {}
+    val treeGranted: kotlinx.coroutines.flow.StateFlow<Boolean> get() = NO_TREE
 }
 
 private val NO_DOWNLOAD: StateFlow<StreamDownload?> = kotlinx.coroutines.flow.MutableStateFlow(null)
 private val NO_IDS: StateFlow<Set<Long>> = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
+private val NO_TREE: StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)
 
 /** The real thing: every call goes to the view model. */
 class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
@@ -130,4 +134,6 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override fun createPlaylist(name: String, first: List<String>) = vm.createPlaylist(name, first)
     override fun setLibrarySearch(q: String) = vm.setLibrarySearch(q)
     override fun findExistingFiles() = vm.findExistingFiles()
+    override fun onTreePicked(uri: android.net.Uri) = vm.onTreePicked(uri)
+    override val treeGranted: kotlinx.coroutines.flow.StateFlow<Boolean> get() = vm.treeGranted
 }

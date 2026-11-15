@@ -147,13 +147,19 @@ class FileStore(private val context: Context) : PendingEntries, EntryNames {
     /** True when the file is gone after the call: deleted by us, or it did not exist. False when the app is not allowed to delete it. */
     fun deleteChecked(location: String): Boolean = runCatching {
         if (location.startsWith("content://")) {
-            val n = context.contentResolver.delete(Uri.parse(location), null, null)
+            val uri = Uri.parse(location)
+            // A file reached through the access the person gave to Download/Grappin (a document of the folder picker) goes through the documents API.
+            if (isDocument(uri)) return@runCatching runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }.getOrDefault(false) || !exists(location)
+            val n = context.contentResolver.delete(uri, null, null)
             n > 0 || !exists(location)
         } else {
             val f = File(location.removePrefix("file://"))
             !f.exists() || f.delete()
         }
     }.getOrDefault(false)
+
+    /** A document of a documents provider (a file of the folder the person granted), not a MediaStore row. */
+    fun isDocument(uri: Uri): Boolean = uri.authority != MediaStore.AUTHORITY && runCatching { android.provider.DocumentsContract.isDocumentUri(context, uri) }.getOrDefault(false)
 
     /** True when [location] can still be opened. */
     override fun exists(location: String): Boolean = runCatching {

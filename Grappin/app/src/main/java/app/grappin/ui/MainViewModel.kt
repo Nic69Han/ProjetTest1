@@ -234,6 +234,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun refreshLibrary() = lib.refreshLibrary()
     fun findExistingFiles() = lib.findExistingFiles()
+    /** Folder access to Download/Grappin (the books and documents of an earlier install): granted, on offer, dismissed, picked. */
+    val treeGranted: StateFlow<Boolean> get() = lib.treeGranted
+    val recoveryOffer: StateFlow<Boolean> get() = lib.recoveryOffer
+    fun dismissRecovery() = lib.dismissRecovery()
+    fun onTreePicked(uri: android.net.Uri) = lib.grantTree(uri)
     fun playDownload(id: Long) = lib.playDownload(id)
     fun setLibrarySearch(q: String) = lib.setLibrarySearch(q)
     fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) = lib.updatePlayerPrefs(f)
@@ -279,6 +284,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             else -> FileActions.open(ctx, e.location, e.fileName)
         }
+    }
+
+    /** True for a file that is only known through the folder access the person gave (it has no MediaStore row, so no trash dialog). */
+    fun isTreeFile(e: app.grappin.library.LibraryEntry): Boolean = e.location.startsWith("content://") && c.fileStore.isDocument(android.net.Uri.parse(e.location))
+
+    /** Deletes such a file where the access allows it (it then leaves the library at the next scan); false when it could not be deleted. */
+    suspend fun deleteTreeFile(e: app.grappin.library.LibraryEntry): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val ok = c.fileStore.deleteChecked(e.location)
+        if (ok) refreshLibrary()
+        ok
     }
 
     /** The consent request that moves [e] to the trash (null when it cannot be asked: not a MediaStore file). */

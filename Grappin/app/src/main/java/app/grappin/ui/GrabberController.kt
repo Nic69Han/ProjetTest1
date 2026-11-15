@@ -447,7 +447,7 @@ internal class GrabberController(
         val entities = ready.mapNotNull { (p, it) ->
             val d = decisions[it.id]
             if (d?.choice == DupChoice.SKIP) return@mapNotNull null
-            val base = if (it.media != null) mediaEntity(p.name, it)
+            val base = if (it.media != null) mediaEntity(p, it)
             else DownloadEntity(
                 packageName = p.name, url = it.url, fileName = it.fileName, mimeType = it.mimeType,
                 totalBytes = it.size, acceptRanges = it.acceptRanges, headers = HeaderCodec.encode(it.headers),
@@ -531,17 +531,27 @@ internal class GrabberController(
 
     /** Destination folder of an item: its own (rule) or the package's, plus the FTP / SFTP sub-folder it was found in. */
     private fun remoteFolder(p: GrabPackage, it: GrabItem): String? {
-        val rel = it.relDir?.takeIf { r -> r.isNotBlank() } ?: return it.folder
-        return (it.folder?.takeIf { f -> f.isNotBlank() } ?: p.name) + "/" + rel
+        val own = it.folder?.takeIf { f -> f.isNotBlank() }
+        val rel = it.relDir?.takeIf { r -> r.isNotBlank() }
+        // A folder linked on an FTP / SFTP server keeps its tree under the package (files at its top too): the sorting by kind is for
+        // files that have no structure of their own. A single remote file is sorted like any other.
+        if (rel == null) return own ?: if (it.pageTitle != null && RemoteUrls.isRemote(it.url)) p.name else null
+        return (own ?: p.name) + "/" + rel
     }
 
     /** A link that can be started now. */
     private fun isReady(it: GrabItem) = it.checked && it.downloadable && it.online && !it.resolving && !it.filtered
 
-    private fun mediaEntity(pkg: String, it: GrabItem): DownloadEntity {
-        val opts = c.settings.current.defaultMediaOptions().copy(preset = it.preset, customFormat = it.customFormat.trim())
+    private fun mediaEntity(p: GrabPackage, it: GrabItem): DownloadEntity {
+        // Where the file will go (see DownloadLayout): an item of a playlist lives in a folder of that playlist (the name the user gave the
+        // package, else the playlist's own), any other in the folder of its channel.
+        val layout = app.grappin.engine.media.LayoutHint(
+            list = if (it.source == LinkSource.PLAYLIST) (if (p.userNamed) p.name else it.pageTitle ?: p.name).ifBlank { null } else null,
+            channel = it.media?.uploader?.ifBlank { null },
+        )
+        val opts = c.settings.current.defaultMediaOptions().copy(preset = it.preset, customFormat = it.customFormat.trim(), layout = layout)
         return DownloadEntity(
-            packageName = pkg, url = it.url, fileName = it.media?.title ?: it.fileName,
+            packageName = p.name, url = it.url, fileName = it.media?.title ?: it.fileName,
             kind = DownloadKind.MEDIA, ytdlpOptions = MediaOptionsCodec.toJson(opts), thumbnailUrl = it.media?.thumbnail,
             mediaKey = it.media?.key,
         )
@@ -559,7 +569,7 @@ internal class GrabberController(
         val m = item.media
         val q = if (m != null) {
             val audio = item.preset.audioOnly || item.category == FileCategory.AUDIO
-            val ent = mediaEntity(p.name, item)
+            val ent = mediaEntity(p, item)
             val spec = app.grappin.player.StreamSpec(
                 item.url, direct = false, prefetched = if (audio) m.audioStream else m.stream,
                 keep = app.grappin.player.KeepTemplate(DownloadKind.MEDIA, p.name, ent.fileName, ent.ytdlpOptions, null, null, ent.thumbnailUrl),

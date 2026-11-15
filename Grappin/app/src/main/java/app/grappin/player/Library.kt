@@ -42,7 +42,7 @@ data class DiskMedia(
     val location: String,
     val fileName: String,
     val mimeType: String?,
-    /** First folder under Downloads/Grappin (the package), blank for files directly inside it. */
+    /** The group of the file below Downloads/Grappin (see ScanMerge.groupOf): its package, album, playlist or channel; blank when it has none. */
     val folder: String,
     val addedAtMs: Long,
     val durationMs: Long,

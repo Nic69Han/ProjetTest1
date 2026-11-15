@@ -145,7 +145,8 @@ fun MediaPagesScreen(host: MediaHost, modifier: Modifier = Modifier, onBack: (()
         when (tab) { LibraryTab.MUSIC -> R.string.lib_tab_music; LibraryTab.VIDEOS -> R.string.lib_tab_videos; LibraryTab.LISTS -> R.string.lib_tab_lists },
     )
     val searchable = tab != LibraryTab.LISTS
-    val findFiles = rememberFindFiles(onReady = host::findExistingFiles)
+    val treeGranted by host.treeGranted.collectAsStateWithLifecycle()
+    val findFiles = rememberFindFiles(onReady = host::findExistingFiles, onTree = host::onTreePicked, treeGranted = treeGranted)
     // The albums and artists rows replace the old grouping of the list: a stored grouping would reorder what "play all" plays.
     LaunchedEffect(prefs.groupBy) { if (prefs.groupBy != LibraryGroupBy.NONE) host.updatePlayerPrefs { it.copy(groupBy = LibraryGroupBy.NONE) } }
 

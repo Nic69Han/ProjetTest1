@@ -211,6 +211,11 @@ fun PhotoViewerScreen(vm: MainViewModel, keys: List<String>, start: Int) {
                 confirm = false
                 val e = current
                 scope.launch {
+                    if (vm.isTreeFile(e)) {
+                        // Reached through the folder access: deleted directly (there is no trash dialog for it).
+                        if (!vm.deleteTreeFile(e)) android.widget.Toast.makeText(ctx, R.string.photos_delete_failed, android.widget.Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
                     val pi = vm.trashRequestFor(e)
                     if (pi == null) { android.widget.Toast.makeText(ctx, R.string.photos_delete_failed, android.widget.Toast.LENGTH_SHORT).show(); return@launch }
                     pending = e

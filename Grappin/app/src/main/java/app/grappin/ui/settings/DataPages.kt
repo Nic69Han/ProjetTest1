@@ -84,7 +84,8 @@ fun BackupPage(vm: MainViewModel, onBack: () -> Unit) {
     val cacheBytes by vm.cacheBytes.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshCacheSize() }
     var confirmClear by remember { mutableStateOf(false) }
-    val findFiles = app.grappin.ui.rememberFindFiles(onReady = vm::findExistingFiles)
+    val treeGranted by vm.treeGranted.collectAsStateWithLifecycle()
+    val findFiles = app.grappin.ui.rememberFindFiles(onReady = vm::findExistingFiles, onTree = vm::onTreePicked, treeGranted = treeGranted)
 
     SettingsPageScaffold(stringResource(R.string.settings_backup), onBack) {
         SettingsGroup(header = stringResource(R.string.st_storage_header), footer = stringResource(R.string.st_storage_footer), id = SettingId.STORAGE) {
@@ -97,6 +98,15 @@ fun BackupPage(vm: MainViewModel, onBack: () -> Unit) {
                     stringResource(R.string.recover_settings_title), findFiles.run, id = SettingId.FIND_FILES,
                     sub = if (findFiles.needsSettings) stringResource(R.string.recover_denied) else null,
                 )
+            }
+            // Books, documents, archives and pictures of an earlier install: the folder picker, opened on Download/Grappin.
+            findFiles.tree?.let { t ->
+                row {
+                    ActionRow(
+                        stringResource(R.string.recover_tree_action), t.pick, id = SettingId.FIND_TREE,
+                        sub = stringResource(if (t.granted) R.string.recover_tree_granted else R.string.recover_tree_sub),
+                    )
+                }
             }
         }
         SettingsGroup(footer = stringResource(R.string.backup_desc)) {

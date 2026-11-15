@@ -15,7 +15,7 @@ data class LibraryEntry(
     val sizeBytes: Long,
     /** Epoch millis the file was added (completion time of the download, MediaStore date for a file found on the disk). */
     val addedAt: Long,
-    /** First folder under Download/Grappin (the package of the download), blank for files directly inside. */
+    /** The group of the file: the package of the download, or for a file found on the disk its folder / album / playlist / channel (see DownloadLayout.groupOf); blank when it has none. */
     val folder: String,
     /** The id the player knows the item by (download id, negative for a file found on the disk): set for music, videos and podcasts. */
     val mediaId: Long? = null,

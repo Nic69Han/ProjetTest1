@@ -88,7 +88,7 @@ object LibraryIndex {
             if (r.name.startsWith(".")) continue
             seen.add(r.uri)
             val shelf = shelfOf(r.uri)
-            val folder = r.relativePath.removePrefix(ScanMerge.BASE).substringBefore('/')
+            val folder = ScanMerge.groupOf(r.relativePath)
             out += LibraryEntry(
                 location = r.uri, fileName = r.name, title = baseName(r.name), type = FileClassifier.classify(r.name, r.mime, userShelf = shelf), mime = r.mime,
                 sizeBytes = r.sizeBytes.takeIf { it > 0 } ?: -1L, addedAt = r.addedSeconds * 1000, folder = folder, height = r.height,

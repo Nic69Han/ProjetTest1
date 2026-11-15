@@ -55,6 +55,11 @@ class UpdateManager(
     private val scope: CoroutineScope,
     private val store: UpdateStore = UpdateStore(context),
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * False in the test build (a debug build installs next to the real app under its own package): it has no release to update to, and
+     * "updating" it would install the release app beside it. Nothing is checked, notified, downloaded or installed then.
+     */
+    private val enabled: Boolean = BuildConfig.UPDATES_ENABLED,
 ) {
     val updatesDir = File(context.cacheDir, "updates")
     private val checker = UpdateChecker(client, BuildConfig.VERSION_NAME)
@@ -68,6 +73,7 @@ class UpdateManager(
     val state: StateFlow<UpdateUiState> = _state.asStateFlow()
 
     private fun storedNewer(): Release? {
+        if (!enabled) return null
         val current = Version.parse(BuildConfig.VERSION_NAME) ?: return null
         return store.release()?.takeIf { it.version > current }
     }
@@ -91,6 +97,7 @@ class UpdateManager(
 
     /** The automatic check: skipped when the setting is off, when one ran less than [minIntervalMs] ago or when the network is not allowed. */
     suspend fun autoCheck(minIntervalMs: Long = UpdateLogic.DAY_MS) {
+        if (!enabled) return
         val s = settings.current
         if (!s.appAutoUpdate) return
         if (!UpdateLogic.shouldCheck(clock(), store.lastCheckAt, minIntervalMs)) return
@@ -103,6 +110,7 @@ class UpdateManager(
 
     /** "Check for updates". A manual check opens the sheet when it finds something and shows a failure in Settings. */
     suspend fun check(manual: Boolean): CheckOutcome = checkLock.withLock {
+        if (!enabled) return@withLock CheckOutcome.UpToDate
         _state.update { it.copy(checking = true) }
         val outcome = checker.check(settings.current.betaUpdates)
         val now = clock()
@@ -138,6 +146,7 @@ class UpdateManager(
 
     /** "Download and install": download, check the SHA-256 and the signing certificate, then hand the APK to the system installer. */
     fun downloadAndInstall() {
+        if (!enabled) return
         val release = _state.value.available ?: return
         if (installJob?.isActive == true) return
         if (!canInstallNow()) {

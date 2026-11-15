@@ -33,6 +33,11 @@ import app.grappin.player.ResumeInfo
 import app.grappin.player.ResumeRules
 import app.grappin.player.SubtitleMatcher
 import app.grappin.player.TagResolver
+import app.grappin.recover.GrantResult
+import app.grappin.recover.PreviousInstall
+import app.grappin.recover.RecoveryOffer
+import app.grappin.recover.TreeFile
+import app.grappin.recover.TreeLogic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,8 +77,40 @@ internal class LibraryController(
     private val scanner = MediaScanner(application)
     private val _scan = MutableStateFlow(DiskScan())
     private val _rows = MutableStateFlow<List<app.grappin.player.ScanRow>>(emptyList())
-    /** Every file of Download/Grappin as the last scan found it (media or not): the library index lists the non-media ones. */
+    /**
+     * Every file of Download/Grappin as the last scan found it (media or not): the library index lists the non-media ones. When the person
+     * gave access to the folder, the files that only that access shows (books, documents... of an earlier install) are in it too.
+     */
     val scanRows: StateFlow<List<app.grappin.player.ScanRow>> = _rows.asStateFlow()
+
+    // ---- getting back the files of an earlier install (folder access, see app.grappin.recover)
+    private val tree = c.tree
+    private var treeFiles: List<TreeFile> = emptyList()
+    private var treeListedAt = 0L
+    private val previousInstall = MutableStateFlow(false)
+    private val foundByFind = MutableStateFlow(false)
+    /** Whether the folder access is there. */
+    val treeGranted: StateFlow<Boolean> = tree.granted
+    /** "Find your books and documents too?" is on offer: a previous install is detected, the access is not given and the offer was not dismissed. */
+    val recoveryOffer: StateFlow<Boolean> = combine(tree.granted, tree.dismissed, previousInstall, foundByFind) { g, d, p, f -> RecoveryOffer.visible(g, d, p, f) }
+        .distinctUntilChanged().stateIn(scope, SharingStarted.WhileSubscribed(5000), false)
+    fun dismissRecovery() = tree.dismiss()
+
+    /** The person picked a folder: it is checked, remembered, listed (off the main thread) and the library shows what it holds. */
+    fun grantTree(uri: android.net.Uri) {
+        scope.launch(Dispatchers.IO) {
+            when (tree.grant(uri)) {
+                GrantResult.GRANTED -> runRefresh(forceTree = true) { _, _ ->
+                    val n = TreeLogic.newCount(_mediaRows, treeFiles)
+                    messages.tryEmit(if (n > 0) application.resources.getQuantityString(R.plurals.recover_found, n, n) else str(R.string.recover_none))
+                }
+                GrantResult.WRONG_FOLDER -> messages.tryEmit(str(R.string.recover_tree_wrong))
+                GrantResult.FAILED -> messages.tryEmit(str(R.string.recover_tree_failed))
+            }
+        }
+    }
+    /** The rows MediaStore gave in the last scan (without the tree's). */
+    private var _mediaRows: List<app.grappin.player.ScanRow> = emptyList()
     private val librarySearchFlow = MutableStateFlow("")
     val librarySearch: StateFlow<String> = librarySearchFlow.asStateFlow()
     private val completedDownloads = downloads.map { l -> l.filter { it.status == DownloadStatus.COMPLETED && it.removedAt == null } }.distinctUntilChanged()
@@ -162,20 +199,21 @@ internal class LibraryController(
      * [TagResolver]; the tags are published as they are found). Only one refresh runs: a new one cancels the previous one, so an older
      * pass can never publish over a newer scan, and an unchanged library is not read again.
      */
-    fun refreshLibrary() = runRefresh(onScanned = null)
+    fun refreshLibrary() = runRefresh(forceTree = false, onScanned = null)
 
     /**
      * "Find existing files": rescans Downloads/Grappin (off the main thread) once the media permission is there, then says how many
      * files the scan found that the library did not know. Files left by an earlier install only show up through this permission.
      */
-    fun findExistingFiles() = runRefresh { previous, scan ->
+    fun findExistingFiles() = runRefresh(forceTree = false) { previous, scan ->
         val n = scan.newSince(previous)
+        if (n > 0) foundByFind.value = true // the offer to get the books and documents back too
         messages.tryEmit(
             if (n > 0) application.resources.getQuantityString(R.plurals.recover_found, n, n) else str(R.string.recover_none),
         )
     }
 
-    private fun runRefresh(onScanned: ((previous: DiskScan, scan: DiskScan) -> Unit)?) {
+    private fun runRefresh(forceTree: Boolean, onScanned: ((previous: DiskScan, scan: DiskScan) -> Unit)?) {
         refreshJob?.cancel()
         val gen = ++refreshGen
         refreshJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -183,14 +221,32 @@ internal class LibraryController(
             val scan = app.grappin.player.ScanMerge.toScan(rows)
             if (gen != refreshGen) return@launch
             val previous = _scan.value
-            _rows.value = rows
+            _mediaRows = rows
+            previousInstall.value = PreviousInstall.detected(rows)
+            _rows.value = if (treeFiles.isEmpty()) rows else TreeLogic.merged(rows, treeFiles)
             _scan.value = scan
+            // The folder access (if given): listed after the media so that the list appears at once; the listing is kept for a while.
+            val listed = listTree(forceTree)
+            if (gen != refreshGen) return@launch
+            if (listed != null) { treeFiles = listed; _rows.value = TreeLogic.merged(rows, listed) }
+            else if (!tree.granted.value && treeFiles.isNotEmpty()) { treeFiles = emptyList(); _rows.value = rows } // the access was withdrawn
             onScanned?.invoke(previous, scan)
             val signature = scan.media.mapTo(HashSet()) { it.location + "|" + it.stamp }
             if (signature == taggedSignature) return@launch
             tagResolver.resolve(scan.media) { found -> kotlinx.coroutines.yield(); if (gen == refreshGen) _tags.value = found }
             taggedSignature = signature
         }
+    }
+
+    /** The files below the granted folder (kept for two minutes unless [force]); null without access. A listing that fails keeps the previous one. */
+    private suspend fun listTree(force: Boolean): List<TreeFile>? {
+        if (tree.verified() == null) return null
+        val now = System.currentTimeMillis()
+        if (!force && treeFiles.isNotEmpty() && now - treeListedAt < TREE_KEEP_MS) return treeFiles
+        val l = try { tree.list() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+        if (l == null) return treeFiles.takeIf { tree.granted.value }
+        treeListedAt = System.currentTimeMillis()
+        return l.files
     }
 
     /** Plays a completed download (queue = the media of its package); a second tap on the current item toggles play / pause. */
@@ -341,5 +397,10 @@ internal class LibraryController(
         scope.launch { completedDownloads.map { it.size }.distinctUntilChanged().drop(1).collect { refreshLibrary() } }
         // Items that cannot be played (file moved or deleted): tell the user, the player skips to the next one.
         scope.launch { c.player.errors.collect { t -> messages.tryEmit(str(R.string.player_file_missing, t.ifBlank { "?" })) } }
+    }
+
+    private companion object {
+        /** A listing of the granted folder stays valid this long (a finished download triggers a scan: it must not list thousands of files each time). */
+        const val TREE_KEEP_MS = 120_000L
     }
 }

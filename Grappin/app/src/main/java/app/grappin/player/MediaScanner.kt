@@ -35,6 +35,8 @@ data class ScanRow(
     val uri: String,
     /** Resolution of a video or an image: its short side in pixels (2 160 for 4K), 0 when MediaStore does not know it. */
     val height: Int = 0,
+    /** Saved by this install (MediaStore's owner is this app). False for what an earlier install left: Android 11+ no longer lets this one change or delete it silently. */
+    val owned: Boolean = true,
 )
 
 /** Reads the rows of Downloads/Grappin from one collection. Blocking. Faked in the tests. */
@@ -56,6 +58,14 @@ object ScanMerge {
         return byId.values.toList()
     }
 
+    /**
+     * The group of a file (what [DiskMedia.folder] and the library call its folder / album / playlist / channel) from its MediaStore
+     * RELATIVE_PATH: Music/<Artist>/<Album> is "Artist / Album", Videos/<Channel> is "Channel", and a folder of an earlier version or one the
+     * user chose is its first folder as before (see DownloadLayout.groupOf).
+     */
+    fun groupOf(relativePath: String): String =
+        app.grappin.engine.DownloadLayout.groupOf(app.grappin.engine.DownloadLayout.below(relativePath, BASE))
+
     fun toScan(rows: List<ScanRow>): DiskScan {
         val media = ArrayList<DiskMedia>()
         val subs = ArrayList<Pair<String, String>>()
@@ -63,7 +73,7 @@ object ScanMerge {
             val ext = r.name.substringAfterLast('.', "").lowercase()
             if (ext == "srt" || ext == "vtt") { subs += r.name to r.uri; continue }
             if (MediaKinds.of(r.name, r.mime) == null) continue
-            val folder = r.relativePath.removePrefix(BASE).substringBefore('/')
+            val folder = groupOf(r.relativePath)
             val tags = MediaTags.of(r.artist, r.album, r.albumArtist)
             media += DiskMedia(
                 r.uri, r.name, r.mime, folder, r.addedSeconds * 1000, r.durationMs, r.id,
@@ -76,7 +86,7 @@ object ScanMerge {
 }
 
 /** The real source: MediaStore, filtered on the Download/Grappin folder. */
-class MediaStoreScanSource(private val resolver: ContentResolver) : ScanSource {
+class MediaStoreScanSource(private val resolver: ContentResolver, private val ownPackage: String? = null) : ScanSource {
     override fun query(collection: ScanCollection): List<ScanRow> {
         val uri = uriOf(collection)
         val proj = arrayOf(
@@ -84,7 +94,7 @@ class MediaStoreScanSource(private val resolver: ContentResolver) : ScanSource {
             MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DURATION,
             MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.ARTIST, MediaStore.MediaColumns.ALBUM, MediaStore.MediaColumns.ALBUM_ARTIST,
-            MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT,
+            MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, MediaStore.MediaColumns.OWNER_PACKAGE_NAME,
         )
         val out = ArrayList<ScanRow>()
         resolver.query(uri, proj, "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("${ScanMerge.BASE}%"), null)?.use { c ->
@@ -102,6 +112,7 @@ class MediaStoreScanSource(private val resolver: ContentResolver) : ScanSource {
                     artist = c.getString(8), album = c.getString(9), albumArtist = c.getString(10),
                     uri = ContentUris.withAppendedId(uri, id).toString(),
                     height = shortSide(if (c.isNull(11)) 0 else c.getInt(11), if (c.isNull(12)) 0 else c.getInt(12)),
+                    owned = ownPackage == null || c.getString(13) == ownPackage,
                 )
             }
         }
@@ -123,7 +134,7 @@ class MediaStoreScanSource(private val resolver: ContentResolver) : ScanSource {
  * collections. Blocking: call off the main thread.
  */
 class MediaScanner(private val access: () -> MediaAccess, private val source: ScanSource) {
-    constructor(ctx: Context) : this({ MediaAccess.current(ctx) }, MediaStoreScanSource(ctx.contentResolver))
+    constructor(ctx: Context) : this({ MediaAccess.current(ctx) }, MediaStoreScanSource(ctx.contentResolver, ctx.packageName))
 
     fun scan(): DiskScan = ScanMerge.toScan(scanRows())
 
