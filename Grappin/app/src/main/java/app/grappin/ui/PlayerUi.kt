@@ -142,6 +142,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 val MiniPlayerHeight = 64.dp
+/** The transport buttons of the mini-player: previous, play / pause and next share the width with the title. */
+private val MiniButton = 42.dp
 private const val SKIP_MS = 10_000L
 private val Tnum = TextStyle(fontFeatureSettings = "tnum")
 
@@ -327,17 +329,22 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
                 }
                 else if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (st.source == PlaySource.STREAM && dl == null && !preparing) PlayerIconButton(Icons.Filled.Download, stringResource(R.string.stream_keep_cd, st.title), { vm.playerKeep() }, tint = g.amber)
-            if (loading) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            if (st.source == PlaySource.STREAM && dl == null && !preparing) PlayerIconButton(Icons.Filled.Download, stringResource(R.string.stream_keep_cd, st.title), { vm.playerKeep() }, tint = g.amber, size = MiniButton)
+            PlayerIconButton(
+                Icons.Filled.SkipPrevious, stringResource(R.string.player_previous), { vm.playerPrevious() }, enabled = st.loaded && !preparing,
+                size = MiniButton, iconSize = 24.dp,
+            )
+            if (loading) Box(Modifier.size(MiniButton), contentAlignment = Alignment.Center) {
                 androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), color = g.amber, strokeWidth = 2.5.dp)
             } else PlayerIconButton(
                 if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play),
                 { haptic(HapticFeedbackType.TextHandleMove); vm.playerToggle() },
+                size = MiniButton, iconSize = 26.dp,
             )
-            PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), { vm.playerNext() }, enabled = st.hasNext && !preparing)
+            PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), { vm.playerNext() }, enabled = st.hasNext && !preparing, size = MiniButton, iconSize = 24.dp)
             Box {
-                PlayerIconButton(Icons.Filled.MoreVert, stringResource(R.string.player_more), { menu = true }, enabled = !preparing)
+                PlayerIconButton(Icons.Filled.MoreVert, stringResource(R.string.player_more), { menu = true }, enabled = !preparing, size = MiniButton)
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.player_shuffle) + if (st.shuffle) " ✓" else "") },

@@ -103,6 +103,13 @@ fun MainScreen(vm: MainViewModel) {
     // The mini-player shows at once when something is about to play (see PlayFeedback), before the player has loaded it.
     val miniVisible = (player.loaded || feedback.pending != null) && !expanded && !selecting
     val miniExtra by animateDpAsState(if (miniVisible) MiniPlayerHeight + 8.dp else 0.dp, label = "miniInset")
+    // "Resume reading": a slim pill above the mini-player (or the navigation bar). Not on the home page when its poster is shown there.
+    val pillBook by vm.resumeBook.pill.collectAsStateWithLifecycle()
+    val posterBook by vm.resumeBook.poster.collectAsStateWithLifecycle()
+    val readerSettings by vm.resumeBook.theme.collectAsStateWithLifecycle()
+    val onHome = tab == Tab.LIBRARY && libraryStack.isEmpty()
+    val pillShown = pillBook != null && !expanded && !selecting && !(onHome && posterBook != null)
+    val pillExtra by animateDpAsState(if (pillShown) ResumePillHeight + 8.dp else 0.dp, label = "pillInset")
     // Back inside the Bibliothèque (category -> grid -> home) before leaving the app; pages above and the full player have their own.
     BackHandler(enabled = tab == Tab.LIBRARY && libraryStack.isNotEmpty() && screens.isEmpty() && !expanded) { vm.libraryBack() }
     val covers = remember(vm) { VmCovers(vm) }
@@ -118,7 +125,7 @@ fun MainScreen(vm: MainViewModel) {
     // Landscape: the navigation bar (three buttons) or a display cutout can sit at a side; everything keeps clear of it.
     androidx.compose.runtime.CompositionLocalProvider(LocalCovers provides covers) {
     Box(Modifier.fillMaxSize().background(grappin.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-        ProvideBottomInset(navInset + miniExtra) {
+        ProvideBottomInset(navInset + miniExtra + pillExtra) {
             Box(Modifier.fillMaxSize().haze(hazeState)) {
                 Crossfade(tab, label = "tab") { t ->
                     when (t) {
@@ -128,7 +135,7 @@ fun MainScreen(vm: MainViewModel) {
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + miniExtra + 4.dp)) { data ->
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + miniExtra + pillExtra + 4.dp)) { data ->
             // The action ("Undo") sits on the inverse surface: navy on the light one (dark theme), amber on the dark one (light theme).
             androidx.compose.material3.Snackbar(data, actionColor = if (grappin.dark) grappin.navy else grappin.amber)
         }
@@ -140,7 +147,7 @@ fun MainScreen(vm: MainViewModel) {
         if (app.grappin.analytics.rememberConsentPending() && !onboardingOpen && onMainPage && !selecting && !expanded) {
             app.grappin.analytics.ConsentCard(
                 onYes = { app.grappin.analytics.Analytics.setConsent(true) }, onNo = { app.grappin.analytics.Analytics.setConsent(false) },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = navInset + miniExtra + 8.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = navInset + miniExtra + pillExtra + 8.dp),
             )
         }
         if (!selecting) FloatingNavBar(
@@ -150,6 +157,16 @@ fun MainScreen(vm: MainViewModel) {
             modifier = Modifier.align(Alignment.BottomCenter),
         )
         if (miniVisible) MiniPlayer(vm, hazeState, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + 8.dp))
+        // The book is opened by the reader (its own task), at the saved position.
+        val bookCtx = androidx.compose.ui.platform.LocalContext.current
+        AnimatedVisibility(
+            pillShown, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + miniExtra + 8.dp),
+            enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            // Keeps the last book while the pill slides out.
+            val shown = remember { mutableStateOf(pillBook) }.also { if (pillBook != null) it.value = pillBook }.value
+            shown?.let { b -> ResumePill(b, readerSettings.theme, onOpen = { vm.openEntry(bookCtx, b.book.entry) }, onDismiss = { vm.resumeBook.dismiss() }) }
+        }
         // Full-screen pages (rule lists and editors, statistics) above the tabs and the navigation bar.
         val top = screens.lastOrNull()
         if (top != null) {

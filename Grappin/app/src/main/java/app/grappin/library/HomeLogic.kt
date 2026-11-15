@@ -12,6 +12,8 @@ data class ResumePick(
     val fraction: Float,
     /** Time left for a video or a podcast; 0 for a book (it has no duration). */
     val remainingMs: Long,
+    /** When it was last played or read (epoch ms), to compare with the book poster; 0 when unknown. */
+    val at: Long = 0,
 ) {
     /** A book or a document read in Grappin: "34 %" is shown instead of a time. */
     val isReading: Boolean get() = !entry.type.isAudioVideo
@@ -38,13 +40,13 @@ object HomeLogic {
             val s = positions[e.location]?.takeIf { it.playedAt > 0 } ?: return@mapNotNull null
             val dur = durationOf(e, s)
             if (!ResumeRules.isResumable(s.positionMs, dur)) return@mapNotNull null
-            Candidate(ResumePick(e, if (dur > 0) (s.positionMs.toFloat() / dur).coerceIn(0f, 1f) else 0f, if (dur > 0) (dur - s.positionMs).coerceAtLeast(0) else 0L), s.playedAt)
+            Candidate(ResumePick(e, if (dur > 0) (s.positionMs.toFloat() / dur).coerceIn(0f, 1f) else 0f, if (dur > 0) (dur - s.positionMs).coerceAtLeast(0) else 0L, s.playedAt), s.playedAt)
         }
         media.filter { it.pick.entry.type == LibraryType.VIDEOS }.maxByOrNull { it.at }?.let { return it.pick }
         val reading = entries.mapNotNull { e ->
             if (e.type != LibraryType.BOOKS && e.type != LibraryType.DOCUMENTS) return@mapNotNull null
             if (e.bookUpdatedAt <= 0 || e.bookProgress <= 0f || e.bookProgress >= FINISHED_AT) return@mapNotNull null
-            Candidate(ResumePick(e, e.bookProgress, 0L), e.bookUpdatedAt)
+            Candidate(ResumePick(e, e.bookProgress, 0L, e.bookUpdatedAt), e.bookUpdatedAt)
         }
         return (media + reading).maxByOrNull { it.at }?.pick
     }

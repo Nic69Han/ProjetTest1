@@ -592,6 +592,8 @@
     <string name="player_exit_fullscreen">Quitter le plein écran</string>
     <string name="player_video">Vidéo</string>
     <string name="player_file_missing">Impossible de lire « %1$s ». Le fichier a peut-être été déplacé ou supprimé.</string>
+    <string name="ext_from_file">Fichier</string>
+    <string name="ext_unreadable">Impossible d’ouvrir ce fichier. Il est peut-être illisible, ou son accès a été retiré.</string>
     <string name="player_unavailable">La lecture n’est pas disponible pour le moment</string>
     <string name="diag_copy">Copier le rapport de diagnostic</string>
     <string name="diag_copied">Rapport de diagnostic copié</string>

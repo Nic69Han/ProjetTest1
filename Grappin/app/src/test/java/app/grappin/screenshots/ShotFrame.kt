@@ -40,7 +40,12 @@ val GestureBarHeight: Dp = 16.dp
  * full-screen page / the full player, which cover the bar in the app), with code-drawn artwork instead of downloaded images.
  */
 @Composable
-fun ShotFrame(dark: Boolean, selectedTab: Int?, downloadsBadge: Int = 0, miniPlayer: PlayerHost? = null, content: @Composable () -> Unit) {
+fun ShotFrame(dark: Boolean, selectedTab: Int?, downloadsBadge: Int = 0, miniPlayer: PlayerHost? = null, content: @Composable () -> Unit) =
+    ShotFrame(dark, selectedTab, downloadsBadge, miniPlayer, null, content)
+
+/** The same, with the "Resume reading" pill stacked above the mini-player (or the navigation bar). */
+@Composable
+fun ShotFrame(dark: Boolean, selectedTab: Int?, downloadsBadge: Int, miniPlayer: PlayerHost?, resumePill: (@Composable () -> Unit)?, content: @Composable () -> Unit) {
     GrappinTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
         CompositionLocalProvider(
             LocalArtworkResolver provides ExampleArtwork::resolve,
@@ -56,13 +61,15 @@ fun ShotFrame(dark: Boolean, selectedTab: Int?, downloadsBadge: Int = 0, miniPla
                 } else {
                     val hazeState = remember { HazeState() }
                     val miniExtra = if (miniPlayer != null) MiniPlayerHeight + 8.dp else 0.dp
-                    ProvideBottomInset(NavBarHeight + NavBarBottomGap + GestureBarHeight + miniExtra) {
+                    val pillExtra = if (resumePill != null) app.grappin.ui.ResumePillHeight + 8.dp else 0.dp
+                    ProvideBottomInset(NavBarHeight + NavBarBottomGap + GestureBarHeight + miniExtra + pillExtra) {
                         Box(Modifier.fillMaxSize().padding(top = StatusBarHeight).haze(hazeState)) { content() }
                     }
                     if (miniPlayer != null) MiniPlayer(
                         miniPlayer, hazeState,
                         Modifier.align(Alignment.BottomCenter).padding(bottom = GestureBarHeight + NavBarHeight + NavBarBottomGap + 8.dp),
                     )
+                    if (resumePill != null) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = GestureBarHeight + NavBarHeight + NavBarBottomGap + 8.dp + miniExtra)) { resumePill() }
                     FloatingNavBar(
                         if (selectedTab == 0) app.grappin.ui.Tab.DOWNLOADS else app.grappin.ui.Tab.LIBRARY, downloadsBadge, onSelect = {}, onAdd = {}, hazeState = hazeState,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = GestureBarHeight),

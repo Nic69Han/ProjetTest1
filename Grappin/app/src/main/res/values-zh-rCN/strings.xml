@@ -557,6 +557,8 @@
     <string name="player_exit_fullscreen">退出全屏</string>
     <string name="player_video">视频</string>
     <string name="player_file_missing">无法播放“%1$s”。文件可能已被移动或删除。</string>
+    <string name="ext_from_file">文件</string>
+    <string name="ext_unreadable">无法打开此文件。文件可能无法读取，或访问权限已被撤销。</string>
     <string name="player_unavailable">目前无法播放</string>
     <string name="diag_copy">复制诊断报告</string>
     <string name="diag_copied">诊断报告已复制</string>

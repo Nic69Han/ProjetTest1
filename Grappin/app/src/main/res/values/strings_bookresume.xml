@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_resume_pill">Resume · %1$s</string>
+    <string name="book_resume_desc">Resume reading %1$s, %2$d %%</string>
+    <string name="book_resume_dismiss">Hide this shortcut</string>
+    <string name="book_resume_label">RESUME READING</string>
+    <string name="book_resume_read">Read</string>
+</resources>

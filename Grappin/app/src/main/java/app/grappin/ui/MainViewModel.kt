@@ -132,6 +132,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onPlay = playNow::play,
     )
     private val libIndex = LibraryIndexController(env, downloads, lib.library, lib.scanRows, refresh = lib::refreshLibrary)
+    /** "Resume reading": the pill above the mini-player and the poster of the home page. */
+    val resumeBook = ResumeBookController(app, libIndex.entries, lib.positions, viewModelScope)
     private val space = SpaceController(env, downloads, packageRows, settings, lib.positions, lib.favoriteLocations, refreshLibrary = lib::refreshLibrary)
     private val backup = BackupController(env)
     private val ytdlp = YtDlpController(env)
@@ -475,6 +477,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Connects the UI to a playback session that is already running (started from the widget or a headset while the app was closed). */
     suspend fun attachPlayer() = c.player.attachIfRunning()
+    /** Plays a file opened from another app ("Open with"); false when the player could not start it. */
+    suspend fun playExternal(queue: app.grappin.player.PlayQueue): Boolean = try {
+        c.player.play(queue); true
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        false
+    }
     fun playerToggle() = c.player.toggle()
     fun playerNext() = c.player.next()
     fun playerPrevious() = c.player.previous()

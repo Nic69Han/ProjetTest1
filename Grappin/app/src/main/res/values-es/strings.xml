@@ -571,6 +571,8 @@
     <string name="player_exit_fullscreen">Salir de pantalla completa</string>
     <string name="player_video">Vídeo</string>
     <string name="player_file_missing">No se puede reproducir «%1$s». Puede que el archivo se haya movido o eliminado.</string>
+    <string name="ext_from_file">Archivo</string>
+    <string name="ext_unreadable">No se puede abrir este archivo. Puede que no se pueda leer o que se haya retirado el acceso.</string>
     <string name="player_unavailable">La reproducción no está disponible en este momento</string>
     <string name="diag_copy">Copiar informe de diagnóstico</string>
     <string name="diag_copied">Informe de diagnóstico copiado</string>

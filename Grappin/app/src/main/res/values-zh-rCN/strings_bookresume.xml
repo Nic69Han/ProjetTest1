@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_resume_pill">继续 · %1$s</string>
+    <string name="book_resume_desc">继续阅读 %1$s，%2$d %%</string>
+    <string name="book_resume_dismiss">隐藏此快捷方式</string>
+    <string name="book_resume_label">继续阅读</string>
+    <string name="book_resume_read">阅读</string>
+</resources>

@@ -76,11 +76,15 @@ data class HomeData(
     val canFlow: Boolean = false,
     val souvenirs: List<LibraryEntry> = emptyList(),
     val recent: List<LibraryEntry> = emptyList(),
+    /** The book to pick up again, shown as a poster in the colours of its reading theme (replaces [resume] when it is the latest). */
+    val book: BookResume? = null,
+    val bookTheme: app.grappin.reader.ReaderTheme = app.grappin.reader.ReaderTheme.PAPER,
 )
 
 /** What the home page does; nothing by default (the screenshot tests). */
 interface HomeActions {
     fun resume(p: ResumePick) {}
+    fun openBook(e: LibraryEntry) {}
     fun toggleMusic() {}
     fun openMusic() {}
     fun playFlow() {}
@@ -100,11 +104,13 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val counts by vm.indexCounts.collectAsStateWithLifecycle()
     val positions by vm.positions.collectAsStateWithLifecycle()
     val player by vm.playerState.collectAsStateWithLifecycle()
+    val poster by vm.resumeBook.poster.collectAsStateWithLifecycle()
+    val readerSettings by vm.resumeBook.theme.collectAsStateWithLifecycle()
     val progress = vm.playerProgress.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.HOME_OPENED) }
 
-    val data = remember(entries, counts, positions, player.loaded, player.isVideo, player.isPlaying, player.title, player.subtitle, player.thumbnailUrl) {
+    val data = remember(entries, counts, positions, poster, readerSettings.theme, player.loaded, player.isVideo, player.isPlaying, player.title, player.subtitle, player.thumbnailUrl) {
         val last = HomeLogic.lastMusic(entries, positions)
         val music = when {
             player.loaded && !player.isVideo -> MusicCard(player.title, player.subtitle, player.thumbnailUrl, player.isPlaying, 0f, loaded = true, location = player.location)
@@ -115,7 +121,8 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             else -> null
         }
         HomeData(
-            total = entries.size, counts = counts, resume = HomeLogic.resume(entries, positions), music = music,
+            total = entries.size, counts = counts, resume = (app.grappin.library.ResumeBookLogic.slot(entries, positions, System.currentTimeMillis()) as? app.grappin.library.ResumeSlot.Media)?.pick,
+            book = poster, bookTheme = readerSettings.theme, music = music,
             canFlow = (counts[LibraryType.MUSIC] ?: 0) > 0, souvenirs = HomeLogic.souvenirs(entries, System.currentTimeMillis()),
             recent = HomeLogic.recentlyAdded(entries),
         )
@@ -131,6 +138,7 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
 private class VmHomeActions(private val vm: MainViewModel, private val ctx: android.content.Context) : HomeActions {
     override fun resume(p: ResumePick) = vm.openEntry(ctx, p.entry)
+    override fun openBook(e: LibraryEntry) = vm.openEntry(ctx, e)
     override fun toggleMusic() {
         val st = vm.playerState.value
         if (st.loaded && !st.isVideo) vm.playerToggle()
@@ -169,6 +177,7 @@ fun HomeContent(
             item(key = "empty") { HomeEmpty(actions::add, findFiles, Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
             return@LazyColumn
         }
+        data.book?.let { b -> item(key = "book") { ResumePoster(b, data.bookTheme, { actions.openBook(b.book.entry) }, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         data.resume?.let { r -> item(key = "resume") { ResumeCard(r, actions, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         data.music?.let { m -> item(key = "music") { MusicNowCard(m, musicFraction, actions, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         if (data.canFlow || data.souvenirs.isNotEmpty()) item(key = "quick") {

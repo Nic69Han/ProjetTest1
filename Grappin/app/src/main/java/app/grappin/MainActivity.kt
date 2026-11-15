@@ -164,6 +164,8 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntent(intent: Intent?) {
         app.grappin.comfort.ComfortHooks.handleIntent(this, vm, intent)
         app.grappin.player.widget.PlayerWidgetIntents.handle(this, vm, intent)
+        // "Open with Grappin" on an audio or video file from another app.
+        app.grappin.player.ExternalOpen.handle(this, vm, intent)
         // Tap on the "update available" notification: Settings, with the update sheet open.
         if (intent?.getBooleanExtra(app.grappin.update.UpdateNotifier.EXTRA_SHOW_UPDATE, false) == true) {
             intent.removeExtra(app.grappin.update.UpdateNotifier.EXTRA_SHOW_UPDATE)
