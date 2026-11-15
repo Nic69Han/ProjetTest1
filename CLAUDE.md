@@ -65,10 +65,11 @@ Grappin est **hors Play Store** : personne ne le trouve par hasard. Il faut du *
 | Bêta | Contenu |
 |---|---|
 | 4 | Mise à jour in-app (autorisation « sources inconnues » demandée avant le téléchargement) ; versions DRM écartées (prêt). |
-| 5 | Versions protégées **affichées** avec badge (prêt) ; **lecteur EPUB** (Readium) ; **lire pendant le téléchargement** ; **streaming + local mélangés** ; **vidéo → audio écran éteint** ; nouvel accueil ; **NewPipeExtractor : recherche rapide + secours YouTube** (recherche et adresses de lecture ; les téléchargements restent sur yt-dlp). |
-| 6 | **Scan de tout le téléphone** (voir ci-dessous) ; paroles synchronisées (LRCLIB) dans le lecteur ; **Moments** (films auto photos+vidéos+musique, signature « Fait avec Grappin ») ; **liens entre médias** ; invitation à partager l'app (QR). |
-| 7 | **Recherche dans ce qui est dit** (transcription sur le téléphone, module optionnel) ; lecteur vidéo complet (gestes, chapitres, passer l'intro auto, sous-titres réglables, Cast, PiP). |
-| Ensuite | **Explorer** (MusicBrainz + Cover Art Archive + LRCLIB + classements publics) ; **moteurs** (aria2, gallery-dl, streamlink) ; photos et documents complets. |
+| 5 | Publiée. Versions protégées affichées avec badge ; lecteur EPUB ; lire pendant le téléchargement ; streaming + local mélangés ; vidéo → audio écran éteint ; nouvel accueil ; NewPipeExtractor ; « Reprendre la lecture » ; « Ouvrir avec Grappin » (audio/vidéo). |
+| 6 | Correctif rapide : `Download/Grappin` rangé par type puis par groupe (dossiers en anglais : `Music/<Artiste>/<Album>` ou `Music/<Playlist>`, `Videos/<Chaîne>`, `Podcasts/<Émission>`, `Books`, `Documents`, `Archives`, `Images/<Galerie>`, `Other`) avec déplacement unique des fichiers existants ; retrouver livres/documents après réinstallation en un appui (sélecteur Android sur `Download/Grappin`) ; APK de test installés à côté (« Grappin test »). |
+| 7 | **Scan de tout le téléphone** (voir ci-dessous) ; paroles synchronisées (LRCLIB) ; **Moments** ; **liens entre médias** ; invitation à partager (QR) ; section **« Découvrir »** sur l'accueil : **Classements** (Deezer, Apple Music, Spotify, Shazam — métadonnées publiques, son via YouTube/SoundCloud), **Radio** en direct (Radio Browser), **Livres gratuits** (Project Gutenberg, Standard Ebooks). Maquettes : rangée « bêta 7 » du canevas. |
+| 8 | **Explorer** dans la recherche ⌕ (YouTube, SoundCloud, Bandcamp, podcasts, radios, livres) ; **recherche dans ce qui est dit** (transcription sur le téléphone, module optionnel) ; lecteur vidéo complet (gestes, chapitres, passer l'intro auto, sous-titres réglables, Cast, PiP). |
+| Ensuite | MusicBrainz + Cover Art Archive ; **moteurs** (aria2, gallery-dl, streamlink) ; photos et documents complets. Android Auto / Google Maps : abandonné pour l'instant. |
 
 ### Détail des fonctions « waouh »
 
@@ -79,7 +80,7 @@ Grappin est **hors Play Store** : personne ne le trouve par hasard. Il faut du *
 - **Liens entre médias** : « Aussi dans ta bibliothèque » (titres d'un live, clip, interview, film d'un livre…).
 - **Moments** : film automatique partageable, signé discrètement « Fait avec Grappin » + lien.
 
-### Scan de tout le téléphone (bêta 6)
+### Scan de tout le téléphone (bêta 7)
 
 - La bibliothèque peut inclure les médias de tout le téléphone, pas seulement `Download/Grappin`, via MediaStore.
 - Filtres par défaut : musique = fichiers « musique »/« podcast » **≥ 60 s et ≥ 500 Ko**, sans sonneries/notifications/alarmes/notes vocales (WhatsApp, Telegram, « Recordings ») ; vidéos **≥ 10 s** (enregistrements d'écran en option) ; photos **≥ 50 Ko et ≥ 400 px**, sans miniatures/stickers/`Android/data` (captures d'écran en option).
