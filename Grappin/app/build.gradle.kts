@@ -321,6 +321,11 @@ dependencies {
     implementation("org.readium.kotlin-toolkit:readium-streamer:$readium")
     implementation("org.readium.kotlin-toolkit:readium-navigator:$readium")
 
+    // NewPipeExtractor (GPL-3.0, JitPack): fast search and stream addresses for YouTube / SoundCloud (downloads stay on yt-dlp). It brings
+    // nanojson, Rhino (MPL-2.0), jsoup (the newer one wins over the 1.18.3 above), protobuf-lite and jsr305. Needs desugaring (below).
+    // v0.27.1 is the newest tag that builds on JitPack (Java 17 bytecode); see README "Moteur de recherche rapide".
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     testImplementation("junit:junit:4.13.2")

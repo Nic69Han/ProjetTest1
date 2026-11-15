@@ -233,6 +233,15 @@ Interface reprise de maquettes « à la Apple » (sans aucune ressource Apple), 
   jours de la semaine, et *limite de vitesse pendant cette période*. WorkManager est volontairement inexact : « peut démarrer avec
   quelques minutes de retard ».
 
+## Moteur de recherche rapide (NewPipeExtractor)
+
+[NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) v0.27.1 (GPL-3.0-or-later, JitPack, dépôt Gradle limité au groupe
+`com.github.TeamNewPipe`) sert **uniquement** à deux choses, sans processus yt-dlp : la recherche « le trouver ailleurs » (YouTube, puis SoundCloud
+en secours, mêmes candidats et même notation `TrackMatcher`) et l'adresse de lecture d'un lien YouTube / SoundCloud (audio m4a/opus au meilleur débit ;
+vidéo progressive ≤ 720p ou HLS). Les téléchargements restent sur yt-dlp. Les versions protégées (Go+, payantes, réservées aux membres) sont signalées et
+jamais lues. Au moindre échec (site modifié, limitation, aucun flux) ou quand l'adresse donnée est refusée par le lecteur, **yt-dlp prend le relais en
+silence** ; après 3 échecs de suite le moteur est mis en pause 10 minutes. Code : `app.grappin.engine.newpipe`.
+
 ## Médias (yt-dlp)
 
 Le téléchargement de médias s'appuie sur [yt-dlp](https://github.com/yt-dlp/yt-dlp) (domaine public, Unlicense) intégré via la
@@ -642,6 +651,9 @@ l'application dans son ensemble doit donc être distribuée sous une licence com
 | aria2 | GPL-2.0-or-later |
 | Python embarqué, QuickJS | PSF, MIT |
 | Jsoup | MIT |
+| NewPipeExtractor (recherche et adresses de lecture YouTube / SoundCloud) | GPL-3.0-or-later |
+| Rhino (moteur JavaScript de NewPipeExtractor) | MPL-2.0 |
+| nanojson (fork NewPipe), Protocol Buffers lite | Apache-2.0, BSD-3-Clause |
 | Figtree (police), OpenDyslexic (fournie par Readium) | SIL Open Font License 1.1 |
 | Readium Kotlin toolkit, Readium CSS | BSD-3-Clause |
 | Apache Commons Compress, Zip4j, Haze, Compose Reorderable, OkHttp, Coil, Jackson, AndroidX / Compose / Room / WorkManager / **Media3**, coroutines Kotlin | Apache-2.0 |

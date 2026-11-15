@@ -119,6 +119,11 @@ object TrackMatcher {
 
     fun soundCloudQuery(track: StreamTrack, count: Int = 3): String = "scsearch$count:${searchText(track, " ")}"
 
+    /** The same search text as [youtubeQuery] / [soundCloudQuery], without the yt-dlp prefix (for the other search engines). */
+    fun youtubeText(track: StreamTrack): String = "\"${searchText(track, " - ")}\""
+
+    fun soundCloudText(track: StreamTrack): String = searchText(track, " ")
+
     private fun searchText(track: StreamTrack, sep: String): String {
         val artist = track.primaryArtist.replace('"', ' ').trim()
         val title = cleanTitle(track.title).replace('"', ' ').trim()

@@ -12,6 +12,12 @@ import androidx.media3.datasource.cache.CacheSpan
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.database.StandaloneDatabaseProvider
 import app.grappin.data.DownloadDao
+import app.grappin.engine.newpipe.NewPipeBreaker
+import app.grappin.engine.newpipe.NewPipeGateway
+import app.grappin.engine.newpipe.NewPipeHolder
+import app.grappin.engine.newpipe.NewPipeStreamPick
+import app.grappin.engine.newpipe.NewPipeUrls
+import app.grappin.engine.newpipe.tryFast
 import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadKind
 import app.grappin.data.DownloadStatus
@@ -51,9 +57,22 @@ data class StreamSpec(
 class StreamResolver(
     private val fetch: suspend (url: String, audioOnly: Boolean) -> ResolvedStream,
     private val now: () -> Long = System::currentTimeMillis,
+    /** NewPipeExtractor, asked first for YouTube and SoundCloud addresses (a light request instead of a yt-dlp process); null = yt-dlp only. */
+    private val fast: () -> NewPipeGateway? = { NewPipeHolder.current },
+    private val breaker: NewPipeBreaker = NewPipeHolder.breaker,
+    private val log: (String) -> Unit = NewPipeHolder::log,
 ) {
     private val cache = object : LinkedHashMap<String, ResolvedStream>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolvedStream>?) = size > 48
+    }
+
+    /** The extractor's answer for a YouTube / SoundCloud address; null (yt-dlp is asked) when it is unavailable, paused, fails or finds nothing playable. */
+    private suspend fun quick(url: String, audioOnly: Boolean): ResolvedStream? {
+        val gateway = fast() ?: return null
+        if (NewPipeUrls.serviceOf(url) == null) return null
+        return breaker.tryFast<ResolvedStream>("resolve", log) {
+            NewPipeStreamPick.pick(gateway.streams(url), audioOnly, now(), NewPipeStreamPick::youtubeAgent)
+        }
     }
 
     /** [fresh] asks for a new address even when a remembered one is still valid (the old one was refused: signed links can be revoked early). */
@@ -69,7 +88,8 @@ class StreamResolver(
                 return it
             }
         }
-        val r = fetch(spec.url, audioOnly)
+        // A refused address (fresh) goes straight to yt-dlp: whatever the extractor gave was just rejected, ask the other engine.
+        val r = (if (fresh) null else quick(spec.url, audioOnly)) ?: fetch(spec.url, audioOnly)
         if (r.protectedMedia) throw ProtectedStreamException()
         synchronized(cache) { cache[key] = r }
         StreamHeaders.register(r.url, r.headers)

@@ -65,10 +65,10 @@ Grappin est **hors Play Store** : personne ne le trouve par hasard. Il faut du *
 | Bêta | Contenu |
 |---|---|
 | 4 | Mise à jour in-app (autorisation « sources inconnues » demandée avant le téléchargement) ; versions DRM écartées (prêt). |
-| 5 | Versions protégées **affichées** avec badge (prêt) ; **lecteur EPUB** (Readium) ; **lire pendant le téléchargement** ; **streaming + local mélangés** ; **vidéo → audio écran éteint** ; nouvel accueil. |
+| 5 | Versions protégées **affichées** avec badge (prêt) ; **lecteur EPUB** (Readium) ; **lire pendant le téléchargement** ; **streaming + local mélangés** ; **vidéo → audio écran éteint** ; nouvel accueil ; **NewPipeExtractor : recherche rapide + secours YouTube** (recherche et adresses de lecture ; les téléchargements restent sur yt-dlp). |
 | 6 | **Scan de tout le téléphone** (voir ci-dessous) ; paroles synchronisées (LRCLIB) dans le lecteur ; **Moments** (films auto photos+vidéos+musique, signature « Fait avec Grappin ») ; **liens entre médias** ; invitation à partager l'app (QR). |
 | 7 | **Recherche dans ce qui est dit** (transcription sur le téléphone, module optionnel) ; lecteur vidéo complet (gestes, chapitres, passer l'intro auto, sous-titres réglables, Cast, PiP). |
-| Ensuite | **Explorer** (MusicBrainz + Cover Art Archive + LRCLIB + classements publics) ; **moteurs** (NewPipeExtractor, aria2, gallery-dl, streamlink) ; photos et documents complets. |
+| Ensuite | **Explorer** (MusicBrainz + Cover Art Archive + LRCLIB + classements publics) ; **moteurs** (aria2, gallery-dl, streamlink) ; photos et documents complets. |
 
 ### Détail des fonctions « waouh »
 

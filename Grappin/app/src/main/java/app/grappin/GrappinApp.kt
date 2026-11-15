@@ -58,6 +58,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import app.grappin.engine.newpipe.NewPipeHolder
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -92,6 +93,8 @@ class AppContainer(app: Application) {
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
+    /** NewPipeExtractor for fast search and stream addresses (its HTTP layer is a cookie-free derivative of the app's client). */
+    init { NewPipeHolder.install(client.newBuilder().apply { networkInterceptors().clear() }.build()) }
     val fileStore = FileStore(app)
     val network = NetworkMonitor(app)
     val resolver = LinkResolver(client)

@@ -127,3 +127,22 @@
 -keepclassmembers class org.readium.r2.navigator.** {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# ---- NewPipeExtractor (search and stream addresses of YouTube / SoundCloud) ------------------------------------------------------
+# Rules of the NewPipe app for its extractor. The Rhino JavaScript engine (it runs YouTube's signature / throttling functions) finds
+# its classes, the ScriptEngine factory and the Java-to-JS bridge by name; the timeago patterns are looked up by class name from the
+# locale; the extractor's own model classes are serialised and read back by reflection-free code but are small: kept whole with the
+# protobuf-generated messages of the YouTube protos.
+-keep class org.schabi.newpipe.extractor.timeago.patterns.** { *; }
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.ClassFileWriter
+-keep class javax.script.** { *; }
+-keep class org.schabi.newpipe.extractor.services.youtube.protos.** { *; }
+-keep class org.schabi.newpipe.extractor.exceptions.** { *; }
+-dontwarn org.mozilla.javascript.JavaToJSONConverters
+-dontwarn org.mozilla.javascript.tools.**
+-dontwarn javax.script.**
+-dontwarn jdk.dynalink.**
+-dontwarn java.beans.**
+-dontwarn javax.lang.model.**
+-dontwarn com.google.errorprone.annotations.**

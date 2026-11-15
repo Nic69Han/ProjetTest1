@@ -1,0 +1,112 @@
+package app.grappin.engine.newpipe
+
+import android.util.Log
+import app.grappin.BuildConfig
+import app.grappin.streaming.SearchSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.StreamingService
+import org.schabi.newpipe.extractor.exceptions.PaidContentException
+import org.schabi.newpipe.extractor.exceptions.SoundCloudGoPlusContentException
+import org.schabi.newpipe.extractor.exceptions.YoutubeMusicPremiumContentException
+import org.schabi.newpipe.extractor.localization.ContentCountry
+import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamType
+import java.util.Locale
+
+/**
+ * The real [NewPipeGateway]: NewPipeExtractor on the app's HTTP stack. The extractor is initialised once, lazily, on the IO dispatcher
+ * (never on the main thread); every call runs there too.
+ */
+class NewPipeEngine(private val client: OkHttpClient, private val locale: () -> Locale = { Locale.getDefault() }) : NewPipeGateway {
+
+    private val initLock = Any()
+    @Volatile private var ready = false
+
+    private fun ensureInit() {
+        if (ready) return
+        synchronized(initLock) {
+            if (ready) return
+            val l = locale()
+            val country = l.country.takeIf { it.length == 2 } ?: "US"
+            NewPipe.init(NewPipeDownloader(client), Localization.fromLocale(l), ContentCountry(country))
+            ready = true
+        }
+    }
+
+    private fun service(source: SearchSource): StreamingService = when (source) {
+        SearchSource.YOUTUBE -> ServiceList.YouTube
+        SearchSource.SOUNDCLOUD -> ServiceList.SoundCloud
+    }
+
+    override suspend fun search(source: SearchSource, query: String, limit: Int): List<StreamInfoItem> = withContext(Dispatchers.IO) {
+        timed("search ${source.name}") {
+            ensureInit()
+            val filter = if (source == SearchSource.YOUTUBE) "videos" else "tracks"
+            val ex = service(source).getSearchExtractor(query, listOf(filter), "")
+            ex.fetchPage()
+            // Live streams and the like are not a version of a song: only plain streams are candidates.
+            ex.initialPage.items.filterIsInstance<StreamInfoItem>()
+                .filter { it.streamType == StreamType.VIDEO_STREAM || it.streamType == StreamType.AUDIO_STREAM }
+                .take(limit)
+        }
+    }
+
+    override suspend fun streams(url: String): NpStreams = withContext(Dispatchers.IO) {
+        timed("streams") {
+            ensureInit()
+            val service = NewPipeUrls.serviceOf(url)?.let(::service) ?: NewPipe.getServiceByUrl(url)
+            try {
+                val ex = service.getStreamExtractor(url)
+                ex.fetchPage()
+                val type = ex.streamType
+                val live = type == StreamType.LIVE_STREAM || type == StreamType.AUDIO_LIVE_STREAM
+                NpStreams(
+                    audio = if (live) emptyList() else ex.audioStreams,
+                    video = if (live) emptyList() else ex.videoStreams,
+                    hlsUrl = runCatching { ex.hlsUrl }.getOrNull()?.ifBlank { null },
+                    live = live,
+                    lengthSec = runCatching { ex.length }.getOrNull(),
+                )
+            } catch (e: PaidContentException) {
+                NpStreams(protectedMedia = true)
+            } catch (e: SoundCloudGoPlusContentException) {
+                NpStreams(protectedMedia = true)
+            } catch (e: YoutubeMusicPremiumContentException) {
+                NpStreams(protectedMedia = true)
+            }
+        }
+    }
+
+    /** Debug builds only: how long a call took (the point of this engine is speed). */
+    private inline fun <T> timed(what: String, block: () -> T): T {
+        if (!BuildConfig.DEBUG) return block()
+        val t0 = System.nanoTime()
+        return try { block() } finally { Log.d(TAG, "$what: ${(System.nanoTime() - t0) / 1_000_000} ms") }
+    }
+
+    companion object { const val TAG = "GrappinNewPipe" }
+}
+
+/**
+ * The process-wide extractor (NewPipe itself is a singleton). [install] is called once by the app with its HTTP client; until then
+ * (and in tests) [current] is null and everything goes to yt-dlp.
+ */
+object NewPipeHolder {
+    @Volatile var current: NewPipeGateway? = null
+        private set
+
+    /** Shared by search and stream resolution: one site change must pause both. */
+    val breaker = NewPipeBreaker()
+
+    fun install(client: OkHttpClient) { if (current == null) current = NewPipeEngine(client) }
+    fun installForTest(g: NewPipeGateway?) { current = g }
+
+    fun log(message: String) {
+        if (BuildConfig.DEBUG) Log.d(NewPipeEngine.TAG, message)
+    }
+}
