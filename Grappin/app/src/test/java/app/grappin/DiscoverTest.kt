@@ -130,11 +130,15 @@ class DiscoverChartsTest {
         override fun save(chart: Chart) { saved = chart }
     }
 
-    private class Fake(val calls: MutableList<String> = ArrayList(), var down: Boolean = false) : StreamFetcher {
+    private class Fake(val calls: MutableList<String> = ArrayList(), var down: Boolean = false, var appleFailures: Int = 0) : StreamFetcher {
         override suspend fun getText(url: String): String {
             calls += url
             if (down) throw StreamReadException(StreamReadException.Reason.NETWORK, "offline")
+            if (url.contains("rss.marketingtools.apple.com") && appleFailures > 0) {
+                appleFailures--; throw StreamReadException(StreamReadException.Reason.NETWORK, "HTTP 502")
+            }
             return when {
+                url.contains("itunes.apple.com/fr/rss/topsongs") -> discoverFixture("itunes_legacy_fr.json")
                 url.contains("rss.marketingtools.apple.com") -> discoverFixture("apple_songs.json")
                 url.contains("open.spotify.com/embed/playlist/37i9dQZEVXbIPWwFssbupI") -> fixture("spotify_embed_playlist.html")
                 url.endsWith("/playlist/1109890291") -> fixture("deezer_playlist.json")
@@ -143,6 +147,29 @@ class DiscoverChartsTest {
             }
         }
         override suspend fun finalUrl(url: String) = url
+    }
+
+    @Test fun appleRetriesAfterAPassingServerError() = runBlocking {
+        val f = Fake(appleFailures = 1)
+        val r = ChartRepository(f, MemStore()) { 5 }.get(key, force = true)!!
+        assertEquals(3, r.chart.tracks.size)
+        assertEquals(2, f.calls.count { it.contains("rss.marketingtools.apple.com") })
+    }
+
+    @Test fun appleFallsBackToTheITunesFeed() = runBlocking {
+        val f = Fake(appleFailures = 99)
+        val r = ChartRepository(f, MemStore()) { 5 }.get(key, force = true)!!
+        assertFalse(r.offline)
+        assertTrue(r.chart.tracks.isNotEmpty())
+        assertTrue(f.calls.last().startsWith("https://itunes.apple.com/fr/rss/topsongs/"))
+    }
+
+    @Test fun appleLegacyFeedIsRead() {
+        val c = AppleChartParser.parseLegacy(discoverFixture("itunes_legacy_fr.json"))
+        assertEquals(3, c.tracks.size)
+        assertTrue(c.tracks.all { it.title.isNotBlank() && it.artists.isNotEmpty() })
+        assertTrue(c.tracks.first().coverUrl!!.contains("/300x300bb"))
+        assertNull(AppleChartParser.legacyUrl(ChartRegion.WORLD))
     }
 
     @Test fun freshCopyIsUsedWithoutTheNetwork() = runBlocking {

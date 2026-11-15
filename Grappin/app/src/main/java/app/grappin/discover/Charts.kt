@@ -101,6 +101,30 @@ object AppleChartParser {
     fun url(region: ChartRegion): String? =
         region.appleCode?.let { "https://rss.marketingtools.apple.com/api/v2/$it/music/most-played/100/songs.json" }
 
+    /** The older iTunes feed: same public data, other servers (used when the main feed fails). */
+    fun legacyUrl(region: ChartRegion): String? = region.appleCode?.let { "https://itunes.apple.com/$it/rss/topsongs/limit=100/json" }
+
+    fun parseLegacy(text: String): Chart {
+        val feed = try { JSONObject(text).optJSONObject("feed") } catch (e: JSONException) { null }
+            ?: throw StreamReadException(StreamReadException.Reason.UNREADABLE, "invalid JSON")
+        val entries = feed.optJSONArray("entry") ?: throw StreamReadException(StreamReadException.Reason.UNREADABLE, "no entries")
+        fun label(o: JSONObject?, k: String) = o?.optJSONObject(k)?.optString("label").orEmpty().trim()
+        val tracks = (0 until entries.length()).mapNotNull { i ->
+            val o = entries.optJSONObject(i) ?: return@mapNotNull null
+            val name = label(o, "im:name").ifEmpty { return@mapNotNull null }
+            val artist = label(o, "im:artist")
+            val images = o.optJSONArray("im:image")
+            val img = images?.optJSONObject(images.length() - 1)?.optString("label").orEmpty()
+            StreamTrack(
+                title = name, artists = listOfNotNull(artist.ifEmpty { null }),
+                coverUrl = img.takeIf { it.startsWith("https://") }?.replace(Regex("/\\d+x\\d+bb"), "/300x300bb"),
+                position = i + 1,
+            )
+        }
+        if (tracks.isEmpty()) throw StreamReadException(StreamReadException.Reason.UNREADABLE, "empty chart")
+        return Chart(ChartKey(ChartSource.APPLE, ChartRegion.WORLD), label(feed, "title"), tracks, 0)
+    }
+
     fun parse(text: String): Chart {
         val feed = try { JSONObject(text).optJSONObject("feed") } catch (e: JSONException) { null }
             ?: throw StreamReadException(StreamReadException.Reason.UNREADABLE, "invalid JSON")
@@ -168,6 +192,9 @@ class FileChartStore(private val dir: File) : ChartStore {
  * parser, Deezer's public API through the existing Deezer reader, Apple's RSS), and the saved copy again, marked offline, when the network
  * fails. Off the main thread.
  */
+private const val APPLE_TRIES = 3
+private const val APPLE_PAUSE_MS = 700L
+
 class ChartRepository(private val fetcher: StreamFetcher, private val store: ChartStore, private val now: () -> Long = System::currentTimeMillis) {
     private val reader = StreamReader(fetcher)
 
@@ -195,7 +222,29 @@ class ChartRepository(private val fetcher: StreamFetcher, private val store: Cha
             ChartSource.SPOTIFY -> fromCollection(key, reader.read(StreamLink(StreamService.SPOTIFY, StreamKind.PLAYLIST, region.spotifyId!!)), t)
             ChartSource.DEEZER -> fromCollection(key, reader.read(StreamLink(StreamService.DEEZER, StreamKind.PLAYLIST, region.deezerId!!.toString())), t)
             // Apple's feed is titled in the feed's language: the title (it names the folder of the kept files) is made like the other services'.
-            ChartSource.APPLE -> AppleChartParser.parse(fetcher.getText(AppleChartParser.url(region)!!)).copy(key = key, fetchedAt = t, title = englishTitle(key))
+            ChartSource.APPLE -> fetchApple(region).copy(key = key, fetchedAt = t, title = englishTitle(key))
+        }
+    }
+
+    /**
+     * Apple's feed often answers 502/504 for a moment: a few tries with a short pause, then the older public iTunes feed of the same
+     * country (its "top songs" list) before giving up.
+     */
+    private suspend fun fetchApple(region: ChartRegion): Chart {
+        var last: Exception? = null
+        for (attempt in 0 until APPLE_TRIES) {
+            if (attempt > 0) kotlinx.coroutines.delay(APPLE_PAUSE_MS * attempt)
+            try {
+                return AppleChartParser.parse(fetcher.getText(AppleChartParser.url(region)!!))
+            } catch (e: StreamReadException) {
+                last = e
+                if (e.reason != StreamReadException.Reason.NETWORK) break
+            }
+        }
+        return try {
+            AppleChartParser.parseLegacy(fetcher.getText(AppleChartParser.legacyUrl(region)!!))
+        } catch (e: StreamReadException) {
+            throw last ?: e
         }
     }
 
