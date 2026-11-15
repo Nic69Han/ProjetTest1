@@ -1296,6 +1296,14 @@
     <string name="photos_delete_title">¿Mover a la papelera?</string>
     <string name="photos_delete_text">«%1$s» se moverá a la papelera.</string>
     <string name="photos_delete_failed">Esta foto no se puede eliminar desde aquí.</string>
+    <string name="lib_delete_desc">Eliminar: %1$s</string>
+    <string name="lib_delete_title">¿Eliminar «%1$s»?</string>
+    <string name="lib_delete_body">El archivo se eliminará de este teléfono.</string>
+    <string name="lib_delete_body_phone">Android lo moverá a su papelera y te pedirá confirmación.</string>
+    <string name="lib_delete_done">«%1$s» eliminado</string>
+    <string name="lib_delete_trashed">«%1$s» movido a la papelera</string>
+    <string name="lib_delete_failed">No se puede eliminar «%1$s» desde aquí.</string>
+    <string name="lib_delete_canceled">No se eliminó nada.</string>
     <string name="photos_info_format">Formato</string>
     <string name="photos_info_size">Tamaño</string>
     <string name="photos_info_added">Añadida</string>

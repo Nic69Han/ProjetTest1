@@ -1296,6 +1296,14 @@
     <string name="photos_delete_title">Mover para a lixeira?</string>
     <string name="photos_delete_text">“%1$s” será movida para a lixeira.</string>
     <string name="photos_delete_failed">Esta foto não pode ser excluída daqui.</string>
+    <string name="lib_delete_desc">Excluir: %1$s</string>
+    <string name="lib_delete_title">Excluir “%1$s”?</string>
+    <string name="lib_delete_body">O arquivo será excluído deste celular.</string>
+    <string name="lib_delete_body_phone">O Android vai movê-lo para a lixeira e pedir sua confirmação.</string>
+    <string name="lib_delete_done">“%1$s” excluído</string>
+    <string name="lib_delete_trashed">“%1$s” movido para a lixeira</string>
+    <string name="lib_delete_failed">Não é possível excluir “%1$s” daqui.</string>
+    <string name="lib_delete_canceled">Nada foi excluído.</string>
     <string name="photos_info_format">Formato</string>
     <string name="photos_info_size">Tamanho</string>
     <string name="photos_info_added">Adicionada</string>

@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -105,8 +109,10 @@ fun PodcastsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val positions by vm.positions.collectAsStateWithLifecycle()
     val player by vm.playerState.collectAsStateWithLifecycle()
     val episodes = remember(entries) { entries.filter { it.type == LibraryType.PODCASTS } }
+    var sheet by remember { mutableStateOf<LibraryEntry?>(null) }
     val actions = remember(vm) {
         object : ShelfActions {
+            override fun more(e: LibraryEntry) { sheet = e }
             override fun back() { vm.libraryBack() }
             override fun search() = vm.open(Screen.Search)
             override fun settings() = vm.showSettings()
@@ -116,6 +122,7 @@ fun PodcastsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         }
     }
     PodcastsContent(episodes, positions, if (player.loaded) player.mediaId else null, player.isPlaying, actions, modifier)
+    sheet?.let { e -> EntrySheet(vm, e, onDismiss = { sheet = null }) }
 }
 
 @Composable
@@ -136,10 +143,12 @@ fun PodcastsContent(
             val dur = s?.durationMs?.takeIf { it > 0 } ?: e.durationMs
             val frac = if (s != null && dur > 0 && ResumeRules.isResumable(s.positionMs, dur)) (s.positionMs.toFloat() / dur).coerceIn(0f, 1f) else 0f
             val now = currentId == e.mediaId
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.fillMaxWidth().combinedClickable(
+                Modifier.weight(1f).combinedClickable(
                     role = Role.Button, onClickLabel = stringResource(R.string.menu_play), onClick = { actions.open(e) },
-                ).semantics(mergeDescendants = true) { contentDescription = e.title }.padding(horizontal = 20.dp, vertical = 8.dp).heightIn(min = 56.dp),
+                    onLongClickLabel = stringResource(R.string.entry_more), onLongClick = { actions.more(e) },
+                ).semantics(mergeDescendants = true) { contentDescription = e.title }.padding(start = 20.dp, top = 8.dp, bottom = 8.dp).heightIn(min = 56.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 EntryArt(e, Modifier.size(56.dp), RoundedCornerShape(12.dp))
@@ -154,6 +163,10 @@ fun PodcastsContent(
                         Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(g.amber))
                     }
                 }
+            }
+            IconButton(onClick = { actions.more(e) }, Modifier.padding(end = 8.dp).size(48.dp)) {
+                Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more) + ": " + e.title, tint = g.muted)
+            }
             }
         }
     }

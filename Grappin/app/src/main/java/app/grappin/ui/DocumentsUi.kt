@@ -227,13 +227,14 @@ fun EntrySheet(vm: MainViewModel, e: LibraryEntry, onDismiss: () -> Unit) {
             e, pages[e.location],
             onShelf = if (e.type == LibraryType.BOOKS || e.type == LibraryType.DOCUMENTS) ({ s -> vm.setShelf(e.location, s); onDismiss() }) else null,
             onOpen = { vm.openEntry(ctx, e); onDismiss() }, onShare = { FileActions.share(ctx, e.location, e.fileName); onDismiss() },
+            onDelete = { onDismiss(); vm.askDelete(e.location) },
         )
     }
 }
 
 /** The inside of the sheet: the file's name and details, then "Ranger dans Livres / Documents", "Ouvrir", "Partager". */
 @Composable
-fun EntrySheetBody(e: LibraryEntry, pages: Int?, onShelf: ((Shelf) -> Unit)?, onOpen: () -> Unit, onShare: () -> Unit, modifier: Modifier = Modifier) {
+fun EntrySheetBody(e: LibraryEntry, pages: Int?, onShelf: ((Shelf) -> Unit)?, onOpen: () -> Unit, onShare: () -> Unit, modifier: Modifier = Modifier, onDelete: (() -> Unit)? = null) {
     val g = grappin
     val details = listOfNotNull(
         e.format.ifEmpty { null }, pages?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.docs_pages, it, it) }, e.sizeBytes.takeIf { it > 0 }?.let { Format.size(it) },
@@ -249,15 +250,17 @@ fun EntrySheetBody(e: LibraryEntry, pages: Int?, onShelf: ((Shelf) -> Unit)?, on
                 if (toBooks) typeColors(LibraryType.BOOKS).accent else g.ink,
             ) { onShelf(if (toBooks) Shelf.BOOK else Shelf.DOCUMENT) }
         }
-        SheetAction(LibGlyphs.Document, stringResource(R.string.action_open), g.ink, onOpen)
-        SheetAction(LibGlyphs.Share, stringResource(R.string.action_share), g.ink, onShare)
+        SheetAction(LibGlyphs.Document, stringResource(R.string.action_open), g.ink, onClick = onOpen)
+        SheetAction(LibGlyphs.Share, stringResource(R.string.action_share), g.ink, onClick = onShare)
+        if (onDelete != null) SheetAction(LibGlyphs.Trash, stringResource(R.string.action_delete), deleteColor(), stringResource(R.string.lib_delete_desc, e.title), onDelete)
     }
 }
 
 @Composable
-private fun SheetAction(glyph: Glyph, label: String, color: Color, onClick: () -> Unit) {
+private fun SheetAction(glyph: Glyph, label: String, color: Color, description: String? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick),
+        Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         GlyphIcon(glyph, color, 22.dp)

@@ -70,6 +70,8 @@ interface PlayerHost {
     fun removeFavorite(location: String) {}
     fun playNext(item: LibraryItem) {}
     fun addToQueue(item: LibraryItem) {}
+    /** "Supprimer": asks for confirmation, then deletes the file and everything that refers to it. */
+    fun askDelete(item: LibraryItem) {}
     fun addToPlaylist(id: Long, locations: List<String>) {}
     fun createPlaylist(name: String, first: List<String> = emptyList()) {}
     fun setLibrarySearch(q: String) {}
@@ -130,6 +132,7 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override fun removeFavorite(location: String) = vm.removeFavorite(location)
     override fun playNext(item: LibraryItem) = vm.playNext(item)
     override fun addToQueue(item: LibraryItem) = vm.addToQueue(item)
+    override fun askDelete(item: LibraryItem) = vm.askDelete(item.location)
     override fun addToPlaylist(id: Long, locations: List<String>) = vm.addToPlaylist(id, locations)
     override fun createPlaylist(name: String, first: List<String>) = vm.createPlaylist(name, first)
     override fun setLibrarySearch(q: String) = vm.setLibrarySearch(q)

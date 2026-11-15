@@ -267,14 +267,17 @@ class PlayerController(
 
     private fun publishQueue() {
         val c = controller ?: return
-        _queue.value = (0 until c.mediaItemCount).map { i ->
+        _queue.value = queueEntries(c)
+    }
+
+    private fun queueEntries(c: MediaController): List<QueueEntry> =
+        (0 until c.mediaItemCount).map { i ->
             val it = c.getMediaItemAt(i)
             QueueEntry(i, it.mediaId.toLongOrNull() ?: 0L, it.mediaMetadata.title?.toString().orEmpty(), it.mediaMetadata.artist?.toString().orEmpty(),
                 it.mediaMetadata.extras?.getBoolean(EXTRA_VIDEO, false) == true, it.mediaMetadata.artworkUri?.toString(),
                 it.mediaMetadata.extras?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true,
                 it.mediaMetadata.extras?.getString(EXTRA_LOCATION).orEmpty())
         }
-    }
 
     private fun publishTracks() {
         val c = controller ?: return
@@ -447,6 +450,18 @@ class PlayerController(
     /** Moves to queue entry [index] at its start, keeping the playing / paused state. */
     fun seekToIndex(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount && index != it.currentMediaItemIndex) it.seekTo(index, 0) } }
     fun jumpTo(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount) { it.seekTo(index, 0); it.prepare(); it.play() } } }
+    /**
+     * Takes deleted files out of the queue (see [QueueCleanup]). When the playing one is among them the player goes on with the next
+     * one (same playing / paused state); when nothing is left it stops. Called before the file goes, so nothing keeps it open.
+     */
+    fun removeFromQueue(ids: Set<Long>, locations: Set<String>) {
+        val c = controller ?: return
+        when (val plan = QueueCleanup.plan(queueEntries(c), ids, locations)) {
+            QueuePlan.None -> Unit
+            QueuePlan.StopAll -> stop()
+            is QueuePlan.Remove -> { plan.indexes.forEach { c.removeMediaItem(it) }; continuationKey = null; refresh() }
+        }
+    }
     /** Only the playing item stays. */
     fun clearQueue() {
         val c = controller ?: return

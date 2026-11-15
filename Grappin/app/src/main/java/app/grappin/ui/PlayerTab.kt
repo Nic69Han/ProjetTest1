@@ -244,8 +244,17 @@ internal fun ItemMenu(
     open: Boolean, onDismiss: () -> Unit, i: LibraryItem, vm: PlayerHost, current: Boolean, playing: Boolean,
     saved: PlaybackStateEntity?, favorite: Boolean, onPlaylist: (List<String>) -> Unit,
 ) {
+    DropdownMenu(open, onDismiss) { ItemMenuEntries(onDismiss, i, vm, current, playing, saved, favorite, onPlaylist) }
+}
+
+/** The lines of the ⋮ menu of a title (a column of its own so that a screenshot can draw it, popups are not captured). */
+@Composable
+internal fun ItemMenuEntries(
+    onDismiss: () -> Unit, i: LibraryItem, vm: PlayerHost, current: Boolean, playing: Boolean,
+    saved: PlaybackStateEntity?, favorite: Boolean, onPlaylist: (List<String>) -> Unit,
+) {
     val resumable = LibraryTabs.inProgress(i, saved)
-    DropdownMenu(open, onDismiss) {
+    run {
         // On the current item "Play" would toggle playback, so label it by what it will do.
         DropdownMenuItem(
             text = { Text(stringResource(if (current && playing) R.string.player_pause else if (current) R.string.player_play else R.string.menu_play)) },
@@ -259,6 +268,8 @@ internal fun ItemMenu(
             text = { Text(stringResource(if (favorite) R.string.fav_remove else R.string.fav_add)) },
             onClick = { onDismiss(); vm.toggleFavorite(i.location) },
         )
+        HorizontalDivider(color = grappin.divider)
+        DeleteMenuItem(i.title) { onDismiss(); vm.askDelete(i) }
     }
 }
 

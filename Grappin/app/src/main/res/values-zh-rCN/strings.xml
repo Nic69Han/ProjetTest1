@@ -1235,6 +1235,14 @@
     <string name="photos_delete_title">移到回收站？</string>
     <string name="photos_delete_text">“%1$s”将被移到回收站。</string>
     <string name="photos_delete_failed">无法从这里删除这张照片。</string>
+    <string name="lib_delete_desc">删除：%1$s</string>
+    <string name="lib_delete_title">删除“%1$s”？</string>
+    <string name="lib_delete_body">该文件将从此手机中删除。</string>
+    <string name="lib_delete_body_phone">Android 会将其移到回收站，并请你确认。</string>
+    <string name="lib_delete_done">已删除“%1$s”</string>
+    <string name="lib_delete_trashed">已将“%1$s”移到回收站</string>
+    <string name="lib_delete_failed">无法从这里删除“%1$s”。</string>
+    <string name="lib_delete_canceled">未删除任何内容。</string>
     <string name="photos_info_format">格式</string>
     <string name="photos_info_size">大小</string>
     <string name="photos_info_added">添加于</string>

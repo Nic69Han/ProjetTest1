@@ -216,6 +216,12 @@ object PruneSql {
     const val PLAYBACK_IN = "DELETE FROM playback_state WHERE location IN (:locations)"
 }
 
+/** What goes when a file is deleted from the library, as constants so the JVM tests run exactly what Room runs. */
+object ForgetSql {
+    const val FAVORITES_IN = "DELETE FROM favorites WHERE location IN (:locations)"
+    const val PLAYLIST_ITEMS_IN = "DELETE FROM playlist_items WHERE location IN (:locations)"
+}
+
 /** The v11 statements, as constants so the JVM tests run exactly what Room runs. */
 object DownloadSql {
     const val SET_PINNED = "UPDATE downloads SET pinned = :pinned WHERE id IN (:ids)"
@@ -475,6 +481,24 @@ abstract class PlayerDao {
 
     @Query(PruneSql.PLAYBACK_IN)
     abstract suspend fun deletePlaybackStates(locations: List<String>)
+
+    @Query(ForgetSql.FAVORITES_IN)
+    abstract suspend fun deleteFavorites(locations: List<String>)
+
+    @Query(ForgetSql.PLAYLIST_ITEMS_IN)
+    abstract suspend fun deletePlaylistItemsAt(locations: List<String>)
+
+    /** A file was deleted: its saved position, favourite, playlist entries and cached tags go with it. */
+    @Transaction
+    open suspend fun forgetFiles(locations: List<String>) {
+        // SQLite binds at most 999 parameters per statement on older Android versions.
+        for (chunk in locations.distinct().chunked(500)) {
+            deletePlaybackStates(chunk)
+            deleteFavorites(chunk)
+            deletePlaylistItemsAt(chunk)
+            deleteMediaTags(chunk)
+        }
+    }
 
     @Query("SELECT * FROM playback_state")
     abstract fun observeStates(): Flow<List<PlaybackStateEntity>>

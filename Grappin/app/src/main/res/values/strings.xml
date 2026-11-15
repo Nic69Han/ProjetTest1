@@ -1289,6 +1289,14 @@
     <string name="photos_delete_title">Move to the trash?</string>
     <string name="photos_delete_text">“%1$s” will be moved to the trash.</string>
     <string name="photos_delete_failed">This photo can’t be deleted from here.</string>
+    <string name="lib_delete_desc">Delete: %1$s</string>
+    <string name="lib_delete_title">Delete “%1$s”?</string>
+    <string name="lib_delete_body">The file will be deleted from this phone.</string>
+    <string name="lib_delete_body_phone">Android will move it to its trash and ask you to confirm.</string>
+    <string name="lib_delete_done">“%1$s” deleted</string>
+    <string name="lib_delete_trashed">“%1$s” moved to the trash</string>
+    <string name="lib_delete_failed">“%1$s” can’t be deleted from here.</string>
+    <string name="lib_delete_canceled">Nothing was deleted.</string>
     <string name="photos_info_format">Format</string>
     <string name="photos_info_size">Size</string>
     <string name="photos_info_added">Added</string>

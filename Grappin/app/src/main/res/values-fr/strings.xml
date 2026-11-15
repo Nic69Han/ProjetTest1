@@ -1310,6 +1310,14 @@
     <string name="photos_delete_title">Mettre à la corbeille ?</string>
     <string name="photos_delete_text">« %1$s » sera mise à la corbeille.</string>
     <string name="photos_delete_failed">Cette photo ne peut pas être supprimée d’ici.</string>
+    <string name="lib_delete_desc">Supprimer : %1$s</string>
+    <string name="lib_delete_title">Supprimer « %1$s » ?</string>
+    <string name="lib_delete_body">Le fichier sera supprimé de ce téléphone.</string>
+    <string name="lib_delete_body_phone">Android le déplacera dans sa corbeille et vous demandera de confirmer.</string>
+    <string name="lib_delete_done">« %1$s » supprimé</string>
+    <string name="lib_delete_trashed">« %1$s » déplacé dans la corbeille</string>
+    <string name="lib_delete_failed">Impossible de supprimer « %1$s » d’ici.</string>
+    <string name="lib_delete_canceled">Rien n’a été supprimé.</string>
     <string name="photos_info_format">Format</string>
     <string name="photos_info_size">Taille</string>
     <string name="photos_info_added">Ajoutée</string>

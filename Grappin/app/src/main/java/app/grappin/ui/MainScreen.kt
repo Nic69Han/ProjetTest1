@@ -220,6 +220,9 @@ fun MainScreen(vm: MainViewModel) {
         AddLinksSheet(settings = settings, initialText = text, onDismiss = { vm.closeAddSheet() }, onAnalyse = { t, name, mode, deep -> vm.addText(t, name, mode, deep) })
     }
 
+    // "Supprimer" from any list of the library: its confirmation and Android's own dialog.
+    LibraryDeleteHost(vm)
+
     val dupPrompt by vm.dupPrompt.collectAsStateWithLifecycle()
     dupPrompt?.let { q -> DuplicateDialog(q, vm) }
 

@@ -138,6 +138,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val discoverProgress = c.engine.progress
     /** "Resume reading": the pill above the mini-player and the poster of the home page. */
     val resumeBook = ResumeBookController(app, libIndex.entries, lib.positions, viewModelScope)
+    private val deleter = LibraryDeleteController(env, entries = { libIndex.entries.value }, items = { lib.library.value }, scanRows = { lib.scanRows.value }, refreshLibrary = lib::refreshLibrary)
     private val space = SpaceController(env, downloads, packageRows, settings, lib.positions, lib.favoriteLocations, refreshLibrary = lib::refreshLibrary)
     private val backup = BackupController(env)
     private val ytdlp = YtDlpController(env)
@@ -291,6 +292,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             else -> FileActions.open(ctx, e.location, e.fileName)
         }
     }
+
+    // ---- "Supprimer" (the ⋮ of a title, the sheet of a book / document / file)
+    /** The confirmation on screen, and the system dialog the deletion waits for. */
+    val deleteAsk = deleter.ask
+    val deleteConsent = deleter.consent
+    fun askDelete(location: String) = deleter.askDelete(location)
+    fun cancelDelete() = deleter.cancel()
+    fun confirmDelete() = deleter.confirm()
+    fun deleteConsentLaunched(id: Long) = deleter.consentLaunched(id)
+    fun deleteConsentAnswered(allowed: Boolean) = deleter.consentAnswered(allowed)
 
     /** True for a file that is only known through the folder access the person gave (it has no MediaStore row, so no trash dialog). */
     fun isTreeFile(e: app.grappin.library.LibraryEntry): Boolean = e.location.startsWith("content://") && c.fileStore.isDocument(android.net.Uri.parse(e.location))

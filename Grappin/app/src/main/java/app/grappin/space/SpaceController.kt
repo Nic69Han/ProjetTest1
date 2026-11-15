@@ -99,6 +99,14 @@ class SpaceController(
 
     fun trashRequest(uris: Collection<android.net.Uri>) = trash.trashRequest(uris)
 
+    /** The MediaStore URI of a saved location (null for a plain path or another provider's URI). */
+    fun uriOf(location: String?): android.net.Uri? = trash.uriOf(location)
+
+    /** Of [uris], the files this install does not own (changing them needs the system's consent dialog). */
+    suspend fun foreignOf(uris: Collection<android.net.Uri>): List<android.net.Uri> = withContext(Dispatchers.IO) {
+        if (uris.isEmpty()) emptyList() else trash.foreign(uris)
+    }
+
     /** The MediaStore URIs of these downloads' files, whatever their state: for a delete the person asked for, nothing is held back. */
     suspend fun urisOf(ids: Collection<Long>): List<android.net.Uri> = withContext(Dispatchers.IO) {
         dao.getMany(ids.toList()).mapNotNull { trash.uriOf(it.savedUri) }.distinct()
