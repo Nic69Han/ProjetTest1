@@ -36,4 +36,7 @@
     <plurals name="mp_keep_started">
         <item quantity="other">已将 %1$d 首曲目加入下载</item>
     </plurals>
+    <plurals name="lib_tile_cd">
+        <item quantity="other">%1$s，%2$d 项</item>
+    </plurals>
 </resources>

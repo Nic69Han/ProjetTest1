@@ -55,8 +55,27 @@ class LibraryShots {
     }
 
     @Test fun grid() = frame(1) {
-        LibraryGridContent(counts, sample, mapOf(concert.location to PlaybackStateEntity(concert.location, 4_000_000, 6_700_000, 1)), object : GridActions {})
+        LibraryGridContent(counts, sample, mapOf(concert.location to PlaybackStateEntity(concert.location, 4_000_000, 6_700_000, 1)), object : GridActions {}, latest = TypeTiles.latest(sample))
     }
+
+    private val tileEntries = listOf(
+        e("Nuits blanches.mp3", LibraryType.MUSIC, 0, art = "art:mix", dur = 200_000), e("Lyon 2h du mat.mp3", LibraryType.MUSIC, 1, art = "art:dunes", dur = 240_000),
+        e("Studio Session 12.mp3", LibraryType.MUSIC, 2, art = "art:grid", dur = 415_000), e("Old one.mp3", LibraryType.MUSIC, 9, art = "art:peaks", dur = 415_000),
+        e("Concert Live 2026.mp4", LibraryType.VIDEOS, 1, art = "art:ocean", dur = 6_700_000), e("Harbour Drone 8K.mp4", LibraryType.VIDEOS, 2, art = "art:aurora", dur = 300_000),
+        e("Tuto montage.mp4", LibraryType.VIDEOS, 3, art = "art:grid", dur = 900_000),
+        e("Dune.epub", LibraryType.BOOKS, 5),
+        e("Guide Linux.pdf", LibraryType.DOCUMENTS, 4), e("Budget 2026.xlsx", LibraryType.DOCUMENTS, 6),
+    )
+    private val tileCounts = mapOf(LibraryType.MUSIC to 44, LibraryType.VIDEOS to 149, LibraryType.BOOKS to 1, LibraryType.DOCUMENTS to 2)
+
+    private fun tilesShot(dark: Boolean, counts: Map<LibraryType, Int>, entries: List<LibraryEntry>) {
+        rule.unsafeUpdateConfig(config(dark))
+        rule.snapshot { ShotFrame(dark, 1, downloadsBadge = 1) { LibraryGridContent(counts, HomeLogic.recentlyAdded(entries, 6), emptyMap(), object : GridActions {}, latest = TypeTiles.latest(entries)) } }
+    }
+
+    @Test fun grid_tiles_dark() = tilesShot(true, tileCounts, tileEntries)
+    @Test fun grid_tiles_light() = tilesShot(false, tileCounts, tileEntries)
+    @Test fun grid_tiles_empty_library() = tilesShot(true, emptyMap(), emptyList())
 
     @Test fun books() = frame(1) {
         val b = listOf(

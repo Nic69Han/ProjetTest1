@@ -40,4 +40,9 @@
         <item quantity="many">%1$d de faixas adicionadas aos downloads</item>
         <item quantity="other">%1$d faixas adicionadas aos downloads</item>
     </plurals>
+    <plurals name="lib_tile_cd">
+        <item quantity="one">%1$s, %2$d item</item>
+        <item quantity="other">%1$s, %2$d itens</item>
+        <item quantity="many">%1$s, %2$d de itens</item>
+    </plurals>
 </resources>

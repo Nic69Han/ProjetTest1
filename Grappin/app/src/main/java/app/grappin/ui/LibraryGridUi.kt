@@ -4,6 +4,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.unit.Dp
+import app.grappin.library.TypeTiles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,6 +71,8 @@ fun LibraryGridScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val positions by vm.positions.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val recent = remember(entries) { HomeLogic.recentlyAdded(entries, 30) }
+    // The newest covers of every type, worked out off the main thread so a big library never stalls the page.
+    val latest by produceState(emptyMap<LibraryType, List<LibraryEntry>>(), entries) { value = withContext(Dispatchers.Default) { TypeTiles.latest(entries) } }
     val actions = remember(vm, ctx) {
         object : GridActions {
             override fun back() { vm.libraryBack() }
@@ -66,12 +82,14 @@ fun LibraryGridScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             override fun openCategory(t: LibraryType) = vm.openCategory(t)
         }
     }
-    LibraryGridContent(counts, recent, positions, actions, modifier)
+    LibraryGridContent(counts, recent, positions, actions, modifier, latest)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LibraryGridContent(
     counts: Map<LibraryType, Int>, recent: List<LibraryEntry>, positions: Map<String, PlaybackStateEntity>, actions: GridActions, modifier: Modifier = Modifier,
+    latest: Map<LibraryType, List<LibraryEntry>> = emptyMap(),
 ) {
     LazyColumn(
         modifier.fillMaxSize(),
@@ -79,10 +97,18 @@ fun LibraryGridContent(
     ) {
         item(key = "header") { LibraryHeader(stringResource(R.string.tab_library), actions::search, actions::settings, Modifier.padding(horizontal = 20.dp), onBack = actions::back) }
         item(key = "tiles") {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (row in LibraryType.entries.chunked(4)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (t in row) TypeTile(t, counts[t] ?: 0, { actions.openCategory(t) }, Modifier.weight(1f))
+            val shown = remember(counts) { TypeTiles.tileTypes(counts) }
+            val pills = remember(counts) { TypeTiles.pillTypes(counts) }
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (row in shown.chunked(2)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (t in row) TypeTile(t, counts[t] ?: 0, latest[t].orEmpty(), { actions.openCategory(t) }, Modifier.weight(1f))
+                        if (row.size == 1) Box(Modifier.weight(1f))
+                    }
+                }
+                if (pills.isNotEmpty()) {
+                    FlowRow(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (t in pills) EmptyTypePill(t) { actions.openCategory(t) }
                     }
                 }
             }
@@ -99,25 +125,55 @@ fun LibraryGridContent(
     }
 }
 
+/** A tile of the Bibliothèque: the three newest covers of the type fanned out, the count (top right), the type symbol and name (bottom). */
 @Composable
-private fun TypeTile(t: LibraryType, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun TypeTile(t: LibraryType, count: Int, latest: List<LibraryEntry>, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val g = grappin
     val c = typeColors(t)
     val label = stringResource(typeLabel(t))
     val empty = count == 0
-    // An empty tile keeps its place in the grid but is quieter: lower contrast, no count.
-    val dim = if (empty) 0.45f else 1f
-    val desc = if (empty) stringResource(R.string.mp_empty_tile_cd, label) else "$label, $count"
-    Column(
-        modifier.height(84.dp).clip(RoundedCornerShape(16.dp)).background(if (empty) g.card else c.tile).clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = desc }.padding(9.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+    val desc = if (empty) stringResource(R.string.mp_empty_tile_cd, label) else pluralStringResource(R.plurals.lib_tile_cd, count, label, count)
+    Box(
+        modifier.height(132.dp).clip(RoundedCornerShape(18.dp)).background(g.card).clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = desc },
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            GlyphIcon(LibGlyphs.of(t), c.accent.copy(alpha = dim), 18.dp)
-            if (!empty) Text(count.toString(), color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        // Oldest of the three at the back (left, tilted left), the newest in front on the right.
+        val shown = latest.take(TypeTiles.STACK).reversed()
+        shown.forEachIndexed { i, e ->
+            val slot = shown.size - 1 - i
+            val spec = StackSlots[slot]
+            val shape = RoundedCornerShape(10.dp)
+            Box(
+                Modifier.offset(x = 14.dp + spec.dx, y = 13.dp + spec.dy).size(58.dp).graphicsLayer { rotationZ = spec.rotation }
+                    .shadow(6.dp, shape, clip = false).clip(shape),
+            ) { key(e.location) { EntryArt(e, Modifier.fillMaxSize(), shape) } }
         }
-        Text(label, color = g.ink.copy(alpha = if (empty) 0.5f else 1f), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!empty) Text(count.toString(), color = if (g.dark) g.amber else Color(0xFF9A6200), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp))
+        Row(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlyphIcon(LibGlyphs.of(t), c.accent.copy(alpha = if (empty) 0.6f else 1f), 16.dp)
+            Text(label, color = g.ink.copy(alpha = if (empty) 0.6f else 1f), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private class StackSlot(val dx: Dp, val dy: Dp, val rotation: Float)
+
+/** Position of the newest (0), second (1) and third (2) cover of a stack: the newest is in front, on the right. */
+private val StackSlots = listOf(StackSlot(44.dp, 0.dp, 9f), StackSlot(22.dp, 3.dp, 0f), StackSlot(0.dp, 0.dp, -10f))
+
+/** The small pill of a type that has nothing in it yet: it still opens its (empty) page. */
+@Composable
+private fun EmptyTypePill(t: LibraryType, onClick: () -> Unit) {
+    val g = grappin
+    val label = stringResource(typeLabel(t))
+    val desc = stringResource(R.string.mp_empty_tile_cd, label)
+    Row(
+        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(g.card).clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = desc }.padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlyphIcon(LibGlyphs.of(t), g.muted, 16.dp)
+        Text(label, color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
