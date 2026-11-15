@@ -49,6 +49,8 @@ data class TrackMatch(
     val candidates: List<ScoredCandidate>,
     /** True when every search failed (no network, engine not ready) rather than found nothing. */
     val failed: Boolean = false,
+    /** True when nothing was found but at least one search failed: "not found" may be wrong, so it is not remembered. */
+    val incomplete: Boolean = false,
 ) {
     val reason: CheckReason? get() = best?.reason
 }

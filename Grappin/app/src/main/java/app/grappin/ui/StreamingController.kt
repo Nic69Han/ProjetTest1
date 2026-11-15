@@ -296,6 +296,9 @@ internal class StreamingController(
 
     @Volatile private var chartPlay: app.grappin.discover.ChartPlayMap? = null
 
+    /** What was already found for the titles of the charts (this session): a title is never searched twice (see [app.grappin.discover.ChartMatchCache]). */
+    private val chartMatches = app.grappin.discover.ChartMatchCache()
+
     /** The title of a chart that plays now (null when what plays does not come from a chart). */
     val chartPlaying: kotlinx.coroutines.flow.Flow<app.grappin.discover.ChartPlaying?> by lazy {
         c.player.state.map { st -> chartPlay?.playing(st.from, st.location) }.distinctUntilChanged()
@@ -319,18 +322,34 @@ internal class StreamingController(
      * waiting, it is told, and the chart goes on with the next title that is found. The streaming rules (Wi-Fi only, protected versions) are the player's.
      */
     fun playChart(chart: app.grappin.discover.Chart, start: Int = 0, fromRow: Boolean = false) {
-        chartJob?.cancel()
         val first = start.coerceIn(0, (chart.tracks.size - 1).coerceAtLeast(0))
         val tracks = chart.tracks.drop(first)
         if (tracks.isEmpty()) return
+        // A tapped title that is already in the queue of this very chart: the player just jumps to it (nothing is searched, nothing is rebuilt, a running job goes on).
+        if (fromRow) chartMatches.get(chart, chart.tracks[first])?.let { m ->
+            val one = chartSession(chart.copy(tracks = listOf(chart.tracks[first]))).withMatch(0, m)
+            val loc = queueItemOf(one, one.rows.first())?.location
+            val at = loc?.takeIf { chartPlay?.chartUrl == chart.key.sourceUrl }
+                ?.let { app.grappin.discover.ChartTap.queuedIndex(c.player.state.value.from, chart.title, c.player.queue.value.map { it.index to it.location }, it) }
+            if (at != null) {
+                // A title tapped before and still being found would replace this queue once found: the person now wants this one.
+                if (_chartRows.value.pending != null) cancelChartWork() else _chartRows.update { it.playCleared() }
+                c.player.jumpTo(at)
+                return
+            }
+        }
+        // Otherwise the chart restarts from the tapped title, but the titles already found are used at once: only the others are searched.
+        chartJob?.cancel()
         var s = chartSession(chart.copy(tracks = tracks))
         val total = tracks.size
         val url = chart.key.sourceUrl
         val map = app.grappin.discover.ChartPlayMap(url, chart.title)
         chartPlay = map
+        val plan = chartMatches.plan(chart, first)
         val release = app.grappin.discover.OrderedRelease<Pair<Int, app.grappin.player.QueueItem>>(total)
         val ready = kotlinx.coroutines.channels.Channel<Pair<Int, app.grappin.player.QueueItem>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
-        _chartWork.value = app.grappin.discover.ChartWork(chart.title, app.grappin.discover.ChartWork.Kind.PLAY, 0, total)
+        // The progress line only shows while titles are really searched.
+        _chartWork.value = if (plan.wanted.isEmpty()) null else app.grappin.discover.ChartWork(chart.title, app.grappin.discover.ChartWork.Kind.PLAY, 0, plan.wanted.size)
         _chartRows.update { if (fromRow) it.playRequested(url, first) else it.playCleared() }
         val job = scope.launch {
             try {
@@ -352,15 +371,23 @@ internal class StreamingController(
                         }
                     }
                 }
-                MatchRunner(MediaTrackSearch(c.ytdlp)).run(tracks) { n, m ->
+                fun found(n: Int, m: app.grappin.streaming.TrackMatch) {
                     s = s.withMatch(n, m)
-                    _chartWork.update { it?.copy(done = s.searched) }
                     val item = s.rows.firstOrNull { it.index == n }?.let { queueItemOf(s, it) }
                     if (n == 0 && fromRow && item == null) {
                         _chartRows.update { it.playCleared() }
                         env.messages.tryEmit(str(R.string.disc_chart_title_not_found, tracks[0].title))
                     }
                     release.offer(n, item?.let { first + n to it }).forEach { ready.trySend(it) }
+                }
+                plan.cached.forEach { (abs, m) -> found(abs - first, m) }
+                val searchedNow = java.util.concurrent.atomic.AtomicInteger()
+                MatchRunner(MediaTrackSearch(c.ytdlp)).run(plan.wanted.map { chart.tracks[it] }) { k, m ->
+                    val abs = plan.wanted[k]
+                    chartMatches.put(chart, chart.tracks[abs], m)
+                    val done = searchedNow.incrementAndGet()
+                    _chartWork.update { it?.copy(done = done) }
+                    found(abs - first, m)
                 }
                 ready.close()
                 adder.join()
@@ -395,7 +422,7 @@ internal class StreamingController(
             try {
                 // One title only, so that it is not a playlist of its own: the folder is still the chart's.
                 var s = chartSession(chart.copy(tracks = listOf(t))).copy(createList = false)
-                val m = MatchRunner(MediaTrackSearch(c.ytdlp)).run(listOf(t)).first()
+                val m = chartMatches.get(chart, t) ?: MatchRunner(MediaTrackSearch(c.ytdlp)).run(listOf(t)).first().also { chartMatches.put(chart, t, it) }
                 s = s.withMatch(0, m)
                 // The person asked for this very title: any version that is not protected is taken.
                 s = s.copy(rows = s.rows.map { r -> if (r.downloadable) r.copy(included = true) else r }, phase = StreamPhase.RESULTS)
@@ -427,16 +454,21 @@ internal class StreamingController(
     fun keepChart(chart: app.grappin.discover.Chart, onPhone: (app.grappin.streaming.StreamTrack) -> Boolean) {
         chartJob?.cancel()
         var s = chartSession(chart)
-        val total = chart.tracks.size
-        _chartWork.value = app.grappin.discover.ChartWork(chart.title, app.grappin.discover.ChartWork.Kind.KEEP, 0, total)
+        val plan = chartMatches.plan(chart, 0) { !onPhone(it) }
+        // The progress line only shows while titles are really searched.
+        _chartWork.value = if (plan.wanted.isEmpty()) null else app.grappin.discover.ChartWork(chart.title, app.grappin.discover.ChartWork.Kind.KEEP, 0, plan.wanted.size)
         // The play job cancelled above no longer owns the waiting row: it stops waiting here.
         _chartRows.update { it.playCleared() }
         chartJob = scope.launch {
             try {
-                val wanted = chart.tracks.withIndex().filter { !onPhone(it.value) }
-                MatchRunner(MediaTrackSearch(c.ytdlp)).run(wanted.map { it.value }) { n, m ->
-                    s = s.withMatch(wanted[n].index, m)
-                    _chartWork.update { it?.copy(done = s.searched) }
+                plan.cached.forEach { (i, m) -> s = s.withMatch(i, m) }
+                val searchedNow = java.util.concurrent.atomic.AtomicInteger()
+                MatchRunner(MediaTrackSearch(c.ytdlp)).run(plan.wanted.map { chart.tracks[it] }) { k, m ->
+                    val i = plan.wanted[k]
+                    chartMatches.put(chart, chart.tracks[i], m)
+                    s = s.withMatch(i, m)
+                    val done = searchedNow.incrementAndGet()
+                    _chartWork.update { it?.copy(done = done) }
                 }
                 // What is already on the phone is not asked for again.
                 s = s.copy(rows = s.rows.map { r -> if (onPhone(r.track)) r.copy(included = false) else r }, phase = StreamPhase.RESULTS)

@@ -147,7 +147,11 @@ class MatchRunner(
             pool = pool.map { if (it.url == b.url) it.copy(isProtected = true) else it }
             m = TrackMatcher.evaluate(t, pool)
         }
-        return if (m.best == null && failures == attempts) m.copy(failed = true) else m
+        return when {
+            m.best == null && failures == attempts -> m.copy(failed = true)
+            m.best == null && failures > 0 -> m.copy(incomplete = true)
+            else -> m
+        }
     }
 
     companion object {

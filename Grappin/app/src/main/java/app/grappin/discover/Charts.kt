@@ -8,6 +8,7 @@ import app.grappin.streaming.StreamReadException
 import app.grappin.streaming.StreamReader
 import app.grappin.streaming.StreamService
 import app.grappin.streaming.StreamTrack
+import app.grappin.streaming.TrackMatch
 import app.grappin.streaming.TrackMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -350,4 +351,72 @@ class ChartPlayMap(val chartUrl: String, val title: String) {
     /** The row playing, when the queue was started from this chart ([from] is its name) and [location] is one of its items. */
     fun playing(from: String, location: String): ChartPlaying? =
         if (from != title) null else locations[location]?.let { ChartPlaying(chartUrl, it) }
+}
+
+/** Which titles of a chart (absolute indexes) already have a match in memory, and which still have to be searched (in the order of the chart). */
+class ChartMatchPlan(val cached: Map<Int, TrackMatch>, val wanted: List<Int>)
+
+/**
+ * The matches found for the titles of the charts, kept in memory for the session so that a tap, "Play all" and "Keep" never search the same title twice.
+ * A title is identified by its name and first artist inside its chart (service + country); the matches of a chart are dropped when its content changes
+ * (a new copy with other titles) and each match after [maxAgeMs]. A search that failed (no network, engine not ready), even in part with nothing found, is never remembered.
+ */
+class ChartMatchCache(private val now: () -> Long = System::currentTimeMillis, private val maxAgeMs: Long = MAX_AGE_MS) {
+    private class Bucket(val signature: String) { val matches = HashMap<String, Pair<Long, TrackMatch>>() }
+
+    private val buckets = HashMap<String, Bucket>()
+
+    // The last chart whose signature was computed (by identity): a job asks for the same chart at each title, and normalizing every title each time is slow.
+    private var lastChart: Chart? = null
+    private var lastSignature = ""
+
+    private fun signature(chart: Chart): String {
+        if (chart === lastChart) return lastSignature
+        val sig = chart.tracks.joinToString("\u0001") { ChartRows.trackKey(it) }.hashCode().toString() + ":" + chart.tracks.size
+        lastChart = chart; lastSignature = sig
+        return sig
+    }
+
+    @Synchronized fun get(chart: Chart, t: StreamTrack): TrackMatch? {
+        val b = buckets[chart.key.sourceUrl] ?: return null
+        if (b.signature != signature(chart)) { buckets.remove(chart.key.sourceUrl); return null }
+        val k = ChartRows.trackKey(t)
+        val (at, m) = b.matches[k] ?: return null
+        if (now() - at !in 0 until maxAgeMs) { b.matches.remove(k); return null }
+        return m
+    }
+
+    @Synchronized fun put(chart: Chart, t: StreamTrack, m: TrackMatch) {
+        if (m.failed || m.incomplete) return
+        val sig = signature(chart)
+        val b = buckets[chart.key.sourceUrl]?.takeIf { it.signature == sig } ?: Bucket(sig).also { buckets[chart.key.sourceUrl] = it }
+        b.matches[ChartRows.trackKey(t)] = now() to m
+    }
+
+    @Synchronized fun clear() = buckets.clear()
+
+    /** Splits the titles from [from] on: the ones already matched, and the ones to search ([only] keeps the titles that matter, e.g. the ones not on the phone). */
+    fun plan(chart: Chart, from: Int = 0, only: (StreamTrack) -> Boolean = { true }): ChartMatchPlan {
+        val cached = LinkedHashMap<Int, TrackMatch>()
+        val wanted = ArrayList<Int>()
+        for (i in from.coerceAtLeast(0) until chart.tracks.size) {
+            val t = chart.tracks[i]
+            if (!only(t)) continue
+            val m = get(chart, t)
+            if (m != null) cached[i] = m else wanted += i
+        }
+        return ChartMatchPlan(cached, wanted)
+    }
+
+    companion object { const val MAX_AGE_MS = 6L * 3600 * 1000 }
+}
+
+/** What a tap on a title of a chart does when the chart already plays. */
+object ChartTap {
+    /**
+     * The index in the queue to jump to when the queue comes from this chart ([playerFrom] is the chart's name) and already holds [location]; null: the title has to be
+     * started (a new queue). [queue] holds the (index, location) of the queue entries.
+     */
+    fun queuedIndex(playerFrom: String, chartTitle: String, queue: List<Pair<Int, String>>, location: String): Int? =
+        if (playerFrom != chartTitle || location.isEmpty()) null else queue.firstOrNull { it.second == location }?.first
 }
