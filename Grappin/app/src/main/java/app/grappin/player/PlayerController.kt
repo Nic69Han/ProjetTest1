@@ -69,6 +69,8 @@ data class PlayerState(
     val sourceUrl: String = "",
     /** The list, album or playlist the queue was started from (the "Playing from" header); empty: the generic label. */
     val from: String = "",
+    /** The current item is a live stream (a radio): no duration, nothing to keep. */
+    val live: Boolean = false,
 )
 
 /** One row of the queue screen. */
@@ -246,6 +248,7 @@ class PlayerController(
             source = if (itemMd?.extras?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true) PlaySource.STREAM else PlaySource.LOCAL,
             sourceUrl = itemMd?.extras?.getString(EXTRA_LOCATION)?.takeIf { StreamLocations.isStream(it) }?.let { StreamLocations.urlOf(it) }.orEmpty(),
             from = playingFrom,
+            live = itemMd?.extras?.getBoolean(PlayerMediaItems.EXTRA_LIVE, false) == true,
             videoAspect = c.videoSize.let { v -> if (v.width > 0 && v.height > 0) v.width * v.pixelWidthHeightRatio / v.height else 0f },
         )
         if (next != _state.value) _state.value = next
@@ -525,7 +528,7 @@ class PlayerController(
             armedId = if (stream) id else null
             if (stream) {
                 Analytics.feature(FeatureProp.STREAM_PLAY)
-                streamItems[id ?: 0L]?.let { q -> scope.launch { runCatching { streams?.keeper?.noteStarted(q) } } }
+                streamItems[id ?: 0L]?.takeIf { it.stream?.live != true }?.let { q -> scope.launch { runCatching { streams?.keeper?.noteStarted(q) } } }
             }
         }
         val cur = c.currentMediaItemIndex
@@ -610,6 +613,7 @@ class PlayerController(
 
     private fun completed(id: Long?) {
         val q = streamItems[id ?: return] ?: return
+        if (q.stream?.live == true) return
         val url = q.stream?.url ?: return
         val keeper = streams?.keeper ?: return
         scope.launch {
@@ -623,6 +627,7 @@ class PlayerController(
         val c = controller ?: return
         val id = c.currentMediaItem?.mediaId?.toLongOrNull() ?: return
         val q = streamItems[id] ?: return
+        if (q.stream?.live == true) return
         val url = q.stream?.url ?: return
         val keeper = streams?.keeper ?: return
         scope.launch {

@@ -1,0 +1,66 @@
+[
+ {
+  "stationuuid": "042d3140-227c-4fac-9387-4903b692d5f2",
+  "name": "RTL",
+  "url": "https://live.m6radio.quortex.io/webM89Hc99XApzgfhXNX8ASN5/grouprtl/national/short/audio-64000/index.m3u8",
+  "url_resolved": "https://live.m6radio.quortex.io/webM89Hc99XApzgfhXNX8ASN5/grouprtl/national/short/audio-64000/index.m3u8",
+  "homepage": "https://www.rtl.fr/",
+  "favicon": "https://duckduckgo.com/i/035a5e15d396c67a.png",
+  "tags": "généraliste",
+  "country": "France",
+  "countrycode": "FR",
+  "codec": "AAC",
+  "bitrate": 64,
+  "hls": 1,
+  "lastcheckok": 1,
+  "votes": 3102
+ },
+ {
+  "stationuuid": "31074f8a-e6f4-11e9-a96c-52543be04c81",
+  "name": "France Info",
+  "url": "http://icecast.radiofrance.fr/franceinfo-hifi.aac",
+  "url_resolved": "http://icecast.radiofrance.fr/franceinfo-hifi.aac",
+  "homepage": "https://www.franceinfo.fr/",
+  "favicon": "https://www.francetvinfo.fr/assets/common/images/pwa/ios/120-0cfbd6d4.png",
+  "tags": "aac,information,public radio,radio france",
+  "country": "France",
+  "countrycode": "FR",
+  "codec": "AAC",
+  "bitrate": 192,
+  "hls": 0,
+  "lastcheckok": 1,
+  "votes": 62117
+ },
+ {
+  "stationuuid": "dead-1",
+  "name": "Dead FM",
+  "url": "http://dead.example/stream",
+  "url_resolved": "",
+  "lastcheckok": 0,
+  "tags": "",
+  "countrycode": "FR"
+ },
+ {
+  "stationuuid": "pls-1",
+  "name": "  Pls   Radio ",
+  "url": "http://pls.example/listen.pls",
+  "url_resolved": "",
+  "homepage": "",
+  "favicon": "http://insecure.example/i.png",
+  "tags": "jazz,,jazz,Blues",
+  "country": "France",
+  "countrycode": "fr",
+  "codec": "MP3",
+  "bitrate": 128,
+  "hls": 0,
+  "lastcheckok": 1,
+  "votes": 5
+ },
+ {
+  "stationuuid": "bad-1",
+  "name": "No address",
+  "url": "",
+  "url_resolved": "",
+  "lastcheckok": 1
+ }
+]

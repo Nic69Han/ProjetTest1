@@ -132,6 +132,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onPlay = playNow::play,
     )
     private val libIndex = LibraryIndexController(env, downloads, lib.library, lib.scanRows, refresh = lib::refreshLibrary)
+    /** "Découvrir": charts, radio, free books. */
+    val discover = DiscoverController(env, downloads, libIndex.entries, streaming, playNow::play)
+    /** The running downloads' progress (the bar of a free book being fetched). */
+    val discoverProgress = c.engine.progress
     /** "Resume reading": the pill above the mini-player and the poster of the home page. */
     val resumeBook = ResumeBookController(app, libIndex.entries, lib.positions, viewModelScope)
     private val space = SpaceController(env, downloads, packageRows, settings, lib.positions, lib.favoriteLocations, refreshLibrary = lib::refreshLibrary)
@@ -234,6 +238,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun refreshLibrary() = lib.refreshLibrary()
     fun findExistingFiles() = lib.findExistingFiles()
+    /** What the phone scan added and left out, and the folders it found (Settings > Library > Sources, the summary line of the library pages). */
+    val phoneResult: StateFlow<app.grappin.phone.PhoneScanResult> get() = lib.phoneResult
     /** Folder access to Download/Grappin (the books and documents of an earlier install): granted, on offer, dismissed, picked. */
     val treeGranted: StateFlow<Boolean> get() = lib.treeGranted
     val recoveryOffer: StateFlow<Boolean> get() = lib.recoveryOffer

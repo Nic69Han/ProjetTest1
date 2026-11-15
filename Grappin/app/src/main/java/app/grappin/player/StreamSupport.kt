@@ -51,6 +51,8 @@ data class StreamSpec(
     /** An address already found while the link was being analysed (used while it is still fresh). */
     val prefetched: ResolvedStream? = null,
     val keep: KeepTemplate? = null,
+    /** A live stream (a radio): it has no end, is never cached, kept, counted as "played to the end" nor downloaded. */
+    val live: Boolean = false,
 )
 
 /** Finds (and remembers, until it expires) the address to play of a stream item. */
@@ -77,7 +79,11 @@ class StreamResolver(
 
     /** [fresh] asks for a new address even when a remembered one is still valid (the old one was refused: signed links can be revoked early). */
     suspend fun resolve(spec: StreamSpec, audioOnly: Boolean, fresh: Boolean = false): ResolvedStream {
-        if (spec.direct) return DirectStreams.resolve(spec.url, spec.headers, now()).also { StreamHeaders.register(it.url, it.headers) }
+        if (spec.direct) {
+            val r = DirectStreams.resolve(spec.url, spec.headers, now())
+            // A radio that says it is HLS without ending its address in ".m3u8" (the prefetched hint carries what the directory says).
+            return (if (spec.live && spec.prefetched?.hls == true && !r.hls) r.copy(hls = true) else r).also { StreamHeaders.register(it.url, it.headers) }
+        }
         if (spec.prefetched?.protectedMedia == true) throw ProtectedStreamException()
         val key = "$audioOnly|${spec.url}"
         if (!fresh) {

@@ -125,6 +125,10 @@ sealed interface Screen {
     data object Settings : Screen
     /** The photo viewer over the photos [keys] (their locations), opened on [start]. */
     data class PhotoViewer(val keys: List<String>, val start: Int) : Screen
+    /** "Découvrir": the charts, the live radios and the free books. */
+    data object Charts : Screen
+    data object Radio : Screen
+    data object FreeBooks : Screen
     /** The search over everything in the library. */
     data object Search : Screen
 }

@@ -58,6 +58,16 @@ fun SourceBadge(source: PlaySource, modifier: Modifier = Modifier, showLocal: Bo
     )
 }
 
+/** "● LIVE": a live stream (a radio) is playing; there is nothing to keep and no end. */
+@Composable
+fun LiveBadge(modifier: Modifier = Modifier) {
+    val cd = stringResource(R.string.radio_live_cd)
+    Row(modifier.semantics { contentDescription = cd }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFFF4D5E)))
+        Text(stringResource(R.string.radio_live), color = Color(0xFFFF4D5E), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, maxLines = 1)
+    }
+}
+
 /** "↓ Keep": queues the normal download of the streamed item. */
 @Composable
 fun KeepButton(title: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -94,6 +104,7 @@ fun TwoLevelLine(progress: PlayerProgress, d: StreamDownload, modifier: Modifier
 /** Status line under the title of the full player: the source badge, then the download progress or "Keep". */
 @Composable
 fun StreamStatusRow(st: PlayerState, download: StreamDownload?, onKeep: () -> Unit, modifier: Modifier = Modifier) {
+    if (st.live) { LiveBadge(modifier); return }
     if (st.source != PlaySource.STREAM) return
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SourceBadge(PlaySource.STREAM)

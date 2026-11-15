@@ -1,0 +1,230 @@
+package app.grappin.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.grappin.R
+import app.grappin.discover.Chart
+import app.grappin.discover.ChartKey
+import app.grappin.discover.ChartMarks
+import app.grappin.discover.ChartRegion
+import app.grappin.discover.ChartSource
+import app.grappin.discover.ChartWork
+import app.grappin.streaming.StreamTrack
+import app.grappin.ui.settings.GlyphIcon
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+/** What the chart under the cards shows. */
+sealed interface ChartLoad {
+    data object Loading : ChartLoad
+    data object Failed : ChartLoad
+    /** [offline]: the network failed, this is the copy kept on the phone. */
+    data class Ready(val chart: Chart, val offline: Boolean) : ChartLoad
+}
+
+data class ChartsState(
+    val regions: List<ChartRegion>,
+    val region: ChartRegion,
+    val source: ChartSource,
+    val load: ChartLoad,
+    /** True for a title that is already among the music of the phone. */
+    val onPhone: (StreamTrack) -> Boolean = { false },
+    val work: ChartWork? = null,
+)
+
+interface ChartsActions {
+    fun back() {}
+    fun region(r: ChartRegion) {}
+    fun source(s: ChartSource) {}
+    fun retry() {}
+    fun playAll() {}
+    fun playFrom(index: Int) {}
+    fun keepAll() {}
+    fun cancelWork() {}
+}
+
+private val sourceColors = mapOf(
+    ChartSource.SPOTIFY to listOf(Color(0xFF8B0F14), Color(0xFFD8323A), Color(0xFF1A1A1A)),
+    ChartSource.DEEZER to listOf(Color(0xFFC9D6DC), Color(0xFF8FA3AC), Color(0xFF1B2A30)),
+    ChartSource.APPLE to listOf(Color(0xFF0F4A44), Color(0xFF2FA58F), Color(0xFF3B3A28)),
+)
+
+/** The charts page, from the app's state. */
+@Composable
+fun ChartsScreen(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    val locale = ctx.resources.configuration.locales[0] ?: Locale.getDefault()
+    val regions = remember(locale) { ChartRegion.chips(locale.country) }
+    var regionName by rememberSaveable { mutableStateOf(regions.first().name) }
+    val region = ChartRegion.valueOf(regionName)
+    var sourceName by rememberSaveable { mutableStateOf(ChartSource.SPOTIFY.name) }
+    val source = ChartSource.valueOf(sourceName).takeIf { region.offers(it) } ?: region.sources.first()
+    val key = ChartKey(source, region)
+    var attempt by remember { mutableIntStateOf(0) }
+    var load by remember(key) { mutableStateOf<ChartLoad>(ChartLoad.Loading) }
+    LaunchedEffect(key, attempt) {
+        load = ChartLoad.Loading
+        load = try {
+            vm.discover.chart(key, force = attempt > 0)?.let { ChartLoad.Ready(it.chart, it.offline) } ?: ChartLoad.Failed
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ChartLoad.Failed
+        }
+    }
+    val entries by vm.index.collectAsStateWithLifecycle()
+    // Matching the library takes a moment on a big one: off the main thread.
+    val marks by produceState<ChartMarks?>(null, entries) { value = withContext(Dispatchers.Default) { vm.discover.marksFor() } }
+    val work by vm.discover.chartWork.collectAsStateWithLifecycle()
+    val state = ChartsState(regions, region, source, load, { t -> marks?.isOnPhone(t) == true }, work)
+    val actions = remember(vm) {
+        object : ChartsActions {
+            override fun back() = vm.back()
+            override fun region(r: ChartRegion) { regionName = r.name }
+            override fun source(s: ChartSource) { sourceName = s.name }
+            override fun retry() { attempt++ }
+            override fun playAll() { (load as? ChartLoad.Ready)?.let { vm.discover.playChart(it.chart) } }
+            override fun playFrom(index: Int) { (load as? ChartLoad.Ready)?.let { r -> vm.discover.playChart(r.chart.copy(tracks = r.chart.tracks.drop(index))) } }
+            override fun keepAll() { (load as? ChartLoad.Ready)?.let { vm.discover.keepChart(it.chart) } }
+            override fun cancelWork() = vm.discover.cancelChartWork()
+        }
+    }
+    ChartsContent(state, actions)
+}
+
+/** The charts page drawn from plain data. */
+@Composable
+fun ChartsContent(state: ChartsState, actions: ChartsActions, modifier: Modifier = Modifier) {
+    val g = grappin
+    val region = regionLabel(state.region)
+    val sources = state.region.sources
+    LazyColumn(modifier.fillMaxSize().background(g.ground), contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
+        item(key = "header") { DiscoverHeader(stringResource(R.string.disc_charts), stringResource(R.string.disc_charts_updated), actions::back) }
+        item(key = "chips") {
+            DiscoverChips(Modifier.padding(top = 8.dp)) { state.regions.forEach { r -> DiscoverChip(regionLabel(r), r == state.region, { actions.region(r) }) } }
+        }
+        item(key = "cards") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                sources.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { s -> ChartCard(s, region, s == state.source, { actions.source(s) }, Modifier.weight(1f)) }
+                        if (pair.size == 1) Box(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        item(key = "title") {
+            Text(
+                stringResource(R.string.disc_chart_heading, chartTitle(state.source), state.source.label), color = g.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 8.dp).semantics { heading() },
+            )
+        }
+        when (val l = state.load) {
+            ChartLoad.Loading -> item(key = "loading") { DiscoverSpinner() }
+            ChartLoad.Failed -> item(key = "failed") { DiscoverProblem(stringResource(R.string.disc_chart_unavailable), actions::retry) }
+            is ChartLoad.Ready -> {
+                item(key = "actions") { ChartButtons(state.work, actions, Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
+                if (l.offline) item(key = "offline") { Text(stringResource(R.string.disc_offline_copy), color = g.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)) }
+                itemsIndexed(l.chart.tracks, key = { i, _ -> "t$i" }) { i, t -> ChartRow(i + 1, t, state.onPhone(t)) { actions.playFrom(i) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChartCard(source: ChartSource, region: String, chosen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val g = grappin
+    val title = chartTitle(source)
+    val sub = stringResource(R.string.disc_according_to, source.label, region)
+    Box(
+        modifier.height(130.dp).chosen(chosen, g.amber).clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(sourceColors.getValue(source), androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(400f, 700f)))
+            .clickable(role = Role.Tab, onClickLabel = title, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "$title, $sub"; this.selected = chosen },
+    ) {
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 10.dp, bottom = 12.dp)) {
+            Text(title, color = Color(0xFFF2F3F7), fontSize = 18.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sub, color = Color(0xFFC3C8D8), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+@Composable
+private fun ChartButtons(work: ChartWork?, actions: ChartsActions, modifier: Modifier = Modifier) {
+    val g = grappin
+    if (work != null) {
+        Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), color = g.amber, strokeWidth = 2.5.dp)
+            Text(stringResource(if (work.kind == ChartWork.Kind.PLAY) R.string.disc_chart_finding_play else R.string.disc_chart_finding_keep, work.done, work.total), color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
+            DiscoverButton(stringResource(R.string.disc_stop), LibGlyphs.Close, primary = false, onClick = actions::cancelWork)
+        }
+    } else {
+        Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DiscoverButton(stringResource(R.string.disc_play_all), LibGlyphs.Play, primary = true, onClick = actions::playAll, modifier = Modifier.weight(1f))
+            DiscoverButton(stringResource(R.string.disc_keep_all), LibGlyphs.Download, primary = false, onClick = actions::keepAll, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun ChartRow(rank: Int, t: StreamTrack, onPhone: Boolean, onClick: () -> Unit) {
+    val g = grappin
+    val mark = stringResource(if (onPhone) R.string.stream_cd_local else R.string.stream_cd_cloud)
+    val desc = stringResource(R.string.disc_chart_row_cd, rank, t.title, t.artist, mark)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button, onClickLabel = stringResource(R.string.menu_play), onClick = onClick).padding(horizontal = 20.dp, vertical = 6.dp)
+            .semantics(mergeDescendants = true) { contentDescription = desc },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(rank.toString(), color = g.amber, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.width(26.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        MediaArt(t.coverUrl, null, t.title, Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)), video = false, dot = false)
+        Column(Modifier.weight(1f)) {
+            Text(t.title, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (t.artist.isNotBlank()) Text(t.artist, color = g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        GlyphIcon(if (onPhone) DiscoverGlyphs.Check else DiscoverGlyphs.Cloud, if (onPhone) SourceColors.Local else SourceColors.Stream, 20.dp)
+    }
+}

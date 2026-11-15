@@ -1,0 +1,169 @@
+package app.grappin.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.grappin.R
+import app.grappin.discover.FreeBook
+import app.grappin.discover.FreeBookLanguages
+import app.grappin.discover.FreeBookState
+import java.util.Locale
+
+data class FreeBooksState(
+    val languages: List<String>,
+    val language: String,
+    val books: List<FreeBook>,
+    val loading: Boolean,
+    val failed: Boolean,
+    val hasMore: Boolean,
+    val stateOf: (FreeBook) -> FreeBookState = { FreeBookState.Idle },
+)
+
+interface FreeBooksActions {
+    fun back() {}
+    fun language(code: String) {}
+    fun open(b: FreeBook) {}
+    fun more() {}
+    fun retry() {}
+}
+
+@Composable
+private fun languageName(code: String): String =
+    Locale(code).getDisplayLanguage(LocalContext.current.resources.configuration.locales[0] ?: Locale.getDefault()).replaceFirstChar { it.uppercase() }
+
+/** The free books page, from the app's state. */
+@Composable
+fun FreeBooksScreen(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    val device = (ctx.resources.configuration.locales[0] ?: Locale.getDefault()).language
+    val languages = remember(device) { FreeBookLanguages.chips(device) }
+    var language by rememberSaveable { mutableStateOf(languages.first()) }
+    var books by remember(language) { mutableStateOf<List<FreeBook>>(emptyList()) }
+    var next by remember(language) { mutableStateOf<String?>(null) }
+    var loading by remember(language) { mutableStateOf(true) }
+    var failed by remember(language) { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var more by remember(language) { mutableIntStateOf(0) }
+    LaunchedEffect(language, attempt, more) {
+        loading = true; failed = false
+        try {
+            val page = vm.discover.freeBooks(language, next.takeIf { more > 0 })
+            books = if (more > 0) (books + page.books).distinctBy { it.id } else page.books
+            next = page.next
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = true
+        }
+        loading = false
+    }
+    val downloads by vm.downloads.collectAsStateWithLifecycle()
+    val live by vm.discoverProgress.collectAsStateWithLifecycle()
+    val state = FreeBooksState(languages, language, books, loading, failed, next != null, { b -> vm.discover.stateOf(b, downloads, live) })
+    val actions = remember(vm, ctx) {
+        object : FreeBooksActions {
+            override fun back() = vm.back()
+            override fun language(code: String) { language = code }
+            override fun open(b: FreeBook) = vm.discover.getBook(ctx, b)
+            override fun more() { if (!loading && next != null) more++ }
+            override fun retry() { attempt++ }
+        }
+    }
+    FreeBooksContent(state, actions)
+}
+
+/** The free books page drawn from plain data: a grid of covers, three a row. */
+@Composable
+fun FreeBooksContent(state: FreeBooksState, actions: FreeBooksActions, modifier: Modifier = Modifier) {
+    val g = grappin
+    val listState = rememberLazyListState()
+    val rows = remember(state.books) { state.books.chunked(3) }
+    // The next page is asked for when the end of the list comes into view.
+    LaunchedEffect(listState, rows.size, state.hasMore) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last -> if (state.hasMore && last >= rows.size) actions.more() }
+    }
+    LazyColumn(modifier.fillMaxSize().background(g.ground), state = listState, contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
+        item(key = "header") { DiscoverHeader(stringResource(R.string.disc_books), stringResource(R.string.disc_books_page_sub), actions::back) }
+        item(key = "chips") {
+            DiscoverChips(Modifier.padding(top = 8.dp)) { state.languages.forEach { l -> DiscoverChip(languageName(l), l == state.language, { actions.language(l) }) } }
+        }
+        items(rows, key = { r -> r.first().id }) { row ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { b -> BookTile(b, state.stateOf(b), { actions.open(b) }, Modifier.weight(1f)) }
+                repeat(3 - row.size) { Box(Modifier.weight(1f)) }
+            }
+        }
+        if (state.failed) item(key = "failed") { DiscoverProblem(stringResource(R.string.disc_books_unavailable), actions::retry) }
+        else if (state.loading) item(key = "loading") { DiscoverSpinner() }
+        else if (state.books.isEmpty()) item(key = "empty") { Text(stringResource(R.string.disc_books_none), color = g.muted, fontSize = 14.sp, modifier = Modifier.padding(20.dp)) }
+        item(key = "note") {
+            Text(
+                stringResource(R.string.disc_books_note), color = g.muted, fontSize = 13.sp, lineHeight = 18.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(g.card).padding(14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BookTile(b: FreeBook, st: FreeBookState, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val g = grappin
+    val label = when (st) {
+        is FreeBookState.Downloading -> stringResource(R.string.disc_book_downloading, (st.fraction * 100).toInt())
+        FreeBookState.Failed -> stringResource(R.string.disc_retry)
+        else -> stringResource(R.string.disc_book_read)
+    }
+    val cd = stringResource(R.string.disc_book_cd, b.title, b.author, label)
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = cd },
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))) {
+            MediaArt(b.coverUrl, null, b.title, Modifier.fillMaxSize(), video = false, dot = false)
+            if (st is FreeBookState.Downloading) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(progress = { st.fraction.coerceAtLeast(0.03f) }, color = g.amber, strokeWidth = 3.dp)
+                }
+            }
+        }
+        Text(b.title, color = g.ink, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(label, color = g.amber, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.heightIn(min = 20.dp))
+    }
+}

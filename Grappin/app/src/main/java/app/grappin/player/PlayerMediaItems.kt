@@ -14,12 +14,15 @@ object PlayerMediaItems {
     const val EXTRA_STREAM = "grappin.stream"
     /** True on a stream item whose address is not found yet (it is replaced by the real item when it is about to play). */
     const val EXTRA_PENDING = "grappin.pending"
+    /** True on a live stream (a radio): shown "LIVE", never kept, never read through the stream cache. */
+    const val EXTRA_LIVE = "grappin.live"
 
     private fun metadata(q: QueueItem, stream: Boolean, pending: Boolean): MediaMetadata {
         val extras = Bundle().apply {
             putBoolean(EXTRA_VIDEO, q.kind == MediaKind.VIDEO); putString(EXTRA_LOCATION, q.location)
             if (stream) putBoolean(EXTRA_STREAM, true)
             if (pending) putBoolean(EXTRA_PENDING, true)
+            if (q.stream?.live == true) putBoolean(EXTRA_LIVE, true)
         }
         return MediaMetadata.Builder()
             .setTitle(q.title).setArtist(q.subtitle)
@@ -37,7 +40,7 @@ object PlayerMediaItems {
     fun ofStream(q: QueueItem, r: ResolvedStream): MediaItem {
         val b = MediaItem.Builder().setMediaId(q.id.toString()).setUri(r.url).setMediaMetadata(metadata(q, stream = true, pending = false))
         if (r.hls) b.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
-        else q.stream?.let { b.setCustomCacheKey("grappin:" + it.url) }
+        else q.stream?.takeIf { !it.live }?.let { b.setCustomCacheKey("grappin:" + it.url) }
         return b.build()
     }
 

@@ -62,8 +62,12 @@ class PlaybackService : MediaSessionService() {
                 return if (h.isEmpty()) dataSpec else dataSpec.withAdditionalHeaders(h)
             }
         })
-        val mediaSources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
-            androidx.media3.datasource.DefaultDataSource.Factory(this, container.streamCache.dataSourceFactory(withHeaders)),
+        val mediaSources = LiveAwareMediaSourceFactory(
+            androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+                androidx.media3.datasource.DefaultDataSource.Factory(this, container.streamCache.dataSourceFactory(withHeaders)),
+            ),
+            // A live stream (a radio) is read as it comes, outside the stream cache.
+            androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(this, withHeaders)),
         )
         val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(mediaSources)

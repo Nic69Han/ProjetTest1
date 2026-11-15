@@ -171,7 +171,12 @@ fun MainScreen(vm: MainViewModel) {
         val top = screens.lastOrNull()
         if (top != null) {
             BackHandler { vm.back() }
-            Box(Modifier.fillMaxSize().background(grappin.ground)) {
+            // The Découvrir pages keep the mini-player: what is started there (a chart, a radio) is seen and controlled at once.
+            val discoverPage = top == Screen.Charts || top == Screen.Radio || top == Screen.FreeBooks
+            val pageHaze = remember { HazeState() }
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            ProvideBottomInset(if (discoverPage) navBottom + miniExtra else navBottom) {
+            Box(Modifier.fillMaxSize().background(grappin.ground).haze(pageHaze)) {
                 when (top) {
                     Screen.Filters -> FiltersScreen(vm)
                     is Screen.FilterEditor -> FilterEditorScreen(vm, top.id)
@@ -189,8 +194,13 @@ fun MainScreen(vm: MainViewModel) {
                     Screen.Settings -> ProvideBottomInset(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) { SettingsScreen(vm, Modifier.fillMaxSize(), onClose = { vm.back() }) }
                     is Screen.PhotoViewer -> PhotoViewerScreen(vm, top.keys, top.start)
                     Screen.Search -> LibrarySearchScreen(vm)
+                    Screen.Charts -> ChartsScreen(vm)
+                    Screen.Radio -> RadioScreen(vm)
+                    Screen.FreeBooks -> FreeBooksScreen(vm)
                 }
             }
+            }
+            if (discoverPage && miniVisible) MiniPlayer(vm, pageHaze, Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom + 8.dp))
         }
         // The full player slides over everything, including the navigation bar.
         AnimatedVisibility(

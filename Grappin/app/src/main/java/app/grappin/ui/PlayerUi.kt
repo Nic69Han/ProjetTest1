@@ -324,12 +324,13 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
             PlayerArtwork(st, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), 22.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(st.title, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (st.source == PlaySource.STREAM) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (st.live) LiveBadge()
+                else if (st.source == PlaySource.STREAM) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     SourceBadge(PlaySource.STREAM)
                 }
                 else if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (st.source == PlaySource.STREAM && dl == null && !preparing) PlayerIconButton(Icons.Filled.Download, stringResource(R.string.stream_keep_cd, st.title), { vm.playerKeep() }, tint = g.amber, size = MiniButton)
+            if (st.source == PlaySource.STREAM && !st.live && dl == null && !preparing) PlayerIconButton(Icons.Filled.Download, stringResource(R.string.stream_keep_cd, st.title), { vm.playerKeep() }, tint = g.amber, size = MiniButton)
             PlayerIconButton(
                 Icons.Filled.SkipPrevious, stringResource(R.string.player_previous), { vm.playerPrevious() }, enabled = st.loaded && !preparing,
                 size = MiniButton, iconSize = 24.dp,

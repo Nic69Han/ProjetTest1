@@ -1,0 +1,251 @@
+package app.grappin.discover
+
+import app.grappin.streaming.StreamCollection
+import app.grappin.streaming.StreamFetcher
+import app.grappin.streaming.StreamKind
+import app.grappin.streaming.StreamLink
+import app.grappin.streaming.StreamReadException
+import app.grappin.streaming.StreamReader
+import app.grappin.streaming.StreamService
+import app.grappin.streaming.StreamTrack
+import app.grappin.streaming.TrackMatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * The charts of "Découvrir". Only PUBLIC metadata is read (titles, artists, covers): the public embed page of the Spotify country Top 50,
+ * the public Deezer API, Apple's public RSS feed. No account, no token, no audio; the sound of a title comes from the sources the app
+ * already supports (see the streaming match pipeline). Shazam has no public chart without a private API: it is not offered.
+ */
+enum class ChartSource(val label: String) {
+    SPOTIFY("Spotify"), DEEZER("Deezer"), APPLE("Apple Music");
+
+    /** Top 50 / Top 100 / Top titres: the title of the chart as the cards show it. */
+    val size: Int get() = when (this) { SPOTIFY -> 50; else -> 100 }
+}
+
+/** A country (or the world) a chart exists for, with where each service publishes its chart. A null id: the service has no such chart. */
+enum class ChartRegion(val code: String, val spotifyId: String?, val deezerId: Long?, val appleCode: String?) {
+    WORLD("WORLD", "37i9dQZEVXbMDoHDwVN2tF", 3155776842L, null),
+    FR("FR", "37i9dQZEVXbIPWwFssbupI", 1109890291L, "fr"),
+    US("US", "37i9dQZEVXbLRQDuF5jeBp", 1313621735L, "us"),
+    GB("GB", "37i9dQZEVXbLnolsZ8PSNw", 1111142221L, "gb"),
+    DE("DE", "37i9dQZEVXbJiZcmkrIHGU", 1111143121L, "de"),
+    ES("ES", "37i9dQZEVXbNFJfN1Vw8d9", 1116190041L, "es"),
+    IT("IT", "37i9dQZEVXbIQnj7RRhdSX", 1116187241L, "it"),
+    BR("BR", "37i9dQZEVXbMXbN3EUUhlg", 1111141961L, "br"),
+    CA("CA", "37i9dQZEVXbKj23U1GF4IR", 1652248171L, "ca"),
+    BE("BE", "37i9dQZEVXbJNSeeHswcKB", null, "be"),
+    CH("CH", "37i9dQZEVXbJiyhoAPEfMK", null, "ch"),
+    PT("PT", "37i9dQZEVXbKyJS56d1pgi", null, "pt"),
+    MX("MX", "37i9dQZEVXbO3qyFxbkOE1", null, "mx"),
+    ;
+
+    fun offers(source: ChartSource): Boolean = when (source) {
+        ChartSource.SPOTIFY -> spotifyId != null
+        ChartSource.DEEZER -> deezerId != null
+        ChartSource.APPLE -> appleCode != null
+    }
+
+    /** The sources that have a chart for this region, in the order of the cards. */
+    val sources: List<ChartSource> get() = ChartSource.entries.filter { offers(it) }
+
+    companion object {
+        /** The region of an ISO country code (the device's), the world when there is none for it. "UK" is accepted for "GB". */
+        fun forCountry(country: String?): ChartRegion {
+            val c = country?.trim()?.uppercase().orEmpty().let { if (it == "UK") "GB" else it }
+            return entries.firstOrNull { it.code == c } ?: WORLD
+        }
+
+        /** The chips, in order: the device's country, then the world, then the others (USA and UK first), without repeats. */
+        fun chips(deviceCountry: String?): List<ChartRegion> {
+            val device = forCountry(deviceCountry)
+            val rest = listOf(US, GB, FR, DE, ES, IT, BR, CA, BE, CH, PT, MX)
+            return (listOfNotNull(device.takeIf { it != WORLD }) + WORLD + rest).distinct()
+        }
+    }
+}
+
+data class ChartKey(val source: ChartSource, val region: ChartRegion) {
+    val fileName: String get() = "${source.name.lowercase()}-${region.code.lowercase()}.json"
+
+    /** A stable address of the chart: what the saved streaming playlist of a played chart is keyed by (never fetched). */
+    val sourceUrl: String get() = "grappin-chart://${source.name.lowercase()}/${region.code.lowercase()}"
+}
+
+/** One chart as it was read: its titles in order, and when. */
+data class Chart(val key: ChartKey, val title: String, val tracks: List<StreamTrack>, val fetchedAt: Long, val coverUrl: String? = null) {
+    val collection: StreamCollection
+        get() = StreamCollection(
+            StreamKind.PLAYLIST, when (key.source) { ChartSource.SPOTIFY -> StreamService.SPOTIFY; ChartSource.DEEZER -> StreamService.DEEZER; ChartSource.APPLE -> StreamService.DEEZER /* no service of its own: never shown for a chart */ },
+            title, coverUrl, tracks,
+        )
+}
+
+/** What the page gets: the chart, and whether it is an older copy because the network failed. */
+data class ChartResult(val chart: Chart, val offline: Boolean)
+
+/** Charts change daily: a copy is used for a day, then read again. A copy "from the future" (the clock was changed) is not trusted. */
+object ChartCachePolicy {
+    const val MAX_AGE_MS = 24L * 3600 * 1000
+
+    fun isFresh(fetchedAt: Long, now: Long): Boolean = now - fetchedAt in 0 until MAX_AGE_MS
+}
+
+/** Apple Music's public RSS feed (JSON): "most played songs" of a country. */
+object AppleChartParser {
+    fun url(region: ChartRegion): String? =
+        region.appleCode?.let { "https://rss.marketingtools.apple.com/api/v2/$it/music/most-played/100/songs.json" }
+
+    fun parse(text: String): Chart {
+        val feed = try { JSONObject(text).optJSONObject("feed") } catch (e: JSONException) { null }
+            ?: throw StreamReadException(StreamReadException.Reason.UNREADABLE, "invalid JSON")
+        val results = feed.optJSONArray("results") ?: throw StreamReadException(StreamReadException.Reason.UNREADABLE, "no results")
+        val tracks = (0 until results.length()).mapNotNull { i ->
+            val o = results.optJSONObject(i) ?: return@mapNotNull null
+            val name = o.optString("name").trim().ifEmpty { return@mapNotNull null }
+            val artist = o.optString("artistName").trim()
+            StreamTrack(
+                title = name, artists = listOfNotNull(artist.ifEmpty { null }),
+                coverUrl = o.optString("artworkUrl100").takeIf { it.startsWith("https://") }?.replace("/100x100bb", "/300x300bb"),
+                position = i + 1,
+            )
+        }
+        if (tracks.isEmpty()) throw StreamReadException(StreamReadException.Reason.UNREADABLE, "empty chart")
+        return Chart(ChartKey(ChartSource.APPLE, ChartRegion.WORLD), feed.optString("title"), tracks, 0)
+    }
+}
+
+/** A chart saved on disk as JSON (so that it opens offline). */
+object ChartCodec {
+    fun toJson(c: Chart): String = JSONObject().apply {
+        put("v", 1); put("fetchedAt", c.fetchedAt); put("title", c.title); put("cover", c.coverUrl)
+        put("tracks", JSONArray().apply {
+            c.tracks.forEach { t ->
+                put(JSONObject().put("t", t.title).put("a", JSONArray(t.artists)).put("al", t.album).put("d", t.durationMs).put("i", t.isrc).put("c", t.coverUrl).put("p", t.position))
+            }
+        })
+    }.toString()
+
+    fun fromJson(key: ChartKey, text: String): Chart? = try {
+        val o = JSONObject(text)
+        val arr = o.getJSONArray("tracks")
+        val tracks = (0 until arr.length()).map { i ->
+            val t = arr.getJSONObject(i)
+            val artists = t.optJSONArray("a")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+            StreamTrack(t.getString("t"), artists, t.optString("al").ifEmpty { null }, t.optLong("d"), t.optString("i").ifEmpty { null }, t.optString("c").ifEmpty { null }, t.optInt("p"))
+        }
+        if (tracks.isEmpty()) null else Chart(key, o.optString("title"), tracks, o.getLong("fetchedAt"), o.optString("cover").ifEmpty { null })
+    } catch (e: JSONException) { null }
+}
+
+/** Where charts are kept between runs. */
+interface ChartStore {
+    fun load(key: ChartKey): Chart?
+    fun save(chart: Chart)
+}
+
+class FileChartStore(private val dir: File) : ChartStore {
+    override fun load(key: ChartKey): Chart? = runCatching { File(dir, key.fileName).takeIf { it.isFile }?.readText()?.let { ChartCodec.fromJson(key, it) } }.getOrNull()
+
+    override fun save(chart: Chart) {
+        runCatching {
+            dir.mkdirs()
+            val f = File(dir, chart.key.fileName)
+            val tmp = File(dir, chart.key.fileName + ".tmp")
+            tmp.writeText(ChartCodec.toJson(chart))
+            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        }
+    }
+}
+
+/**
+ * Reads a chart: the saved copy while it is under a day old, else the network (Spotify's public embed page through the existing embed
+ * parser, Deezer's public API through the existing Deezer reader, Apple's RSS), and the saved copy again, marked offline, when the network
+ * fails. Off the main thread.
+ */
+class ChartRepository(private val fetcher: StreamFetcher, private val store: ChartStore, private val now: () -> Long = System::currentTimeMillis) {
+    private val reader = StreamReader(fetcher)
+
+    /** Null when the region has no such chart. Throws [StreamReadException] when there is neither network nor a saved copy. */
+    suspend fun get(key: ChartKey, force: Boolean = false): ChartResult? {
+        if (!key.region.offers(key.source)) return null
+        val saved = withContext(Dispatchers.IO) { store.load(key) }
+        if (saved != null && !force && ChartCachePolicy.isFresh(saved.fetchedAt, now())) return ChartResult(saved, offline = false)
+        return try {
+            val fresh = fetch(key)
+            withContext(Dispatchers.IO) { store.save(fresh) }
+            ChartResult(fresh, offline = false)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (saved != null) ChartResult(saved, offline = true)
+            else throw (e as? StreamReadException ?: StreamReadException(StreamReadException.Reason.NETWORK, e.message ?: "error"))
+        }
+    }
+
+    internal suspend fun fetch(key: ChartKey): Chart {
+        val region = key.region
+        val t = now()
+        return when (key.source) {
+            ChartSource.SPOTIFY -> fromCollection(key, reader.read(StreamLink(StreamService.SPOTIFY, StreamKind.PLAYLIST, region.spotifyId!!)), t)
+            ChartSource.DEEZER -> fromCollection(key, reader.read(StreamLink(StreamService.DEEZER, StreamKind.PLAYLIST, region.deezerId!!.toString())), t)
+            // Apple's feed is titled in the feed's language: the title (it names the folder of the kept files) is made like the other services'.
+            ChartSource.APPLE -> AppleChartParser.parse(fetcher.getText(AppleChartParser.url(region)!!)).copy(key = key, fetchedAt = t, title = englishTitle(key))
+        }
+    }
+
+    private fun englishTitle(key: ChartKey): String {
+        val place = if (key.region == ChartRegion.WORLD) "Global" else java.util.Locale("", key.region.code).getDisplayCountry(java.util.Locale.ENGLISH)
+        return "${key.source.label} Top ${key.source.size} - $place"
+    }
+
+    private fun fromCollection(key: ChartKey, c: StreamCollection, t: Long): Chart {
+        if (c.tracks.isEmpty()) throw StreamReadException(StreamReadException.Reason.UNREADABLE, "empty chart")
+        return Chart(key, c.title, c.tracks.take(key.source.size), t, c.coverUrl)
+    }
+}
+
+/** "Already on the phone": a chart title found among the music of the library (same title, same first artist). Pure. */
+class ChartMarks(library: List<Pair<String, String?>>) {
+    private val byTitle: Map<String, List<String>> = library.groupBy({ key(it.first) }, { TrackMatcher.normalize(it.second.orEmpty()) })
+
+    private fun key(title: String) = TrackMatcher.normalize(TrackMatcher.cleanTitle(title))
+
+    fun isOnPhone(t: StreamTrack): Boolean {
+        val artists = byTitle[key(t.title)] ?: return false
+        val first = TrackMatcher.normalize(t.primaryArtist)
+        // A library title without an artist counts: the file may simply lack its tags.
+        return first.isEmpty() || artists.any { it.isEmpty() || it.contains(first) || first.contains(it) }
+    }
+}
+
+/** Releases values in the order of their index, as soon as everything before them is known (playing a chart in its order while it is still being matched). */
+class OrderedRelease<T : Any>(private val size: Int) {
+    private val known = arrayOfNulls<Any?>(size)
+    private val has = BooleanArray(size)
+    private var next = 0
+
+    /** Records the outcome of [index] (null: nothing to release for it) and returns the values now ready, in order. */
+    fun offer(index: Int, value: T?): List<T> {
+        if (index !in 0 until size || has[index]) return emptyList()
+        has[index] = true
+        known[index] = value
+        val out = ArrayList<T>()
+        while (next < size && has[next]) {
+            @Suppress("UNCHECKED_CAST") (known[next] as T?)?.let(out::add)
+            known[next] = null
+            next++
+        }
+        return out
+    }
+}
+
+/** Progress of "Tout lire" / "Tout garder" while the titles of a chart are being found. */
+data class ChartWork(val title: String, val kind: Kind, val done: Int, val total: Int) {
+    enum class Kind { PLAY, KEEP }
+}

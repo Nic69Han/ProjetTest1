@@ -79,6 +79,8 @@ data class HomeData(
     /** The book to pick up again, shown as a poster in the colours of its reading theme (replaces [resume] when it is the latest). */
     val book: BookResume? = null,
     val bookTheme: app.grappin.reader.ReaderTheme = app.grappin.reader.ReaderTheme.PAPER,
+    /** The chart country shown on the "Classements" card of Découvrir (the phone's, else the world). */
+    val chartsRegion: app.grappin.discover.ChartRegion = app.grappin.discover.ChartRegion.FR,
 )
 
 /** What the home page does; nothing by default (the screenshot tests). */
@@ -95,6 +97,9 @@ interface HomeActions {
     fun search() {}
     fun settings() {}
     fun add() {}
+    fun openCharts() {}
+    fun openRadio() {}
+    fun openFreeBooks() {}
 }
 
 /** The Bibliothèque tab's home, from the app's state. */
@@ -110,6 +115,7 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.HOME_OPENED) }
 
+    val region = remember { app.grappin.discover.ChartRegion.forCountry((ctx.resources.configuration.locales[0] ?: java.util.Locale.getDefault()).country) }
     val data = remember(entries, counts, positions, poster, readerSettings.theme, player.loaded, player.isVideo, player.isPlaying, player.title, player.subtitle, player.thumbnailUrl) {
         val last = HomeLogic.lastMusic(entries, positions)
         val music = when {
@@ -124,7 +130,7 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             total = entries.size, counts = counts, resume = (app.grappin.library.ResumeBookLogic.slot(entries, positions, System.currentTimeMillis()) as? app.grappin.library.ResumeSlot.Media)?.pick,
             book = poster, bookTheme = readerSettings.theme, music = music,
             canFlow = (counts[LibraryType.MUSIC] ?: 0) > 0, souvenirs = HomeLogic.souvenirs(entries, System.currentTimeMillis()),
-            recent = HomeLogic.recentlyAdded(entries),
+            recent = HomeLogic.recentlyAdded(entries), chartsRegion = region,
         )
     }
     val actions = remember(vm, ctx) { VmHomeActions(vm, ctx) }
@@ -163,6 +169,9 @@ private class VmHomeActions(private val vm: MainViewModel, private val ctx: andr
     override fun search() = vm.open(Screen.Search)
     override fun settings() = vm.showSettings()
     override fun add() = vm.openAddSheet()
+    override fun openCharts() = vm.open(Screen.Charts)
+    override fun openRadio() = vm.open(Screen.Radio)
+    override fun openFreeBooks() = vm.open(Screen.FreeBooks)
 }
 
 /** The home page drawn from plain data. [musicFraction] is read while drawing the waveform. */
@@ -178,7 +187,10 @@ fun HomeContent(
     ) {
         item(key = "header") { LibraryHeader(stringResource(R.string.app_name), actions::search, actions::settings, Modifier.padding(horizontal = 20.dp)) }
         recovery?.let { r -> item(key = "recovery") { RecoveryOfferCard(r.pick, r.dismiss, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
+        // With an empty library, Découvrir comes first: there is already something to play and to read.
+        val discover: @Composable () -> Unit = { DiscoverRow(regionLabel(data.chartsRegion), actions::openCharts, actions::openRadio, actions::openFreeBooks) }
         if (data.total == 0) {
+            item(key = "discover") { discover() }
             item(key = "empty") { HomeEmpty(actions::add, findFiles, Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
             return@LazyColumn
         }
@@ -191,6 +203,7 @@ fun HomeContent(
                 if (data.souvenirs.isNotEmpty()) SouvenirsCard(data.souvenirs.first(), actions::openSouvenirs, Modifier.weight(1f))
             }
         }
+        item(key = "discover") { discover() }
         item(key = "chips") { TypeChips(data.counts, actions::openCategory, Modifier.padding(top = 18.dp)) }
         if (data.recent.isNotEmpty()) {
             item(key = "recent-head") { SectionHeader(stringResource(R.string.home_recent), Modifier.padding(horizontal = 20.dp), stringResource(R.string.home_all), actions::openGrid) }

@@ -1,0 +1,154 @@
+package app.grappin.ui
+
+import app.grappin.R
+import app.grappin.data.DownloadEntity
+import app.grappin.data.DownloadKind
+import app.grappin.data.DownloadStatus
+import app.grappin.data.PackageEntity
+import app.grappin.discover.BooksPage
+import app.grappin.discover.Chart
+import app.grappin.discover.ChartKey
+import app.grappin.discover.ChartMarks
+import app.grappin.discover.ChartRepository
+import app.grappin.discover.ChartResult
+import app.grappin.discover.ChartWork
+import app.grappin.discover.FileChartStore
+import app.grappin.discover.FreeBook
+import app.grappin.discover.FreeBookState
+import app.grappin.discover.GutendexApi
+import app.grappin.discover.RadioApi
+import app.grappin.discover.RadioFavoritesStore
+import app.grappin.discover.RadioQuery
+import app.grappin.discover.RadioStation
+import app.grappin.library.LibraryEntry
+import app.grappin.library.LibraryType
+import app.grappin.player.MediaKind
+import app.grappin.player.QueueItem
+import app.grappin.player.StreamSpec
+import app.grappin.streaming.OkHttpStreamFetcher
+import app.grappin.streaming.StreamTrack
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * "Découvrir": charts, radio and free books. Everything comes from public sources without an account (see the discover package); the audio
+ * of a chart title goes through the same matching, streaming and download code as a pasted list ([StreamingController]), a radio plays as a
+ * live item of the same player, and a free book is a normal download that opens in the reader when it is done.
+ */
+class DiscoverController internal constructor(
+    private val env: UiEnv,
+    private val downloads: StateFlow<List<DownloadEntity>>,
+    private val entries: StateFlow<List<LibraryEntry>>,
+    private val streaming: StreamingController,
+    private val play: (List<QueueItem>, Int, String) -> Unit,
+) {
+    private val c = env.c
+    private val userAgent = "Grappin/${app.grappin.BuildConfig.VERSION_NAME}"
+    private val charts = ChartRepository(OkHttpStreamFetcher(c.client), FileChartStore(File(env.app.filesDir, "discover/charts")))
+    private val radio = RadioApi(c.client, userAgent)
+    private val books = GutendexApi(c.client, userAgent)
+    private val favStore = RadioFavoritesStore(File(env.app.filesDir, "discover/radio-favorites.json"))
+
+    // ---------------------------------------------------------------- charts
+
+    suspend fun chart(key: ChartKey, force: Boolean = false): ChartResult? = charts.get(key, force)
+
+    val chartWork: StateFlow<ChartWork?> get() = streaming.chartWork
+
+    /** Which titles of [chart] are already among the music of the phone. */
+    fun marksFor(): ChartMarks = ChartMarks(entries.value.filter { it.type == LibraryType.MUSIC }.map { it.title to it.artist })
+
+    fun playChart(chart: Chart) = streaming.playChart(chart)
+
+    fun keepChart(chart: Chart) {
+        val marks = marksFor()
+        streaming.keepChart(chart) { t: StreamTrack -> marks.isOnPhone(t) }
+    }
+
+    fun cancelChartWork() = streaming.cancelChartWork()
+
+    // ---------------------------------------------------------------- radio
+
+    private val _favorites = MutableStateFlow<List<RadioStation>>(emptyList())
+    val favorites: StateFlow<List<RadioStation>> = _favorites.asStateFlow()
+    @Volatile private var favoritesLoaded = false
+
+    suspend fun loadFavorites() {
+        if (favoritesLoaded) return
+        _favorites.value = withContext(Dispatchers.IO) { favStore.load() }
+        favoritesLoaded = true
+    }
+
+    fun toggleFavorite(s: RadioStation) {
+        val next = RadioFavoritesStore.toggle(_favorites.value, s)
+        _favorites.value = next
+        env.scope.launch(Dispatchers.IO) { favStore.save(next) }
+    }
+
+    suspend fun stations(q: RadioQuery): List<RadioStation> = radio.stations(q)
+
+    /** Plays a station live. A dead stream (no address, refused, not an audio stream) is told, never left spinning. */
+    fun playStation(s: RadioStation) {
+        env.scope.launch {
+            val url = try { radio.playableUrl(s) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
+            if (url == null) { env.messages.tryEmit(env.str(R.string.radio_dead, s.name)); return@launch }
+            val hint = if (s.hls) app.grappin.player.ResolvedStream(url, hls = true) else null
+            val spec = StreamSpec(url, direct = true, prefetched = hint, live = true)
+            play(listOf(QueueItem.streamed(spec, s.name, s.subtitle.ifBlank { env.str(R.string.radio_live) }, MediaKind.AUDIO, s.favicon)), 0, "")
+        }
+    }
+
+    // ---------------------------------------------------------------- free books
+
+    suspend fun freeBooks(language: String?, pageUrl: String? = null): BooksPage = books.page(language, pageUrl)
+
+    fun stateOf(book: FreeBook, rows: List<DownloadEntity>, live: Map<Long, app.grappin.engine.LiveProgress>): FreeBookState = FreeBookState.of(book, rows, live)
+
+    /**
+     * Tap on a book: already on the phone, it opens; otherwise its EPUB is downloaded through the normal queue (it lands in Books) and opens in the
+     * reader as soon as it is done. A failed download is told.
+     */
+    fun getBook(ctx: android.content.Context, book: FreeBook) {
+        val url = book.epubUrl ?: return
+        // The application context: the download can outlast the page (and the activity) that asked for it.
+        val appCtx = ctx.applicationContext
+        // A second tap before the new row reaches the list must not queue the book twice.
+        if (!booksAsked.add(url)) return
+        env.scope.launch {
+            try {
+                val state = FreeBookState.of(book, downloads.value, c.engine.progress.value)
+                if (state is FreeBookState.Ready) { app.grappin.ui.FileActions.open(appCtx, state.location, state.fileName); return@launch }
+                if (state is FreeBookState.Downloading) return@launch
+                val id = withContext(Dispatchers.IO) {
+                    val dao = c.db.downloadDao()
+                    val pkg = env.str(R.string.disc_books_package)
+                    dao.insertPackages(listOf(PackageEntity(pkg, position = dao.maxPackagePosition() + 1)))
+                    val ids = dao.insertAll(listOf(DownloadEntity(packageName = pkg, url = url, fileName = book.fileName, mimeType = "application/epub+zip", kind = DownloadKind.FILE, thumbnailUrl = book.coverUrl, position = dao.maxPosition() + 1)))
+                    c.engine.kick()
+                    ids.firstOrNull()
+                } ?: return@launch
+                // Only this new row counts (an earlier failed attempt of the same book must not end the wait at once); a row the person removed ends it quietly.
+                kotlinx.coroutines.withTimeoutOrNull(30_000) { downloads.first { rows -> rows.any { it.id == id } } } ?: return@launch
+                val end = downloads.first { rows ->
+                    val d = rows.firstOrNull { it.id == id }
+                    d == null || d.removedAt != null || d.status == DownloadStatus.COMPLETED ||
+                        d.status == DownloadStatus.FAILED || d.status == DownloadStatus.CANCELED
+                }.firstOrNull { it.id == id }?.takeIf { it.removedAt == null } ?: return@launch
+                val saved = end.savedUri
+                if (end.status == DownloadStatus.COMPLETED && !saved.isNullOrBlank()) app.grappin.ui.FileActions.open(appCtx, saved, end.fileName)
+                else if (end.status != DownloadStatus.CANCELED) env.messages.tryEmit(env.str(R.string.disc_book_failed, book.title))
+            } finally {
+                booksAsked.remove(url)
+            }
+        }
+    }
+
+    private val booksAsked: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+}
