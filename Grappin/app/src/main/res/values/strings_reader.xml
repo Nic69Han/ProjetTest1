@@ -53,5 +53,6 @@
     <string name="reader_search_failed">The search failed</string>
     <string name="reader_search_truncated">The first %1$d results are shown</string>
     <string name="reader_mini_player">Now playing: %1$s</string>
+    <string name="reader_mini_open_player">Open the player</string>
     <string name="reader_cd_cover">Cover of %1$s</string>
 </resources>

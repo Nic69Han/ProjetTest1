@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -366,16 +367,28 @@ internal fun durationText(d: ReadingDuration): String = when {
 private fun MiniPlayerBar(pal: ReaderPalette, player: app.grappin.player.PlayerController) {
     val st by player.state.collectAsStateWithLifecycle()
     val now = stringResource(R.string.reader_mini_player, st.title)
+    val context = LocalContext.current
+    val openLabel = stringResource(R.string.reader_mini_open_player)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp).height(MiniHeight - 4.dp).clip(RoundedCornerShape(14.dp)).background(pal.bg).background(pal.card)
             .padding(start = 8.dp, end = 2.dp).semantics(mergeDescendants = true) { contentDescription = now },
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Cover + title open the full player in Grappin's main window; this reader task stays alive in Recents.
+        Row(
+            Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClickLabel = openLabel) {
+                context.startActivity(app.grappin.player.widget.PlayerWidgetIntents.open(context, app.grappin.player.widget.PlayerWidgetIntents.OPEN_FULL))
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
         PlayerArtwork(st, Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)), 18.dp)
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Text(st.title, color = pal.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (st.subtitle.isNotBlank()) Text(st.subtitle, color = pal.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        }
+        // Previous always works: past the first seconds it restarts the track, like the app's own mini-player.
+        BarButton(Icons.Filled.SkipPrevious, stringResource(R.string.player_previous), pal.text) { player.previous() }
         BarButton(
             if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
             stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play), pal.text, player::toggle,

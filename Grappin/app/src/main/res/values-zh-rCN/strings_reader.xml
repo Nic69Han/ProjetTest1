@@ -53,5 +53,6 @@
     <string name="reader_search_failed">搜索失败</string>
     <string name="reader_search_truncated">仅显示前 %1$d 条结果</string>
     <string name="reader_mini_player">正在播放：%1$s</string>
+    <string name="reader_mini_open_player">打开播放器</string>
     <string name="reader_cd_cover">%1$s 的封面</string>
 </resources>
