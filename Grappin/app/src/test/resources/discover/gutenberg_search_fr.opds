@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opds="http://opds-spec.org/2010/catalog" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:relevance="http://a9.com/-/opensearch/extensions/relevance/1.0/">
+<id>http://dev.gutenberg.org/ebooks/search.opds/?sort_order=downloads&amp;query=l.fr</id>
+<updated>2026-11-15T21:53:09Z</updated>
+<title>Books:  Language: French </title>
+<subtitle>Free eBooks since 1971.</subtitle>
+<author>
+<name>Project Gutenberg</name>
+<uri>https://www.gutenberg.org</uri>
+<email>webmaster@gutenberg.org</email>
+</author>
+<icon>https://dev.gutenberg.org/gutenberg/favicon.ico</icon>
+<link rel="search" type="application/opensearchdescription+xml" title="Project Gutenberg Catalog Search" href="https://dev.gutenberg.org/catalog/osd-books.xml"/>
+<link rel="self" title="This Page" type="application/atom+xml;profile=opds-catalog" href="/ebooks/search.opds/?sort_order=downloads&amp;query=l.fr"/>
+<link rel="alternate" type="text/html" title="HTML Page" href="/ebooks/search/?sort_order=downloads&amp;query=l.fr"/>
+<link rel="start" title="Start Page" type="application/atom+xml;profile=opds-catalog" href="/ebooks.opds/"/>
+<link rel="next" title="Next Page" type="application/atom+xml;profile=opds-catalog" href="/ebooks/search.opds/?sort_order=downloads&amp;query=l.fr&amp;start_index=26"/>
+<opensearch:itemsPerPage>25</opensearch:itemsPerPage>
+<opensearch:startIndex>1</opensearch:startIndex>
+<entry>
+<updated>2026-11-15T21:53:09Z</updated>
+<id>https://dev.gutenberg.org/ebooks/2650.opds</id>
+<title>Du côté de chez Swann (French)</title>
+<content type="text">Marcel Proust</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/2650.opds"/>
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="https://dev.gutenberg.org/gutenberg/kdict.png"/>
+</entry>
+<entry>
+<updated>2026-11-15T21:53:09Z</updated>
+<id>https://dev.gutenberg.org/ebooks/17489.opds</id>
+<title>Les misérables Tome I: Fantine (French)</title>
+<content type="text">Victor Hugo</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/17489.opds"/>
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="https://dev.gutenberg.org/gutenberg/kdict.png"/>
+</entry>
+<entry>
+<updated>2026-11-15T21:53:09Z</updated>
+<id>https://dev.gutenberg.org/ebooks/62215.opds</id>
+<title>Le Fantôme de l'Opéra (French)</title>
+<content type="text">Gaston Leroux</content>
+<link type="application/atom+xml;profile=opds-catalog" rel="subsection" href="/ebooks/62215.opds"/>
+<link type="image/png" rel="http://opds-spec.org/image/thumbnail" href="https://dev.gutenberg.org/gutenberg/kdict.png"/>
+</entry>
+</feed>

@@ -43,7 +43,7 @@ object Licenses {
         LicenseEntry("Kotlin coroutines", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
         // Data sources of "Découvrir" (public data read over the network, nothing bundled).
         LicenseEntry("Radio Browser (community directory of radio stations: data)", "Open data, public API", "https://www.radio-browser.info"),
-        LicenseEntry("Project Gutenberg (public-domain books) and Gutendex (catalogue API)", "Public domain / public API", "https://gutendex.com"),
+        LicenseEntry("Project Gutenberg (public-domain books and catalogue)", "Public domain / public catalogue", "https://www.gutenberg.org"),
         LicenseEntry("Apple Music RSS feeds (chart data)", "Public feed", "https://rss.marketingtools.apple.com"),
         LicenseEntry("Deezer public API (chart data)", "Public API", "https://developers.deezer.com"),
     )

@@ -21,7 +21,8 @@ import app.grappin.discover.FileChartStore
 import app.grappin.discover.FreeBookLanguages
 import app.grappin.discover.FreeBookState
 import app.grappin.discover.GutendexApi
-import app.grappin.discover.GutendexParser
+import app.grappin.discover.GutenbergOpdsParser
+import app.grappin.discover.FreeBook
 import app.grappin.discover.OrderedRelease
 import app.grappin.discover.RadioApi
 import app.grappin.discover.RadioBrowserParser
@@ -369,25 +370,30 @@ class DiscoverRadioTest {
 }
 
 class DiscoverBooksTest {
-    @Test fun booksPageIsParsedAndBooksWithoutAnEpubAreLeftOut() {
-        val p: BooksPage = GutendexParser.parse(discoverFixture("gutendex.json"))
+    @Test fun gutenbergCatalogueIsParsed() {
+        val p: BooksPage = GutenbergOpdsParser.parse(discoverFixture("gutenberg_search_fr.opds"))
         assertEquals(3, p.books.size)
-        assertEquals("https://gutendex.com/books/?languages=fr&page=2&sort=popular", p.next)
-        val hugo = p.books.first { it.id == 111 }
-        assertEquals("Les Misérables; Tome 1", hugo.title)
-        assertEquals(listOf("Victor Hugo"), hugo.authors)
-        assertEquals("Les Misérables; Tome 1 - Victor Hugo.epub", hugo.fileName)
-        // Plain http on gutenberg.org is upgraded; the cover comes from the API.
-        assertEquals("https://www.gutenberg.org/ebooks/111.epub.noimages", hugo.epubUrl)
-        assertEquals("https://www.gutenberg.org/cache/epub/111/pg111.cover.medium.jpg", hugo.coverUrl)
-        assertTrue(p.books.first().epubUrl!!.endsWith(".epub3.images"))
+        val swann = p.books.first()
+        assertEquals(2650, swann.id)
+        assertEquals("Du côté de chez Swann", swann.title)
+        assertEquals(listOf("Marcel Proust"), swann.authors)
+        assertEquals("https://www.gutenberg.org/ebooks/2650.epub3.images", swann.epubUrl)
+        assertEquals("https://www.gutenberg.org/cache/epub/2650/pg2650.cover.medium.jpg", swann.coverUrl)
+        assertTrue(EpubPick.isGutenberg(swann.epubUrl!!))
+        assertEquals(listOf("Gaston Leroux"), p.books[2].authors)
+        val dumas = GutenbergOpdsParser.book("<id>https://www.gutenberg.org/ebooks/13951.opds</id><title>Les trois mousquetaires (French)</title><content type=\"text\">Alexandre Dumas and Auguste Maquet</content>")!!
+        assertEquals(listOf("Alexandre Dumas", "Auguste Maquet"), dumas.authors)
+        assertEquals("Les trois mousquetaires", dumas.title)
+        assertEquals("https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads&query=l.fr&start_index=26", p.next)
     }
 
     @Test fun nextPageOnAnotherHostIsNotFollowed() {
-        val j = JSONObject(discoverFixture("gutendex.json")).put("next", "https://evil.example/books/?page=2").toString()
-        assertNull(GutendexParser.parse(j).next)
-        assertTrue(GutendexApi.isOwnUrl("https://gutendex.com/books/?page=2"))
-        assertFalse(GutendexApi.isOwnUrl("http://gutendex.com/books/"))
+        val x = discoverFixture("gutenberg_search_fr.opds").replace("href=\"/ebooks/search.opds/?sort_order=downloads&amp;query=l.fr&amp;start_index=26\"", "href=\"https://evil.example/x\"")
+        assertNull(GutenbergOpdsParser.parse(x).next)
+        assertTrue(GutendexApi.isOwnUrl("https://www.gutenberg.org/ebooks/search.opds/?start_index=26"))
+        assertFalse(GutendexApi.isOwnUrl("http://www.gutenberg.org/ebooks/search.opds/"))
+        assertEquals("Tom & Jerry é", GutenbergOpdsParser.unescape("Tom &amp; Jerry &#233;"))
+        try { GutenbergOpdsParser.parse("<html>busy</html>"); fail("accepted") } catch (e: java.io.IOException) { }
     }
 
     @Test fun epubPickPrefersPicturesThenFallsBack() {
@@ -408,12 +414,6 @@ class DiscoverBooksTest {
         assertNull(pick("application/epub+zip" to "https://user@www.gutenberg.org/x.epub"))
     }
 
-    @Test fun namesAreShownFirstNameFirst() {
-        assertEquals("Jules Verne", GutendexParser.flipName("Verne, Jules"))
-        assertEquals("Homer", GutendexParser.flipName("Homer"))
-        assertEquals("Doe, Jr., John", GutendexParser.flipName("Doe, Jr., John"))
-    }
-
     @Test fun languageChipsPutThePhonesFirst() {
         assertEquals("fr", FreeBookLanguages.chips("fr").first())
         assertEquals("en", FreeBookLanguages.chips("ja").first())
@@ -422,30 +422,29 @@ class DiscoverBooksTest {
         assertEquals("pt", FreeBookLanguages.chips("pt-BR").first())
     }
 
-    @Test fun apiAsksForPopularEpubsInTheLanguage() = runBlocking {
+    @Test fun apiAsksForTheMostDownloadedBooksInTheLanguage() = runBlocking {
         val reqs = ArrayList<Request>()
         val c = OkHttpClient.Builder().addInterceptor { chain ->
             reqs += chain.request()
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(discoverFixture("gutendex.json").toResponseBody()).build()
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(discoverFixture("gutenberg_search_fr.opds").toResponseBody()).build()
         }.build()
         val api = GutendexApi(c, "Grappin/9")
         assertEquals(3, api.page("fr").books.size)
         val q = reqs[0].url
-        assertEquals("gutendex.com", q.host)
-        assertEquals("fr", q.queryParameter("languages"))
-        assertEquals("popular", q.queryParameter("sort"))
-        assertEquals("application/epub", q.queryParameter("mime_type"))
+        assertEquals("www.gutenberg.org", q.host)
+        assertEquals("l.fr", q.queryParameter("query"))
+        assertEquals("downloads", q.queryParameter("sort_order"))
         assertEquals("Grappin/9", reqs[0].header("User-Agent"))
         // A next-page address on another host is ignored.
         api.page("fr", "https://evil.example/x")
-        assertEquals("gutendex.com", reqs[1].url.host)
+        assertEquals("www.gutenberg.org", reqs[1].url.host)
     }
 
     private fun row(status: DownloadStatus, id: Long = 1, saved: String? = null, got: Long = 0, total: Long = -1) =
         DownloadEntity(id = id, packageName = "p", url = "https://www.gutenberg.org/ebooks/111.epub.noimages", fileName = "Book.epub", status = status, savedUri = saved, downloadedBytes = got, totalBytes = total)
 
     @Test fun bookStateFollowsItsDownload() {
-        val book = GutendexParser.parse(discoverFixture("gutendex.json")).books.first { it.id == 111 }
+        val book = FreeBook(111, "Book", listOf("A"), emptyList(), null, "https://www.gutenberg.org/ebooks/111.epub.noimages")
         assertEquals(FreeBookState.Idle, FreeBookState.of(book, emptyList(), emptyMap()))
         assertEquals(FreeBookState.Downloading(0f), FreeBookState.of(book, listOf(row(DownloadStatus.QUEUED)), emptyMap()))
         // The live progress wins over the row, which is only saved from time to time.
