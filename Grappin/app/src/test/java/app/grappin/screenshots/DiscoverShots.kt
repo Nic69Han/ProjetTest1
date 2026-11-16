@@ -125,10 +125,10 @@ class DiscoverShots {
         book(4, "Moby Dick", "Herman Melville"), book(5, "Frankenstein", "Mary Shelley"), book(6, "Orgueil et préjugés", "Jane Austen"),
     )
 
-    private fun freeBooks(dark: Boolean) = rule.snapshot {
+    private fun freeBooks(dark: Boolean, origin: app.grappin.discover.BooksOrigin = app.grappin.discover.BooksOrigin.LIVE) = rule.snapshot {
         ShotFrame(dark, null) {
             FreeBooksContent(
-                FreeBooksState(listOf("fr", "en", "es"), "fr", books, loading = false, failed = false, hasMore = false, stateOf = { b -> if (b.id == 2) FreeBookState.Downloading(0.45f) else FreeBookState.Idle }),
+                FreeBooksState(listOf("fr", "en", "es"), "fr", books, loading = false, failed = false, hasMore = false, stateOf = { b -> if (b.id == 2) FreeBookState.Downloading(0.45f) else FreeBookState.Idle }, origin = origin),
                 object : FreeBooksActions {},
             )
         }
@@ -136,4 +136,6 @@ class DiscoverShots {
 
     @Test fun free_books_dark() = freeBooks(true)
     @Test fun free_books_light() = freeBooks(false)
+    @Test fun free_books_selection_dark() = freeBooks(true, app.grappin.discover.BooksOrigin.SEED)
+    @Test fun free_books_saved_dark() = freeBooks(true, app.grappin.discover.BooksOrigin.SAVED)
 }

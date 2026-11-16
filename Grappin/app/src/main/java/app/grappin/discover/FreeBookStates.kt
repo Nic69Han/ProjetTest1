@@ -13,8 +13,8 @@ sealed interface FreeBookState {
 
     companion object {
         fun of(book: FreeBook, rows: List<DownloadEntity>, live: Map<Long, LiveProgress>): FreeBookState {
-            val url = book.epubUrl ?: return Idle
-            val mine = rows.filter { it.url == url && it.removedAt == null }
+            val urls = book.epubUrls.ifEmpty { return Idle }
+            val mine = rows.filter { it.url in urls && it.removedAt == null }
             mine.firstOrNull { it.status == DownloadStatus.COMPLETED && !it.savedUri.isNullOrBlank() }?.let { return Ready(it.savedUri!!, it.fileName) }
             val d = mine.maxByOrNull { it.id } ?: return Idle
             return when (d.status) {

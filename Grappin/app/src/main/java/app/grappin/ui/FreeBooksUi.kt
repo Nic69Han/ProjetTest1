@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.R
+import app.grappin.discover.BooksOrigin
 import app.grappin.discover.FreeBook
 import app.grappin.discover.FreeBookLanguages
 import app.grappin.discover.FreeBookState
@@ -54,6 +55,8 @@ data class FreeBooksState(
     val failed: Boolean,
     val hasMore: Boolean,
     val stateOf: (FreeBook) -> FreeBookState = { FreeBookState.Idle },
+    /** Where the list comes from: the site, a copy saved on the phone, or the built-in selection (shown with a short line). */
+    val origin: BooksOrigin = BooksOrigin.LIVE,
 )
 
 interface FreeBooksActions {
@@ -79,14 +82,18 @@ fun FreeBooksScreen(vm: MainViewModel) {
     var next by remember(language) { mutableStateOf<String?>(null) }
     var loading by remember(language) { mutableStateOf(true) }
     var failed by remember(language) { mutableStateOf(false) }
+    var origin by remember(language) { mutableStateOf(BooksOrigin.LIVE) }
     var attempt by remember { mutableIntStateOf(0) }
+    var asked by remember { mutableStateOf(false) }
     var more by remember(language) { mutableIntStateOf(0) }
     LaunchedEffect(language, attempt, more) {
         loading = true; failed = false
         try {
-            val page = vm.discover.freeBooks(language, next.takeIf { more > 0 })
-            books = if (more > 0) (books + page.books).distinctBy { it.id } else page.books
-            next = page.next
+            val force = asked; asked = false
+            val r = vm.discover.freeBooks(language, next.takeIf { more > 0 }, force)
+            books = if (more > 0) (books + r.page.books).distinctBy { it.id } else r.page.books
+            next = r.page.next
+            if (more == 0) origin = r.origin
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -96,14 +103,14 @@ fun FreeBooksScreen(vm: MainViewModel) {
     }
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     val live by vm.discoverProgress.collectAsStateWithLifecycle()
-    val state = FreeBooksState(languages, language, books, loading, failed, next != null, { b -> vm.discover.stateOf(b, downloads, live) })
+    val state = FreeBooksState(languages, language, books, loading, failed, next != null, { b -> vm.discover.stateOf(b, downloads, live) }, origin)
     val actions = remember(vm, ctx) {
         object : FreeBooksActions {
             override fun back() = vm.back()
             override fun language(code: String) { language = code }
             override fun open(b: FreeBook) = vm.discover.getBook(ctx, b)
             override fun more() { if (!loading && next != null) more++ }
-            override fun retry() { attempt++ }
+            override fun retry() { asked = true; attempt++ }
         }
     }
     FreeBooksContent(state, actions)
@@ -123,6 +130,11 @@ fun FreeBooksContent(state: FreeBooksState, actions: FreeBooksActions, modifier:
         item(key = "header") { DiscoverHeader(stringResource(R.string.disc_books), stringResource(R.string.disc_books_page_sub), actions::back) }
         item(key = "chips") {
             DiscoverChips(Modifier.padding(top = 8.dp)) { state.languages.forEach { l -> DiscoverChip(languageName(l), l == state.language, { actions.language(l) }) } }
+        }
+        // Kept when a next page fails: the books shown still come from the copy or the selection.
+        if (state.books.isNotEmpty() && state.origin != BooksOrigin.LIVE) item(key = "origin") {
+            val text = stringResource(if (state.origin == BooksOrigin.SEED) R.string.disc_books_down else R.string.disc_offline_copy)
+            Text(text, color = g.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         }
         items(rows, key = { r -> r.first().id }) { row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

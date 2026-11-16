@@ -5,7 +5,14 @@ import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadKind
 import app.grappin.data.DownloadStatus
 import app.grappin.data.PackageEntity
-import app.grappin.discover.BooksPage
+import app.grappin.discover.BooksOrigin
+import app.grappin.discover.BooksResult
+import app.grappin.discover.FileBooksStore
+import app.grappin.discover.FreeBookSeed
+import app.grappin.discover.FreeBooksRepository
+import app.grappin.discover.GutenbergMirror
+import app.grappin.discover.SiteHealth
+import app.grappin.discover.gutenbergProbe
 import app.grappin.discover.Chart
 import app.grappin.discover.ChartKey
 import app.grappin.discover.ChartMarks
@@ -55,6 +62,8 @@ class DiscoverController internal constructor(
     private val charts = ChartRepository(OkHttpStreamFetcher(c.plainClient), FileChartStore(File(env.app.filesDir, "discover/charts")))
     private val radio = RadioApi(c.plainClient, userAgent)
     private val books = GutenbergCatalog(c.plainClient, userAgent)
+    private val health = SiteHealth(probe = gutenbergProbe(c.plainClient, userAgent))
+    private val booksRepo = FreeBooksRepository({ l, u -> books.page(l, u) }, FileBooksStore(File(env.app.filesDir, "discover/books")), ::loadSeed, health)
     private val favStore = RadioFavoritesStore(File(env.app.filesDir, "discover/radio-favorites.json"))
 
     // ---------------------------------------------------------------- charts
@@ -115,7 +124,18 @@ class DiscoverController internal constructor(
 
     // ---------------------------------------------------------------- free books
 
-    suspend fun freeBooks(language: String?, pageUrl: String? = null): BooksPage = books.page(language, pageUrl)
+    /**
+     * A page of the catalogue, from the site, a saved copy or the built-in selection (see [BooksOrigin]). [force]: the person asked again, the
+     * site is asked even if it just failed. Covers come from the official mirror while the site is known to be down.
+     */
+    suspend fun freeBooks(language: String?, pageUrl: String? = null, force: Boolean = false): BooksResult {
+        val r = booksRepo.get(language ?: "en", pageUrl, force)
+        return if (r.origin == BooksOrigin.LIVE && health.knownDown()) BooksResult(app.grappin.discover.BooksPage(r.page.books.map(GutenbergMirror::mirrored), r.page.next), r.origin) else r
+    }
+
+    private suspend fun loadSeed(): Map<String, List<FreeBook>> = withContext(Dispatchers.IO) {
+        runCatching { env.app.assets.open(FreeBookSeed.ASSET).bufferedReader().use { FreeBookSeed.parse(it.readText()) } }.getOrDefault(emptyMap())
+    }
 
     fun stateOf(book: FreeBook, rows: List<DownloadEntity>, live: Map<Long, app.grappin.engine.LiveProgress>): FreeBookState = FreeBookState.of(book, rows, live)
 
@@ -124,21 +144,26 @@ class DiscoverController internal constructor(
      * reader as soon as it is done. A failed download is told.
      */
     fun getBook(ctx: android.content.Context, book: FreeBook) {
-        val url = book.epubUrl?.takeIf { EpubPick.isGutenberg(it) } ?: return
+        val key = book.epubUrl?.takeIf { EpubPick.isGutenberg(it) } ?: return
         // The application context: the download can outlast the page (and the activity) that asked for it.
         val appCtx = ctx.applicationContext
         // A second tap before the new row reaches the list must not queue the book twice.
-        if (!booksAsked.add(url)) return
+        if (!booksAsked.add(key)) return
         env.scope.launch {
+            var url = key
             try {
                 val state = FreeBookState.of(book, downloads.value, c.engine.progress.value)
                 if (state is FreeBookState.Ready) { app.grappin.ui.FileActions.open(appCtx, state.location, state.fileName); return@launch }
                 if (state is FreeBookState.Downloading) return@launch
+                // The site when it answers, else its official mirror (one quick probe, remembered for a few minutes).
+                val up = health.isUp()
+                url = GutenbergMirror.epubFor(book, up)?.takeIf { EpubPick.isGutenberg(it) } ?: return@launch
+                val cover = if (up) book.coverUrl else GutenbergMirror.coverUrl(book.id)
                 val id = withContext(Dispatchers.IO) {
                     val dao = c.db.downloadDao()
                     val pkg = env.str(R.string.disc_books_package)
                     dao.insertPackages(listOf(PackageEntity(pkg, position = dao.maxPackagePosition() + 1)))
-                    val ids = dao.insertAll(listOf(DownloadEntity(packageName = pkg, url = url, fileName = book.fileName, mimeType = "application/epub+zip", kind = DownloadKind.FILE, thumbnailUrl = book.coverUrl, position = dao.maxPosition() + 1)))
+                    val ids = dao.insertAll(listOf(DownloadEntity(packageName = pkg, url = url, fileName = book.fileName, mimeType = "application/epub+zip", kind = DownloadKind.FILE, thumbnailUrl = cover, position = dao.maxPosition() + 1)))
                     c.engine.kick()
                     ids.firstOrNull()
                 } ?: return@launch
@@ -158,9 +183,13 @@ class DiscoverController internal constructor(
                     if (app.grappin.engine.AppForeground.resumed.value) app.grappin.ui.FileActions.open(appCtx, saved, end.fileName)
                     else env.messages.tryEmit(env.str(R.string.disc_book_ready, book.title))
                 }
-                else if (end.status != DownloadStatus.CANCELED) env.messages.tryEmit(env.str(R.string.disc_book_failed, book.title))
+                else if (end.status != DownloadStatus.CANCELED) {
+                    // A failure from the site itself: the next tap goes to the mirror without probing again.
+                    if (url == key) health.markDown()
+                    env.messages.tryEmit(env.str(R.string.disc_book_failed, book.title))
+                }
             } finally {
-                booksAsked.remove(url)
+                booksAsked.remove(key)
             }
         }
     }

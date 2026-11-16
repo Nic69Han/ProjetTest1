@@ -23,6 +23,9 @@ data class FreeBook(
 ) {
     val author: String get() = authors.joinToString(", ")
 
+    /** The addresses the same EPUB can be downloaded from (the site, its mirror): a download of either is this book. */
+    val epubUrls: List<String> get() = if (epubUrl == null) emptyList() else listOf(epubUrl, GutenbergMirror.epubUrl(id))
+
     /** The file name of the download: "Title - Author.epub". */
     val fileName: String get() = FileNames.sanitize(listOfNotNull(title.take(120), author.take(80).ifEmpty { null }).joinToString(" - ").replace('/', '-').replace('\\', '-')) + ".epub"
 }
@@ -31,10 +34,11 @@ class BooksPage(val books: List<FreeBook>, val next: String?)
 
 /** The address checks of the free books: only Project Gutenberg's own files are ever downloaded. */
 object EpubPick {
-/** An https address on gutenberg.org (or www.gutenberg.org). */
+/** An https address on gutenberg.org, www.gutenberg.org or its official file mirror (exact hosts, no user part, the default port only). */
     fun isGutenberg(url: String): Boolean {
-        val host = runCatching { java.net.URI(url) }.getOrNull()?.takeIf { it.scheme.equals("https", ignoreCase = true) && it.userInfo == null }?.host?.lowercase() ?: return false
-        return host == "gutenberg.org" || host == "www.gutenberg.org"
+        val host = runCatching { java.net.URI(url) }.getOrNull()
+            ?.takeIf { it.scheme.equals("https", ignoreCase = true) && it.rawUserInfo == null && (it.port == -1 || it.port == 443) }?.host?.lowercase() ?: return false
+        return host == "gutenberg.org" || host == "www.gutenberg.org" || host == GutenbergMirror.HOST
     }
 }
 
@@ -74,6 +78,9 @@ class GutenbergCatalog(private val client: OkHttpClient, private val userAgent: 
 
         /** Next-page addresses are followed only on the catalogue's own host. */
         fun isOwnUrl(url: String): Boolean = url.startsWith("$BASE/ebooks/search.opds/")
+
+        fun coverOf(id: Int) = "$BASE/cache/epub/$id/pg$id.cover.medium.jpg"
+        fun epubOf(id: Int) = "$BASE/ebooks/$id.epub3.images"
     }
 }
 
@@ -102,8 +109,8 @@ object GutenbergOpdsParser {
             ?.split(Regex("""\s+and\s+|;\s*"""))?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
         return FreeBook(
             id, title, authors, listOfNotNull(language),
-            coverUrl = "${GutenbergCatalog.BASE}/cache/epub/$id/pg$id.cover.medium.jpg",
-            epubUrl = "${GutenbergCatalog.BASE}/ebooks/$id.epub3.images",
+            coverUrl = GutenbergCatalog.coverOf(id),
+            epubUrl = GutenbergCatalog.epubOf(id),
         )
     }
 

@@ -37,6 +37,7 @@
     <string name="disc_books_page_sub">Clásicos libres de derechos</string>
     <string name="disc_books_package">Project Gutenberg</string>
     <string name="disc_books_unavailable">No se puede acceder al catálogo ahora. Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="disc_books_down">Project Gutenberg no está disponible por el momento. Aquí tienes una selección.</string>
     <string name="disc_books_none">No se encontraron libros en este idioma.</string>
     <string name="disc_books_note">Un toque: el libro se abre en el lector, sin nada que gestionar. Fuente: Project Gutenberg.</string>
     <string name="disc_book_read">Leer ›</string>
