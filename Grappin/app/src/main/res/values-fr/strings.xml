@@ -1335,4 +1335,16 @@
         <item quantity="many">%1$d de photos</item>
         <item quantity="other">%1$d photos</item>
     </plurals>
+    <string name="lib_filter_desc">Filtrer cette liste</string>
+    <string name="ftp_err_cert">Le certificat du serveur n\’est pas fiable ou ne correspond pas à son nom : rien n\’a été téléchargé</string>
+    <string name="ftp_err_server">Réponse du serveur : %1$s</string>
+    <string name="ftp_err_closed">Connexion coupée trop tôt</string>
+    <string name="archive_oversized">Extraction arrêtée : les fichiers étaient plus gros que l\’archive ne l\’annonçait, ils ont été supprimés</string>
+    <string name="dl_err_invalid_link">Ce lien n\’est pas valide</string>
+    <string name="dl_err_stopped">Téléchargement arrêté</string>
+    <string name="dl_err_media_unavailable">Les téléchargements de médias ne sont pas disponibles pour le moment</string>
+    <string name="dl_err_partial_missing">Le fichier en cours est introuvable</string>
+    <string name="dl_err_size_mismatch">Taille de fichier incorrecte (%1$d sur %2$d octets), reprise à zéro</string>
+    <string name="dl_err_no_file">Aucun fichier n\’a été produit</string>
+    <string name="dl_retry">Nouvel essai %1$d/%2$d : %3$s</string>
 </resources>

@@ -98,6 +98,19 @@ object QueueOps {
         return QueueSnapshot(base.ids + id, base.current)
     }
 
+    /**
+     * The positions (in [current]) that put the entries in the order [target], or null when [target] is not a rearrangement of [current].
+     * Works by position, so an id present twice (or a stream id the library never heard of) is placed correctly instead of failing.
+     */
+    fun permutation(current: List<Long>, target: List<Long>): List<Int>? {
+        if (current.size != target.size) return null
+        val pool = HashMap<Long, ArrayDeque<Int>>()
+        current.forEachIndexed { i, id -> pool.getOrPut(id) { ArrayDeque() }.addLast(i) }
+        val out = ArrayList<Int>(target.size)
+        for (id in target) out += pool[id]?.removeFirstOrNull() ?: return null
+        return out
+    }
+
     /** Shuffle on: what comes after the current entry is put in random order, the past stays. */
     fun shuffleUpcoming(q: QueueSnapshot, random: kotlin.random.Random = kotlin.random.Random.Default): QueueSnapshot {
         if (q.ids.size < 3) return q

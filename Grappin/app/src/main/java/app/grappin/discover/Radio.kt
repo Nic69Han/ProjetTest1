@@ -34,7 +34,8 @@ data class RadioStation(
 
 object RadioBrowserParser {
     fun stations(text: String): List<RadioStation> {
-        val arr = try { JSONArray(text) } catch (e: JSONException) { return emptyList() }
+        // A cut-off or garbled answer is an error (the next server is tried), never "no stations".
+        val arr = try { JSONArray(text) } catch (e: JSONException) { throw IOException("malformed station list", e) }
         val seen = HashSet<String>()
         return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::station) }.filter { seen.add(it.id) }
     }
@@ -117,7 +118,7 @@ class RadioApi(private val client: OkHttpClient, private val userAgent: String, 
     private suspend fun get(url: String, maxBytes: Long = 4L * 1024 * 1024): String = withContext(Dispatchers.IO) {
         client.newCall(request(url)).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-            r.body?.source()?.let { s -> s.request(maxBytes); s.buffer.clone().readUtf8() }.orEmpty()
+            app.grappin.streaming.BoundedBody.text(r.body, maxBytes)
         }
     }
 

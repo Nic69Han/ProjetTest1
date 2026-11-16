@@ -127,10 +127,14 @@ fun MainScreen(vm: MainViewModel) {
     Box(Modifier.fillMaxSize().background(grappin.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         ProvideBottomInset(navInset + miniExtra + pillExtra) {
             Box(Modifier.fillMaxSize().haze(hazeState)) {
+                // Each tab keeps its scroll positions and filters while the other one is shown.
+                val tabState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 Crossfade(tab, label = "tab") { t ->
-                    when (t) {
-                        Tab.DOWNLOADS -> DownloadsScreen(vm, Modifier.fillMaxSize())
-                        Tab.LIBRARY -> LibraryTabScreen(vm, Modifier.fillMaxSize())
+                    tabState.SaveableStateProvider(t.name) {
+                        when (t) {
+                            Tab.DOWNLOADS -> DownloadsScreen(vm, Modifier.fillMaxSize())
+                            Tab.LIBRARY -> LibraryTabScreen(vm, Modifier.fillMaxSize())
+                        }
                     }
                 }
             }

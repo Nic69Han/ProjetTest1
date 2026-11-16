@@ -30,12 +30,15 @@ class DownloadService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var collector: Job? = null
+    /** Id of the latest start request: stopping with it (stopSelfResult) is refused when ensureService() started the service again meanwhile. */
+    private var lastStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() { super.onCreate(); isForeground = true }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         val engine = (application as GrappinApp).container.engine
         createChannel()
         startForegroundCompat(buildNotification(Overall()))
@@ -63,14 +66,16 @@ class DownloadService : Service() {
      */
     override fun onTimeout(startId: Int, fgsType: Int) {
         if ((application as GrappinApp).container.engine.pauseForSystemLimit()) DownloadNotices.systemPaused(this)
-        shutdown()
+        shutdown(force = true) // the system demands it: no pending start request can keep the service alive
     }
 
-    private fun shutdown() {
+    private fun shutdown(force: Boolean = false) {
         collector?.cancel()
         collector = null
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        // stopSelfResult is a no-op when a newer startForegroundService() request is pending: that one must find the service alive
+        // (stopping then would make it fail with "did not then call Service.startForeground()").
+        if (force) { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() }
+        else if (stopSelfResult(lastStartId)) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     }
 
     private fun startForegroundCompat(n: Notification) {

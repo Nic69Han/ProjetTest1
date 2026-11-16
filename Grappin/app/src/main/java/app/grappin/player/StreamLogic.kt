@@ -169,6 +169,11 @@ data class ResolvedStream(
     val expiresAtMs: Long = Long.MAX_VALUE,
     /** The media says it is protected: never played, never kept. */
     val protectedMedia: Boolean = false,
+    /**
+     * A short fingerprint of the format that was picked (engine, audio-only or with picture, format id / bitrate): part of the stream
+     * cache key, so bytes of two different formats of the same page are never mixed in one cached resource.
+     */
+    val formatTag: String = "",
 )
 
 /** Picks the stream to play from the engine's description of a media (its formats), without a second request when the page was already read. */
@@ -228,7 +233,17 @@ object StreamPick {
             mimeType = null,
             durationSec = info.num("duration")?.toLong(),
             expiresAtMs = StreamExpiry.expiresAt(url, now),
+            formatTag = tagOf(best),
         )
+    }
+
+    /** "yt:<a|v>:<format id>:<ext>:<bitrate>": what makes one format differ from another of the same page. */
+    private fun tagOf(f: JSONObject): String {
+        val v = f.str("vcodec")
+        val audioOnly = v != null && v == "none"
+        val id = f.str("format_id") ?: ""
+        val br = (f.num("abr") ?: f.num("tbr"))?.toInt() ?: 0
+        return "yt:${if (audioOnly) "a" else "v"}:$id:${f.str("ext") ?: ""}:$br"
     }
 
     private fun hasBoth(f: JSONObject): Boolean {
@@ -240,7 +255,7 @@ object StreamPick {
     /** A page that is itself one file: the dict's own address. */
     private fun directUrl(info: JSONObject, now: Long): ResolvedStream? {
         val url = info.str("url")?.takeIf { it.startsWith("http") } ?: return null
-        return ResolvedStream(url, headersOf(info), isHls(info.str("protocol")), null, info.num("duration")?.toLong(), StreamExpiry.expiresAt(url, now))
+        return ResolvedStream(url, headersOf(info), isHls(info.str("protocol")), null, info.num("duration")?.toLong(), StreamExpiry.expiresAt(url, now), formatTag = "yt:d:${info.str("format_id") ?: ""}:${info.str("ext") ?: ""}")
     }
 
     private fun firstWithFormats(root: JSONObject): JSONObject? {
@@ -275,7 +290,18 @@ object DirectStreams {
  */
 object StreamHeaders {
     private val byUrl = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+    private val byHost = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
     private val bySite = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+
+    /** A header that identifies the person or the session: sent to the address it was given for, or to its own host, never to a sibling host. */
+    fun isPrivate(name: String): Boolean {
+        val n = name.lowercase(Locale.ROOT)
+        return n == "authorization" || n == "proxy-authorization" || n == "cookie" || n == "cookie2" ||
+            n.contains("token") || n.contains("auth") || n.contains("api-key") || n.contains("apikey") || n.contains("secret") || n.contains("session")
+    }
+
+    /** [headers] without the private ones. */
+    fun shareable(headers: Map<String, String>): Map<String, String> = headers.filterKeys { !isPrivate(it) }
 
     /**
      * The registrable part of [host]: its last two labels, or three under a two-level suffix such as "co.uk" / "com.br" (so headers are
@@ -294,13 +320,19 @@ object StreamHeaders {
     fun register(url: String, headers: Map<String, String>) {
         if (headers.isEmpty()) return
         byUrl[url] = headers
-        hostOf(url)?.let { bySite[site(it)] = headers }
+        hostOf(url)?.let { h ->
+            byHost[h.lowercase(Locale.ROOT)] = headers
+            // The sibling hosts of the site (segments of a playlist) only get what is not private.
+            val open = shareable(headers)
+            if (open.isNotEmpty()) bySite[site(h)] = open
+        }
         // Bounded: the entries of long finished streams must not pile up.
         if (byUrl.size > 64) byUrl.keys.take(byUrl.size - 32).forEach { byUrl.remove(it) }
+        if (byHost.size > 64) byHost.keys.take(byHost.size - 32).forEach { byHost.remove(it) }
     }
 
     fun forUrl(url: String): Map<String, String> =
-        byUrl[url] ?: hostOf(url)?.let { bySite[site(it)] } ?: emptyMap()
+        byUrl[url] ?: hostOf(url)?.let { h -> byHost[h.lowercase(Locale.ROOT)] ?: bySite[site(h)] } ?: emptyMap()
 }
 
 /** Ties a streamed item to the download of the same address: how far it is, and the file once it is there. */

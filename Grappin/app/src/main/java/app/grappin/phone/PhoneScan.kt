@@ -34,7 +34,7 @@ data class PhoneRow(
     fun toScanRow(): ScanRow = ScanRow(
         id = id, name = name, mime = mime, relativePath = relativePath, addedSeconds = addedSeconds, durationMs = durationMs, sizeBytes = sizeBytes,
         modifiedSeconds = modifiedSeconds, artist = artist, album = album, albumArtist = albumArtist, uri = uri, height = shortSide, owned = false,
-        origin = Origin.PHONE,
+        origin = Origin.PHONE, podcast = kind == PhoneKind.AUDIO && (isPodcast || isAudiobook),
     )
 }
 
@@ -84,7 +84,7 @@ object PhoneFilter {
             PhoneKind.AUDIO -> when {
                 r.isRingtone || r.isNotification || r.isAlarm -> SkipReason.SYSTEM_SOUND
                 r.isRecording -> SkipReason.RECORDING
-                !(r.isMusic || r.isPodcast) -> SkipReason.NOT_MUSIC
+                !(r.isMusic || r.isPodcast || r.isAudiobook) -> SkipReason.NOT_MUSIC
                 r.durationMs > 0 && r.durationMs < s.minMusicSeconds * 1000L -> SkipReason.TOO_SHORT
                 r.sizeBytes < s.minMusicKb * 1024L -> SkipReason.TOO_SMALL
                 else -> null

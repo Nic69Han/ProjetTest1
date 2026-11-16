@@ -53,6 +53,7 @@ class SpaceController(
     val autoFreed: StateFlow<FreedResult?> = _autoFreed.asStateFlow()
     fun autoFreedShown() { _autoFreed.value = null }
 
+    private val realFolders = app.grappin.dupes.RealFolders { fileStore.folderOf(it) }
     private val autoLock = Mutex()
     private var lastAutoAt = 0L
     private var lastReconcileAt = 0L
@@ -68,7 +69,7 @@ class SpaceController(
         val replacing = rows.filter { it.status != DownloadStatus.COMPLETED && it.status != DownloadStatus.CANCELED && it.status != DownloadStatus.FAILED }
             .flatMap { app.grappin.dupes.DupDecisions.decodeIds(it.replacesIds) }.toHashSet() + post.extractingIds()
         return SuggestionBuilder.files(rows, states, favorites, playingLocation()?.takeIf { it.isNotEmpty() }, replacing) { d ->
-            app.grappin.dupes.DupDestination.dir(d.folder, pk[d.packageName], d.packageName, FileNames::sanitize)
+            app.grappin.dupes.DupDestination.forRow(realFolders.of(d.savedUri), d.folder, pk[d.packageName], d.fileName, d.mimeType)
         }
     }
 
@@ -164,7 +165,7 @@ class SpaceController(
             val suggestions = SuggestionBuilder.build(files, now)
             // Never a file that another present row still refers to, nor one that is protected (see urisFor).
             val safe = SuggestionBuilder.safeToTrash(suggestions.candidates.map { it.file.id }, files)
-            val auto = suggestions.candidates.filter { c -> c.file.id in safe && c.kinds.any { it in AutoFree.AUTOMATIC } }
+            val auto = suggestions.candidates.filter { c -> c.file.id in safe && AutoFree.isAutomatic(c) }
             val uris = auto.mapNotNull { c -> trash.uriOf(c.file.location)?.let { c to it } }
             val state = trash.inspect(uris.map { it.second })
             val plan = AutoFree.plan(uris.map { (c, u) -> AutoCandidate(c, (state[u] as? FileState.Present)?.owned == true) }, free, s.keepFreeBytes, waitingTarget = waitingTarget)

@@ -2,7 +2,10 @@ package app.grappin.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +54,19 @@ fun OriginBadge(origin: Origin, modifier: Modifier = Modifier) {
         text, color = tint, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
         modifier = modifier.clip(RoundedCornerShape(6.dp)).background(tint.copy(alpha = 0.2f)).padding(horizontal = 6.dp, vertical = 2.dp).semantics { contentDescription = desc },
     )
+}
+
+/** "Allow access to see the phone's media": shown when the phone's sources are on but Android's media access is missing. */
+@Composable
+fun PhoneAccessCard(onAllow: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val g = grappin
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(g.card).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 2.dp)) {
+        Text(stringResource(R.string.sources_need_access), color = g.ink, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(end = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = onAllow, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.sources_allow), color = (if (g.dark) g.amber else g.accent), fontWeight = FontWeight.ExtraBold) }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.upd_later), color = g.muted) }
+        }
+    }
 }
 
 /** "✓ 1 326 médias du téléphone ajoutés · 412 fichiers ignorés (sonneries, notes vocales…)". */

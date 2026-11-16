@@ -60,6 +60,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 @Composable
 fun AddLinksSheet(settings: AppSettings, initialText: String, onDismiss: () -> Unit, onAnalyse: (text: String, packageName: String?, mode: MediaMode, deep: Boolean) -> Unit) {
     val g = grappin
+    val linksDesc = stringResource(R.string.add_links_label)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf(initialText) }
@@ -95,7 +96,7 @@ fun AddLinksSheet(settings: AppSettings, initialText: String, onDismiss: () -> U
                     modifier = Modifier.fillMaxWidth().heightIn(min = 126.dp, max = 220.dp)
                         .clip16().background(g.field).border(1.dp, g.fieldBorder, RoundedCornerShape(16.dp))
                         .padding(14.dp)
-                        .semantics { contentDescription = "links" },
+                        .semantics { contentDescription = linksDesc },
                     decorationBox = { inner ->
                         Box {
                             if (text.isEmpty()) Text(stringResource(R.string.grabber_hint), color = g.muted, style = GrappinType.Mono)

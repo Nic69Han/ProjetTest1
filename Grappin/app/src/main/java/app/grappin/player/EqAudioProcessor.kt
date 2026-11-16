@@ -32,6 +32,9 @@ object Biquad {
         )
     }
 
+    /** A peaking band is only built below 0.45 x the sample rate; above it the filter is numerically unstable. */
+    fun isStable(sampleRate: Int, centerHz: Double): Boolean = sampleRate > 0 && centerHz < 0.45 * sampleRate
+
     /** Linear gain applied before the filters so boosted bands cannot clip: minus the largest positive band gain. */
     fun preGain(gainsDb: FloatArray): Double = 10.0.pow(-max(0f, gainsDb.maxOrNull() ?: 0f) / 20.0)
 }
@@ -103,8 +106,12 @@ class EqAudioProcessor : BaseAudioProcessor() {
 
     private fun rebuild(sampleRate: Int, channels: Int) {
         val g = gainsDb
-        coeffs = Array(BANDS_HZ.size) { i -> Biquad.peaking(sampleRate, BANDS_HZ[i].toDouble(), Q, g[i].toDouble()) }
-        pre = Biquad.preGain(g)
+        // A band too close to the Nyquist frequency (a 14 kHz band on 22.05 / 16 / 8 kHz audio) makes the filter unstable: it is skipped (identity).
+        val usable = BooleanArray(BANDS_HZ.size) { i -> Biquad.isStable(sampleRate, BANDS_HZ[i].toDouble()) }
+        coeffs = Array(BANDS_HZ.size) { i ->
+            if (usable[i]) Biquad.peaking(sampleRate, BANDS_HZ[i].toDouble(), Q, g[i].toDouble()) else IDENTITY
+        }
+        pre = Biquad.preGain(FloatArray(g.size) { i -> if (usable[i]) g[i] else 0f })
         if (state.size != channels) state = Array(channels) { Array(BANDS_HZ.size) { DoubleArray(4) } }
         dirty = false
     }
@@ -118,5 +125,6 @@ class EqAudioProcessor : BaseAudioProcessor() {
         const val MIN_DB = -12f
         const val MAX_DB = 12f
         private const val Q = 1.0
+        private val IDENTITY = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0)
     }
 }

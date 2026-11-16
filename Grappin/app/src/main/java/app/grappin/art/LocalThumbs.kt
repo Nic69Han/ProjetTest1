@@ -77,7 +77,8 @@ class LocalThumbs private constructor(context: Context) {
         if (cached is Lookup.Hit) return cached.file
         if (cached is Lookup.None) return null
         val name = withContext(Dispatchers.IO) { ThumbLogic.cacheName(location, stampOf(location), bucket) }
-        return inFlight.getOrPut(name) { Mutex() }.withLock { withContext(decoders) {
+        val gate = inFlight.getOrPut(name) { Mutex() }
+        try { return gate.withLock { withContext(decoders) {
             ensureActive()
             when (val again = lookup(location, bucket)) { is Lookup.Hit -> return@withContext again.file; Lookup.None -> return@withContext null; Lookup.Miss -> Unit }
             val out = File(dir, "$name.jpg")
@@ -89,7 +90,7 @@ class LocalThumbs private constructor(context: Context) {
             if (!ok) { tmp.delete(); return@withContext null }
             if (writes.incrementAndGet() % PRUNE_EVERY == 0) prune()
             out
-        } }
+        } } } finally { inFlight.remove(name, gate) } // the map only holds what is being decoded
     }
 
     private sealed interface Lookup { class Hit(val file: File) : Lookup; object None : Lookup; object Miss : Lookup }

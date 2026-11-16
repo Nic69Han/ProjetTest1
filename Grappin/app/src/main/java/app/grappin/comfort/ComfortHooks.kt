@@ -71,9 +71,12 @@ object ComfortHooks {
             if (!intent.hasExtra(key)) continue
             val id = intent.getLongExtra(key, CompletionNotifier.NO_ROW)
             intent.removeExtra(key)
+            // The activity is exported: only an intent built by this app (it carries the install's secret) may play, open or share a file.
+            if (!ComfortIntents.accepts(ComfortPrefs.get(activity).intentToken(), intent.getStringExtra(ComfortIntents.EXTRA_TOKEN))) continue
             showDownloads(vm, Segment.DONE)
             activity.lifecycleScope.launch { fileAction(activity, vm, key, id) }
         }
+        intent.removeExtra(ComfortIntents.EXTRA_TOKEN)
         if (intent.getBooleanExtra(ComfortIntents.EXTRA_SHOW_DOWNLOADS, false)) {
             intent.removeExtra(ComfortIntents.EXTRA_SHOW_DOWNLOADS)
             showDownloads(vm, Segment.IN_PROGRESS)

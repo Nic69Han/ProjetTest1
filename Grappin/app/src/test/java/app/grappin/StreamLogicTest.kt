@@ -251,6 +251,10 @@ class StreamLogicTest {
         assertEquals("10.0.0.2", StreamHeaders.site("10.0.0.2"))
         StreamHeaders.register("https://cdn.site-a.co.uk/v.mp4", mapOf("Cookie" to "a=1"))
         assertTrue(StreamHeaders.forUrl("https://www.site-b.co.uk/x.mp4").isEmpty())
-        assertEquals("a=1", StreamHeaders.forUrl("https://edge.site-a.co.uk/seg.ts")["Cookie"])
+        // A private header (cookie, authorization, token) goes to its own host only, never to a sibling host of the site.
+        assertEquals("a=1", StreamHeaders.forUrl("https://cdn.site-a.co.uk/seg.ts")["Cookie"])
+        assertTrue(StreamHeaders.forUrl("https://edge.site-a.co.uk/seg.ts").isEmpty())
+        StreamHeaders.register("https://cdn.site-c.co.uk/v.mp4", mapOf("Referer" to "https://site-c.co.uk/"))
+        assertEquals("https://site-c.co.uk/", StreamHeaders.forUrl("https://edge.site-c.co.uk/seg.ts")["Referer"])
     }
 }

@@ -19,6 +19,16 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.channels.FileChannel
 
+/** The name / folder comparison of [FileStore.find], pure so it is unit tested. */
+object FileMatch {
+    /** A LIKE pattern that matches [s] (and at most strings of the same length): each wildcard character becomes the one-character wildcard. */
+    fun likeLiteral(s: String): String = s.map { if (it == '%' || it == '_') '_' else it }.joinToString("")
+
+    /** Same file name and same folder, ignoring case and a trailing slash on the folder. */
+    fun sameEntry(rowName: String?, rowPath: String?, name: String, base: String): Boolean =
+        rowName != null && rowPath != null && rowName.equals(name, ignoreCase = true) && rowPath.trimEnd('/').equals(base.trimEnd('/'), ignoreCase = true)
+}
+
 /**
  * Stores finished files in the public Downloads collection (MediaStore). Locations saved by earlier versions on devices that
  * were upgraded from Android 9 or older can still be plain paths: they are read, shared and deleted as before, never written.
@@ -57,20 +67,31 @@ class FileStore(private val context: Context) : PendingEntries, EntryNames {
     private fun cleanDir(relDir: String) =
         relDir.split('/').filter { it.isNotBlank() }.joinToString("/") { FileNames.sanitize(it) }
 
-    /** Location (content:// URI) of a file with this name in Downloads/Grappin/[relDir], or null. */
+    /**
+     * Location (content:// URI) of a file with this name in Downloads/Grappin/[relDir], or null. Names and folders are compared without
+     * regard to case, like the phone's file system does ("Song.MP3" is "song.mp3"): LIKE narrows the rows down (it ignores case, and
+     * [likeLiteral] keeps its wildcards from matching more than the characters they stand for), the exact comparison is made here.
+     */
     override fun find(relDir: String, name: String): String? {
         val relDir = cleanDir(relDir)
         val base = Environment.DIRECTORY_DOWNLOADS + "/Grappin" + if (relDir.isNotEmpty()) "/$relDir" else ""
         val resolver = context.contentResolver
-        val projection = arrayOf(MediaStore.MediaColumns._ID)
+        val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH)
         // Published files only: the entry of a download still in progress is not "a file with this name".
-        val sel = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?) AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
+        val sel = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND (${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?) AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
         return runCatching {
-            resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, sel, arrayOf(name, base, "$base/"), null)?.use { c ->
-                if (c.moveToFirst()) android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)).toString() else null
+            resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, sel, arrayOf(likeLiteral(name), likeLiteral(base), likeLiteral("$base/")), null)?.use { c ->
+                while (c.moveToNext()) {
+                    if (FileMatch.sameEntry(c.getString(1), c.getString(2), name, base)) {
+                        return@use android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)).toString()
+                    }
+                }
+                null
             }
         }.getOrNull()
     }
+
+    private fun likeLiteral(s: String) = FileMatch.likeLiteral(s)
 
     /** First "name (n).ext" that does not exist yet in [relDir]. */
     override fun uniqueName(relDir: String, name: String): String = FileNames.uniqueName(name) { find(relDir, it) != null }

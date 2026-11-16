@@ -21,6 +21,12 @@ class ComfortPrefs private constructor(context: Context) {
         _notifyEach.value = on
     }
 
+    /** A random secret of this install (see [ComfortIntents.EXTRA_TOKEN]); made on first use. */
+    @Synchronized fun intentToken(): String =
+        prefs.getString(KEY_TOKEN, null)?.takeIf { it.length >= 32 } ?: java.util.UUID.randomUUID().toString().replace("-", "").also {
+            prefs.edit().putString(KEY_TOKEN, it).apply()
+        }
+
     var onboardingSeen: Int
         get() = prefs.getInt(KEY_ONBOARDING, 0)
         set(v) { prefs.edit().putInt(KEY_ONBOARDING, v).apply() }
@@ -33,6 +39,7 @@ class ComfortPrefs private constructor(context: Context) {
     companion object {
         private const val KEY_NOTIFY_EACH = "notifyEach"
         private const val KEY_ONBOARDING = "onboardingSeen"
+        private const val KEY_TOKEN = "intentToken"
         private const val KEY_REFUSED = "notificationsRefused"
 
         @Volatile private var instance: ComfortPrefs? = null

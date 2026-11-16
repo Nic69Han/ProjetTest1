@@ -43,13 +43,31 @@ data class DupInfo(val matches: List<DupMatch>) {
     val completedIds: List<Long> get() = matches.filter { it.completed }.map { it.existingId }
 }
 
-/** Destination folder of a download, the same rule the engine uses to save it. */
+/**
+ * The folder a download is in, as the duplicate rules compare it. Since the files are filed by kind and group (Music/Artist/Album, Books...),
+ * the row's own folder fields say nothing: a finished file is compared by the folder it REALLY is in (the store's answer), and a link not
+ * yet downloaded by the folder the layout would give a file of that name.
+ */
 object DupDestination {
-    fun dir(itemFolder: String?, packageFolder: String?, packageName: String, sanitize: (String) -> String): String {
-        val own = itemFolder?.trim().orEmpty()
-        if (own.isNotEmpty()) return own.split('/').filter { it.isNotBlank() }.joinToString("/") { sanitize(it) }.ifEmpty { sanitize(own) }
-        val folder = packageFolder?.trim().orEmpty()
-        return sanitize(folder.ifEmpty { packageName })
+    /** A finished (or started) download: [realFolder] when the store knows it, else what the layout says. */
+    fun forRow(realFolder: String?, itemFolder: String?, packageFolder: String?, fileName: String, mime: String?): String =
+        realFolder?.let { norm(it) } ?: forCandidate(itemFolder, packageFolder, fileName, mime)
+
+    /** A link about to be downloaded: same rule as [app.grappin.engine.PostProcessor.destDir] without the tags only the finished file has. */
+    fun forCandidate(itemFolder: String?, packageFolder: String?, fileName: String, mime: String?): String =
+        norm(app.grappin.engine.DownloadLayout.destination(itemFolder, packageFolder) { app.grappin.engine.LayoutInfo(fileName = fileName, mime = mime) })
+
+    /** Folder text as compared: no empty segments, case ignored (the phone's file system is case-insensitive). */
+    fun norm(dir: String): String = dir.split('/').filter { it.isNotBlank() }.joinToString("/").lowercase()
+}
+
+/** Looks the real folder of a stored file up once and remembers it (one store query per file, not one per refresh). */
+class RealFolders(private val lookup: (String) -> String?) {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun of(uri: String?): String? {
+        if (uri.isNullOrBlank()) return null
+        cache[uri]?.let { return it }
+        return lookup(uri)?.also { cache[uri] = it }
     }
 }
 

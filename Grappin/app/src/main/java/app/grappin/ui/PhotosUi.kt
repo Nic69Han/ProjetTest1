@@ -199,44 +199,14 @@ fun PhotoViewerScreen(vm: MainViewModel, keys: List<String>, start: Int) {
     val pager = rememberPagerState(initialPage = start.coerceIn(0, list.size - 1)) { list.size }
     val current = list[pager.currentPage.coerceIn(0, list.size - 1)]
     var info by remember { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf(false) }
-    var pending by remember { mutableStateOf<LibraryEntry?>(null) }
-    val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { _ ->
-        val e = pending
-        pending = null
-        if (e != null) scope.launch { vm.afterTrash(e) }
-    }
     BackHandler { vm.back() }
 
     PhotoViewerContent(
         list, pager, current.location in favorites, pageContent = { page -> PhotoPage(list[page]) },
         onBack = { vm.back() }, onFavorite = { vm.toggleFavorite(current.location) },
-        onShare = { FileActions.share(ctx, current.location, current.fileName) }, onInfo = { info = true }, onDelete = { confirm = true },
+        onShare = { FileActions.share(ctx, current.location, current.fileName) }, onInfo = { info = true }, onDelete = { vm.askDelete(current.location) },
     )
     if (info) PhotoInfoSheet(current, onDismiss = { info = false })
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
-        title = { Text(stringResource(R.string.photos_delete_title)) },
-        text = { Text(stringResource(R.string.photos_delete_text, current.title)) },
-        confirmButton = {
-            TextButton(onClick = {
-                confirm = false
-                val e = current
-                scope.launch {
-                    if (vm.isTreeFile(e)) {
-                        // Reached through the folder access: deleted directly (there is no trash dialog for it).
-                        if (!vm.deleteTreeFile(e)) android.widget.Toast.makeText(ctx, R.string.photos_delete_failed, android.widget.Toast.LENGTH_SHORT).show()
-                        return@launch
-                    }
-                    val pi = vm.trashRequestFor(e)
-                    if (pi == null) { android.widget.Toast.makeText(ctx, R.string.photos_delete_failed, android.widget.Toast.LENGTH_SHORT).show(); return@launch }
-                    pending = e
-                    trash.launch(IntentSenderRequest.Builder(pi.intentSender).build())
-                }
-            }) { Text(stringResource(R.string.action_delete)) }
-        },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
-    )
 }
 
 @Composable

@@ -166,7 +166,7 @@ private fun docSubtitle(d: LibraryEntry, pages: Int?, now: Long): String {
     when {
         FileClassifier.extensionOf(d.fileName) in setOf("srt", "vtt", "ass", "ssa") -> parts += stringResource(R.string.docs_subtitles)
         d.isPdf && pages != null && pages > 0 ->
-            parts += if (d.bookProgress > 0f) stringResource(R.string.docs_page_of, (d.bookProgress * pages).toInt().coerceAtLeast(1), pages) else pluralStringResource(R.plurals.docs_pages, pages, pages)
+            parts += pluralStringResource(R.plurals.docs_pages, pages, pages)
         !d.isPdf && !FileClassifier.isText(d.fileName) -> parts += stringResource(R.string.docs_other_app)
         else -> parts += relativeDay(d.addedAt, now)
     }
@@ -225,7 +225,7 @@ fun EntrySheet(vm: MainViewModel, e: LibraryEntry, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), containerColor = g.card, contentColor = g.ink) {
         EntrySheetBody(
             e, pages[e.location],
-            onShelf = if (e.type == LibraryType.BOOKS || e.type == LibraryType.DOCUMENTS) ({ s -> vm.setShelf(e.location, s); onDismiss() }) else null,
+            onShelf = if (e.type == LibraryType.BOOKS || (e.type == LibraryType.DOCUMENTS && (e.isPdf || e.extension in Shelf.BOOK_EXTENSIONS))) ({ s -> vm.setShelf(e.location, s); onDismiss() }) else null,
             onOpen = { vm.openEntry(ctx, e); onDismiss() }, onShare = { FileActions.share(ctx, e.location, e.fileName); onDismiss() },
             onDelete = { onDismiss(); vm.askDelete(e.location) },
         )

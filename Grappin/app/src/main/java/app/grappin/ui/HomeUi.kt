@@ -105,34 +105,11 @@ interface HomeActions {
 /** The Bibliothèque tab's home, from the app's state. */
 @Composable
 fun HomeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
-    val entries by vm.index.collectAsStateWithLifecycle()
-    val counts by vm.indexCounts.collectAsStateWithLifecycle()
-    val positions by vm.positions.collectAsStateWithLifecycle()
-    val player by vm.playerState.collectAsStateWithLifecycle()
-    val poster by vm.resumeBook.poster.collectAsStateWithLifecycle()
-    val readerSettings by vm.resumeBook.theme.collectAsStateWithLifecycle()
+    val data by vm.home.data.collectAsStateWithLifecycle()
     val progress = vm.playerProgress.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.HOME_OPENED) }
 
-    val region = remember { app.grappin.discover.ChartRegion.forCountry((ctx.resources.configuration.locales[0] ?: java.util.Locale.getDefault()).country) }
-    val data = remember(entries, counts, positions, poster, readerSettings.theme, player.loaded, player.isVideo, player.isPlaying, player.title, player.subtitle, player.thumbnailUrl) {
-        val last = HomeLogic.lastMusic(entries, positions)
-        val music = when {
-            player.loaded && !player.isVideo -> MusicCard(player.title, player.subtitle, player.thumbnailUrl, player.isPlaying, 0f, loaded = true, location = player.location)
-            last != null -> {
-                val s = positions[last.location]
-                MusicCard(last.title, last.artist ?: last.folder, last.thumbnailUrl, false, if (s != null && s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f, loaded = false, location = last.location)
-            }
-            else -> null
-        }
-        HomeData(
-            total = entries.size, counts = counts, resume = (app.grappin.library.ResumeBookLogic.slot(entries, positions, System.currentTimeMillis()) as? app.grappin.library.ResumeSlot.Media)?.pick,
-            book = poster, bookTheme = readerSettings.theme, music = music,
-            canFlow = (counts[LibraryType.MUSIC] ?: 0) > 0, souvenirs = HomeLogic.souvenirs(entries, System.currentTimeMillis()),
-            recent = HomeLogic.recentlyAdded(entries), chartsRegion = region,
-        )
-    }
     val actions = remember(vm, ctx) { VmHomeActions(vm, ctx) }
     val treeGranted by vm.treeGranted.collectAsStateWithLifecycle()
     val offer by vm.recoveryOffer.collectAsStateWithLifecycle()
@@ -237,7 +214,7 @@ private fun ResumeCard(r: ResumePick, actions: HomeActions, modifier: Modifier =
     ) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.home_resume_kind, kind), color = Color(0xFFFFCF85), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.9.sp, maxLines = 1)
+            Text(stringResource(R.string.home_resume_kind, kind), color = grappin.amber, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.9.sp, maxLines = 1)
             Text(e.title, color = Color(0xFFF2F3F7), fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -251,7 +228,7 @@ private fun ResumeCard(r: ResumePick, actions: HomeActions, modifier: Modifier =
                 if (e.is4k) CardBadge("4K")
             }
         }
-        CoverProgress(r.fraction, 4.dp, Color(0xFFFF5A6E))
+        CoverProgress(r.fraction, 4.dp, grappin.amber)
     }
 }
 
@@ -271,7 +248,7 @@ private fun MusicNowCard(m: MusicCard, fraction: () -> Float, actions: HomeActio
     val desc = stringResource(if (m.playing) R.string.lib_playing else R.string.lib_paused) + ": " + m.title
     Row(
         modifier.fillMaxWidth().height(86.dp).clip(RoundedCornerShape(20.dp))
-            .background(Brush.horizontalGradient(listOf(if (g.dark) Color(0xFF3A1F3F) else Color(0xFFEBDDF0), g.card)))
+            .background(Brush.horizontalGradient(listOf(g.surface2, g.card)))
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.player_open)) { actions.openMusic() }.semantics(mergeDescendants = true) { contentDescription = desc }
             .padding(start = 10.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),

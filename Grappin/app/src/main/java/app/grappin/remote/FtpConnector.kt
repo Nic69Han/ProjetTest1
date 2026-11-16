@@ -9,6 +9,38 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.Socket
 
+/** The FTPS server's certificate was not accepted (unknown issuer, expired, or issued for another name). */
+class CertificateRejectedException(cause: Throwable) : IOException("The server's certificate was not trusted", cause)
+
+/** Certificate checking of FTPS, kept apart so it can be unit tested. */
+object FtpTls {
+    /** The platform's own X509 trust manager (system and user-installed anchors, like HTTPS). */
+    fun systemTrustManager(): javax.net.ssl.X509TrustManager {
+        val f = javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm())
+        f.init(null as java.security.KeyStore?)
+        return f.trustManagers.filterIsInstance<javax.net.ssl.X509TrustManager>().first()
+    }
+
+    /** The same name matching HTTPS connections get (SANs, wildcards); never the JVM's reject-everything default. */
+    val hostnameVerifier: javax.net.ssl.HostnameVerifier by lazy { okhttp3.OkHttpClient().hostnameVerifier }
+
+    /** True when [e] (or what caused it) is a TLS refusal of the server's certificate. */
+    fun isCertificateProblem(e: Throwable): Boolean {
+        var c: Throwable? = e
+        var depth = 0
+        while (c != null && depth++ < 8) {
+            if (c is javax.net.ssl.SSLPeerUnverifiedException || c is java.security.cert.CertificateException) return true
+            // A handshake refused for the certificate's name or chain (the JVM and Conscrypt word it differently).
+            if (c is javax.net.ssl.SSLHandshakeException) {
+                val m = c.message.orEmpty().lowercase()
+                if ("certificate" in m || "hostname" in m || "trust anchor" in m || "path validation" in m || "not verified" in m) return true
+            }
+            c = c.cause
+        }
+        return false
+    }
+}
+
 /** FTP and FTPS (explicit TLS through AUTH TLS; implicit TLS on port 990) with Apache Commons Net. */
 class FtpConnector : RemoteConnector {
 
@@ -20,6 +52,13 @@ class FtpConnector : RemoteConnector {
     }
 
     private class TlsClient(implicit: Boolean) : FTPSClient(implicit), RawLister {
+        init {
+            // Commons Net's default accepts any certificate that is not expired: the system's trust anchors decide instead, and the
+            // certificate must belong to the host we connected to (both the control and the data connections).
+            trustManager = FtpTls.systemTrustManager()
+            isEndpointCheckingEnabled = true
+            hostnameVerifier = FtpTls.hostnameVerifier
+        }
         override fun rawLines(command: String, arg: String?): List<String>? = readLines(this, _openDataConnection_(command, arg), controlEncoding)
     }
 
@@ -50,7 +89,7 @@ class FtpConnector : RemoteConnector {
             return FtpSession(client, client as RawLister)
         } catch (e: Exception) {
             runCatching { client.disconnect() }
-            throw e
+            throw if (tls && FtpTls.isCertificateProblem(e)) CertificateRejectedException(e) else e
         }
     }
 

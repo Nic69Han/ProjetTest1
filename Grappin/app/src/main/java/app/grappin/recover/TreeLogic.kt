@@ -60,9 +60,26 @@ object TreeLogic {
     fun nonMedia(files: List<TreeFile>): List<TreeFile> =
         files.filter { isGrappinFile(it.dirPath) && !it.name.startsWith(".") && MediaKinds.of(it.name, it.mime) == null }
 
+    /** 64-bit FNV-1a of the address, cut to 62 bits: a 32-bit hashCode meets a collision among a few tens of thousands of files. */
+    fun idOf(uri: String): Long {
+        var h = -0x340d631b7bdddcdbL // FNV offset basis
+        for (b in uri.toByteArray(Charsets.UTF_8)) { h = h xor (b.toLong() and 0xff); h *= 0x100000001b3L }
+        return -((h ushr 2) + 1)
+    }
+
+    /** Whatever the hash gave, no two rows share an id (the second one takes the next free one, the same way at every refresh). */
+    fun uniqueIds(rows: List<ScanRow>): List<ScanRow> {
+        val used = HashSet<Long>()
+        return rows.map { r ->
+            var id = r.id
+            while (!used.add(id)) id -= 1
+            if (id == r.id) r else r.copy(id = id)
+        }
+    }
+
     /** A tree file as a row of the library index. The id is derived from the address (negative, so that it never meets a MediaStore id). */
     fun toRow(f: TreeFile): ScanRow = ScanRow(
-        id = -((f.uri.hashCode().toLong() and 0x7fffffffL) + 1), name = f.name, mime = f.mime, relativePath = f.dirPath.trim('/') + "/",
+        id = idOf(f.uri), name = f.name, mime = f.mime, relativePath = f.dirPath.trim('/') + "/",
         addedSeconds = f.modifiedMs / 1000, durationMs = 0, sizeBytes = f.size, modifiedSeconds = f.modifiedMs / 1000,
         artist = null, album = null, albumArtist = null, uri = f.uri,
     )
@@ -84,7 +101,7 @@ object TreeLogic {
 
     /** The rows of the library index: MediaStore's, then the files of the tree it does not know. */
     fun merged(mediaRows: List<ScanRow>, tree: List<TreeFile>): List<ScanRow> =
-        if (tree.isEmpty()) mediaRows else mediaRows + dedupe(mediaRows, nonMedia(tree).map(::toRow))
+        if (tree.isEmpty()) mediaRows else mediaRows + uniqueIds(dedupe(mediaRows, nonMedia(tree).map(::toRow)))
 
     /** How many of the tree's files are new to the library: what "Find them" reports. */
     fun newCount(mediaRows: List<ScanRow>, tree: List<TreeFile>): Int = dedupe(mediaRows, nonMedia(tree).map(::toRow)).size

@@ -188,7 +188,7 @@ object PlayerWidgetCoordinator {
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             // A track that played to its end is finished (the app's lists show it so); the app's own controller records the same when it is connected.
             if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) return
-            val loc = oldPosition.mediaItem?.mediaMetadata?.extras?.getString(PlayerMediaItems.EXTRA_LOCATION)?.takeIf { it.isNotEmpty() } ?: return
+            val loc = oldPosition.mediaItem?.mediaMetadata?.extras?.getString(PlayerMediaItems.EXTRA_LOCATION)?.takeIf { it.isNotEmpty() && !StreamLocations.isStream(it) } ?: return
             val end = oldPosition.positionMs.coerceAtLeast(0)
             io.launch { runCatching { container.db.playerDao().saveState(loc, end, end, System.currentTimeMillis()) } }
             persistedLocation = null

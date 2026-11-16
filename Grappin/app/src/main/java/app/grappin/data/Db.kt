@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -36,7 +37,7 @@ object RemovedReason {
 /** FILE = direct HTTP download (also stored as null for rows created before DB v3); MEDIA = yt-dlp download. */
 enum class DownloadKind { FILE, MEDIA }
 
-@Entity(tableName = "downloads")
+@Entity(tableName = "downloads", indices = [Index("redownloadOf")])
 data class DownloadEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val packageName: String,
@@ -224,6 +225,8 @@ object ForgetSql {
 
 /** The v11 statements, as constants so the JVM tests run exactly what Room runs. */
 object DownloadSql {
+    /** Ids per statement: under SQLite's 999-variable limit (Android 11) with room for the other parameters. */
+    const val CHUNK = 500
     const val SET_PINNED = "UPDATE downloads SET pinned = :pinned WHERE id IN (:ids)"
     const val SET_FORCE_SPACE = "UPDATE downloads SET forceSpace = :force WHERE id IN (:ids)"
     const val MARK_REMOVED = "UPDATE downloads SET removedAt = :at, removedReason = :reason WHERE id IN (:ids) AND status = 'COMPLETED'"
@@ -568,177 +571,189 @@ interface BookDao {
 }
 
 @Dao
-interface DownloadDao {
+abstract class DownloadDao {
     @Query(DownloadSql.OBSERVE_VISIBLE)
-    fun observeAll(): Flow<List<DownloadEntity>>
+    abstract fun observeAll(): Flow<List<DownloadEntity>>
 
     @Query("SELECT * FROM downloads WHERE id = :id")
-    suspend fun get(id: Long): DownloadEntity?
+    abstract suspend fun get(id: Long): DownloadEntity?
 
     /** The completed download saved at [uri] (the player widget names the file it resumes). */
     @Query("SELECT * FROM downloads WHERE savedUri = :uri AND status = 'COMPLETED' LIMIT 1")
-    suspend fun bySavedUri(uri: String): DownloadEntity?
+    abstract suspend fun bySavedUri(uri: String): DownloadEntity?
 
     @Query("SELECT * FROM downloads")
-    suspend fun getAll(): List<DownloadEntity>
+    abstract suspend fun getAll(): List<DownloadEntity>
 
     @Query("SELECT id, status FROM downloads")
-    suspend fun idStatuses(): List<IdStatus>
+    abstract suspend fun idStatuses(): List<IdStatus>
 
     /** Same projection as a live flow (the completion notifications only need to see statuses change). */
     @Query("SELECT id, status FROM downloads")
-    fun observeIdStatuses(): Flow<List<IdStatus>>
+    abstract fun observeIdStatuses(): Flow<List<IdStatus>>
 
     @Query("SELECT * FROM downloads WHERE status = :status ORDER BY id ASC")
-    suspend fun byStatus(status: DownloadStatus): List<DownloadEntity>
+    abstract suspend fun byStatus(status: DownloadStatus): List<DownloadEntity>
 
     @Insert
-    suspend fun insertAll(items: List<DownloadEntity>): List<Long>
+    abstract suspend fun insertAll(items: List<DownloadEntity>): List<Long>
 
     @Query("DELETE FROM downloads WHERE id = :id")
-    suspend fun delete(id: Long)
+    abstract suspend fun delete(id: Long)
 
     @Query("DELETE FROM downloads WHERE id IN (:ids)")
-    suspend fun deleteIds(ids: List<Long>)
+    protected abstract suspend fun deleteIdsChunk(ids: List<Long>)
+    open suspend fun deleteIds(ids: List<Long>) { for (c in ids.chunked(DownloadSql.CHUNK)) deleteIdsChunk(c) }
 
     @Query("DELETE FROM downloads WHERE status = 'COMPLETED'")
-    suspend fun deleteCompleted()
+    abstract suspend fun deleteCompleted()
 
     // ---- v4: packages, priority, order, integrity
     @Query("SELECT * FROM packages ORDER BY position ASC, name ASC")
-    fun observePackages(): Flow<List<PackageEntity>>
+    abstract fun observePackages(): Flow<List<PackageEntity>>
 
     @Query("SELECT * FROM packages")
-    suspend fun getPackages(): List<PackageEntity>
+    abstract suspend fun getPackages(): List<PackageEntity>
 
     @Query("SELECT * FROM packages WHERE name = :name")
-    suspend fun getPackage(name: String): PackageEntity?
+    abstract suspend fun getPackage(name: String): PackageEntity?
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertPackages(list: List<PackageEntity>)
+    abstract suspend fun insertPackages(list: List<PackageEntity>)
 
     @Query("SELECT COALESCE(MAX(position), 0) FROM downloads")
-    suspend fun maxPosition(): Long
+    abstract suspend fun maxPosition(): Long
 
     @Query("SELECT COALESCE(MAX(position), 0) FROM packages")
-    suspend fun maxPackagePosition(): Long
+    abstract suspend fun maxPackagePosition(): Long
 
     @Query("UPDATE packages SET folder = :folder, password = :password, comment = :comment WHERE name = :name")
-    suspend fun setPackageSettings(name: String, folder: String?, password: String?, comment: String?)
+    abstract suspend fun setPackageSettings(name: String, folder: String?, password: String?, comment: String?)
 
     @Query("UPDATE packages SET priority = :priority WHERE name = :name")
-    suspend fun setPackagePriority(name: String, priority: Int)
+    abstract suspend fun setPackagePriority(name: String, priority: Int)
 
     @Query("UPDATE packages SET position = :position WHERE name = :name")
-    suspend fun setPackagePosition(name: String, position: Long)
+    abstract suspend fun setPackagePosition(name: String, position: Long)
 
     @Query("DELETE FROM packages WHERE name NOT IN (SELECT DISTINCT packageName FROM downloads)")
-    suspend fun deleteOrphanPackages()
+    abstract suspend fun deleteOrphanPackages()
 
     @Query("UPDATE downloads SET priority = :priority WHERE id = :id")
-    suspend fun setPriority(id: Long, priority: Int)
+    abstract suspend fun setPriority(id: Long, priority: Int)
 
     @Query("UPDATE downloads SET position = :position WHERE id = :id")
-    suspend fun setPosition(id: Long, position: Long)
+    abstract suspend fun setPosition(id: Long, position: Long)
 
     @Query("UPDATE downloads SET checksum = :checksum, integrity = :integrity WHERE id = :id")
-    suspend fun setChecksum(id: Long, checksum: String?, integrity: String?)
+    abstract suspend fun setChecksum(id: Long, checksum: String?, integrity: String?)
 
     @Query("UPDATE downloads SET integrity = :integrity WHERE id = :id")
-    suspend fun setIntegrity(id: Long, integrity: String?)
+    abstract suspend fun setIntegrity(id: Long, integrity: String?)
 
     @Query("UPDATE downloads SET error = :note WHERE id = :id")
-    suspend fun setNote(id: Long, note: String?)
+    abstract suspend fun setNote(id: Long, note: String?)
 
     @Query("UPDATE downloads SET savedUri = NULL, error = :note WHERE id = :id")
-    suspend fun clearSaved(id: Long, note: String?)
+    abstract suspend fun clearSaved(id: Long, note: String?)
 
     @Query("SELECT * FROM downloads WHERE packageName = :pkg")
-    suspend fun byPackage(pkg: String): List<DownloadEntity>
+    abstract suspend fun byPackage(pkg: String): List<DownloadEntity>
 
     /** Points a media download at another version of the same title (see DrmFallback). */
     @Query("UPDATE downloads SET url = :url, ytdlpOptions = :options WHERE id = :id")
-    suspend fun setMediaSource(id: Long, url: String, options: String)
+    abstract suspend fun setMediaSource(id: Long, url: String, options: String)
 
     @Query("UPDATE downloads SET status = :status, error = :error WHERE id = :id")
-    suspend fun setStatus(id: Long, status: DownloadStatus, error: String?)
+    abstract suspend fun setStatus(id: Long, status: DownloadStatus, error: String?)
 
     @Query("UPDATE downloads SET downloadedBytes = :bytes, chunkProgress = :chunks WHERE id = :id")
-    suspend fun setProgress(id: Long, bytes: Long, chunks: String)
+    abstract suspend fun setProgress(id: Long, bytes: Long, chunks: String)
 
     @Query("UPDATE downloads SET chunkCount = :count WHERE id = :id")
-    suspend fun setChunkCount(id: Long, count: Int)
+    abstract suspend fun setChunkCount(id: Long, count: Int)
 
     @Query("UPDATE downloads SET totalBytes = :total WHERE id = :id")
-    suspend fun setTotal(id: Long, total: Long)
+    abstract suspend fun setTotal(id: Long, total: Long)
 
     /** Called when the server turned out not to honour Range requests. */
     @Query("UPDATE downloads SET acceptRanges = 0, downloadedBytes = 0, chunkProgress = '', chunkCount = 0 WHERE id = :id")
-    suspend fun disableRanges(id: Long)
+    abstract suspend fun disableRanges(id: Long)
 
     @Query("UPDATE downloads SET downloadedBytes = 0, chunkProgress = '', chunkCount = 0 WHERE id = :id")
-    suspend fun resetProgress(id: Long)
+    abstract suspend fun resetProgress(id: Long)
 
     @Query("UPDATE downloads SET validator = :validator WHERE id = :id")
-    suspend fun setValidator(id: Long, validator: String?)
+    abstract suspend fun setValidator(id: Long, validator: String?)
 
     /** The remote file changed: forget progress and validator; keep ranges only if the new size is known. */
     @Query("UPDATE downloads SET downloadedBytes = 0, chunkProgress = '', chunkCount = 0, validator = NULL, totalBytes = :total, acceptRanges = CASE WHEN :total > 0 THEN acceptRanges ELSE 0 END WHERE id = :id")
-    suspend fun restartFresh(id: Long, total: Long)
+    abstract suspend fun restartFresh(id: Long, total: Long)
 
     /** The finished yt-dlp downloads of a package (to know where a finished track belongs in a playlist built from a streaming link). */
     @Query("SELECT * FROM downloads WHERE packageName = :pkg AND kind = 'MEDIA' AND status = 'COMPLETED' AND savedUri IS NOT NULL")
-    suspend fun completedMedia(pkg: String): List<DownloadEntity>
+    abstract suspend fun completedMedia(pkg: String): List<DownloadEntity>
 
     @Query(DownloadSqlV12.MARK_COMPLETED)
-    suspend fun markCompleted(id: Long, size: Long, uri: String, note: String?, name: String, now: Long = System.currentTimeMillis())
+    abstract suspend fun markCompleted(id: Long, size: Long, uri: String, note: String?, name: String, now: Long = System.currentTimeMillis())
 
     @Query("UPDATE downloads SET fileName = :name WHERE id = :id")
-    suspend fun setFileName(id: Long, name: String)
+    abstract suspend fun setFileName(id: Long, name: String)
 
     @Query("UPDATE downloads SET downloadedBytes = :bytes, totalBytes = :total WHERE id = :id")
-    suspend fun setMediaProgress(id: Long, bytes: Long, total: Long)
+    abstract suspend fun setMediaProgress(id: Long, bytes: Long, total: Long)
 
     @Query("UPDATE downloads SET status = :to, error = NULL WHERE status IN (:from)")
-    suspend fun moveStatuses(from: List<DownloadStatus>, to: DownloadStatus)
+    abstract suspend fun moveStatuses(from: List<DownloadStatus>, to: DownloadStatus)
 
     // ---- v11: pin, free-space guard, files no longer on the phone, last opened, extracted
+    // The id lists below are cut in chunks (DownloadSql.CHUNK): SQLite on Android 11 accepts 999 variables per statement.
     @Query(DownloadSql.SET_PINNED)
-    suspend fun setPinned(ids: List<Long>, pinned: Boolean)
+    protected abstract suspend fun setPinnedChunk(ids: List<Long>, pinned: Boolean)
+    open suspend fun setPinned(ids: List<Long>, pinned: Boolean) { for (c in ids.chunked(DownloadSql.CHUNK)) setPinnedChunk(c, pinned) }
 
     @Query(DownloadSql.SET_FORCE_SPACE)
-    suspend fun setForceSpace(ids: List<Long>, force: Boolean)
+    protected abstract suspend fun setForceSpaceChunk(ids: List<Long>, force: Boolean)
+    open suspend fun setForceSpace(ids: List<Long>, force: Boolean) { for (c in ids.chunked(DownloadSql.CHUNK)) setForceSpaceChunk(c, force) }
 
     @Query(DownloadSql.MARK_REMOVED)
-    suspend fun markRemoved(ids: List<Long>, at: Long, reason: String)
+    protected abstract suspend fun markRemovedChunk(ids: List<Long>, at: Long, reason: String)
+    open suspend fun markRemoved(ids: List<Long>, at: Long, reason: String) { for (c in ids.chunked(DownloadSql.CHUNK)) markRemovedChunk(c, at, reason) }
 
     @Query(DownloadSql.CLEAR_REMOVED)
-    suspend fun clearRemoved(ids: List<Long>)
+    protected abstract suspend fun clearRemovedChunk(ids: List<Long>)
+    open suspend fun clearRemoved(ids: List<Long>) { for (c in ids.chunked(DownloadSql.CHUNK)) clearRemovedChunk(c) }
 
     @Query(DownloadSql.TOUCH_OPENED)
-    suspend fun touchOpened(uri: String, now: Long)
+    abstract suspend fun touchOpened(uri: String, now: Long)
 
     @Query(DownloadSql.MARK_EXTRACTED)
-    suspend fun markExtracted(ids: List<Long>, now: Long)
+    protected abstract suspend fun markExtractedChunk(ids: List<Long>, now: Long)
+    open suspend fun markExtracted(ids: List<Long>, now: Long) { for (c in ids.chunked(DownloadSql.CHUNK)) markExtractedChunk(c, now) }
 
     @Query("SELECT * FROM downloads WHERE id IN (:ids)")
-    suspend fun getMany(ids: List<Long>): List<DownloadEntity>
+    protected abstract suspend fun getManyChunk(ids: List<Long>): List<DownloadEntity>
+    open suspend fun getMany(ids: List<Long>): List<DownloadEntity> = ids.chunked(DownloadSql.CHUNK).flatMap { getManyChunk(it) }
+
+    /** Other finished downloads that point at the same stored file: deleting the file would break them. */
+    @Query("SELECT COUNT(*) FROM downloads WHERE savedUri = :uri AND status = 'COMPLETED' AND id != :exceptId")
+    abstract suspend fun completedUsing(uri: String, exceptId: Long): Int
 
     // ---- v12: in-place MediaStore writing, link renewal
     @Query(DownloadSqlV12.SET_PENDING)
-    suspend fun setPendingUri(id: Long, uri: String?)
+    abstract suspend fun setPendingUri(id: Long, uri: String?)
 
     @Query(DownloadSqlV12.PENDING_ROWS)
-    suspend fun pendingRows(): List<PendingRow>
+    abstract suspend fun pendingRows(): List<PendingRow>
 
     @Query(DownloadSqlV12.CLEAR_PENDING)
-    suspend fun clearPending(id: Long)
+    abstract suspend fun clearPending(id: Long)
 
     @Query(DownloadSqlV12.RENEW_SOURCE)
-    suspend fun renewSource(id: Long, url: String, headers: String?, note: String?)
+    abstract suspend fun renewSource(id: Long, url: String, headers: String?, note: String?)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class, StreamingPlaylistEntity::class, PlaylistStreamEntity::class], version = 15, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class, StreamingPlaylistEntity::class, PlaylistStreamEntity::class], version = 16, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -993,7 +1008,22 @@ val MIGRATION_14_15 = object : Migration(14, 15) {
     }
 }
 
+/**
+ * v15 -> v16: an index on downloads.redownloadOf. The list of downloads (DownloadSql.OBSERVE_VISIBLE) asks, for every row, whether another row
+ * is its re-download: without the index that is a scan of the table per row, i.e. quadratic work each time a progress write refreshes the list.
+ * The name is the one Room gives the index declared on the entity.
+ */
+val MIGRATION_15_16_SQL: List<String> = listOf(
+    "CREATE INDEX IF NOT EXISTS index_downloads_redownloadOf ON downloads (redownloadOf)",
+)
+
+val MIGRATION_15_16 = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_15_16_SQL.forEach { db.execSQL(it) }
+    }
+}
+
 /** Every migration, oldest first: the one list the app registers with Room (see GrappinApp) and the on-device migration test replays. */
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
-    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
 )

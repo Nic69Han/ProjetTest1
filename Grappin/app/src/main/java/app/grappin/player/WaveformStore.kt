@@ -32,6 +32,9 @@ object WaveformStore {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?) = size > 12
     }
     private val failed = HashSet<String>()
+    private const val MAX_FAILED = 200
+
+    private class Decoded(val peaks: FloatArray?, val partial: Boolean)
 
     /** The waveform of [location] (a file path or a content address), or null when it cannot be had. Cancellable. */
     suspend fun load(ctx: Context, location: String, seed: String, durationHintMs: Long = 0): FloatArray? = withContext(Dispatchers.IO) {
@@ -48,9 +51,18 @@ object WaveformStore {
             val before = runCatching { Process.getThreadPriority(Process.myTid()) }.getOrDefault(Process.THREAD_PRIORITY_DEFAULT)
             runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
             try {
-                val peaks = try { decode(app, location, seed, durationHintMs) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { null }
-                if (peaks == null) { synchronized(failed) { failed += key }; null }
-                else { synchronized(memory) { memory[key] = peaks }; write(file, peaks); peaks }
+                val decoded = try { decode(app, location, seed, durationHintMs) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { null }
+                val peaks = decoded?.peaks
+                if (peaks == null) {
+                    // The failed set is bounded: a long session over many undecodable files must not grow it for ever.
+                    synchronized(failed) { if (failed.size >= MAX_FAILED) failed.clear(); failed += key }
+                    null
+                } else {
+                    synchronized(memory) { memory[key] = peaks }
+                    // A waveform cut short by the time budget is only kept for this run: it is not written to disk, so the next launch tries again.
+                    if (!decoded.partial) write(file, peaks)
+                    peaks
+                }
             } finally {
                 runCatching { Process.setThreadPriority(before) }
             }
@@ -84,7 +96,7 @@ object WaveformStore {
         }
     }
 
-    private suspend fun decode(ctx: Context, location: String, seed: String, durationHintMs: Long): FloatArray? {
+    private suspend fun decode(ctx: Context, location: String, seed: String, durationHintMs: Long): Decoded? {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -112,9 +124,10 @@ object WaveformStore {
             val started = SystemClock.elapsedRealtime()
             var inputDone = false
             var outputDone = false
+            var partial = false
             while (!outputDone) {
                 currentCoroutineContext().ensureActive()
-                if (SystemClock.elapsedRealtime() - started > WaveformLogic.BUDGET_MS) break
+                if (SystemClock.elapsedRealtime() - started > WaveformLogic.BUDGET_MS) { partial = true; break }
                 if (!inputDone) {
                     val i = codec.dequeueInputBuffer(5_000)
                     if (i >= 0) {
@@ -154,7 +167,7 @@ object WaveformStore {
                     }
                 }
             }
-            return builder.build(seed)
+            return Decoded(builder.build(seed), partial)
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }

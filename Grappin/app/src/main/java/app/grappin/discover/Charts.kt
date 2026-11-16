@@ -82,7 +82,7 @@ data class ChartKey(val source: ChartSource, val region: ChartRegion) {
 data class Chart(val key: ChartKey, val title: String, val tracks: List<StreamTrack>, val fetchedAt: Long, val coverUrl: String? = null) {
     val collection: StreamCollection
         get() = StreamCollection(
-            StreamKind.PLAYLIST, when (key.source) { ChartSource.SPOTIFY -> StreamService.SPOTIFY; ChartSource.DEEZER -> StreamService.DEEZER; ChartSource.APPLE -> StreamService.DEEZER /* no service of its own: never shown for a chart */ },
+            StreamKind.PLAYLIST, when (key.source) { ChartSource.SPOTIFY -> StreamService.SPOTIFY; ChartSource.DEEZER -> StreamService.DEEZER; ChartSource.APPLE -> null /* no streaming service of its own */ },
             title, coverUrl, tracks,
         )
 }

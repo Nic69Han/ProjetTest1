@@ -59,6 +59,7 @@ internal class SpaceController(
     private fun updateSettings(f: (AppSettings) -> AppSettings) = c.settings.update(f)
 
     // ---- storage: the Space page, the "not enough space" card, trash and restore, vanished files, re-download
+    private val realFolders = app.grappin.dupes.RealFolders { c.fileStore.folderOf(it) }
     private val spaceTick = MutableStateFlow(0)
     /** Re-reads the free space (the Space page calls it when it opens). */
     fun refreshSpace() { spaceTick.update { it + 1 } }
@@ -76,7 +77,7 @@ internal class SpaceController(
     ) { (rows, replacing, pk), (states, favs, playing), (keep, auto) ->
         val folders = pk.associate { it.name to it.folder }
         val files = SuggestionBuilder.files(rows, states, favs, playing.takeIf { it.isNotEmpty() }, replacing + c.post.extractingIds()) { d ->
-            DupDestination.dir(d.folder, folders[d.packageName], d.packageName, FileNames::sanitize)
+            DupDestination.forRow(realFolders.of(d.savedUri), d.folder, folders[d.packageName], d.fileName, d.mimeType)
         }
         val free = c.space.probe.freeBytes().takeIf { it != Long.MAX_VALUE } ?: -1L
         SpaceUiState(SpaceOverviews.of(files, c.space.probe.totalBytes(), free), SuggestionBuilder.build(files, System.currentTimeMillis()), keep, auto)

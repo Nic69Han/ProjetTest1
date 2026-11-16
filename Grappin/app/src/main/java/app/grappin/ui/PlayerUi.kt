@@ -6,7 +6,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
-import android.graphics.BitmapFactory
 import android.provider.Settings
 import android.view.OrientationEventListener
 import androidx.activity.compose.BackHandler
@@ -100,7 +99,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -159,9 +157,7 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 internal fun PlayerArtwork(st: PlayerState, modifier: Modifier, iconSize: Dp) {
     val g = grappin
-    val bitmap = remember(st.artworkData) {
-        st.artworkData?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
-    }
+    val bitmap = rememberEmbeddedImage(st.artworkData)
     val local = remember(st.location, st.isVideo) { app.grappin.art.LocalThumb.of(st.location, st.isVideo) }
     Box(modifier.background(g.surface2), contentAlignment = Alignment.Center) {
         if (bitmap != null) Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

@@ -32,13 +32,16 @@ class NewPipeDownloader(private val client: OkHttpClient, private val userAgent:
         }
         client.newCall(builder.build()).execute().use { r ->
             if (r.code == 429) throw ReCaptchaException("reCaptcha Challenge requested", request.url())
-            val text = r.body?.string()
+            val text = app.grappin.streaming.BoundedBody.text(r.body, MAX_BODY)
             return Response(r.code, r.message, r.headers.toMultimap(), text, r.request.url.toString())
         }
     }
 
     companion object {
         /** A desktop browser, as the NewPipe app sends (the extractor overrides it where a site wants another one). */
+        /** The extractor's pages and player answers are far smaller than this; a larger answer is refused instead of filling the memory. */
+        const val MAX_BODY = 16L * 1024 * 1024
+
         const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
     }
 }

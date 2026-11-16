@@ -50,7 +50,7 @@ internal class StreamingController(
 ) {
     private val c = env.c
     private val scope = env.scope
-    private val fetcher: StreamFetcher = OkHttpStreamFetcher(c.client)
+    private val fetcher: StreamFetcher = OkHttpStreamFetcher(c.plainClient)
     private val reader = StreamReader(fetcher)
     private fun str(id: Int, vararg a: Any) = env.str(id, *a)
     private val playlistStore = StreamingPlaylistStore(c)
@@ -146,7 +146,7 @@ internal class StreamingController(
             }
             if (hit == null) { fail(id, StreamFailure.NO_FEED); return }
             // A feed can hold years of episodes (several MB of XML): parsed off the main thread.
-            val feed = kotlinx.coroutines.withContext(Dispatchers.Default) { Podcasts.parseFeed(fetcher.getText(hit.feedUrl), hit.feedUrl) }
+            val feed = kotlinx.coroutines.withContext(Dispatchers.Default) { Podcasts.parseFeed(fetcher.getText(hit.feedUrl, app.grappin.streaming.BoundedBody.MAX_FEED), hit.feedUrl) }
             if (feed.episodes.isEmpty()) { fail(id, StreamFailure.NO_FEED); return }
             val episodes = feed.episodes.sortedByDescending { it.publishedMs ?: Long.MIN_VALUE }
             // One episode link: that episode is ticked; a show: the newest three.
@@ -371,8 +371,19 @@ internal class StreamingController(
                         }
                     }
                 }
+                // The playlist is saved as titles are found (first one, then every few), like a pasted list: stopping the chart early keeps what was found.
+                var lastSavedAt = 0
+                val saveLock = kotlinx.coroutines.sync.Mutex()
+                fun saveProgress() {
+                    val n = s.foundCount
+                    if (n == 0 || (n != 1 && n - lastSavedAt < CHART_SAVE_EVERY)) return
+                    lastSavedAt = n
+                    val snapshot = s
+                    scope.launch { saveLock.withLock { StreamingPlaylists.planOf(snapshot)?.let { plan -> runCatching { playlistStore.save(plan, str(R.string.st_list_default)) } } } }
+                }
                 fun found(n: Int, m: app.grappin.streaming.TrackMatch) {
                     s = s.withMatch(n, m)
+                    saveProgress()
                     val item = s.rows.firstOrNull { it.index == n }?.let { queueItemOf(s, it) }
                     if (n == 0 && fromRow && item == null) {
                         _chartRows.update { it.playCleared() }
@@ -392,7 +403,8 @@ internal class StreamingController(
                 ready.close()
                 adder.join()
                 // Playing a chart saves it as a playlist of its titles (cloud until kept), like any streamed list.
-                StreamingPlaylists.planOf(s)?.let { plan -> runCatching { playlistStore.save(plan, str(R.string.st_list_default)) } }
+                // After the saves made on the way (same lock): an older snapshot never lands after the complete list.
+                saveLock.withLock { StreamingPlaylists.planOf(s)?.let { plan -> runCatching { playlistStore.save(plan, str(R.string.st_list_default)) } } }
                 if (s.foundCount == 0) env.messages.tryEmit(str(R.string.disc_chart_none_found))
             } catch (e: CancellationException) {
                 throw e
@@ -494,5 +506,5 @@ internal class StreamingController(
         }
     }
 
-    private companion object { const val CHART_START_TIMEOUT_MS = 30_000L }
+    private companion object { const val CHART_START_TIMEOUT_MS = 30_000L; const val CHART_SAVE_EVERY = 5 }
 }

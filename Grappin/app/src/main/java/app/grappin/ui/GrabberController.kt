@@ -244,7 +244,9 @@ internal class GrabberController(
         RemoteFailure.LOGIN -> str(R.string.ftp_err_login)
         RemoteFailure.HOST_KEY_NEW -> str(R.string.ftp_err_host_new)
         RemoteFailure.HOST_KEY_CHANGED -> str(R.string.ftp_err_host_changed)
-        RemoteFailure.OTHER -> f.message
+        RemoteFailure.CERTIFICATE -> str(R.string.ftp_err_cert)
+        RemoteFailure.INVALID_LINK -> str(R.string.dl_err_invalid_link)
+        RemoteFailure.OTHER -> if (f.message.isBlank()) f.message else str(R.string.ftp_err_server, f.message)
     }
 
     /**
@@ -482,6 +484,8 @@ internal class GrabberController(
 
     // ---- duplicates
 
+    private val realFolders = app.grappin.dupes.RealFolders { c.fileStore.folderOf(it) }
+
     /** Every download that could be duplicated, in the shape the finder needs (re-emitted only when something relevant changed). */
     private fun knownDownloads() = combine(downloads, packageRows) { rows, pk ->
         val folders = pk.associate { it.name to it.folder }
@@ -489,7 +493,7 @@ internal class GrabberController(
         rows.filter { !it.isRemoved }.map { d ->
             KnownDownload(
                 id = d.id, url = d.url, fileName = d.fileName, sizeBytes = if (d.status == DownloadStatus.COMPLETED) d.totalBytes else -1L, // progress must not re-trigger the check
-                status = d.status, dest = DupDestination.dir(d.folder, folders[d.packageName], d.packageName, app.grappin.util.FileNames::sanitize),
+                status = d.status, dest = DupDestination.forRow(realFolders.of(d.savedUri), d.folder, folders[d.packageName], d.fileName, d.mimeType),
                 mediaKey = d.mediaKey, isMedia = d.isMedia, savedUri = d.savedUri,
             )
         }
@@ -507,7 +511,7 @@ internal class GrabberController(
                 if (!settled(i)) continue
                 val cand = Candidate(
                     url = i.url, mediaKey = i.media?.key, fileName = i.media?.title ?: i.fileName, sizeBytes = if (i.media != null) -1 else i.size,
-                    dest = DupDestination.dir(i.folder, folders[p.name], p.name, app.grappin.util.FileNames::sanitize),
+                    dest = DupDestination.forCandidate(i.folder, folders[p.name], i.media?.title ?: i.fileName, null),
                 )
                 val info = DuplicateFinder.find(cand, index) { k -> k.savedUri == null || c.fileStore.exists(k.savedUri) }
                 if (info != i.dup || !i.dupChecked) out[i.id] = info

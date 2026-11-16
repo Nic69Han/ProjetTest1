@@ -20,7 +20,7 @@ import app.grappin.discover.EpubPick
 import app.grappin.discover.FileChartStore
 import app.grappin.discover.FreeBookLanguages
 import app.grappin.discover.FreeBookState
-import app.grappin.discover.GutendexApi
+import app.grappin.discover.GutenbergCatalog
 import app.grappin.discover.GutenbergOpdsParser
 import app.grappin.discover.FreeBook
 import app.grappin.discover.OrderedRelease
@@ -38,6 +38,7 @@ import app.grappin.streaming.StreamTrack
 import app.grappin.ui.ChartsPageActions
 import app.grappin.ui.ChartsSink
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -390,28 +391,19 @@ class DiscoverBooksTest {
     @Test fun nextPageOnAnotherHostIsNotFollowed() {
         val x = discoverFixture("gutenberg_search_fr.opds").replace("href=\"/ebooks/search.opds/?sort_order=downloads&amp;query=l.fr&amp;start_index=26\"", "href=\"https://evil.example/x\"")
         assertNull(GutenbergOpdsParser.parse(x).next)
-        assertTrue(GutendexApi.isOwnUrl("https://www.gutenberg.org/ebooks/search.opds/?start_index=26"))
-        assertFalse(GutendexApi.isOwnUrl("http://www.gutenberg.org/ebooks/search.opds/"))
+        assertTrue(GutenbergCatalog.isOwnUrl("https://www.gutenberg.org/ebooks/search.opds/?start_index=26"))
+        assertFalse(GutenbergCatalog.isOwnUrl("http://www.gutenberg.org/ebooks/search.opds/"))
         assertEquals("Tom & Jerry é", GutenbergOpdsParser.unescape("Tom &amp; Jerry &#233;"))
         try { GutenbergOpdsParser.parse("<html>busy</html>"); fail("accepted") } catch (e: java.io.IOException) { }
     }
 
-    @Test fun epubPickPrefersPicturesThenFallsBack() {
-        fun pick(vararg f: Pair<String, String>) = EpubPick.pick(JSONObject().apply { f.forEach { put(it.first, it.second) } })
-        val base = "https://www.gutenberg.org/ebooks/5"
-        assertEquals("$base.epub.noimages", pick("application/epub+zip" to "$base.epub.noimages", "text/html" to "$base.html"))
-        assertEquals("$base.epub3.images", pick("application/epub+zip" to "$base.epub.images", "application/epub+zip; v=3" to "$base.epub3.images"))
-        assertEquals("$base.epub.images", pick("application/epub+zip; x" to "$base.epub.noimages", "application/epub+zip" to "$base.epub.images"))
-        val both = JSONObject().put("a", "x")
-        assertNull(EpubPick.pick(both))
-        assertNull(pick("text/plain" to "$base.txt"))
-        assertNull(pick("application/epub+zip" to "ftp://x/y.epub"))
-        assertEquals("https://gutenberg.org/x.epub.noimages", pick("application/epub+zip" to "http://gutenberg.org/x.epub.noimages"))
-        // Only Project Gutenberg's own files are downloaded.
-        assertNull(pick("application/epub+zip" to "https://evil.example/x.epub"))
-        assertNull(pick("application/epub+zip" to "https://www.gutenberg.org.evil.example/x.epub"))
-        assertNull(pick("application/epub+zip" to "http://evil.example/x.epub"))
-        assertNull(pick("application/epub+zip" to "https://user@www.gutenberg.org/x.epub"))
+    @Test fun onlyGutenbergFilesAreDownloaded() {
+        assertTrue(EpubPick.isGutenberg("https://www.gutenberg.org/ebooks/5.epub3.images"))
+        assertTrue(EpubPick.isGutenberg("https://gutenberg.org/x.epub"))
+        assertFalse(EpubPick.isGutenberg("https://evil.example/x.epub"))
+        assertFalse(EpubPick.isGutenberg("https://www.gutenberg.org.evil.example/x.epub"))
+        assertFalse(EpubPick.isGutenberg("http://www.gutenberg.org/x.epub"))
+        assertFalse(EpubPick.isGutenberg("https://user@www.gutenberg.org/x.epub"))
     }
 
     @Test fun languageChipsPutThePhonesFirst() {
@@ -428,7 +420,7 @@ class DiscoverBooksTest {
             reqs += chain.request()
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(discoverFixture("gutenberg_search_fr.opds").toResponseBody()).build()
         }.build()
-        val api = GutendexApi(c, "Grappin/9")
+        val api = GutenbergCatalog(c, "Grappin/9")
         assertEquals(3, api.page("fr").books.size)
         val q = reqs[0].url
         assertEquals("www.gutenberg.org", q.host)
@@ -520,5 +512,22 @@ class DiscoverChartRowsTest {
         shown = chart(ChartRegion.US, ChartSource.DEEZER)
         actions.keepAll()
         assertEquals(listOf("play FR 1 true", "play US 1 true", "play US 0 false", "keepAll US", "keepOne US 1", "keepAll US"), sink.calls)
+    }
+
+    @Test fun truncatedStationListThrowsSoTheNextServerIsTried() {
+        try { RadioBrowserParser.stations("[{\"stationuuid\":\"a\",\"name\":\"X"); fail("accepted") } catch (e: java.io.IOException) { }
+        assertTrue(RadioBrowserParser.stations("[]").isEmpty())
+    }
+
+    @Test fun oversizedBodyIsRefusedNotTruncated() {
+        val big = okhttp3.ResponseBody.create(null, "x".repeat(2000))
+        try { app.grappin.streaming.BoundedBody.text(big, 1000); fail("accepted") } catch (e: java.io.IOException) { }
+        assertEquals("hello", app.grappin.streaming.BoundedBody.text(okhttp3.ResponseBody.create(null, "hello"), 1000))
+        // The declared charset is honoured (an ISO-8859-1 feed) and a byte-order mark is dropped, like a whole-body read.
+        val latin = okhttp3.ResponseBody.create("text/xml; charset=ISO-8859-1".toMediaType(), "Café".toByteArray(Charsets.ISO_8859_1))
+        assertEquals("Café", app.grappin.streaming.BoundedBody.text(latin))
+        val bom = okhttp3.ResponseBody.create(null, byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "[]".toByteArray())
+        assertEquals("[]", app.grappin.streaming.BoundedBody.text(bom))
+        assertTrue(app.grappin.streaming.BoundedBody.MAX_FEED >= 20L * 1024 * 1024)
     }
 }

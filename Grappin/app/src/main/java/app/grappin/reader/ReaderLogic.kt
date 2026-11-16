@@ -44,6 +44,17 @@ object ReadingEstimate {
 data class TocLine(val title: String, val href: String, val depth: Int, val target: Any? = null)
 
 object ReaderLogic {
+    /**
+     * What an intent from another app may ask the reader to open: only a content:// URI, never one served by Grappin's own provider
+     * ([ownAuthority], so that an app cannot make the reader read the app's private files) and never a file path or a web address.
+     * Null when the data is refused.
+     */
+    fun externalLocation(scheme: String?, authority: String?, uri: String?, ownAuthority: String): String? {
+        if (uri.isNullOrEmpty() || !"content".equals(scheme, ignoreCase = true)) return null
+        if (authority.isNullOrEmpty() || authority.equals(ownAuthority, ignoreCase = true)) return null
+        return uri
+    }
+
     /** The href without its #fragment and without a leading slash, so that table-of-contents entries and locators compare equal. */
     fun resourcePath(href: String): String = href.substringBefore('#').trimStart('/')
 

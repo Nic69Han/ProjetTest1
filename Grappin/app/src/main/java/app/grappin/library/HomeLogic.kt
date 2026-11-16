@@ -31,7 +31,7 @@ object HomeLogic {
 
     /**
      * The item to resume: the most recently played unfinished video; else the most recent unfinished item of any other type (a podcast
-     * episode, a book, a PDF read in the app). Music is not offered here: the music card has it. Null when nothing was started.
+     * episode, a book or a PDF that is not an EPUB). Music is not offered here: the music card has it. Null when nothing was started.
      */
     fun resume(entries: List<LibraryEntry>, positions: Map<String, PlaybackStateEntity>): ResumePick? {
         data class Candidate(val pick: ResumePick, val at: Long)
@@ -45,6 +45,8 @@ object HomeLogic {
         media.filter { it.pick.entry.type == LibraryType.VIDEOS }.maxByOrNull { it.at }?.let { return it.pick }
         val reading = entries.mapNotNull { e ->
             if (e.type != LibraryType.BOOKS && e.type != LibraryType.DOCUMENTS) return@mapNotNull null
+            // An EPUB is offered by the book poster only (it has the 14-day window); this card never shows it, so an old book does not come back here.
+            if (BooksLogic.opensInReader(e)) return@mapNotNull null
             if (e.bookUpdatedAt <= 0 || e.bookProgress <= 0f || e.bookProgress >= FINISHED_AT) return@mapNotNull null
             Candidate(ResumePick(e, e.bookProgress, 0L, e.bookUpdatedAt), e.bookUpdatedAt)
         }

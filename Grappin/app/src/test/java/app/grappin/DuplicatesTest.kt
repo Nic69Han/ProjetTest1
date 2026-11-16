@@ -118,12 +118,11 @@ class DuplicatesTest {
 
     // ---- destination
     @Test fun destinationFollowsTheEnginesRule() {
-        val s = { x: String -> x.replace('/', '_') }
-        assertEquals("rule/dir", DupDestination.dir(" rule/dir ", "pk", "Pack", s)) // a rule's folder may be nested: each segment is sanitised, the slashes stay
-        assertEquals("Pack_x", DupDestination.dir(null, null, "Pack/x", s)) // the package name is one segment
-        assertEquals("Folder", DupDestination.dir(null, " Folder ", "Pack", s))
-        assertEquals("Pack", DupDestination.dir("  ", null, "Pack", s))
-        assertEquals("Pack", DupDestination.dir(null, "", "Pack", s))
+        // what the user chose wins (compared case-insensitively); otherwise the file's kind decides, like the engine; the real folder beats both
+        assertEquals("rule/dir", DupDestination.forCandidate(" rule/dir ", "pk", "a.bin", null))
+        assertEquals("folder", DupDestination.forCandidate(null, " Folder ", "a.bin", null))
+        assertEquals("books", DupDestination.forCandidate(null, "", "a.epub", null))
+        assertEquals("books", DupDestination.forRow("Books", null, null, "a.epub", null))
     }
 
     // ---- policy and decisions

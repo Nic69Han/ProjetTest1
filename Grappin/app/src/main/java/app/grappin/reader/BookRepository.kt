@@ -69,10 +69,12 @@ class BookRepository(cacheDir: File, private val dao: BookDao, private val opene
 
     /**
      * The cover of the EPUB at [location] as a small JPEG in the cache, extracted from the publication the first time (a book without a
-     * cover leaves an empty marker so it is not opened again for nothing). Null when there is none.
+     * cover, or one that cannot be opened (protected, damaged), leaves an empty marker so it is not opened again for nothing). Null when
+     * there is none. [stamp] (the file's size) is part of the key: a file that changed is looked at again, and only a known [stamp] makes a failure
+     * to open final (a download still in progress has no stable size).
      */
-    suspend fun coverFile(location: String): File? = withContext(Dispatchers.IO) {
-        val key = sha1(location)
+    suspend fun coverFile(location: String, stamp: Long = 0): File? = withContext(Dispatchers.IO) {
+        val key = sha1(if (stamp > 0) "$location|$stamp" else location)
         val jpg = File(coversDir, "$key.jpg")
         val none = File(coversDir, "$key.none")
         if (jpg.isFile && jpg.length() > 0) return@withContext jpg
@@ -81,7 +83,8 @@ class BookRepository(cacheDir: File, private val dao: BookDao, private val opene
             if (jpg.isFile && jpg.length() > 0) return@withLock jpg
             runCatching {
                 coversDir.mkdirs()
-                val pub = (openerProvider().open(location) as? BookOpenResult.Ready)?.publication ?: return@runCatching null
+                val pub = (openerProvider().open(location) as? BookOpenResult.Ready)?.publication
+                    ?: return@runCatching null.also { if (stamp > 0) none.createNewFile() }
                 try {
                     val bmp = pub.cover()
                     if (bmp == null) { none.createNewFile(); null }
@@ -91,7 +94,7 @@ class BookRepository(cacheDir: File, private val dao: BookDao, private val opene
                         jpg
                     }
                 } finally { pub.close() }
-            }.getOrNull()
+            }.onFailure { if (stamp > 0) runCatching { none.createNewFile() } }.getOrNull()
         }
     }
 

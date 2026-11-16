@@ -87,8 +87,11 @@ class LibraryIndexTest {
         val p = HomeLogic.resume(listOf(v1, v2, pod, book), pos)!!
         assertEquals(v2, p.entry); assertEquals(70_000, p.remainingMs)
         // no unfinished video: the most recent of the rest (the book, stamped later)
-        val p2 = HomeLogic.resume(listOf(pod, book), pos)!!
-        assertEquals(book, p2.entry); assertTrue(p2.isReading)
+        val fb2 = e("c.fb2", LibraryType.BOOKS, progress = 0.3f, stamp = 9000)
+        val p2 = HomeLogic.resume(listOf(pod, fb2), pos)!!
+        assertEquals(fb2, p2.entry); assertTrue(p2.isReading)
+        // an EPUB is the poster's business (14-day window): never here
+        assertEquals(pod, HomeLogic.resume(listOf(pod, book), pos)!!.entry)
         // finished video / music are ignored
         val done = mapOf(v1.location to PlaybackStateEntity(v1.location, 99_000, 100_000, 100))
         assertNull(HomeLogic.resume(listOf(v1, e("m.mp3", LibraryType.MUSIC)), done))

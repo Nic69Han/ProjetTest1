@@ -100,7 +100,38 @@ enum class ConflictChoice { RENAME, OVERWRITE, SKIP }
 /** A question for the user: the file [fileName] already exists. [answer] completes with null when the app left the screen. */
 class ConflictRequest(val downloadId: Long, val fileName: String, val answer: CompletableDeferred<ConflictChoice?>)
 
-private data class Saved(val location: String, val name: String, val note: String?)
+/**
+ * One file saved by a run. [created] = this run made it (a SKIP result is the pre-existing file: never ours to delete on rollback).
+ * [swap] = it was saved under a free name and must take [Swap.wanted] once the old file is gone (OVERWRITE / REPLACE).
+ */
+internal data class Saved(val location: String, val name: String, val note: String?, val created: Boolean = true, val swap: Swap? = null)
+
+/** [old] = the file an OVERWRITE replaces (null for a duplicate REPLACE: its old rows are removed separately). */
+internal data class Swap(val relDir: String, val wanted: String, val old: String?)
+
+/**
+ * Last step of a multi-file save: only now that every new file is stored are the old ones removed; the new files then take their
+ * wanted names. Pure over [EntryNames] so it is unit tested. [removeReplacedRows] returns true when an old duplicate could not be deleted.
+ */
+internal object SaveSettle {
+    class Result(val saved: List<Saved>, val overwriteFailed: Boolean, val dupFailed: Boolean)
+
+    suspend fun settle(names: EntryNames, saved: List<Saved>, removeReplacedRows: suspend () -> Boolean): Result {
+        val dupFailed = removeReplacedRows()
+        var failed = false
+        val out = saved.map { s ->
+            val sw = s.swap ?: return@map s
+            if (sw.old != null && !names.delete(sw.old)) { failed = true; return@map s }
+            if (names.find(sw.relDir, sw.wanted) != null) return@map s
+            val n = names.rename(s.location, sw.wanted)
+            if (n != null) s.copy(name = n) else s
+        }
+        return Result(out, failed, dupFailed)
+    }
+
+    /** Rollback of a failed save: only what this run created. */
+    fun rollback(names: EntryNames, saved: List<Saved>) { saved.filter { it.created }.forEach { runCatching { names.delete(it.location) } } }
+}
 
 data class Overall(
     val running: Int = 0,
@@ -258,7 +289,8 @@ class DownloadEngine(
         if (!allowed) {
             _waiting.value = queued.isNotEmpty() || jobs.isNotEmpty()
             if (_waiting.value) stats.onPause(PauseReason.WIFI) else stats.onResume(PauseReason.WIFI)
-            jobs.keys.forEach { id -> stopReason[id] = DownloadStatus.QUEUED; jobs[id]?.cancel() }
+            // A job that is already finishing only works on the local file: the network is not needed, it must not be cancelled.
+            jobs.keys.forEach { id -> if (dao.get(id)?.status != DownloadStatus.FINISHING) { stopReason[id] = DownloadStatus.QUEUED; jobs[id]?.cancel() } }
             return
         }
         _waiting.value = false
@@ -465,12 +497,16 @@ class DownloadEngine(
             refreshBudget.forget(id)
             mediaDir(id).deleteRecursively()
             diagnostics.delete(id)
-            if (deleteFile) item?.savedUri?.let { fileStore.delete(it) }
+            // Another finished download on the same stored file keeps it: only this row goes.
+            if (deleteFile) item?.savedUri?.let { if (!sharedLocation(it, id)) fileStore.delete(it) }
             _speeds.update { it - id }
             _media.update { it - id }
             board.remove(id)
         }
     }
+
+    /** True when a finished download other than [exceptId] points at [uri]. */
+    private suspend fun sharedLocation(uri: String, exceptId: Long): Boolean = dao.completedUsing(uri, exceptId) > 0
 
     fun startAll() { scope.launch { startAllNow() } }
 
@@ -626,7 +662,7 @@ class DownloadEngine(
             }
             newTransfer(entity).run(
                 onRetry = { attempt, e ->
-                    dao.setStatus(id, DownloadStatus.DOWNLOADING, app.grappin.remote.RemoteUrls.scrub("Retry $attempt/$MAX_RETRIES: ${e.message ?: e.javaClass.simpleName}"))
+                    dao.setStatus(id, DownloadStatus.DOWNLOADING, app.grappin.remote.RemoteUrls.scrub(context.getString(R.string.dl_retry, attempt, MAX_RETRIES, e.message ?: e.javaClass.simpleName)))
                     _speeds.update { it + (id to 0L) }
                 },
                 onRestart = { _speeds.update { it + (id to 0L) } },
@@ -640,7 +676,7 @@ class DownloadEngine(
                 val reason = stopReason.remove(id) ?: DownloadStatus.PAUSED
                 if (reason == DownloadStatus.CANCELED) {
                     // cancel()/delete() clean up themselves
-                } else dao.setStatus(id, reason, null)
+                } else if (dao.get(id)?.status != DownloadStatus.COMPLETED) dao.setStatus(id, reason, null) // a finished row stays finished
             }
             throw e
         } catch (e: Exception) {
@@ -668,7 +704,9 @@ class DownloadEngine(
     private suspend fun skippedAtStart(item: DownloadEntity): Boolean {
         if (item.pendingUri != null || item.dupAction != null || item.downloadedBytes > 0 || settings.current.existsPolicy != ExistsPolicy.SKIP) return false
         val desired = FileNames.sanitize(item.fileName)
-        val existing = withContext(Dispatchers.IO) { fileStore.find(post.destDir(item, desired), desired) } ?: return false
+        // A music file's folder follows the tags inside it, unknown yet: nothing to compare with, the end of the download settles the clash.
+        val dir = post.destDirIfKnown(item, desired) ?: return false
+        val existing = withContext(Dispatchers.IO) { fileStore.find(dir, desired) } ?: return false
         val size = item.totalBytes.takeIf { it > 0 } ?: withContext(Dispatchers.IO) { fileStore.sizeOf(existing) }.coerceAtLeast(0)
         dao.markCompleted(item.id, size, existing, context.getString(R.string.dl_note_skipped), desired)
         item.redownloadOf?.let { dao.delete(it) }
@@ -707,7 +745,7 @@ class DownloadEngine(
 
     private suspend fun transferMedia(id: Long) {
         val item = dao.get(id) ?: throw CancellationException("deleted")
-        if (!ytdlp.awaitReady()) throw FatalDownloadException(ytdlp.failureMessage() ?: "media downloads are not available")
+        if (!ytdlp.awaitReady()) throw FatalDownloadException(ytdlp.failureMessage() ?: context.getString(R.string.dl_err_media_unavailable))
         val dir = mediaDir(id).apply { mkdirs() }
         val s = settings.current
         // The global limit is shared between the yt-dlp processes running now (approximation: each process limits itself).
@@ -792,7 +830,7 @@ class DownloadEngine(
                     throw FatalDownloadException(YtDlpErrors.summarize(e.message))
                 } catch (e: YoutubeDL.CanceledException) {
                     currentCoroutineContext().ensureActive()
-                    throw FatalDownloadException("download stopped")
+                    throw FatalDownloadException(context.getString(R.string.dl_err_stopped))
                 } finally {
                     ticker.cancel()
                 }
@@ -812,35 +850,41 @@ class DownloadEngine(
         withContext(Dispatchers.IO) {
             val all = dir.listFiles()?.filter { it.isFile }.orEmpty()
             val names = MediaFiles.pick(all.map { it.name }) { n -> all.firstOrNull { it.name == n }?.length() ?: 0L }
-            if (names.isEmpty()) throw IOException("no file was produced")
+            if (names.isEmpty()) throw IOException(context.getString(R.string.dl_err_no_file))
             // Everything yt-dlp produced (the media, its subtitles) goes next to the main file, in the folder its kind and tags decide.
             val pkgDir = post.destDir(item, FileNames.sanitize(names.first())) { app.grappin.player.MediaTagReader.read(context, File(dir, names.first()).absolutePath) }
-            var primary: Saved? = null
-            var primarySize = 0L
-            val saved = ArrayList<String>()
-            val dup = applyDuplicate(item)
-            try {
-                for ((i, n) in names.withIndex()) {
-                    val f = File(dir, n)
-                    val name = FileNames.sanitize(n)
-                    val r = saveFile(id, f, pkgDir, name, fileStore.guessMime(name), dup.keepBoth)
-                    if (i == 0) { primary = r; primarySize = f.length() } else saved += r.location
+            val primarySize = File(dir, names.first()).length()
+            val outer = kotlin.coroutines.coroutineContext[Job]
+            // From the first file stored to the row's completion nothing is cancelled half-way (see InPlaceFinish); only the question to the user can be abandoned.
+            withContext(NonCancellable) {
+                val savedAll = ArrayList<Saved>()
+                try {
+                    for (n in names) {
+                        val name = FileNames.sanitize(n)
+                        savedAll += saveFile(id, File(dir, n), pkgDir, name, fileStore.guessMime(name), item.dupAction == DupAction.KEEP, item.dupAction == DupAction.REPLACE) { i, nm ->
+                            if (outer != null) withContext(outer) { askUser(i, nm) } else askUser(i, nm)
+                        }
+                    }
+                } catch (e: Throwable) {
+                    SaveSettle.rollback(fileStore, savedAll)
+                    throw e
                 }
-            } catch (e: Exception) {
-                primary?.let { fileStore.delete(it.location) }
-                saved.forEach { fileStore.delete(it) }
-                throw e
+                val replaced = item.dupAction == DupAction.REPLACE
+                val settled = SaveSettle.settle(fileStore, savedAll) { if (replaced) removeReplaced(item) else false }
+                dir.deleteRecursively()
+                val p = settled.saved.first()
+                val extra = if (names.size > 1) context.getString(R.string.dl_media_extra_files, names.size - 1) else null
+                val note = listOfNotNull(
+                    p.note, if (settled.overwriteFailed) context.getString(R.string.dl_note_overwrite_failed) else null,
+                    if (settled.dupFailed) context.getString(R.string.dl_note_dup_overwrite_failed) else null, extra,
+                ).joinToString(" · ").ifEmpty { null }
+                dao.markCompleted(id, primarySize, p.location, note, p.name)
+                addToPlaylist(item, p.location)
+                item.redownloadOf?.let { dao.delete(it) }
+                diagnostics.delete(id)
+                stats.onCompleted(item.url, p.name, primarySize)
+                app.grappin.analytics.Analytics.downloadCompleted(item.url, true, p.name)
             }
-            dir.deleteRecursively()
-            val p = primary!!
-            val extra = if (names.size > 1) context.getString(R.string.dl_media_extra_files, names.size - 1) else null
-            val note = listOfNotNull(p.note, dup.note, extra).joinToString(" · ").ifEmpty { null }
-            dao.markCompleted(id, primarySize, p.location, note, p.name)
-            addToPlaylist(item, p.location)
-            item.redownloadOf?.let { dao.delete(it) }
-            diagnostics.delete(id)
-            stats.onCompleted(item.url, p.name, primarySize)
-            app.grappin.analytics.Analytics.downloadCompleted(item.url, true, p.name)
         }
     }
 
@@ -873,14 +917,22 @@ class DownloadEngine(
      * Saves [src] in the destination folder, applying the "file already exists" setting.
      * With "ask", the user is asked through [conflict]; when the app is not on screen the file is renamed instead.
      */
-    private suspend fun saveFile(downloadId: Long, src: File, relDir: String, name: String, mime: String, keepBoth: Boolean = false): Saved {
+    private suspend fun saveFile(
+        downloadId: Long, src: File, relDir: String, name: String, mime: String, keepBoth: Boolean = false, replacing: Boolean = false,
+        ask: suspend (Long, String) -> ConflictChoice? = { i, n -> askUser(i, n) },
+    ): Saved {
         val existing = fileStore.find(relDir, name)
             ?: return Saved(fileStore.save(src, relDir, name, mime), name, null)
+        // A duplicate being replaced: the new file gets a free name now, the old rows go (and the new file takes the name) once everything is saved.
+        if (replacing) {
+            val unique = fileStore.uniqueName(relDir, name)
+            return Saved(fileStore.save(src, relDir, unique, mime), unique, null, swap = Swap(relDir, name, null))
+        }
         // A duplicate the user chose to keep next to the first one is never replaced, skipped or asked about.
         var policy = if (keepBoth) ExistsPolicy.RENAME else settings.current.existsPolicy
         var note: String? = null
         if (policy == ExistsPolicy.ASK) {
-            val choice = askUser(downloadId, name)
+            val choice = ask(downloadId, name)
             if (choice == null) {
                 policy = ExistsPolicy.RENAME
                 note = context.getString(R.string.dl_note_ask_background)
@@ -890,14 +942,29 @@ class DownloadEngine(
                 ConflictChoice.SKIP -> ExistsPolicy.SKIP
             }
         }
-        if (policy == ExistsPolicy.SKIP) return Saved(existing, name, context.getString(R.string.dl_note_skipped))
+        // The pre-existing file is not ours: a skip keeps it, and a rollback never touches it.
+        if (policy == ExistsPolicy.SKIP) return Saved(existing, name, context.getString(R.string.dl_note_skipped), created = false)
         if (policy == ExistsPolicy.OVERWRITE) {
-            fileStore.delete(existing)
-            if (fileStore.find(relDir, name) == null) return Saved(fileStore.save(src, relDir, name, mime), name, note)
-            note = context.getString(R.string.dl_note_overwrite_failed) // not our file: Android would not let us replace it
+            // The old file goes only after every new file is saved (SaveSettle); until then the new one has a free name.
+            val unique = fileStore.uniqueName(relDir, name)
+            return Saved(fileStore.save(src, relDir, unique, mime), unique, note, swap = Swap(relDir, name, existing))
         }
         val unique = fileStore.uniqueName(relDir, name)
         return Saved(fileStore.save(src, relDir, unique, mime), unique, note)
+    }
+
+    /** Deletes the finished downloads a duplicate REPLACE supersedes; true when one of them could not be deleted (the new file stays beside it). */
+    private suspend fun removeReplaced(item: DownloadEntity): Boolean {
+        var failed = false
+        for (oldId in DupDecisions.decodeIds(item.replacesIds)) {
+            val old = dao.get(oldId) ?: continue
+            if (old.status != DownloadStatus.COMPLETED) continue
+            val uri = old.savedUri
+            // Another finished row on the same file keeps it (see sharedLocation); the row alone goes.
+            if (uri == null || sharedLocation(uri, oldId) || fileStore.deleteChecked(uri)) dao.delete(oldId) else failed = true
+        }
+        dao.deleteOrphanPackages()
+        return failed
     }
 
     /** What [applyDuplicate] decided: [keepBoth] = the new file must get its own name; [note] is shown on the finished row. */
@@ -911,17 +978,7 @@ class DownloadEngine(
      */
     private suspend fun applyDuplicate(item: DownloadEntity): DupResult = when (item.dupAction) {
         DupAction.KEEP -> DupResult(true, null)
-        DupAction.REPLACE -> {
-            var failed = false
-            for (oldId in DupDecisions.decodeIds(item.replacesIds)) {
-                val old = dao.get(oldId) ?: continue
-                if (old.status != DownloadStatus.COMPLETED) continue
-                val uri = old.savedUri
-                if (uri == null || fileStore.deleteChecked(uri)) dao.delete(oldId) else failed = true
-            }
-            dao.deleteOrphanPackages()
-            if (failed) DupResult(true, context.getString(R.string.dl_note_dup_overwrite_failed)) else DupResult(false, null)
-        }
+        DupAction.REPLACE -> if (removeReplaced(item)) DupResult(true, context.getString(R.string.dl_note_dup_overwrite_failed)) else DupResult(false, null)
         else -> DupResult(false, null)
     }
 
@@ -1044,7 +1101,7 @@ class DownloadEngine(
     private suspend fun runRemoteSegment(
         itemId: Long, itemUrl: String, range: ChunkRange, idx: Int, done: AtomicLongArray, channel: java.nio.channels.FileChannel, statHost: String,
     ) {
-        val url = app.grappin.remote.RemoteUrls.parse(itemUrl) ?: throw FatalDownloadException("Not a valid link")
+        val url = app.grappin.remote.RemoteUrls.parse(itemUrl) ?: throw FatalDownloadException(context.getString(R.string.dl_err_invalid_link))
         val path = url.path.ifEmpty { "/" }
         val target = remote.targetFor(url)
         if (target.protocol == app.grappin.remote.RemoteProtocol.SFTP && target.user.isNullOrEmpty()) {
@@ -1075,7 +1132,7 @@ class DownloadEngine(
                                     done.addAndGet(idx, n.toLong())
                                     stats.addBytes(statHost, n.toLong())
                                 }
-                                if (range.end >= 0 && pos <= range.end) throw IOException("Connection closed early")
+                                if (range.end >= 0 && pos <= range.end) throw IOException(context.getString(R.string.ftp_err_closed))
                             }
                         }
                     } finally {
@@ -1087,12 +1144,14 @@ class DownloadEngine(
             throw e
         } catch (e: app.grappin.remote.HostKeyRejectedException) {
             throw FatalDownloadException(context.getString(if (e.changed) R.string.ftp_err_host_changed else R.string.ftp_err_host_new))
+        } catch (e: app.grappin.remote.CertificateRejectedException) {
+            throw FatalDownloadException(context.getString(R.string.ftp_err_cert))
         } catch (e: app.grappin.remote.RemoteFatalException) {
             val f = app.grappin.remote.failureOf(e)
             throw FatalDownloadException(when (f.failure) {
                 app.grappin.remote.RemoteFailure.LOGIN -> context.getString(R.string.ftp_err_login)
                 app.grappin.remote.RemoteFailure.NOT_FOUND -> context.getString(R.string.ftp_err_not_found)
-                else -> f.message
+                else -> context.getString(R.string.ftp_err_server, f.message)
             })
         } catch (e: IOException) {
             // A transient problem (timeout, dropped connection, "too many connections"): the retry loop tries again with backoff.
@@ -1103,8 +1162,8 @@ class DownloadEngine(
     private suspend fun finish(id: Long) {
         val item = dao.get(id) ?: return
         if (item.pendingUri == null) finishLegacy(item) else finishInPlace(item)
-        // Checksum files and archives; a failure here never turns the finished download into a failed one.
-        runCatching { post.onCompleted(id) }
+        // Checksum files and archives; a failure here never turns the finished download into a failed one (a cancellation still propagates).
+        try { post.onCompleted(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the download itself is done */ }
     }
 
     /**
@@ -1114,7 +1173,7 @@ class DownloadEngine(
     private suspend fun finishInPlace(item: DownloadEntity) {
         val id = item.id
         val uri = item.pendingUri!!
-        if (!withContext(Dispatchers.IO) { fileStore.exists(uri) }) throw IOException("Partial file missing")
+        if (!withContext(Dispatchers.IO) { fileStore.exists(uri) }) throw IOException(context.getString(R.string.dl_err_partial_missing))
         dao.setStatus(id, DownloadStatus.FINISHING, null)
         withContext(Dispatchers.IO) {
             // A file published by an earlier, interrupted finish was verified then: only the row is left to update.
@@ -1127,7 +1186,7 @@ class DownloadEngine(
                     val sz = target.size()
                     if (item.totalBytes > 0 && (sz != item.totalBytes || item.downloadedBytes != item.totalBytes)) {
                         dao.resetProgress(id); target.resize(0)
-                        throw IOException("Size mismatch ($sz/${item.totalBytes})")
+                        throw IOException(context.getString(R.string.dl_err_size_mismatch, sz, item.totalBytes))
                     }
                     val (c, i) = post.verifyLocal(item) { target.readAll() }
                     Triple(sz, c, i)
@@ -1165,26 +1224,38 @@ class DownloadEngine(
     private suspend fun finishLegacy(item: DownloadEntity) {
         val id = item.id
         val part = partFile(id)
-        if (!part.exists()) throw IOException("Partial file missing")
+        if (!part.exists()) throw IOException(context.getString(R.string.dl_err_partial_missing))
         dao.setStatus(id, DownloadStatus.FINISHING, null)
         withContext(Dispatchers.IO) {
             val size = part.length()
             if (item.totalBytes > 0 && size != item.totalBytes) {
                 dao.resetProgress(id); part.delete()
-                throw IOException("Size mismatch ($size/${item.totalBytes})")
+                throw IOException(context.getString(R.string.dl_err_size_mismatch, size, item.totalBytes))
             }
             val (checksum, integrity) = post.verifyLocal(item, part)
             val name = FileNames.sanitize(item.fileName)
             val pkgDir = post.destDir(item, name) { app.grappin.player.MediaTagReader.read(context, part.absolutePath) }
             val mime = fileStore.guessMime(name, item.mimeType)
-            val dup = applyDuplicate(item)
-            val saved = saveFile(id, part, pkgDir, name, mime, dup.keepBoth)
-            part.delete()
-            if (checksum != item.checksum || integrity != null) dao.setChecksum(id, checksum, integrity)
-            dao.markCompleted(id, size, saved.location, listOfNotNull(saved.note, dup.note).joinToString(" · ").ifEmpty { null }, saved.name)
-            item.redownloadOf?.let { dao.delete(it) }
-            stats.onCompleted(item.url, saved.name, size)
-            app.grappin.analytics.Analytics.downloadCompleted(item.url, false, saved.name)
+            val outer = kotlin.coroutines.coroutineContext[Job]
+            withContext(NonCancellable) {
+                // A failed save leaves the old files alone and the partial file in place for a retry.
+                val first = saveFile(id, part, pkgDir, name, mime, item.dupAction == DupAction.KEEP, item.dupAction == DupAction.REPLACE) { i, nm ->
+                    if (outer != null) withContext(outer) { askUser(i, nm) } else askUser(i, nm)
+                }
+                val replaced = item.dupAction == DupAction.REPLACE
+                val settled = SaveSettle.settle(fileStore, listOf(first)) { if (replaced) removeReplaced(item) else false }
+                val saved = settled.saved.first()
+                part.delete()
+                if (checksum != item.checksum || integrity != null) dao.setChecksum(id, checksum, integrity)
+                val notes = listOfNotNull(
+                    saved.note, if (settled.overwriteFailed) context.getString(R.string.dl_note_overwrite_failed) else null,
+                    if (settled.dupFailed) context.getString(R.string.dl_note_dup_overwrite_failed) else null,
+                )
+                dao.markCompleted(id, size, saved.location, notes.joinToString(" · ").ifEmpty { null }, saved.name)
+                item.redownloadOf?.let { dao.delete(it) }
+                stats.onCompleted(item.url, saved.name, size)
+                app.grappin.analytics.Analytics.downloadCompleted(item.url, false, saved.name)
+            }
         }
     }
 

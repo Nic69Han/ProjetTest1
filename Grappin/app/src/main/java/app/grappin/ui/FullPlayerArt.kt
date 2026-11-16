@@ -118,6 +118,27 @@ internal fun rememberLoadedCover(source: CoverSource): LoadedCover? {
     return loaded
 }
 
+private object EmbeddedCache {
+    private val map = object : LinkedHashMap<String, ImageBitmap>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 6
+    }
+    fun get(k: String): ImageBitmap? = synchronized(map) { map[k] }
+    fun put(k: String, v: ImageBitmap) { synchronized(map) { map[k] = v } }
+}
+
+/** The picture embedded in a file, decoded once, bounded and off the main thread (null while it decodes or when it cannot be read). */
+@Composable
+internal fun rememberEmbeddedImage(bytes: ByteArray?): ImageBitmap? {
+    val img by produceState<ImageBitmap?>(null, bytes) {
+        if (bytes == null) { value = null; return@produceState }
+        value = withContext(Dispatchers.Default) {
+            val key = "${bytes.size}:${bytes.contentHashCode()}"
+            EmbeddedCache.get(key) ?: runCatching { decodeBounded(bytes)?.asImageBitmap() }.getOrNull()?.also { EmbeddedCache.put(key, it) }
+        }
+    }
+    return img
+}
+
 private fun decodeBounded(bytes: ByteArray): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)

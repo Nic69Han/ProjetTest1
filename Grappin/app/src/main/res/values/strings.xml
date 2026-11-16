@@ -1312,4 +1312,16 @@
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>
     </plurals>
+    <string name="lib_filter_desc">Filter this list</string>
+    <string name="ftp_err_cert">The server’s certificate is not trusted or does not match its name, so nothing was downloaded</string>
+    <string name="ftp_err_server">The server answered: %1$s</string>
+    <string name="ftp_err_closed">Connection closed early</string>
+    <string name="archive_oversized">Extraction stopped: the files were bigger than the archive said, so they were removed</string>
+    <string name="dl_err_invalid_link">This is not a valid link</string>
+    <string name="dl_err_stopped">Download stopped</string>
+    <string name="dl_err_media_unavailable">Media downloads are not available right now</string>
+    <string name="dl_err_partial_missing">The partial file is missing</string>
+    <string name="dl_err_size_mismatch">Wrong file size (%1$d of %2$d bytes), starting again</string>
+    <string name="dl_err_no_file">No file was produced</string>
+    <string name="dl_retry">Retry %1$d/%2$d: %3$s</string>
 </resources>

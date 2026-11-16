@@ -53,7 +53,7 @@ object LibraryIndex {
             val row = rowByLocation[i.location]
             val type = when (i.kind) {
                 MediaKind.VIDEO -> LibraryType.VIDEOS
-                MediaKind.AUDIO -> if (PodcastKeys.isPodcast(d?.mediaKey)) LibraryType.PODCASTS else LibraryType.MUSIC
+                MediaKind.AUDIO -> if (PodcastKeys.isPodcast(d?.mediaKey) || row?.podcast == true) LibraryType.PODCASTS else LibraryType.MUSIC
             }
             out += LibraryEntry(
                 location = i.location, fileName = i.fileName, title = i.title, type = type, mime = d?.mimeType ?: row?.mime,

@@ -42,6 +42,7 @@
     <string name="disc_book_read">Read ›</string>
     <string name="disc_book_downloading">%1$d %%</string>
     <string name="disc_book_failed">“%1$s” couldn\'t be downloaded.</string>
+    <string name="disc_book_ready">“%1$s” is ready: tap Read.</string>
     <string name="disc_book_cd">%1$s, %2$s, %3$s</string>
     <string name="radio_live">LIVE</string>
     <string name="radio_live_cd">Live broadcast</string>

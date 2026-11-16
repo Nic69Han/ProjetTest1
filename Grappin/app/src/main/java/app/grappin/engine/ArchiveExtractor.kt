@@ -70,7 +70,14 @@ class ExtractSpace(private val freeBytes: () -> Long, val margin: Long = MARGIN)
     companion object {
         /** Kept free on top of the extracted data. */
         const val MARGIN = 128L * 1024 * 1024
+        /** While writing, extraction stops when the free space falls under this (the full margin was checked before the first byte). */
+        const val FLOOR = 32L * 1024 * 1024
+        /** What an entry may exceed its declared size by before it counts as lying (a zip bomb declares little and inflates a lot). */
+        const val SLACK = 1L * 1024 * 1024
     }
+
+    /** True while writing may go on: the free space is above the floor. */
+    fun stillFits(): Boolean = freeBytes() >= minOf(FLOOR, margin)
 }
 
 sealed interface ExtractResult {
@@ -83,6 +90,38 @@ sealed interface ExtractResult {
     /** Refused: [needed] bytes (plus the safety margin) do not fit in the [free] bytes left. Nothing (or only what was written before the check) is on the phone. */
     data class NoSpace(val needed: Long, val free: Long) : ExtractResult
     data class Failed(val message: String) : ExtractResult
+    /** An entry produced more bytes than its header declared (or the archive more than its total): stopped, what was written is removed. */
+    data object Oversized : ExtractResult
+}
+
+/** Thrown from inside an entry's output stream to stop an extraction; [result] is what the caller gets. Not an IOException on purpose. */
+internal class ExtractAbort(val result: ExtractResult) : RuntimeException(null, null, false, false)
+
+/**
+ * Counts the bytes really written (not the sizes the headers claim): an entry may not exceed its declared size by more than
+ * [ExtractSpace.SLACK], all entries together may not exceed the declared total, and the free space is looked at every few MB.
+ * A negative declared size means unknown: only the free-space rule applies then.
+ */
+internal class WriteGuard(private val space: ExtractSpace?, private val declaredTotal: Long, private val checkEvery: Long = 8L * 1024 * 1024) {
+    private var total = 0L
+    private var sinceCheck = 0L
+
+    fun wrap(out: OutputStream, declaredEntry: Long): OutputStream = object : OutputStream() {
+        private var entry = 0L
+        private fun add(n: Int) {
+            entry += n; total += n; sinceCheck += n
+            if (declaredEntry >= 0 && entry > declaredEntry + ExtractSpace.SLACK) throw ExtractAbort(ExtractResult.Oversized)
+            if (declaredTotal >= 0 && total > declaredTotal + ExtractSpace.SLACK) throw ExtractAbort(ExtractResult.Oversized)
+            if (space != null && sinceCheck >= checkEvery) {
+                sinceCheck = 0
+                if (!space.stillFits()) throw ExtractAbort(ExtractResult.NoSpace(entry, space.free()))
+            }
+        }
+        override fun write(b: Int) { add(1); out.write(b) }
+        override fun write(b: ByteArray, off: Int, len: Int) { add(len); out.write(b, off, len) }
+        override fun flush() = out.flush()
+        override fun close() = out.close()
+    }
 }
 
 /**
@@ -115,6 +154,8 @@ object ArchiveExtractor {
                 ArchiveFormat.SEVEN_Z -> run(passwords) { pw -> sevenZ(sources, pw, sink, space) }
                 ArchiveFormat.RAR -> rarSet(sources, passwords, sink, space, workDir)
             }
+        } catch (e: ExtractAbort) {
+            e.result
         } catch (e: OutOfMemoryError) {
             ExtractResult.Failed("out of memory")
         } catch (e: Exception) {
@@ -155,11 +196,11 @@ object ArchiveExtractor {
     // ------------------------------------------------------------------ helpers
 
     /** Writes one entry; on failure the partial output is discarded. */
-    private inline fun writeEntry(sink: EntrySink, name: String, body: (OutputStream) -> Unit): Boolean {
+    private inline fun writeEntry(sink: EntrySink, name: String, guard: WriteGuard, declared: Long, body: (OutputStream) -> Unit): Boolean {
         val safe = ZipPaths.safeEntryPath(name) ?: return false
         val out = sink.open(safe)
         try {
-            body(out.stream)
+            body(guard.wrap(out.stream, declared))
         } catch (e: Throwable) {
             out.abort()
             throw e
@@ -228,12 +269,13 @@ object ArchiveExtractor {
                     return zipEncrypted(sources, password, sink, space, total)
                 }
                 spaceFor(space, total)?.let { return it }
+                val guard = WriteGuard(space, total)
                 var count = 0
                 for (e in entries) {
                     if (!zf.canReadEntryData(e)) return Attempt.Err("unsupported compression in ${e.name}")
                     spaceFor(space, e.size)?.let { return it }
                     try {
-                        if (writeEntry(sink, e.name) { out -> zf.getInputStream(e).use { it.copyTo(out, 64 * 1024) } }) count++
+                        if (writeEntry(sink, e.name, guard, e.size) { out -> zf.getInputStream(e).use { it.copyTo(out, 64 * 1024) } }) count++
                     } catch (ex: IOException) {
                         return Attempt.Err(ex.message ?: "I/O error")
                     }
@@ -248,6 +290,7 @@ object ArchiveExtractor {
     /** Password-protected zip (AES or the old scheme): zip4j reads it as a stream, so it needs no file either. */
     private fun zipEncrypted(sources: List<ArchiveSource>, password: String?, sink: EntrySink, space: ExtractSpace?, knownTotal: Long): Attempt {
         spaceFor(space, knownTotal)?.let { return it }
+        val guard = WriteGuard(space, knownTotal)
         var count = 0
         val zin = Zip4jInputStream(ConcatStream(sources), password?.toCharArray())
         zin.use {
@@ -264,7 +307,7 @@ object ArchiveExtractor {
                 if (h.isEncrypted && password == null) return Attempt.Locked
                 if (knownTotal < 0 && h.uncompressedSize > 0) spaceFor(space, h.uncompressedSize)?.let { return it }
                 try {
-                    if (writeEntry(sink, h.fileName) { out -> zin.copyTo(out, 64 * 1024) }) count++
+                    if (writeEntry(sink, h.fileName, guard, h.uncompressedSize.takeIf { it > 0 } ?: -1L) { out -> zin.copyTo(out, 64 * 1024) }) count++
                 } catch (e: ZipException) {
                     if (h.isEncrypted && count == 0 &&
                         (e.type == ZipException.Type.WRONG_PASSWORD || e.type == ZipException.Type.CHECKSUM_MISMATCH)
@@ -298,13 +341,15 @@ object ArchiveExtractor {
             }
             sz.use {
                 val files = sz.entries.filter { !it.isDirectory && !it.isAntiItem }
-                spaceFor(space, files.sumOf { it.size.coerceAtLeast(0) })?.let { return it }
+                val total7 = files.sumOf { it.size.coerceAtLeast(0) }
+                spaceFor(space, total7)?.let { return it }
+                val guard = WriteGuard(space, total7)
                 var count = 0
                 var entry: SevenZArchiveEntry? = sz.nextEntry
                 while (entry != null) {
                     if (!entry.isDirectory && !entry.isAntiItem) {
                         try {
-                            val ok = writeEntry(sink, entry.name) { out -> sz.getInputStream(entry).use { it.copyTo(out, 64 * 1024) } }
+                            val ok = writeEntry(sink, entry.name, guard, entry.size) { out -> sz.getInputStream(entry).use { it.copyTo(out, 64 * 1024) } }
                             if (ok) count++
                         } catch (e: PasswordRequiredException) {
                             return Attempt.Locked
@@ -354,14 +399,19 @@ object ArchiveExtractor {
             val headers = a.fileHeaders
             val encrypted = headers.any { it.isEncrypted }
             if (encrypted && password == null) return Attempt.Locked
-            spaceFor(space, headers.filter { !it.isDirectory }.sumOf { it.fullUnpackSize.coerceAtLeast(0) })?.let { return it }
+            val totalRar = headers.filter { !it.isDirectory }.sumOf { it.fullUnpackSize.coerceAtLeast(0) }
+            // An entry of unknown size: no limit on the whole (the per-entry and free-space rules still apply).
+            val guard = WriteGuard(space, if (headers.any { !it.isDirectory && it.fullUnpackSize < 0 }) -1L else totalRar)
+            spaceFor(space, totalRar)?.let { return it }
             var count = 0
             for (h in headers) {
                 if (h.isDirectory) continue
                 try {
-                    val ok = writeEntry(sink, h.fileName) { out -> a.extractFile(h, out) }
+                    val ok = writeEntry(sink, h.fileName, guard, h.fullUnpackSize) { out -> a.extractFile(h, out) }
                     if (ok) count++
                 } catch (e: RarException) {
+                    // junrar wraps whatever the output stream throws: a stop asked by the write guard is not a RAR error.
+                    (e.cause as? ExtractAbort)?.let { throw it }
                     if (h.isEncrypted && count == 0) return Attempt.Locked
                     return Attempt.Err(e.message ?: "RAR error")
                 } catch (e: IOException) {

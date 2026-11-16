@@ -93,18 +93,14 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
-                <data android:scheme="file" />
                 <data android:mimeType="application/epub+zip" />
             </intent-filter>
             <!-- Senders that do not know the MIME type: recognised by the file name. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
-                <data android:scheme="file" />
                 <data android:host="*" />
                 <data android:mimeType="*/*" />
                 <data android:pathPattern=".*\\.epub" />
@@ -113,6 +109,11 @@
                 <data android:pathPattern=".*\\..*\\..*\\.epub" />
             </intent-filter>
         </activity>
+        <!-- Entry used by the app itself (never reachable from other apps): only an intent that names this alias may carry a file location. -->
+        <activity-alias
+            android:name=".reader.ReaderInternalEntry"
+            android:targetActivity=".reader.ReaderActivity"
+            android:exported="false" />
 
         <!-- Quick settings tile: pause / resume everything. -->
         <service

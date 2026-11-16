@@ -76,6 +76,7 @@ object NewPipeStreamPick {
         val chosenUrl: String
         val hls: Boolean
         val mime: String?
+        var tag = "np:v"
         if (audioOnly) {
             val audios = s.audio.filter {
                 usable(it.content, it.deliveryMethod, it.isUrl) && (it.format == null || it.format in AUDIO_PLAYABLE) &&
@@ -88,6 +89,7 @@ object NewPipeStreamPick {
             val best = pool.maxByOrNull { a -> bitrate(a) * 10L + if (a.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP) 5 else 0 }
             if (best != null) {
                 chosenUrl = best.content; hls = best.deliveryMethod == DeliveryMethod.HLS; mime = best.format?.mimeType
+                tag = "np:a:${bitrate(best)}"
             } else {
                 // No separate sound stream (a live or an unusual page): a stream with picture and sound still plays as a track.
                 val v = videoChoice(s) ?: return null
@@ -101,6 +103,7 @@ object NewPipeStreamPick {
         return ResolvedStream(
             url = chosenUrl, headers = headers, hls = hls, mimeType = mime, durationSec = s.lengthSec?.takeIf { it > 0 },
             expiresAtMs = StreamExpiry.expiresAt(chosenUrl, now),
+            formatTag = "$tag:${mime ?: ""}:${if (hls) "hls" else "file"}",
         )
     }
 

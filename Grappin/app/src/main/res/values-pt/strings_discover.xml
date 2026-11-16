@@ -42,6 +42,7 @@
     <string name="disc_book_read">Ler ›</string>
     <string name="disc_book_downloading">%1$d %%</string>
     <string name="disc_book_failed">Não foi possível transferir «%1$s».</string>
+    <string name="disc_book_ready">«%1$s» está pronto: toque em Ler.</string>
     <string name="disc_book_cd">%1$s, %2$s, %3$s</string>
     <string name="radio_live">AO VIVO</string>
     <string name="radio_live_cd">Emissão em direto</string>

@@ -94,8 +94,10 @@ class AppContainer(app: Application) {
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
-    /** NewPipeExtractor for fast search and stream addresses (its HTTP layer is a cookie-free derivative of the app's client). */
-    init { NewPipeHolder.install(client.newBuilder().apply { networkInterceptors().clear() }.build()) }
+    /** The app's client without the cookie interceptor: for requests that must never carry an account (NewPipeExtractor, streaming metadata, charts, radio, free books). */
+    val plainClient: OkHttpClient = client.newBuilder().apply { networkInterceptors().clear() }.build()
+    /** NewPipeExtractor for fast search and stream addresses (its HTTP layer is the cookie-free client). */
+    init { NewPipeHolder.install(plainClient) }
     val fileStore = FileStore(app)
     /** The lasting access to Download/Grappin that the person may give (folder picker): how books and documents of an earlier install come back. */
     val tree = TreeAccess(app)
@@ -128,7 +130,7 @@ class AppContainer(app: Application) {
     private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     /** In-app updates from the public releases (check, download, verify, install). */
     val updates = UpdateManager(app, client, settings, network, updateScope)
-    val housekeeper = Housekeeper(app, db, fileStore, engine.diagnostics, cookieFiles, updates.updatesDir, updates::keepNames)
+    val housekeeper = Housekeeper(app, db, fileStore, engine.diagnostics, cookieFiles, updates.updatesDir, updates::keepNames, { streamCache.trim() })
 }
 
 class GrappinApp : Application(), ImageLoaderFactory {
@@ -174,7 +176,8 @@ class GrappinApp : Application(), ImageLoaderFactory {
             .launchIn(appScope)
         // Something waits for space: a light periodic job resumes it even when the app is closed and auto mode is off.
         container.engine.hasWaiting.onEach { w -> runCatching { app.grappin.space.WaitingScheduler.apply(this, w) } }.launchIn(appScope)
-        container.engine.onNeedSpace = { appScope.launch { runCatching { container.space.autoFreeIfNeeded() } } }
+        // The temporary stream cache goes first (it is only a convenience), then auto mode may trash finished files.
+        container.engine.onNeedSpace = { appScope.launch { runCatching { container.streamCache.trim() }; runCatching { container.space.autoFreeIfNeeded() } } }
         // Orphaned working files, oversized logs and old rows are removed now and then every day.
         container.housekeeper.start(appScope)
         // Once: the files saved by an earlier version are filed by kind and group (Music/<Artist>/<Album>...). A unique background job.

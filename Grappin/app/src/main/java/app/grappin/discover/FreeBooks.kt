@@ -29,22 +29,9 @@ data class FreeBook(
 
 class BooksPage(val books: List<FreeBook>, val next: String?)
 
-/** Which of a book's files to download: an EPUB with its pictures first, a text-only one last. Pure. */
+/** The address checks of the free books: only Project Gutenberg's own files are ever downloaded. */
 object EpubPick {
-    private val RANK = listOf(".epub3.images", ".epub.images", ".epub.noimages", ".epub3")
-
-    fun https(url: String): String = if (url.startsWith("http://gutenberg.org") || url.startsWith("http://www.gutenberg.org")) "https://" + url.removePrefix("http://") else url
-
-    /** The address in the book's `formats` map, or null when it has no EPUB. */
-    fun pick(formats: JSONObject): String? {
-        // Only Project Gutenberg's own files are downloaded, whatever the catalogue lists.
-        val urls = formats.keys().asSequence().filter { it.startsWith("application/epub+zip") }.map { https(formats.optString(it).trim()) }.filter(::isGutenberg).toList()
-        if (urls.isEmpty()) return null
-        val ranked = urls.minByOrNull { u -> RANK.indexOfFirst { u.endsWith(it) }.let { if (it < 0) RANK.size else it } }
-        return ranked
-    }
-
-    /** An https address on gutenberg.org (or www.gutenberg.org). */
+/** An https address on gutenberg.org (or www.gutenberg.org). */
     fun isGutenberg(url: String): Boolean {
         val host = runCatching { java.net.URI(url) }.getOrNull()?.takeIf { it.scheme.equals("https", ignoreCase = true) && it.userInfo == null }?.host?.lowercase() ?: return false
         return host == "gutenberg.org" || host == "www.gutenberg.org"
@@ -65,16 +52,16 @@ object FreeBookLanguages {
  * Project Gutenberg's own OPDS catalogue (https://www.gutenberg.org/ebooks/search.opds/), most downloaded first, 25 books a page.
  * Public, no account, off the main thread. (The Gutendex mirror used before often did not answer at all.)
  */
-class GutendexApi(private val client: OkHttpClient, private val userAgent: String) {
+class GutenbergCatalog(private val client: OkHttpClient, private val userAgent: String) {
     suspend fun page(language: String?, pageUrl: String? = null): BooksPage {
         val url = pageUrl?.takeIf { isOwnUrl(it) } ?: firstPage(language)
         val body = withContext(Dispatchers.IO) {
             client.newCall(Request.Builder().url(url).header("User-Agent", userAgent).header("Accept", "application/atom+xml").build()).execute().use { r ->
                 if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-                r.body?.string().orEmpty()
+                app.grappin.streaming.BoundedBody.text(r.body)
             }
         }
-        return withContext(Dispatchers.Default) { GutenbergOpdsParser.parse(body) }
+        return withContext(Dispatchers.Default) { GutenbergOpdsParser.parse(body, language?.takeIf { it.matches(Regex("[a-z]{2,3}")) }) }
     }
 
     companion object {
@@ -99,24 +86,24 @@ object GutenbergOpdsParser {
     private val NEXT = Regex("""<link rel="next"[^>]*href="([^"]+)"""")
     private val LANG_SUFFIX = Regex("""\s*\([A-Z][A-Za-z ,]+\)\s*$""")
 
-    fun parse(text: String): BooksPage {
+    fun parse(text: String, language: String? = null): BooksPage {
         if (!text.contains("<feed")) throw IOException("not a catalogue page")
-        val books = ENTRY.findAll(text).mapNotNull { m -> book(m.groupValues[1]) }.toList()
-        val next = NEXT.find(text)?.groupValues?.get(1)?.let(::unescape)?.let { if (it.startsWith("/")) GutendexApi.BASE + it else it }
-            ?.takeIf { GutendexApi.isOwnUrl(it) }
+        val books = ENTRY.findAll(text).mapNotNull { m -> book(m.groupValues[1], language) }.toList()
+        val next = NEXT.find(text)?.groupValues?.get(1)?.let(::unescape)?.let { if (it.startsWith("/")) GutenbergCatalog.BASE + it else it }
+            ?.takeIf { GutenbergCatalog.isOwnUrl(it) }
         return BooksPage(books, next)
     }
 
-    fun book(entry: String): FreeBook? {
+    fun book(entry: String, language: String? = null): FreeBook? {
         val id = ID.find(entry)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 } ?: return null
         val title = TITLE.find(entry)?.groupValues?.get(1)?.let(::unescape)?.replace(LANG_SUFFIX, "")?.replace(Regex("""\s+"""), " ")?.trim()
             ?.ifEmpty { null } ?: return null
         val authors = AUTHOR.find(entry)?.groupValues?.get(1)?.let(::unescape)?.trim()?.ifEmpty { null }
             ?.split(Regex("""\s+and\s+|;\s*"""))?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
         return FreeBook(
-            id, title, authors, emptyList(),
-            coverUrl = "${GutendexApi.BASE}/cache/epub/$id/pg$id.cover.medium.jpg",
-            epubUrl = "${GutendexApi.BASE}/ebooks/$id.epub3.images",
+            id, title, authors, listOfNotNull(language),
+            coverUrl = "${GutenbergCatalog.BASE}/cache/epub/$id/pg$id.cover.medium.jpg",
+            epubUrl = "${GutenbergCatalog.BASE}/ebooks/$id.epub3.images",
         )
     }
 

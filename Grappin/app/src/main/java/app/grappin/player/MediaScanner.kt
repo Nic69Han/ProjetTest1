@@ -39,6 +39,8 @@ data class ScanRow(
     val owned: Boolean = true,
     /** Saved by Grappin (Download/Grappin) or found elsewhere on the phone (see app.grappin.phone). */
     val origin: app.grappin.phone.Origin = app.grappin.phone.Origin.GRAPPIN,
+    /** MediaStore calls this audio a podcast or an audiobook (phone scan): it is filed under Podcasts, not Music. */
+    val podcast: Boolean = false,
 )
 
 /** Reads the rows of Downloads/Grappin from one collection. Blocking. Faked in the tests. */

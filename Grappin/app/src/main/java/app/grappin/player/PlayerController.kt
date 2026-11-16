@@ -4,6 +4,7 @@ import app.grappin.analytics.Analytics
 import app.grappin.analytics.FeatureProp
 import app.grappin.R
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
@@ -150,6 +151,7 @@ class PlayerController(
             if (events.contains(Player.EVENT_TRACKS_CHANGED) || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) publishTracks()
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) trimPlayed()
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !player.isPlaying) saveProgress(force = true)
+            if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && player.isPlaying) noteWhileDownloading()
             maybeContinue()
         }
 
@@ -183,10 +185,17 @@ class PlayerController(
         }
     }
 
+    /** The service went away (killed, crashed or stopped by the system): let go of the dead controller so that the next command reconnects. */
+    private val disconnectListener = object : MediaController.Listener {
+        override fun onDisconnected(controller: MediaController) {
+            if (controller === this@PlayerController.controller) releaseController()
+        }
+    }
+
     private suspend fun ensure(): MediaController = connectLock.withLock {
         controller ?: run {
             val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
-            val c = MediaController.Builder(app, token).buildAsync().awaitFuture()
+            val c = MediaController.Builder(app, token).setListener(disconnectListener).buildAsync().awaitFuture()
             c.addListener(listener)
             c.repeatMode = when (prefs.current.repeat) { Repeat.ONE -> Player.REPEAT_MODE_ONE; Repeat.ALL -> Player.REPEAT_MODE_ALL; Repeat.OFF -> Player.REPEAT_MODE_OFF }
             controller = c
@@ -304,7 +313,15 @@ class PlayerController(
     private fun trimPlayed() {
         val c = controller ?: return
         val n = Retention.queueTrimCount(c.currentMediaItemIndex)
-        if (n > 0) c.removeMediaItems(0, n)
+        if (n > 0) { c.removeMediaItems(0, n); pruneStreamState() }
+    }
+
+    /** Forgets what is kept about stream items that left the queue (their descriptions, last address refresh), so it cannot grow for ever. */
+    private fun pruneStreamState() {
+        val c = controller ?: return
+        val inQueue = ids(c).toHashSet()
+        streamItems.keys.retainAll(inQueue)
+        refreshedAt.keys.retainAll(inQueue)
     }
 
     /**
@@ -361,6 +378,8 @@ class PlayerController(
         val c = controller ?: return
         val n = c.mediaItemCount
         if (!prefs.current.continuous || c.repeatMode != Player.REPEAT_MODE_OFF || n == 0 || c.currentMediaItemIndex != n - 1) return
+        // A live radio has no end: the library is never appended after it.
+        if (c.getMediaItemAt(n - 1).mediaMetadata.extras?.getBoolean(PlayerMediaItems.EXTRA_LIVE, false) == true) return
         val lastId = c.getMediaItemAt(n - 1).mediaId.toLongOrNull()
         val key = "$lastId/$n/${prefs.current.shuffle}"
         if (key == continuationKey) return
@@ -392,6 +411,7 @@ class PlayerController(
         else {
             c.setMediaItems(queue.items.map { if (first != null && it.id == start?.id) first else mediaItem(it) }, queue.startIndex, startPositionMs)
             c.setPlaybackSpeed(prefs.current.defaultSpeed)
+            pruneStreamState()
         }
         playingFrom = queue.from
         c.prepare()
@@ -436,9 +456,10 @@ class PlayerController(
             val snap = QueueSnapshot(ids(c), c.currentMediaItemIndex)
             val target = if (on) QueueOps.shuffleUpcoming(snap) else QueueOps.restoreUpcoming(snap, libraryOrder(currentIsVideo()).map { it.id })
             val cur = c.currentMediaItemIndex
-            val byId = (cur + 1 until c.mediaItemCount).associate { c.getMediaItemAt(it).mediaId to c.getMediaItemAt(it) }
-            val reordered = target.ids.drop(cur + 1).mapNotNull { byId[it.toString()] }
-            if (reordered.size == byId.size) { c.removeMediaItems(cur + 1, c.mediaItemCount); c.addMediaItems(reordered) }
+            val tail = (cur + 1 until c.mediaItemCount).map { c.getMediaItemAt(it) }
+            // By position, not by id: the same id can sit twice in the queue (a track queued again, a stream repeated).
+            val order = QueueOps.permutation(snap.ids.drop(cur + 1), target.ids.drop(cur + 1))
+            if (order != null) { val reordered = order.map { tail[it] }; c.removeMediaItems(cur + 1, c.mediaItemCount); c.addMediaItems(reordered) }
         }
         continuationKey = null
         refresh()
@@ -446,7 +467,7 @@ class PlayerController(
 
     // ---- queue editing
     fun moveQueueItem(from: Int, to: Int) { controller?.let { if (from in 0 until it.mediaItemCount && to in 0 until it.mediaItemCount) it.moveMediaItem(from, to) } }
-    fun removeQueueItem(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount) it.removeMediaItem(index) } }
+    fun removeQueueItem(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount) { it.removeMediaItem(index); pruneStreamState() } } }
     /** Moves to queue entry [index] at its start, keeping the playing / paused state. */
     fun seekToIndex(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount && index != it.currentMediaItemIndex) it.seekTo(index, 0) } }
     fun jumpTo(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount) { it.seekTo(index, 0); it.prepare(); it.play() } } }
@@ -459,7 +480,7 @@ class PlayerController(
         when (val plan = QueueCleanup.plan(queueEntries(c), ids, locations)) {
             QueuePlan.None -> Unit
             QueuePlan.StopAll -> stop()
-            is QueuePlan.Remove -> { plan.indexes.forEach { c.removeMediaItem(it) }; continuationKey = null; refresh() }
+            is QueuePlan.Remove -> { plan.indexes.forEach { c.removeMediaItem(it) }; continuationKey = null; pruneStreamState(); refresh() }
         }
     }
     /** Only the playing item stays. */
@@ -468,6 +489,7 @@ class PlayerController(
         val cur = c.currentMediaItemIndex
         if (cur + 1 < c.mediaItemCount) c.removeMediaItems(cur + 1, c.mediaItemCount)
         if (cur > 0) c.removeMediaItems(0, cur)
+        pruneStreamState()
         continuationKey = null
     }
     suspend fun playNext(item: QueueItem) {
@@ -713,19 +735,35 @@ class PlayerController(
 
     init {
         streams?.let { s ->
+            // What the player shows of the download of the item playing: recomputed at the progress rate, but only published when it changes.
             scope.launch {
                 combine(curUrl, s.downloads, s.live, s.speeds, s.media) { url, rows, live, sp, md ->
-                    latestRows = rows
-                    rows to (url?.let { StreamLink.downloadFor(it, rows, live, sp, md) })
-                }.collect { (rows, dl) ->
+                    url?.let { StreamLink.downloadFor(it, rows, live, sp, md) }
+                }.distinctUntilChanged().collect { dl ->
                     if (dl != _download.value) _download.value = dl
-                    if (dl != null) Analytics.feature(FeatureProp.PLAY_WHILE_DOWNLOADING)
+                    noteWhileDownloading()
+                }
+            }
+            // The queue scan for finished downloads follows the download list only, not the byte counters.
+            scope.launch {
+                s.downloads.distinctUntilChanged().collect { rows ->
+                    latestRows = rows
                     switchFinished(rows)
                 }
             }
         }
         // Application-lifetime scope (see above): this collector lives as long as the controller, i.e. the process.
         scope.launch { prefs.flow.collect { refresh(); continuationKey = null; maybeContinue() } }
+    }
+
+    private var whileDownloadingFor: String? = null
+
+    /** "Played while downloading" is counted once per item, when sound really plays from the stream of a download that is running. */
+    private fun noteWhileDownloading() {
+        val url = curUrl.value ?: run { whileDownloadingFor = null; return }
+        if (_download.value == null || controller?.isPlaying != true || whileDownloadingFor == url) return
+        whileDownloadingFor = url
+        Analytics.feature(FeatureProp.PLAY_WHILE_DOWNLOADING)
     }
 
     private companion object {

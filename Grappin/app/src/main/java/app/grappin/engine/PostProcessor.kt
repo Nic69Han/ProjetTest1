@@ -50,6 +50,19 @@ class PostProcessor(
     suspend fun destDir(item: DownloadEntity, fileName: String = item.fileName, tags: () -> MediaTags? = { null }): String =
         DownloadLayout.destination(item.folder, dao.getPackage(item.packageName)?.folder) { layoutInfo(item, fileName, tags) }
 
+    /**
+     * Like [destDir], but null when the folder of this file is decided by the tags inside the file (a music file nothing described, with
+     * no folder chosen by the user): they are not known before the download, so a check made at the start would look in the wrong folder.
+     */
+    suspend fun destDirIfKnown(item: DownloadEntity, fileName: String = item.fileName): String? {
+        val explicit = item.folder?.isNotBlank() == true || dao.getPackage(item.packageName)?.folder?.isNotBlank() == true
+        if (!explicit) {
+            val info = layoutInfo(item, fileName) { null }
+            if (DownloadLayout.typeOf(info) == LibraryType.MUSIC && info.list == null && info.artist == null && info.albumArtist == null) return null
+        }
+        return destDir(item, fileName)
+    }
+
     private suspend fun layoutInfo(item: DownloadEntity, fileName: String, tags: () -> MediaTags?): LayoutInfo {
         val opts = if (item.isMedia) MediaOptionsCodec.fromJson(item.ytdlpOptions) else null
         val hint = opts?.layout
@@ -112,9 +125,9 @@ class PostProcessor(
 
     suspend fun onCompleted(id: Long) {
         val item = dao.get(id) ?: return
-        runCatching { applyChecksumFile(item) }
+        try { applyChecksumFile(item) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { /* best effort */ }
         if ((item.autoExtract ?: settings.current.autoExtract) && !item.isMedia && ArchiveSets.isArchive(item.fileName)) {
-            runCatching { extractIfReady(item) }
+            try { extractIfReady(item) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { /* the note below tells the user */ }
         }
     }
 
@@ -157,6 +170,7 @@ class PostProcessor(
                 ExtractResult.PasswordRequired -> context.getString(R.string.archive_password_required)
                 ExtractResult.WrongPassword -> context.getString(R.string.archive_wrong_password)
                 ExtractResult.Rar5Unsupported -> context.getString(R.string.archive_rar5)
+                ExtractResult.Oversized -> context.getString(R.string.archive_oversized)
                 is ExtractResult.NoSpace -> context.getString(R.string.archive_no_space, app.grappin.util.Format.size(result.needed + ExtractSpace.MARGIN))
                 is ExtractResult.Failed -> context.getString(R.string.archive_failed, result.message)
             }
@@ -165,11 +179,18 @@ class PostProcessor(
             if (result is ExtractResult.Success && settings.current.deleteArchiveAfterExtract) {
                 val deleted = note + " · " + context.getString(R.string.archive_deleted)
                 for ((i, p) in parts.withIndex()) {
-                    p.savedUri?.let { fileStore.delete(it) }
+                    // Another finished download on the same stored file keeps it: only this row lets go of it.
+                    p.savedUri?.let { if (dao.completedUsing(it, p.id) == 0) fileStore.delete(it) }
                     dao.clearSaved(p.id, if (i == 0) deleted else null)
                 }
             } else dao.setNote(firstId, note)
             success = result is ExtractResult.Success
+        } catch (e: Throwable) {
+            // Cancelled or failed part-way: the row must not stay on "Extracting..." (and the set may be tried again).
+            withContext(kotlinx.coroutines.NonCancellable) {
+                runCatching { dao.setNote(firstId, if (e is kotlinx.coroutines.CancellationException) null else context.getString(R.string.archive_failed, e.message ?: e.javaClass.simpleName)) }
+            }
+            throw e
         } finally {
             if (!success) extracting.remove(key)
             activeParts.removeAll(set.parts.map { it.first.id }.toSet())
@@ -200,9 +221,12 @@ class PostProcessor(
             }
             val space = ExtractSpace({ probe.freeBytes() })
             val result = ArchiveExtractor.extract(format, sources, passwords, sink, space, tmp)
-            // Refused part-way (an archive whose size was not known up front): what was already written is removed again.
-            if (result is ExtractResult.NoSpace) created.forEach { runCatching { fileStore.delete(it) } }
+            // Anything but a success (no room, lying sizes, wrong password half-way, damaged archive): what was already written is removed again.
+            if (result !is ExtractResult.Success) created.forEach { runCatching { fileStore.delete(it) } }
             return result
+        } catch (e: Throwable) {
+            created.forEach { runCatching { fileStore.delete(it) } }
+            throw e
         } finally {
             tmp.deleteRecursively()
         }

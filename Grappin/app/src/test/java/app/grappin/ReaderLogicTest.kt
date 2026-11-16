@@ -148,4 +148,14 @@ class ReaderLogicTest {
         assertEquals(Shelf.BOOK, Shelf.effective(null, false, Shelf.BOOK))
         assertEquals(Shelf.BOOK, Shelf.effective("junk", true, Shelf.BOOK))
     }
+
+    @Test fun otherAppsMayOnlyHandOverContentDocuments() {
+        val own = "app.grappin.fileprovider"
+        assertEquals("content://docs/1", ReaderLogic.externalLocation("content", "docs", "content://docs/1", own))
+        assertNull(ReaderLogic.externalLocation("file", "", "file:///sdcard/a.epub", own))
+        assertNull(ReaderLogic.externalLocation("https", "evil.example", "https://evil.example/a.epub", own))
+        assertNull(ReaderLogic.externalLocation("content", own, "content://$own/x", own))
+        assertNull(ReaderLogic.externalLocation("content", "APP.GRAPPIN.FILEPROVIDER", "content://x", own))
+        assertNull(ReaderLogic.externalLocation(null, null, null, own))
+    }
 }

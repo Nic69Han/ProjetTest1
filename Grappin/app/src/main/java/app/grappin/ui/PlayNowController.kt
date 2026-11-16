@@ -73,12 +73,16 @@ internal class PlayNowController(private val env: UiEnv, private val downloads: 
         if (d.kind == DownloadKind.MEDIA) {
             val audio = MediaOptionsCodec.fromJson(d.ytdlpOptions).preset.audioOnly
             kind = if (audio) MediaKind.AUDIO else MediaKind.VIDEO
-            spec = StreamSpec(d.url, direct = false)
+            // "Keep" (by hand or automatic) must queue this same media download again, not a plain download of the web page.
+            spec = StreamSpec(
+                d.url, direct = false,
+                keep = KeepTemplate(DownloadKind.MEDIA, d.packageName, d.fileName, ytdlpOptions = d.ytdlpOptions, headers = d.headers, mimeType = d.mimeType, thumbnailUrl = d.thumbnailUrl),
+            )
         } else {
             kind = MediaKinds.of(d.fileName, d.mimeType) ?: return
             spec = StreamSpec(d.url, direct = true, headers = HeaderCodec.decode(d.headers))
         }
-        app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.PLAY_WHILE_DOWNLOADING)
+        // "Played while downloading" is counted by the player once the sound really runs (see PlayerController).
         play(listOf(QueueItem.streamed(spec, MediaKinds.displayTitle(d.fileName), d.packageName, kind, d.thumbnailUrl)), 0)
     }
 

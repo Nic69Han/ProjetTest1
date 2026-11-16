@@ -39,11 +39,19 @@ internal class LibraryIndexController(
 
     private val completed = downloads.map { l -> l.filter { it.status == DownloadStatus.COMPLETED && it.removedAt == null } }.distinctUntilChanged()
     private val bookStates = c.db.bookDao().observeStates().map { l -> l.associateBy { it.location } }
-    private val presentCache = HashMap<String, Boolean>()
+    /** Whether a file is still there, remembered for [PRESENT_TTL_MS] and forgotten whenever the disk scan brings a new list, so a deleted file leaves the library. */
+    private val presentCache = HashMap<String, Pair<Boolean, Long>>()
+    private var cachedFor: List<ScanRow>? = null
+    private fun present(loc: String, rows: List<ScanRow>): Boolean {
+        val now = System.currentTimeMillis()
+        if (rows !== cachedFor) { presentCache.clear(); cachedFor = rows }
+        presentCache[loc]?.let { (ok, at) -> if (now - at < PRESENT_TTL_MS) return ok }
+        return PlaybackFiles.exists(application, loc).also { presentCache[loc] = it to now }
+    }
 
     /** Everything Grappin lists, newest first. */
     val entries: StateFlow<List<LibraryEntry>> = combine(library, completed, scanRows, bookStates) { media, done, rows, books ->
-        LibraryIndex.build(media, done, rows, books) { loc -> presentCache.getOrPut(loc) { PlaybackFiles.exists(application, loc) } }
+        LibraryIndex.build(media, done, rows, books) { loc -> present(loc, rows) }
     }.flowOn(Dispatchers.IO).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val counts: StateFlow<Map<LibraryType, Int>> = entries.map { LibraryIndex.counts(it) }.flowOn(Dispatchers.Default)
@@ -69,4 +77,6 @@ internal class LibraryIndexController(
     }
 
     fun refreshIndex() = refresh()
+
+    private companion object { const val PRESENT_TTL_MS = 60_000L }
 }

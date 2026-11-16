@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Icon
@@ -117,11 +118,17 @@ internal fun GroupArt(grp: LibraryGroup, name: String, modifier: Modifier, onCol
 
 /** The Music, Videos and Lists pages of the Bibliothèque. [onBack] puts a back button before the title; [onSettings] adds the Settings button. */
 @Composable
-fun MediaPagesScreen(vm: MainViewModel, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null) =
-    MediaPagesScreen(remember(vm) { VmMediaHost(vm) }, modifier, onBack, onSettings)
+fun MediaPagesScreen(vm: MainViewModel, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, onSources: (() -> Unit)? = null) =
+    MediaPagesScreen(remember(vm) { VmMediaHost(vm) }, modifier, onBack, onSettings, onSearch, onSources)
 
 @Composable
-fun MediaPagesScreen(host: MediaHost, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null) {
+fun MediaPagesScreen(
+    host: MediaHost, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null,
+    /** The round ⌕ of every page opens the global search; when given, the in-page filter gets its own filter button. */
+    onSearch: (() -> Unit)? = null,
+    /** Where the "allow access" card of the phone's media leads (Settings > Sources). */
+    onSources: (() -> Unit)? = null,
+) {
     val g = grappin
     val view by host.libraryView.collectAsStateWithLifecycle()
     val prefs by host.playerPrefs.collectAsStateWithLifecycle()
@@ -138,6 +145,7 @@ fun MediaPagesScreen(host: MediaHost, modifier: Modifier = Modifier, onBack: (()
     val phone by host.phoneResult.collectAsStateWithLifecycle()
     var pickFor by remember { mutableStateOf<List<String>?>(null) }
     var newList by remember { mutableStateOf(false) }
+    var accessCardDismissed by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(search.isNotEmpty()) }
     val listState = rememberLazyListState()
     val collapse = rememberCollapseFraction(listState)
@@ -171,8 +179,13 @@ fun MediaPagesScreen(host: MediaHost, modifier: Modifier = Modifier, onBack: (()
                         title, summaryLine(tab, view.counts, playlists.size), Modifier.weight(1f),
                         trailing = if (searchable || onSettings != null) ({
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (onSearch != null) PlayerIconButton(
+                                    Icons.Filled.Search, stringResource(R.string.lib_search_hint), onSearch,
+                                    modifier = Modifier.background(g.surface2, CircleShape), iconSize = 22.dp,
+                                )
                                 if (searchable) PlayerIconButton(
-                                    Icons.Filled.Search, stringResource(R.string.lib_search_hint),
+                                    if (onSearch != null) Icons.Filled.FilterList else Icons.Filled.Search,
+                                    stringResource(if (onSearch != null) R.string.lib_filter_desc else R.string.lib_search_hint),
                                     { if (searchOpen) { host.setLibrarySearch(""); searchOpen = false } else searchOpen = true },
                                     modifier = Modifier.background(if (searchOpen) g.accentSoft else g.surface2, CircleShape),
                                     tint = if (searchOpen) g.accent else g.ink, iconSize = 22.dp,
@@ -196,6 +209,11 @@ fun MediaPagesScreen(host: MediaHost, modifier: Modifier = Modifier, onBack: (()
             }
             if (tab != LibraryTab.LISTS && originChips) item(key = "origin-chips") {
                 OriginChips(prefs.origin, { f -> host.updatePlayerPrefs { it.copy(origin = f) } }, Modifier.padding(horizontal = 20.dp))
+            }
+            // The phone's media is switched on but Android access is missing: one small card, dismissible, leading to the Sources page.
+            val missing = if (tab == LibraryTab.MUSIC) app.grappin.phone.PhoneKind.AUDIO else app.grappin.phone.PhoneKind.VIDEO
+            if (tab != LibraryTab.LISTS && missing in phone.needsPermission && onSources != null && !accessCardDismissed) item(key = "phone-access") {
+                PhoneAccessCard(onAllow = onSources, onDismiss = { accessCardDismissed = true }, Modifier.padding(horizontal = 20.dp))
             }
             // Nothing in the library at all (typically right after a reinstall): offer to find what is already in Download/Grappin.
             if (tab != LibraryTab.LISTS && search.isBlank() && view.counts.tracks == 0 && view.counts.videos == 0) {

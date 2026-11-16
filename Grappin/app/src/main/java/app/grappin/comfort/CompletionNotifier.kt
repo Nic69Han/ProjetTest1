@@ -40,7 +40,8 @@ class CompletionNotifier(private val context: Context) {
 
     private fun appIntent(requestCode: Int, configure: Intent.() -> Unit): PendingIntent = PendingIntent.getActivity(
         context, requestCode,
-        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).apply(configure),
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).apply(configure)
+            .putExtra(ComfortIntents.EXTRA_TOKEN, ComfortPrefs.get(context).intentToken()),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

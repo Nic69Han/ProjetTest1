@@ -53,6 +53,11 @@ class GrappinTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
+        // From the lock screen a tap must not pause or resume the downloads: the phone is unlocked first (runs at once when it already is).
+        unlockAndRun { toggle() }
+    }
+
+    private fun toggle() {
         app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.QS_TILE)
         scope.launch {
             val toggle = ComfortActions.toggleAll(this@GrappinTileService)

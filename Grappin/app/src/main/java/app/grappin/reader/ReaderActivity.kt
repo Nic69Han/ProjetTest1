@@ -12,7 +12,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.map
 import app.grappin.GrappinApp
 import app.grappin.data.ThemeMode
 import app.grappin.ui.GrappinTheme
@@ -41,7 +45,9 @@ class ReaderActivity : AppCompatActivity() {
         lifecycleScope.launch { runCatching { c.player.attachIfRunning() } }
         if (!handle(intent)) { finish(); return }
         setContent {
-            GrappinTheme(ThemeMode.SYSTEM) { ReaderScreen(vm, holder, onClose = { finish() }) }
+            // The app's own theme setting (system, light or dark) also applies to the reader's dialogs and sheets.
+            val mode by remember { c.settings.flow.map { it.themeMode } }.collectAsStateWithLifecycle(ThemeMode.SYSTEM)
+            GrappinTheme(mode) { ReaderScreen(vm, holder, onClose = { finish() }) }
         }
     }
 
@@ -53,7 +59,12 @@ class ReaderActivity : AppCompatActivity() {
 
     /** Opens what the intent names; false when it names nothing. */
     private fun handle(i: Intent?): Boolean {
-        val location = i?.getStringExtra(EXTRA_LOCATION) ?: i?.data?.toString() ?: return false
+        if (i == null) return false
+        // A location (path or URI) is only honoured when the app itself asked, through its private entry; other apps may only hand over a content:// document.
+        val internal = i.component?.className == INTERNAL_ENTRY
+        val location = if (internal) i.getStringExtra(EXTRA_LOCATION)
+        else ReaderLogic.externalLocation(i.data?.scheme, i.data?.authority, i.data?.toString(), "$packageName.fileprovider")
+        if (location == null) return false
         vm.open(location)
         return true
     }
@@ -77,7 +88,11 @@ class ReaderActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_LOCATION = "app.grappin.reader.LOCATION"
 
-        fun intent(ctx: Context, location: String) = Intent(ctx, ReaderActivity::class.java).putExtra(EXTRA_LOCATION, location)
+        /** The non-exported alias declared in the manifest: the only way to pass a location. */
+        private const val INTERNAL_ENTRY = "app.grappin.reader.ReaderInternalEntry"
+
+        fun intent(ctx: Context, location: String) =
+            Intent().setClassName(ctx.packageName, INTERNAL_ENTRY).putExtra(EXTRA_LOCATION, location)
     }
 }
 

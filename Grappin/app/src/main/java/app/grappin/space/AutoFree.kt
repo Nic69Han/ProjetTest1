@@ -10,6 +10,17 @@ object AutoFree {
     /** Only these reasons are automatic; "Not opened for 3 months" is a suggestion for the user, never done by itself. */
     val AUTOMATIC = setOf(SuggestionKind.WATCHED, SuggestionKind.EXTRACTED, SuggestionKind.DUPLICATE)
 
+    /**
+     * "Watched" is automatic for videos and podcast episodes only: a song played to the end is a song the person likes to keep, so
+     * music stays a suggestion the user accepts by hand. Every other reason follows [AUTOMATIC].
+     */
+    fun isAutomatic(c: Candidate): Boolean = c.kinds.any { k ->
+        k in AUTOMATIC && (k != SuggestionKind.WATCHED || watchedIsAutomatic(c.file))
+    }
+
+    fun watchedIsAutomatic(f: SpaceFile): Boolean =
+        f.category == app.grappin.engine.FileCategory.VIDEO || (f.category == app.grappin.engine.FileCategory.AUDIO && app.grappin.library.PodcastKeys.isPodcast(f.mediaKey))
+
     /** Auto mode starts when the free space is under the threshold, or under what the biggest waiting download needs ([waitingTarget], 0 = none). */
     fun needed(free: Long, threshold: Long, waitingTarget: Long = 0): Boolean = free < threshold || free < waitingTarget
 
@@ -20,7 +31,7 @@ object AutoFree {
      */
     fun plan(candidates: List<AutoCandidate>, free: Long, threshold: Long, headroom: Long = GuardLimits.AUTO_HEADROOM, waitingTarget: Long = 0): AutoPlan {
         if (!needed(free, threshold, waitingTarget)) return AutoPlan(emptyList(), 0, 0)
-        val automatic = candidates.filter { c -> c.candidate.kinds.any { it in AUTOMATIC } }
+        val automatic = candidates.filter { c -> isAutomatic(c.candidate) }
         val (own, others) = automatic.partition { it.owned }
         // Back above threshold + 1 GB, or above what the biggest waiting download needs, whichever is more.
         val target = maxOf(threshold + headroom, waitingTarget)

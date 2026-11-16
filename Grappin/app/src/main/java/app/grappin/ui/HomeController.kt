@@ -1,0 +1,65 @@
+package app.grappin.ui
+
+import android.app.Application
+import app.grappin.data.PlaybackStateEntity
+import app.grappin.library.HomeLogic
+import app.grappin.library.LibraryEntry
+import app.grappin.library.LibraryType
+import app.grappin.player.PlayerState
+import app.grappin.reader.ReaderSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+
+/** What the home page draws, computed off the main thread and published only when it really changed. */
+class HomeController(
+    app: Application,
+    entries: StateFlow<List<LibraryEntry>>,
+    counts: StateFlow<Map<LibraryType, Int>>,
+    positions: StateFlow<Map<String, PlaybackStateEntity>>,
+    poster: StateFlow<BookResume?>,
+    readerSettings: StateFlow<ReaderSettings>,
+    player: StateFlow<PlayerState>,
+    scope: CoroutineScope,
+) {
+    private val region = app.discoverRegion()
+
+    /** The few fields of the player that the music card shows: a position tick must not rebuild the page. */
+    private data class Now(val loaded: Boolean, val video: Boolean, val playing: Boolean, val title: String, val subtitle: String, val thumbnail: String?, val location: String)
+
+    private val now = player.let { p -> kotlinx.coroutines.flow.flow { p.collect { emit(Now(it.loaded, it.isVideo, it.isPlaying, it.title, it.subtitle, it.thumbnailUrl, it.location)) } } }
+        .distinctUntilChanged()
+
+    private val library = combine(entries, counts, positions) { e, c, pos -> Triple(e, c, pos) }
+    private val reading = combine(poster, readerSettings, now) { book, rs, n -> Triple(book, rs, n) }
+
+    val data: StateFlow<HomeData> = combine(library, reading) { (e, c, pos), (book, rs, n) -> build(e, c, pos, book, rs, n) }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), HomeData(chartsRegion = region))
+
+    private fun build(entries: List<LibraryEntry>, counts: Map<LibraryType, Int>, positions: Map<String, PlaybackStateEntity>, book: BookResume?, rs: ReaderSettings, n: Now): HomeData {
+        val last = HomeLogic.lastMusic(entries, positions)
+        val music = when {
+            n.loaded && !n.video -> MusicCard(n.title, n.subtitle, n.thumbnail, n.playing, 0f, loaded = true, location = n.location)
+            last != null -> {
+                val s = positions[last.location]
+                MusicCard(last.title, last.artist ?: last.folder, last.thumbnailUrl, false, if (s != null && s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f, loaded = false, location = last.location)
+            }
+            else -> null
+        }
+        val t = System.currentTimeMillis()
+        return HomeData(
+            total = entries.size, counts = counts,
+            resume = (app.grappin.library.ResumeBookLogic.slot(entries, positions, t) as? app.grappin.library.ResumeSlot.Media)?.pick,
+            book = book, bookTheme = rs.theme, music = music,
+            canFlow = (counts[LibraryType.MUSIC] ?: 0) > 0, souvenirs = HomeLogic.souvenirs(entries, t),
+            recent = HomeLogic.recentlyAdded(entries), chartsRegion = region,
+        )
+    }
+}
+
+private fun Application.discoverRegion() =
+    app.grappin.discover.ChartRegion.forCountry((resources.configuration.locales[0] ?: java.util.Locale.getDefault()).country)

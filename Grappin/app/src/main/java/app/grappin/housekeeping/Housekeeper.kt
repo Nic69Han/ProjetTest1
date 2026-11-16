@@ -32,6 +32,8 @@ class Housekeeper(
     /** Downloaded app updates (cacheDir/updates) and the names worth keeping (the pending update's APK). */
     private val updatesDir: File? = null,
     private val keepUpdateFiles: () -> Set<String> = { emptySet() },
+    /** Gives back what the temporary stream cache holds over its limit or that the phone needs (see StreamCache.trim). */
+    private val trimStreamCache: suspend () -> Unit = {},
 ) {
     private val ytdlpRoot get() = File(context.cacheDir, "ytdlp-dl")
     private val extractRoot get() = File(context.cacheDir, "extract")
@@ -40,6 +42,8 @@ class Housekeeper(
     fun start(scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) {
             runCatching { sweep(startup = true) }
+            // The stream cache gives its room back when the phone runs short, not only once a day.
+            launch { while (true) { delay(CACHE_TRIM_MS); runCatching { trimStreamCache() } } }
             while (true) {
                 delay(DAY_MS)
                 runCatching { sweep(startup = false) }
@@ -149,6 +153,7 @@ class Housekeeper(
 
     private companion object {
         const val DAY_MS = 24L * 3600 * 1000
+        const val CACHE_TRIM_MS = 10L * 60 * 1000
         /** An extraction folder this old (or older) is a leftover even while the app runs. */
         const val EXTRACT_GRACE_MS = 30L * 60 * 1000
         /** A temporary cookies file is deleted right after its run; one this old is a leftover of a crash. */

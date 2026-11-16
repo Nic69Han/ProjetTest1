@@ -15,7 +15,8 @@ import app.grappin.discover.ChartWork
 import app.grappin.discover.FileChartStore
 import app.grappin.discover.FreeBook
 import app.grappin.discover.FreeBookState
-import app.grappin.discover.GutendexApi
+import app.grappin.discover.EpubPick
+import app.grappin.discover.GutenbergCatalog
 import app.grappin.discover.RadioApi
 import app.grappin.discover.RadioFavoritesStore
 import app.grappin.discover.RadioQuery
@@ -51,9 +52,9 @@ class DiscoverController internal constructor(
 ) {
     private val c = env.c
     private val userAgent = "Grappin/${app.grappin.BuildConfig.VERSION_NAME}"
-    private val charts = ChartRepository(OkHttpStreamFetcher(c.client), FileChartStore(File(env.app.filesDir, "discover/charts")))
-    private val radio = RadioApi(c.client, userAgent)
-    private val books = GutendexApi(c.client, userAgent)
+    private val charts = ChartRepository(OkHttpStreamFetcher(c.plainClient), FileChartStore(File(env.app.filesDir, "discover/charts")))
+    private val radio = RadioApi(c.plainClient, userAgent)
+    private val books = GutenbergCatalog(c.plainClient, userAgent)
     private val favStore = RadioFavoritesStore(File(env.app.filesDir, "discover/radio-favorites.json"))
 
     // ---------------------------------------------------------------- charts
@@ -123,7 +124,7 @@ class DiscoverController internal constructor(
      * reader as soon as it is done. A failed download is told.
      */
     fun getBook(ctx: android.content.Context, book: FreeBook) {
-        val url = book.epubUrl ?: return
+        val url = book.epubUrl?.takeIf { EpubPick.isGutenberg(it) } ?: return
         // The application context: the download can outlast the page (and the activity) that asked for it.
         val appCtx = ctx.applicationContext
         // A second tap before the new row reaches the list must not queue the book twice.
@@ -143,19 +144,28 @@ class DiscoverController internal constructor(
                 } ?: return@launch
                 // Only this new row counts (an earlier failed attempt of the same book must not end the wait at once); a row the person removed ends it quietly.
                 kotlinx.coroutines.withTimeoutOrNull(30_000) { downloads.first { rows -> rows.any { it.id == id } } } ?: return@launch
-                val end = downloads.first { rows ->
-                    val d = rows.firstOrNull { it.id == id }
-                    d == null || d.removedAt != null || d.status == DownloadStatus.COMPLETED ||
-                        d.status == DownloadStatus.FAILED || d.status == DownloadStatus.CANCELED
-                }.firstOrNull { it.id == id }?.takeIf { it.removedAt == null } ?: return@launch
+                // Never waits for ever: a download that stalls or a row that is never settled ends the wait (the card keeps showing its state).
+                val end = kotlinx.coroutines.withTimeoutOrNull(BOOK_WAIT_MS) {
+                    downloads.first { rows ->
+                        val d = rows.firstOrNull { it.id == id }
+                        d == null || d.removedAt != null || d.status == DownloadStatus.COMPLETED ||
+                            d.status == DownloadStatus.FAILED || d.status == DownloadStatus.CANCELED
+                    }.firstOrNull { it.id == id }
+                }?.takeIf { it.removedAt == null } ?: return@launch
                 val saved = end.savedUri
-                if (end.status == DownloadStatus.COMPLETED && !saved.isNullOrBlank()) app.grappin.ui.FileActions.open(appCtx, saved, end.fileName)
+                if (end.status == DownloadStatus.COMPLETED && !saved.isNullOrBlank()) {
+                    // In the background the reader is not opened over whatever the person is doing: the card shows "Read" and a short message tells it.
+                    if (app.grappin.engine.AppForeground.resumed.value) app.grappin.ui.FileActions.open(appCtx, saved, end.fileName)
+                    else env.messages.tryEmit(env.str(R.string.disc_book_ready, book.title))
+                }
                 else if (end.status != DownloadStatus.CANCELED) env.messages.tryEmit(env.str(R.string.disc_book_failed, book.title))
             } finally {
                 booksAsked.remove(url)
             }
         }
     }
+
+    private companion object { const val BOOK_WAIT_MS = 20L * 60 * 1000 }
 
     private val booksAsked: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
 }

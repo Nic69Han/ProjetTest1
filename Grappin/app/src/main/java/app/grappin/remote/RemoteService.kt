@@ -6,7 +6,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
-enum class RemoteFailure { NOT_FOUND, LOGIN, HOST_KEY_NEW, HOST_KEY_CHANGED, OTHER }
+enum class RemoteFailure { NOT_FOUND, LOGIN, HOST_KEY_NEW, HOST_KEY_CHANGED, CERTIFICATE, INVALID_LINK, OTHER }
 
 sealed interface RemoteResolution {
     /** A file: [resumable] = the server can restart at an offset. */
@@ -19,6 +19,7 @@ sealed interface RemoteResolution {
 /** Maps an exception of a connection to what the UI can explain. Messages never contain a link with credentials. */
 fun failureOf(e: Throwable): RemoteResolution.Failed = when (e) {
     is HostKeyRejectedException -> RemoteResolution.Failed(if (e.changed) RemoteFailure.HOST_KEY_CHANGED else RemoteFailure.HOST_KEY_NEW, e.message.orEmpty())
+    is CertificateRejectedException -> RemoteResolution.Failed(RemoteFailure.CERTIFICATE, e.message.orEmpty())
     is RemoteFatalException -> RemoteResolution.Failed(
         when {
             e.message.orEmpty().startsWith("Login") || e.message.orEmpty().contains("user name") -> RemoteFailure.LOGIN
@@ -56,7 +57,7 @@ class RemoteService(
     }
 
     suspend fun resolve(link: String, includeSubfolders: Boolean): RemoteResolution {
-        val url = RemoteUrls.parse(link) ?: return RemoteResolution.Failed(RemoteFailure.OTHER, "Not a valid link")
+        val url = RemoteUrls.parse(link) ?: return RemoteResolution.Failed(RemoteFailure.INVALID_LINK, "Not a valid link")
         val target = targetFor(url)
         val path = ServerMatch.startPath(url, store.all())
         return try {

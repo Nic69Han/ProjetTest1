@@ -53,7 +53,8 @@ class ApkDownloader(private val client: OkHttpClient, private val dir: File, pri
         if (asset.size in 1..offset) { part.delete(); offset = 0L }   // longer than expected: start again
         try {
             client.newCall(request(asset.url, offset)).execute().use { r ->
-                if (r.code == 416) { part.delete(); throw UpdateException(UpdateError.NETWORK, "range") }
+                // A refused range is only worth a second try when we asked for one: at offset 0 there is nothing to start over from (it would loop).
+                if (r.code == 416) { part.delete(); throw UpdateException(UpdateError.NETWORK, if (offset > 0) RANGE_REFUSED else "HTTP 416") }
                 if (!r.isSuccessful) throw UpdateException(UpdateError.NETWORK, "HTTP ${r.code}")
                 val resumed = offset > 0 && r.code == 206
                 if (!resumed) offset = 0L
@@ -78,13 +79,14 @@ class ApkDownloader(private val client: OkHttpClient, private val dir: File, pri
             }
         } catch (e: UpdateException) {
             // A refused range (the part file is gone now) is retried once from the start.
-            if (e.detail == "range") return fetchApk(asset, part, onProgress)
+            if (e.detail == RANGE_REFUSED) return fetchApk(asset, part, onProgress)
             throw e
         } catch (e: IOException) { throw UpdateException(UpdateError.NETWORK, e.message) }
     }
 
     companion object {
         private const val MAX_SUM_BYTES = 8L * 1024
+        internal const val RANGE_REFUSED = "range"
 
         fun sha256(file: File): String {
             val md = MessageDigest.getInstance("SHA-256")

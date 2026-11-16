@@ -1320,4 +1320,16 @@
         <item quantity="many">%1$d de fotos</item>
         <item quantity="other">%1$d fotos</item>
     </plurals>
+    <string name="lib_filter_desc">Filtrar esta lista</string>
+    <string name="ftp_err_cert">O certificado do servidor não é de confiança ou não corresponde ao seu nome, por isso nada foi transferido</string>
+    <string name="ftp_err_server">O servidor respondeu: %1$s</string>
+    <string name="ftp_err_closed">Ligação fechada antes do fim</string>
+    <string name="archive_oversized">Extração interrompida: os ficheiros eram maiores do que o arquivo indicava, por isso foram removidos</string>
+    <string name="dl_err_invalid_link">Esta ligação não é válida</string>
+    <string name="dl_err_stopped">Transferência interrompida</string>
+    <string name="dl_err_media_unavailable">As transferências de multimédia não estão disponíveis de momento</string>
+    <string name="dl_err_partial_missing">O ficheiro parcial não foi encontrado</string>
+    <string name="dl_err_size_mismatch">Tamanho de ficheiro incorreto (%1$d de %2$d bytes), a recomeçar</string>
+    <string name="dl_err_no_file">Não foi gerado nenhum ficheiro</string>
+    <string name="dl_retry">Nova tentativa %1$d/%2$d: %3$s</string>
 </resources>

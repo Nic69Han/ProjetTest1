@@ -1256,4 +1256,16 @@
     <plurals name="photos_count">
         <item quantity="other">%1$d 张照片</item>
     </plurals>
+    <string name="lib_filter_desc">筛选此列表</string>
+    <string name="ftp_err_cert">服务器证书不受信任或与其名称不符，因此未下载任何内容</string>
+    <string name="ftp_err_server">服务器返回：%1$s</string>
+    <string name="ftp_err_closed">连接过早关闭</string>
+    <string name="archive_oversized">解压已停止：文件比压缩包声明的更大，已被删除</string>
+    <string name="dl_err_invalid_link">这不是有效的链接</string>
+    <string name="dl_err_stopped">下载已停止</string>
+    <string name="dl_err_media_unavailable">目前无法下载媒体</string>
+    <string name="dl_err_partial_missing">找不到未完成的文件</string>
+    <string name="dl_err_size_mismatch">文件大小不正确（%1$d / %2$d 字节），将重新开始</string>
+    <string name="dl_err_no_file">未生成任何文件</string>
+    <string name="dl_retry">重试 %1$d/%2$d：%3$s</string>
 </resources>

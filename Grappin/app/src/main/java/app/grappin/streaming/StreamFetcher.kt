@@ -11,6 +11,9 @@ interface StreamFetcher {
     /** Body of a public page or JSON document. Throws [StreamReadException] (NOT_FOUND for 404 / 410, NETWORK otherwise). */
     suspend fun getText(url: String): String
 
+    /** The same, for a document that may be far larger than a page (a podcast feed), refused only past [maxBytes]. */
+    suspend fun getText(url: String, maxBytes: Long): String = getText(url)
+
     /** Follows the redirects of a short link and returns the address it ends on (the same address when it cannot be followed). */
     suspend fun finalUrl(url: String): String
 }
@@ -19,18 +22,21 @@ class OkHttpStreamFetcher(private val client: OkHttpClient) : StreamFetcher {
     private fun request(url: String) = Request.Builder().url(url)
         .header("User-Agent", BROWSER_UA).header("Accept-Language", "en-US,en;q=0.8").header("Accept", "text/html,application/json;q=0.9,*/*;q=0.5")
 
-    override suspend fun getText(url: String): String = withContext(Dispatchers.IO) {
+    override suspend fun getText(url: String): String = getText(url, BoundedBody.MAX_TEXT)
+
+    override suspend fun getText(url: String, maxBytes: Long): String = withContext(Dispatchers.IO) {
         try {
             client.newCall(request(url).build()).execute().use { r ->
                 when {
                     r.code == 404 || r.code == 410 -> throw StreamReadException(StreamReadException.Reason.NOT_FOUND, "HTTP ${r.code}")
                     !r.isSuccessful -> throw StreamReadException(StreamReadException.Reason.NETWORK, "HTTP ${r.code}")
-                    else -> r.body?.string().orEmpty()
+                    else -> BoundedBody.text(r.body, maxBytes)
                 }
             }
         } catch (e: StreamReadException) {
             throw e
         } catch (e: IOException) {
+            // Too large an answer included: told as a network problem, never read whole.
             throw StreamReadException(StreamReadException.Reason.NETWORK, e.message ?: e.javaClass.simpleName)
         } catch (e: IllegalArgumentException) {
             throw StreamReadException(StreamReadException.Reason.UNREADABLE, e.message ?: "bad address")

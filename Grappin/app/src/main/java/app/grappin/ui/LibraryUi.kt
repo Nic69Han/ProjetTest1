@@ -129,8 +129,8 @@ val LocalCovers = staticCompositionLocalOf<EntryCovers?> { null }
 @Composable
 fun rememberCover(e: LibraryEntry): Any? {
     val covers = LocalCovers.current
-    var cover by remember(e.location) { mutableStateOf<Any?>(e.thumbnailUrl ?: if (e.type == LibraryType.PHOTOS) e.location else null) }
-    LaunchedEffect(e.location, covers) { if (cover == null && covers != null) cover = runCatching { covers.cover(e) }.getOrNull() }
+    var cover by remember(e.location, e.thumbnailUrl, e.sizeBytes) { mutableStateOf<Any?>(e.thumbnailUrl ?: if (e.type == LibraryType.PHOTOS) e.location else null) }
+    LaunchedEffect(e.location, e.thumbnailUrl, e.sizeBytes, covers) { if (cover == null && covers != null) cover = runCatching { covers.cover(e) }.getOrNull() }
     return cover
 }
 

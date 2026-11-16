@@ -46,7 +46,8 @@ data class StreamTrack(
 /** What a link points at, once its public metadata has been read. */
 data class StreamCollection(
     val kind: StreamKind,
-    val service: StreamService,
+    /** The service the list was read from; null for a list that has none of its own (Apple Music's public chart feed). */
+    val service: StreamService?,
     val title: String,
     val coverUrl: String?,
     val tracks: List<StreamTrack>,

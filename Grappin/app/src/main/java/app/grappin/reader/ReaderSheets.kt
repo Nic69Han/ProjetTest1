@@ -139,8 +139,8 @@ internal fun TextSettingsSheet(pal: ReaderPalette, s: ReaderSettings, onChange: 
                 TextButton(onClick = { onChange { it.copy(fontSizePct = it.fontSizePct - ReaderSettings.SIZE_STEP) } }, modifier = Modifier.semantics { contentDescription = smaller }) {
                     Text("A", color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
-                Slider(
-                    value = s.fontSizePct.toFloat(), onValueChange = { v -> onChange { it.copy(fontSizePct = v.toInt()) } },
+                CommitSlider(
+                    value = s.fontSizePct.toFloat(), onCommit = { v -> onChange { it.copy(fontSizePct = v.toInt()) } },
                     valueRange = ReaderSettings.MIN_SIZE.toFloat()..ReaderSettings.MAX_SIZE.toFloat(), colors = sliderColors(pal),
                     modifier = Modifier.weight(1f).semantics { contentDescription = sizeLabel },
                 )
@@ -160,14 +160,14 @@ internal fun TextSettingsSheet(pal: ReaderPalette, s: ReaderSettings, onChange: 
             }
 
             Label(stringResource(R.string.reader_line_spacing), pal)
-            Slider(
-                value = s.lineSpacing.toFloat(), onValueChange = { v -> onChange { it.copy(lineSpacing = v.toDouble()) } },
+            CommitSlider(
+                value = s.lineSpacing.toFloat(), onCommit = { v -> onChange { it.copy(lineSpacing = v.toDouble()) } },
                 valueRange = ReaderSettings.MIN_LINE.toFloat()..ReaderSettings.MAX_LINE.toFloat(), colors = sliderColors(pal),
                 modifier = Modifier.semantics { contentDescription = lineLabel },
             )
             Label(marginsLabel, pal)
-            Slider(
-                value = s.margins.toFloat(), onValueChange = { v -> onChange { it.copy(margins = v.toDouble()) } },
+            CommitSlider(
+                value = s.margins.toFloat(), onCommit = { v -> onChange { it.copy(margins = v.toDouble()) } },
                 valueRange = ReaderSettings.MIN_MARGINS.toFloat()..ReaderSettings.MAX_MARGINS.toFloat(), colors = sliderColors(pal),
                 modifier = Modifier.semantics { contentDescription = marginsLabel },
             )
@@ -190,6 +190,17 @@ internal fun TextSettingsSheet(pal: ReaderPalette, s: ReaderSettings, onChange: 
             }
         }
     }
+}
+
+/** A slider that moves freely while dragged and applies the setting once, when the finger lifts (the book is laid out again only then). */
+@Composable
+private fun CommitSlider(value: Float, onCommit: (Float) -> Unit, valueRange: ClosedFloatingPointRange<Float>, colors: androidx.compose.material3.SliderColors, modifier: Modifier) {
+    var drag by remember { mutableStateOf<Float?>(null) }
+    Slider(
+        value = drag ?: value, onValueChange = { drag = it },
+        onValueChangeFinished = { drag?.let(onCommit); drag = null },
+        valueRange = valueRange, colors = colors, modifier = modifier,
+    )
 }
 
 @Composable

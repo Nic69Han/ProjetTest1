@@ -51,7 +51,7 @@ import kotlinx.coroutines.flow.update
  * [SpaceController] (storage), [AccountsController] (sites, servers), [BackupController] (backup, cache) and [YtDlpController]
  * (engine update, diagnostics). The members below that merely forward to a controller keep the call sites (`vm.xxx`) unchanged.
  */
-class MainViewModel(app: Application) : AndroidViewModel(app) {
+class MainViewModel(app: Application, private val saved: androidx.lifecycle.SavedStateHandle) : AndroidViewModel(app) {
     private val c = (app as GrappinApp).container
 
     /** One-shot user messages (snackbar). */
@@ -101,10 +101,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .map { l -> l.map { DayStat(it.day, it.host, it.bytes, it.completed, it.failed, it.activeSeconds) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _tab = MutableStateFlow(Tab.LIBRARY)
+    // The tab and the Bibliothèque pages come back after the system ended the process (full-screen pages do not: they start from their own state).
+    private val _tab = MutableStateFlow(saved.get<String>(SAVED_TAB)?.let { n -> Tab.entries.firstOrNull { it.name == n } } ?: Tab.LIBRARY)
     val tab: StateFlow<Tab> = _tab.asStateFlow()
     /** Where the Bibliothèque tab is (empty = its home); these pages sit under the navigation bar. */
-    private val _libraryStack = MutableStateFlow<List<LibraryRoute>>(emptyList())
+    private val _libraryStack = MutableStateFlow<List<LibraryRoute>>(saved.get<ArrayList<String>>(SAVED_LIBRARY)?.mapNotNull(NavSaved::route).orEmpty())
+    init {
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(_tab, _libraryStack) { t, l -> t to l }.collect { (t, l) ->
+                saved[SAVED_TAB] = t.name
+                saved[SAVED_LIBRARY] = ArrayList(l.map(NavSaved::key))
+            }
+        }
+    }
     val libraryStack: StateFlow<List<LibraryRoute>> = _libraryStack.asStateFlow()
     /** The add-links sheet, opened by the "+" of the navigation bar from anywhere: null = closed, else the text it opens with. */
     private val _addSheet = MutableStateFlow<String?>(null)
@@ -138,6 +147,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val discoverProgress = c.engine.progress
     /** "Resume reading": the pill above the mini-player and the poster of the home page. */
     val resumeBook = ResumeBookController(app, libIndex.entries, lib.positions, viewModelScope)
+    /** The home page's content, built off the main thread. */
+    val home = HomeController(app, libIndex.entries, libIndex.counts, lib.positions, resumeBook.poster, resumeBook.theme, playerState, viewModelScope)
     private val deleter = LibraryDeleteController(env, entries = { libIndex.entries.value }, items = { lib.library.value }, scanRows = { lib.scanRows.value }, refreshLibrary = lib::refreshLibrary)
     private val space = SpaceController(env, downloads, packageRows, settings, lib.positions, lib.favoriteLocations, refreshLibrary = lib::refreshLibrary)
     private val backup = BackupController(env)
@@ -286,7 +297,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 lib.playItems(listOf(item), shuffle = false, startId = item.id)
             }
             e.type == app.grappin.library.LibraryType.PHOTOS -> {
-                val photos = index.value.filter { it.type == app.grappin.library.LibraryType.PHOTOS }
+                // The same list as the Photos page (its Grappin / Téléphone filter applies).
+                val origin = playerPrefs.value.origin
+                val photos = index.value.filter { it.type == app.grappin.library.LibraryType.PHOTOS && origin.matches(it.origin) }
                 open(Screen.PhotoViewer(photos.map { it.location }, photos.indexOfFirst { it.location == e.location }.coerceAtLeast(0)))
             }
             else -> FileActions.open(ctx, e.location, e.fileName)
@@ -303,31 +316,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteConsentLaunched(id: Long) = deleter.consentLaunched(id)
     fun deleteConsentAnswered(allowed: Boolean) = deleter.consentAnswered(allowed)
 
-    /** True for a file that is only known through the folder access the person gave (it has no MediaStore row, so no trash dialog). */
-    fun isTreeFile(e: app.grappin.library.LibraryEntry): Boolean = e.location.startsWith("content://") && c.fileStore.isDocument(android.net.Uri.parse(e.location))
-
-    /** Deletes such a file where the access allows it (it then leaves the library at the next scan); false when it could not be deleted. */
-    suspend fun deleteTreeFile(e: app.grappin.library.LibraryEntry): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        val ok = c.fileStore.deleteChecked(e.location)
-        if (ok) refreshLibrary()
-        ok
-    }
-
-    /** The consent request that moves [e] to the trash (null when it cannot be asked: not a MediaStore file). */
-    suspend fun trashRequestFor(e: app.grappin.library.LibraryEntry): android.app.PendingIntent? = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        val uris = if (e.downloadId != null) c.space.urisOf(listOf(e.downloadId))
-        else listOfNotNull(e.location.takeIf { it.startsWith("content://") }?.let { android.net.Uri.parse(it) })
-        if (uris.isEmpty()) null else c.space.trashRequest(uris)
-    }
-
-    /** After the trash dialog: the download row follows the real state of the file, a file found on the disk is simply looked for again. */
-    suspend fun afterTrash(e: app.grappin.library.LibraryEntry) {
-        if (e.downloadId != null) c.space.commitTrashed(listOf(e.downloadId)) else refreshLibrary()
-    }
-
     /** The picture of an EPUB (its cover) or a PDF (its first page); null for the rest. */
     suspend fun coverOf(e: app.grappin.library.LibraryEntry): Any? = when {
-        e.extension == "epub" -> c.books.coverFile(e.location)
+        e.extension == "epub" -> c.books.coverFile(e.location, e.sizeBytes)
         e.isPdf -> libIndex.pdfCoverAwait(e)
         else -> null
     }
@@ -443,7 +434,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- full-screen pages above the tabs (statistics, rule lists and editors)
-    fun open(s: Screen) { _screens.update { it + s } }
+    fun open(s: Screen) {
+        // The same page is never stacked on itself: one already open is brought to the front.
+        if (s == Screen.Search || s == Screen.Charts || s == Screen.Radio || s == Screen.FreeBooks) _screens.update { l -> l.filter { it != s } + s }
+        else _screens.update { it + s }
+    }
     fun back() { _screens.update { it.dropLast(1) } }
     /** Opens the Space page once (from Settings, the Downloads menu, the "not enough space" card or the auto-free notification). */
     fun openSpace() { app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.SPACE_PAGE); _screens.update { l -> if (Screen.Space in l) l else l + Screen.Space } }
@@ -485,7 +480,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The Settings page (the round button of the headers): opened once, at its home. Back returns to where the person was. */
     fun showSettings() {
-        if (Screen.Settings in _screens.value) return
+        if (Screen.Settings in _screens.value) {
+            // Already open under another page: bring it to the front.
+            _screens.update { l -> l.filter { it != Screen.Settings } + Screen.Settings }
+            return
+        }
         _settingsStack.value = emptyList()
         _screens.update { it + Screen.Settings }
     }
@@ -587,4 +586,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         updateSettings { it.copy(pluginOptions = it.pluginOptions + ("$pluginId.$key" to value.trim())) }
 
     fun updateSettings(f: (AppSettings) -> AppSettings) = c.settings.update(f)
+
+    private companion object {
+        const val SAVED_TAB = "nav_tab"
+        const val SAVED_LIBRARY = "nav_library"
+    }
 }

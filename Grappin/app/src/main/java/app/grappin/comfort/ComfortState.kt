@@ -37,4 +37,14 @@ object ComfortIntents {
     const val EXTRA_SHARE_FILE = "app.grappin.comfort.SHARE_FILE"
     /** Boolean: show the Downloads tab (the failures are listed there). */
     const val EXTRA_SHOW_DOWNLOADS = "app.grappin.comfort.SHOW_DOWNLOADS"
+    /**
+     * String: this install's secret, put by the app on its own notification intents. MainActivity is exported (it receives shared links
+     * and files), so any app could send EXTRA_PLAY / EXTRA_OPEN_FILE / EXTRA_SHARE_FILE: those are only honoured with the right token.
+     */
+    const val EXTRA_TOKEN = "app.grappin.comfort.TOKEN"
+
+    /** True when [given] is [expected] (constant-time comparison; a missing token never matches). */
+    fun accepts(expected: String, given: String?): Boolean =
+        given != null && expected.isNotEmpty() &&
+            java.security.MessageDigest.isEqual(expected.toByteArray(Charsets.UTF_8), given.toByteArray(Charsets.UTF_8))
 }

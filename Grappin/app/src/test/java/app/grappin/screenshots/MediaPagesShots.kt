@@ -119,7 +119,7 @@ class MediaPagesShots {
         rule.snapshot {
             val player = remember { ExamplePlayerHost.nowPlaying(true) }
             val host = remember { ExampleMediaHost(player, PlayerPrefs(tab = tab)) }
-            ShotFrame(dark, 1, 3, miniPlayer = player) { MediaPagesScreen(host, Modifier, onBack = {}, onSettings = {}) }
+            ShotFrame(dark, 1, 3, miniPlayer = player) { MediaPagesScreen(host, Modifier, onBack = {}, onSettings = {}, onSearch = {}) }
         }
     }
 

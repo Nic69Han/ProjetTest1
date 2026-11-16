@@ -48,7 +48,40 @@ object FileNames {
         val last = name.substringAfterLast('/').substringAfterLast('\\')
         val cleaned = last.map { if (it.code < 32 || it in "<>:\"|?*") '_' else it }
             .joinToString("").trim().trim('.')
-        return cleaned.take(200).ifBlank { "download" }
+        return capBytes(cleaned, MAX_NAME_BYTES).ifBlank { "download" }
+    }
+
+    /**
+     * Longest file name we give: the file systems of Android take 255 bytes (not characters: accents and CJK take 2 to 4 bytes each), but
+     * MediaStore renames a pending or trashed file on disk to ".pending-<seconds>-name" / ".trashed-<seconds>-name" (20 bytes more), and
+     * adds " (1)" itself on a clash: the name keeps room for both.
+     */
+    const val MAX_NAME_BYTES = 230
+
+    private fun utf8Len(s: String) = s.toByteArray(Charsets.UTF_8).size
+
+    /** The longest start of [s] that fits in [maxBytes] of UTF-8, never cutting a character in two. */
+    private fun takeBytes(s: String, maxBytes: Int): String {
+        if (maxBytes <= 0) return ""
+        var bytes = 0
+        var end = 0
+        while (end < s.length) {
+            val cp = s.codePointAt(end)
+            val n = when { cp < 0x80 -> 1; cp < 0x800 -> 2; cp < 0x10000 -> 3; else -> 4 }
+            if (bytes + n > maxBytes) break
+            bytes += n
+            end += Character.charCount(cp)
+        }
+        return s.substring(0, end)
+    }
+
+    /** Shortens a name to [maxBytes] keeping its extension: "very long....mp3" stays an mp3. */
+    fun capBytes(name: String, maxBytes: Int = MAX_NAME_BYTES): String {
+        if (utf8Len(name) <= maxBytes) return name
+        val dot = name.lastIndexOf('.')
+        val ext = if (dot > 0 && utf8Len(name.substring(dot)) <= 10) name.substring(dot) else ""
+        val stem = takeBytes(name.substring(0, name.length - ext.length), maxBytes - utf8Len(ext)).trimEnd(' ', '.')
+        return if (stem.isEmpty()) takeBytes(name, maxBytes) else stem + ext
     }
 
     /** Sanitises every segment of a relative folder path ("pkg/sub/dir"), keeping the slashes between them. */
@@ -67,7 +100,9 @@ object FileNames {
         val ext = if (hasExt) name.substring(dot) else ""
         var i = 1
         while (true) {
-            val c = "$stem ($i)$ext"
+            val suffix = " ($i)$ext"
+            // The number must not push the name over the limit: the stem gives way.
+            val c = capBytes(stem, MAX_NAME_BYTES - utf8Len(suffix)) + suffix
             if (!exists(c)) return c
             i++
         }

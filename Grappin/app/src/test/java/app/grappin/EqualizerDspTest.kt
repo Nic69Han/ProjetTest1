@@ -80,4 +80,36 @@ class EqualizerDspTest {
         p.setGains(true, floatArrayOf(-12f, -12f, -12f, -12f, -12f))
         assertTrue("even a full cut keeps some signal", rms(p) > 0.01)
     }
+
+    /** RMS (0..1) of the output for noise of RMS 0.2 at [sr]. */
+    private fun rmsOfNoise(sr: Int, gains: FloatArray): Double {
+        val p = EqAudioProcessor()
+        p.setGains(true, gains)
+        p.configure(AudioProcessor.AudioFormat(sr, 1, C.ENCODING_PCM_16BIT))
+        p.flush()
+        val rnd = java.util.Random(7)
+        var sum = 0.0; var n = 0L
+        repeat(20) {
+            val buf = ByteBuffer.allocateDirect(sr / 4 * 2).order(ByteOrder.nativeOrder())
+            while (buf.hasRemaining()) buf.putShort((rnd.nextGaussian() * 0.2 * 32767).toInt().coerceIn(-32768, 32767).toShort())
+            buf.flip()
+            p.queueInput(buf)
+            val out = p.output.order(ByteOrder.nativeOrder())
+            while (out.remaining() >= 2) { val x = out.short / 32768.0; sum += x * x; n++ }
+        }
+        return kotlin.math.sqrt(sum / n)
+    }
+
+    @Test fun bandsNearNyquistAreSkippedSoLowRateAudioStaysBounded() {
+        assertTrue(!Biquad.isStable(22050, 14000.0))
+        assertTrue(!Biquad.isStable(8000, 3600.0))
+        assertTrue(Biquad.isStable(44100, 14000.0))
+        // Only the skipped band is boosted: the audio passes through unchanged (an unstable filter would blow it up to full scale).
+        assertEquals(0.2, rmsOfNoise(22050, floatArrayOf(0f, 0f, 0f, 0f, 12f)), 0.01)
+        assertEquals(0.2, rmsOfNoise(8000, floatArrayOf(0f, 0f, 0f, 12f, 12f)), 0.01)
+        assertTrue(rmsOfNoise(16000, floatArrayOf(12f, 12f, 12f, 12f, 12f)) < 0.9)
+        // The usable bands still shape the sound at a low rate.
+        val p = EqAudioProcessor(); p.setGains(true, floatArrayOf(0f, 0f, 0f, 0f, 12f))
+        assertTrue(rms(p, 22050) > 0.05)
+    }
 }

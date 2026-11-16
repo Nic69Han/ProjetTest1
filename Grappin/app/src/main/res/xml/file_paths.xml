@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <external-files-path name="external_files" path="." />
-    <files-path name="files" path="." />
-    <!-- "Share Grappin": the copy of the installed APK handed to the share sheet (removed by the housekeeping). -->
+    <!-- Files an earlier install saved as plain paths (Android 9 and older): only the Grappin folder, never the rest of the storage. -->
+    <external-path name="legacy_downloads" path="Download/Grappin/" />
+    <!-- "Share Grappin": the copy of the installed APK handed to the share sheet (removed by the housekeeping). Nothing else of the app's own folders is shared. -->
     <cache-path name="share" path="share/" />
 </paths>

@@ -457,4 +457,12 @@ class PhoneSourcesTest {
     }
 
     @Test fun classifierStillSendsPhoneImagesToPhotos() = assertEquals(LibraryType.PHOTOS, FileClassifier.classify("IMG_1.heic", "image/heic"))
+
+    @Test fun phonePodcastsAndAudiobooksAreFiledUnderPodcasts() {
+        assertTrue(track(music = false, podcast = true).toScanRow().podcast)
+        assertTrue(PhoneRow(2, PhoneKind.AUDIO, "b.m4b", "audio/mp4", "Audiobooks/", 9_000_000, 600_000, isAudiobook = true).toScanRow().podcast)
+        assertFalse(track().toScanRow().podcast)
+        assertNull(PhoneFilter.skipReason(PhoneRow(2, PhoneKind.AUDIO, "b.m4b", "audio/mp4", "Audiobooks/", 9_000_000, 600_000, isAudiobook = true), s))
+        assertFalse(video().toScanRow().podcast)
+    }
 }

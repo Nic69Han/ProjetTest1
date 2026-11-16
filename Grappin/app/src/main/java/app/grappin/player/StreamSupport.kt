@@ -203,13 +203,21 @@ class StreamCache(
 
     suspend fun sizeBytes(): Long = withContext(Dispatchers.IO) { if (opened == null && !dir.exists()) 0L else cache().cacheSpace }
 
-    /** Removes the least recently used entries until the limit and the free-space rule hold. */
-    suspend fun trim(): Long = withContext(Dispatchers.IO) {
-        if (opened == null && !dir.exists()) return@withContext 0L
+    private val trimLock = Any()
+
+    /**
+     * Removes the least recently used entries until the limit and the free-space rule hold. Safe to call from any thread and at any
+     * time (housekeeping calls it every few minutes, and the downloads when they need room): runs on the IO dispatcher, one trim at a time.
+     */
+    suspend fun trim(): Long = withContext(Dispatchers.IO) { trimNow() }
+
+    /** The same trim, blocking: for a caller that is already on a background thread. Never call it from the main thread. */
+    fun trimNow(): Long = synchronized(trimLock) {
+        if (opened == null && !dir.exists()) return@synchronized 0L
         val c = cache()
         freeAt = 0
         val toFree = StreamCachePolicy.bytesToEvict(free(), keepFreeBytes(), c.cacheSpace, StreamCachePolicy.limitBytes(limitMb()))
-        if (toFree <= 0) return@withContext 0L
+        if (toFree <= 0) return@synchronized 0L
         val entries = c.keys.map { k ->
             val spans = c.getCachedSpans(k)
             CacheEntry(k, spans.sumOf { it.length }, spans.maxOfOrNull { it.lastTouchTimestamp } ?: 0L)

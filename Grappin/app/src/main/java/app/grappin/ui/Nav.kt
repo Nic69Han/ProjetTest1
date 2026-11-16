@@ -56,3 +56,13 @@ object DeepLinks {
     /** "Accounts" of the Settings (from a sign-in prompt): the page of the settings, over what is shown. */
     fun accountsSettings() = NavTarget(pages = listOf(Screen.Settings), settingsPage = SettingsPage.ACCOUNTS)
 }
+
+/** How the Bibliothèque pages are written into the saved state (plain strings) and read back. */
+internal object NavSaved {
+    fun key(r: LibraryRoute): String = when (r) { LibraryRoute.Grid -> "grid"; is LibraryRoute.Category -> "cat:" + r.type.name }
+    fun route(k: String): LibraryRoute? = when {
+        k == "grid" -> LibraryRoute.Grid
+        k.startsWith("cat:") -> LibraryType.entries.firstOrNull { it.name == k.removePrefix("cat:") }?.let { LibraryRoute.Category(it) }
+        else -> null
+    }
+}
