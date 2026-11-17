@@ -894,7 +894,7 @@ class DownloadEngine(
     private val playlistLock = kotlinx.coroutines.sync.Mutex()
 
     /**
-     * A song just downloaded gets its lyrics as a .lrc next to it (the setting "Lyrics"). Fire and forget: the download is already complete,
+     * A song just downloaded (by yt-dlp or from a direct link) gets its lyrics as a .lrc next to it (the setting "Lyrics"). Fire and forget: the download is already complete,
      * a failure or a missing answer changes nothing, and it never holds the next download back.
      */
     private fun saveLyrics(item: DownloadEntity, relDir: String, saved: Saved) {
@@ -1235,6 +1235,7 @@ class DownloadEngine(
                 // A re-download replaces the "not on the phone" row it came from only now that the file really is back.
                 item.redownloadOf?.let { dao.delete(it) }
                 refreshBudget.forget(id)
+                saveLyrics(item, relDir, Saved(fin.location, fin.name, null))
                 stats.onCompleted(item.url, fin.name, size)
                 app.grappin.analytics.Analytics.downloadCompleted(item.url, false, fin.name)
             }
@@ -1273,6 +1274,7 @@ class DownloadEngine(
                     if (settled.dupFailed) context.getString(R.string.dl_note_dup_overwrite_failed) else null,
                 )
                 dao.markCompleted(id, size, saved.location, notes.joinToString(" · ").ifEmpty { null }, saved.name)
+                saveLyrics(item, pkgDir, saved)
                 item.redownloadOf?.let { dao.delete(it) }
                 stats.onCompleted(item.url, saved.name, size)
                 app.grappin.analytics.Analytics.downloadCompleted(item.url, false, saved.name)

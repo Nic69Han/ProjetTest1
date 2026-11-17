@@ -57,6 +57,8 @@ class MomentsShots {
     @Test fun home_dark() = home(true)
     @Test fun home_light() = home(false)
     @Test fun home_rendering_dark() = home(true, RenderState.Running("2025-10-11..2025-10-14", 42))
+    @Test fun home_busy_dark() = home(true, RenderState.Queued("2025-06-09..2025-06-09"))
+    @Test fun page_busy_dark() = page(true, RenderState.Running("2025-06-09..2025-06-09", 42), MomentsData(listOf(lisbon, yearAgo), listOf(film), choices))
     @Test fun page_dark() = page(true, data = MomentsData(listOf(lisbon, yearAgo, weekend), listOf(film), choices))
     @Test fun page_light() = page(false, data = MomentsData(listOf(lisbon, yearAgo, weekend), listOf(film), choices))
     @Test fun page_rendering_dark() = page(true, RenderState.Running("2025-10-11..2025-10-14", 42), MomentsData(listOf(lisbon, yearAgo), listOf(film), choices))

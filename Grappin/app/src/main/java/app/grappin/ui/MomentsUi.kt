@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -142,7 +143,7 @@ fun MomentsContent(data: MomentsData, render: RenderState, actions: MomentsActio
             Text(stringResource(R.string.moments_subtitle), color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
         if (hero == null) { MomentsEmpty(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)); return@Column }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
             item(key = "hero") { Hero(hero, render, actions, data.choices, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) }
             val others = slots.filter { it.key != hero.key }
             if (others.isNotEmpty()) item(key = "others") {
@@ -201,6 +202,8 @@ private fun Hero(slot: Slot, render: RenderState, actions: MomentsActions, choic
             EntryArt(c, Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = 20.dp).size(width = 140.dp, height = 170.dp).rotate(4f).shadow(10.dp, RoundedCornerShape(14.dp)), RoundedCornerShape(14.dp))
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))
+        // A fine edge, so that the dark bottom of the card does not melt into the black ground.
+        Box(Modifier.fillMaxSize().border(1.dp, g.fieldBorder, RoundedCornerShape(26.dp)))
         if (slot is Slot.Film) {
             val del = stringResource(R.string.moments_delete)
             Box(
@@ -235,7 +238,7 @@ private fun Hero(slot: Slot, render: RenderState, actions: MomentsActions, choic
                             ProgressPill(if (render is RenderState.Queued) stringResource(R.string.moments_queued) else stringResource(R.string.moments_rendering, pct), pct, Modifier.weight(1f))
                             OutlinePill(stringResource(R.string.moments_cancel), null) { actions.cancel() }
                         } else {
-                            PrimaryPill(stringResource(if (failed) R.string.moments_retry else R.string.moments_make), !busy, Modifier.weight(1f)) { actions.make(slot.card.id) }
+                            PrimaryPill(stringResource(if (busy) R.string.moments_busy else if (failed) R.string.moments_retry else R.string.moments_make), !busy, Modifier.weight(1f)) { actions.make(slot.card.id) }
                             OutlinePill(stringResource(R.string.moments_later), null) { actions.dismiss(slot.card.id) }
                         }
                     }
@@ -318,6 +321,7 @@ private fun Tile(slot: Slot, onClick: () -> Unit) {
 fun MomentHomeCard(card: MomentCard, render: RenderState, actions: MomentsActions, modifier: Modifier = Modifier) {
     val g = grappin
     val mine = when (render) { is RenderState.Running -> render.momentId == card.id; is RenderState.Queued -> render.momentId == card.id; else -> false }
+    val busy = !mine && (render is RenderState.Running || render is RenderState.Queued)
     val desc = stringResource(R.string.moments_home_desc, card.title)
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(g.card).clickable(role = Role.Button, onClickLabel = stringResource(R.string.moments_title)) { actions.open() }
@@ -341,7 +345,7 @@ fun MomentHomeCard(card: MomentCard, render: RenderState, actions: MomentsAction
                     Box(Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(g.surface2).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                         Text(if (render is RenderState.Queued) stringResource(R.string.moments_queued) else stringResource(R.string.moments_rendering, pct), color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                     }
-                } else PrimaryPill(stringResource(R.string.moments_make), render !is RenderState.Running, Modifier.width(150.dp).height(44.dp)) { actions.make(card.id) }
+                } else PrimaryPill(stringResource(if (busy) R.string.moments_busy else R.string.moments_make), !busy, Modifier.widthIn(min = 150.dp).height(44.dp)) { actions.make(card.id) }
             }
         }
     }

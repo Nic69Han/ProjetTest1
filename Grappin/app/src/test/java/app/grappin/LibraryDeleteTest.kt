@@ -78,9 +78,19 @@ class LibraryDeleteTest {
         assertEquals(emptyList<String>(), LibraryDelete.sidecars(f("Song.mp3", "m", folder = "Download/Grappin/Music/X/"), files))
     }
 
+    @Test fun sidecar_names_are_matched_ignoring_case_like_the_lyrics_lookup() {
+        val files = listOf(f("song.LRC", "a"), f("SONG.fr.srt", "b"), f("Song2.lrc", "c"), f("song.lrc", "d", folder = "Download/Grappin/Music/Y/"))
+        assertEquals(listOf("a", "b"), LibraryDelete.sidecars(f("Song.mp4", "v"), files))
+    }
+
     @Test fun no_sidecars_when_another_file_has_the_same_name() {
         val files = listOf(f("Song.mp3", "m"), f("Song.mkv", "v"), f("Song.srt", "s"))
         assertEquals(emptyList<String>(), LibraryDelete.sidecars(f("Song.mp3", "m"), files))
+    }
+
+    @Test fun the_sidecars_of_another_media_whose_name_looks_like_a_language_tag_are_left() {
+        val files = listOf(f("Song.Mix.mp3", "x"), f("song.mix.lrc", "xl"), f("Song.lrc", "l"), f("Song.fr.srt", "s"))
+        assertEquals(listOf("l", "s"), LibraryDelete.sidecars(f("Song.mp3", "m"), files))
     }
 
     @Test fun the_target_knows_the_ids_the_player_uses() {

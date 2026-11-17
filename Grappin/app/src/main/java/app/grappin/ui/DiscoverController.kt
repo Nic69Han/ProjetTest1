@@ -130,7 +130,7 @@ class DiscoverController internal constructor(
      */
     suspend fun freeBooks(language: String?, pageUrl: String? = null, force: Boolean = false): BooksResult {
         val r = booksRepo.get(language ?: "en", pageUrl, force)
-        return if (r.origin == BooksOrigin.LIVE && health.knownDown()) BooksResult(app.grappin.discover.BooksPage(r.page.books.map(GutenbergMirror::mirrored), r.page.next), r.origin) else r
+        return if (r.origin == BooksOrigin.LIVE && health.knownDown()) BooksResult(app.grappin.discover.BooksPage(r.page.books.map(GutenbergMirror::mirrored), r.page.next), r.origin, r.siteProblem) else r
     }
 
     private suspend fun loadSeed(): Map<String, List<FreeBook>> = withContext(Dispatchers.IO) {

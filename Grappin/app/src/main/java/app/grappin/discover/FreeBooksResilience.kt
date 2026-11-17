@@ -198,7 +198,13 @@ enum class BooksOrigin {
     SEED,
 }
 
-class BooksResult(val page: BooksPage, val origin: BooksOrigin)
+/** [siteProblem]: for a copy or the selection, the failure came from the site (an error answer), not from the phone having no connection. */
+class BooksResult(val page: BooksPage, val origin: BooksOrigin, val siteProblem: Boolean = false)
+
+/** Tells a phone without a connection from a site that answers badly. */
+object BooksFault {
+    fun isNetwork(e: Throwable): Boolean = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.NoRouteToHostException
+}
 
 /**
  * Catalogue pages that survive the site being down: a saved copy under a day old is used without asking, else the site is read and saved,
@@ -212,6 +218,9 @@ class FreeBooksRepository(
     private val health: SiteHealth,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** What the last failed read was: the site (true) or the lack of a connection (false). */
+    @Volatile private var siteFault = false
+
     /** Throws when a next page cannot be read, or when nothing at all (site, copy, selection) is there for [language]. */
     suspend fun get(language: String, pageUrl: String? = null, force: Boolean = false): BooksResult {
         val saved = withContext(Dispatchers.IO) { store.load(language, pageUrl) }
@@ -226,12 +235,13 @@ class FreeBooksRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                siteFault = !BooksFault.isNetwork(e)
                 health.markDown()
             }
         }
-        if (saved != null) return BooksResult(BooksPage(saved.books.map(GutenbergMirror::mirrored), saved.next), BooksOrigin.SAVED)
+        if (saved != null) return BooksResult(BooksPage(saved.books.map(GutenbergMirror::mirrored), saved.next), BooksOrigin.SAVED, siteFault)
         // The selection is for the first page only: a next page that cannot be read is simply not shown.
-        if (pageUrl == null) seed().get(language)?.takeIf { it.isNotEmpty() }?.let { return BooksResult(BooksPage(it.map(GutenbergMirror::mirrored), null), BooksOrigin.SEED) }
+        if (pageUrl == null) seed().get(language)?.takeIf { it.isNotEmpty() }?.let { return BooksResult(BooksPage(it.map(GutenbergMirror::mirrored), null), BooksOrigin.SEED, siteFault) }
         throw IOException("catalogue unavailable")
     }
 }

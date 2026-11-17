@@ -69,15 +69,16 @@ internal fun relationLabel(r: Relation): String = stringResource(
 fun RelatedFor(host: PlayerHost, locations: List<String>, modifier: Modifier = Modifier, collapsedCount: Int = 3) {
     val ctx = LocalContext.current
     val items by androidx.compose.runtime.remember(host, locations) { host.relatedTo(locations) }.collectAsStateWithLifecycle(emptyList())
-    RelatedSection(items, { host.openRelated(ctx, it) }, modifier, collapsedCount)
+    RelatedSection(items, { host.openRelated(ctx, it) }, modifier, collapsedCount, resetKey = locations)
 }
 
-/** The heading and the rows of the suggestions; beyond [collapsedCount] the rest folds behind "Show N more". Draws nothing for an empty list. */
+/** The heading and the rows of the suggestions ([resetKey] folds the list again when it changes); beyond [collapsedCount] the rest folds behind "Show N more". Draws nothing for an empty list. */
 @Composable
-fun RelatedSection(items: List<Related>, onOpen: (Related) -> Unit, modifier: Modifier = Modifier, collapsedCount: Int = 3) {
+fun RelatedSection(items: List<Related>, onOpen: (Related) -> Unit, modifier: Modifier = Modifier, collapsedCount: Int = 3, resetKey: Any? = null) {
     if (items.isEmpty()) return
     val g = grappin
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    // Folded again when the item (the key) changes.
+    var expanded by rememberSaveable(resetKey?.toString()) { mutableStateOf(false) }
     val shown = if (expanded || items.size <= collapsedCount + 1) items else items.take(collapsedCount)
     Column(modifier.fillMaxWidth().testTag("related"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(

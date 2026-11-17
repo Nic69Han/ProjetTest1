@@ -2,6 +2,7 @@ package app.grappin
 
 import app.grappin.discover.BooksCachePolicy
 import app.grappin.discover.BooksCodec
+import app.grappin.discover.BooksFault
 import app.grappin.discover.BooksOrigin
 import app.grappin.discover.BooksPage
 import app.grappin.discover.BooksStore
@@ -201,6 +202,16 @@ class BooksCacheTest {
         assertEquals(listOf(5), r.page.books.map { it.id })
         assertEquals(GutenbergMirror.coverUrl(5), r.page.books.single().coverUrl)
         assertEquals("n", r.page.next)
+    }
+
+    @Test fun theCauseOfACopyIsTheSiteOrTheConnection() = runBlocking {
+        store.save("fr", null, SavedBooks(now - 3 * day, listOf(fb(5)), null))
+        live = false // "HTTP 503": the site
+        assertTrue(repo().get("fr").siteProblem)
+        val offline = FreeBooksRepository({ _, _ -> throw java.net.UnknownHostException("gutenberg.org") }, store, { seedMap }, health, { now })
+        assertFalse(offline.get("fr", force = true).siteProblem)
+        assertTrue(BooksFault.isNetwork(java.net.ConnectException()))
+        assertFalse(BooksFault.isNetwork(IOException("HTTP 503")))
     }
 
     @Test fun noNetworkAndNoCopyShowsTheSelection() = runBlocking {

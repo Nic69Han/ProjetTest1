@@ -12,6 +12,7 @@
     <string name="moments_later">以后再说</string>
     <string name="moments_cancel">取消</string>
     <string name="moments_rendering">制作中… %1$d%%</string>
+    <string name="moments_busy">一次制作一部</string>
     <string name="moments_queued">等待开始…</string>
     <string name="moments_music_line">♪ %1$s</string>
     <string name="moments_music_calm">Grappin 舒缓音乐</string>

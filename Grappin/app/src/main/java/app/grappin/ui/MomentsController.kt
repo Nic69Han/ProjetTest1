@@ -96,6 +96,8 @@ class MomentsController(
     /** "Créer le film": plans the film of this moment and books the render job. */
     fun make(momentId: String) {
         val card = data.value.suggestions.firstOrNull { it.id == momentId } ?: return
+        // One film at a time: a job that is waiting or running for another moment is never replaced.
+        if (busyWithOther(render.value, momentId)) return
         scope.launch(Dispatchers.IO) {
             val all = entries.value
             val moment = MomentClusters.suggest(MomentSources.items(all), System.currentTimeMillis(), store.hidden()).firstOrNull { it.id == momentId } ?: return@launch
@@ -108,6 +110,15 @@ class MomentsController(
     }
 
     fun cancel() = MomentJobs.cancel(app)
+
+    companion object {
+        /** True when a job is queued or running for a moment other than [momentId]. */
+        fun busyWithOther(state: RenderState, momentId: String): Boolean = when (state) {
+            is RenderState.Running -> state.momentId != momentId
+            is RenderState.Queued -> state.momentId != momentId
+            else -> false
+        }
+    }
 
     /** "Plus tard": the suggestion goes away. */
     fun dismiss(momentId: String) { scope.launch(Dispatchers.IO) { store.hide(momentId); version.value++ } }

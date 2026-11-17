@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -30,8 +31,8 @@ class RelatedController(entries: StateFlow<List<LibraryEntry>>, scope: Coroutine
         }
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(10_000, replayExpirationMillis = 0), RelatedIndex.EMPTY)
 
-    /** The suggestions for [locations] (one file: what goes with it; several: an album or an artist), refreshed when the library changes. */
-    fun relatedTo(locations: List<String>): Flow<List<Related>> = index.map { idx ->
+    /** The suggestions for [locations] (one file: what goes with it; several: an album or an artist), refreshed when the library changes. The placeholder index (nothing built yet) is skipped, so that the previous suggestions stay until the real answer is there. */
+    fun relatedTo(locations: List<String>): Flow<List<Related>> = index.filter { it !== RelatedIndex.EMPTY }.map { idx ->
         if (locations.size == 1) idx.relatedTo(locations[0]) else idx.relatedToAll(locations)
     }.flowOn(Dispatchers.Default).distinctUntilChanged()
 }

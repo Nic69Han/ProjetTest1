@@ -12,6 +12,7 @@
     <string name="moments_later">Agora não</string>
     <string name="moments_cancel">Cancelar</string>
     <string name="moments_rendering">A criar… %1$d %%</string>
+    <string name="moments_busy">Um filme de cada vez</string>
     <string name="moments_queued">Em espera…</string>
     <string name="moments_music_line">♪ %1$s</string>
     <string name="moments_music_calm">Música suave do Grappin</string>

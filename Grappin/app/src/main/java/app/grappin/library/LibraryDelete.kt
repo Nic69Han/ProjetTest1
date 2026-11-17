@@ -75,7 +75,7 @@ object LibraryDelete {
 
     /**
      * The side-car files of [target] among [candidates]: "<name>.srt", "<name>.fr.vtt", "<name>.lrc", in the SAME folder only.
-     * The file's own name (without extension) must be the whole name of the side-car up to its extension, or up to a short language
+     * The file's own name (without extension, case ignored like the lyrics lookup) must be the whole name of the side-car up to its extension, or up to a short language
      * tag ("fr", "en-US"). When another media file of that folder has the same name (Song.mp3 next to Song.mkv), the side-cars may be
      * the other one's: none is taken.
      */
@@ -84,16 +84,16 @@ object LibraryDelete {
         if (stem.isBlank()) return emptyList()
         val folder = target.folder.trim('/').lowercase()
         val here = candidates.filter { it.folder.trim('/').lowercase() == folder && it.location != target.location }
-        val sameStem = here.any { c ->
-            app.grappin.player.MediaKinds.of(c.name, null) != null && c.name.substringBeforeLast('.', c.name) == stem
-        }
-        if (sameStem) return emptyList()
+        // The names (without extension) of the other media files of the folder: their side-cars are theirs ("Song.Mix.lrc" next to "Song.Mix.mp3").
+        val otherStems = here.filter { app.grappin.player.MediaKinds.of(it.name, null) != null }.map { it.name.substringBeforeLast('.', it.name).lowercase() }.toSet()
+        if (stem.lowercase() in otherStems) return emptyList()
         return here.mapNotNull { c ->
             val ext = c.name.substringAfterLast('.', "").lowercase()
             if (ext !in SIDECAR_EXT) return@mapNotNull null
             val base = c.name.substringBeforeLast('.')
-            val lang = if (base.startsWith("$stem.")) base.removePrefix("$stem.") else null
-            c.location.takeIf { base == stem || (lang != null && LANG.matches(lang)) }
+            if (base.lowercase() in otherStems) return@mapNotNull null
+            val lang = if (base.startsWith("$stem.", ignoreCase = true)) base.substring(stem.length + 1) else null
+            c.location.takeIf { base.equals(stem, ignoreCase = true) || (lang != null && LANG.matches(lang)) }
         }.distinct()
     }
 

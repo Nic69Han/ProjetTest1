@@ -266,4 +266,13 @@ class MomentsTest {
         assertEquals("Moments", app.grappin.engine.DownloadLayout.groupOf("Moments"))
         assertEquals("Moments", app.grappin.engine.DownloadLayout.below("Download/Grappin/Moments/"))
     }
+
+    @Test fun aJobForAnotherMomentIsNeverReplaced() {
+        val c = app.grappin.ui.MomentsController.Companion
+        assertTrue(c.busyWithOther(RenderState.Running("a", 10), "b"))
+        assertTrue(c.busyWithOther(RenderState.Queued("a"), "b"))
+        assertFalse(c.busyWithOther(RenderState.Running("a", 10), "a"))
+        assertFalse(c.busyWithOther(RenderState.Idle, "b"))
+        assertFalse(c.busyWithOther(RenderState.Failed("a"), "b"))
+    }
 }

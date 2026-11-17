@@ -18,16 +18,20 @@ object FileActions {
     private fun mimeOf(ctx: Context, name: String): String =
         (ctx.applicationContext as app.grappin.GrappinApp).container.fileStore.guessMime(name)
 
-    fun open(ctx: Context, location: String, fileName: String) {
+    /** A file whose name tells nothing (no extension, or one without a known type) may still be an EPUB: its stored type is looked at. */
+    internal fun needsTypeProbe(fileName: String, guessedMime: String): Boolean =
+        guessedMime.equals("application/octet-stream", ignoreCase = true) || FileNames.extension(fileName).isNullOrEmpty()
+
+    private fun openInReader(ctx: Context, location: String) {
         // An EPUB opens in the built-in reader (its own task: music and picture-in-picture are left alone).
-        if (app.grappin.reader.ReaderLogic.isEpub(fileName, null)) {
-            try {
-                ctx.startActivity(app.grappin.reader.ReaderActivity.intent(ctx, location).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (e: Exception) {
-                Toast.makeText(ctx, R.string.dl_open_failed, Toast.LENGTH_SHORT).show()
-            }
-            return
+        try {
+            ctx.startActivity(app.grappin.reader.ReaderActivity.intent(ctx, location).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            Toast.makeText(ctx, R.string.dl_open_failed, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun openOutside(ctx: Context, location: String, fileName: String) {
         try {
             val i = Intent(Intent.ACTION_VIEW)
                 .setDataAndType(toUri(ctx, location), mimeOf(ctx, FileNames.sanitize(fileName)))
@@ -36,6 +40,24 @@ object FileActions {
         } catch (e: Exception) {
             Toast.makeText(ctx, R.string.dl_open_failed, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    fun open(ctx: Context, location: String, fileName: String) {
+        if (app.grappin.reader.ReaderLogic.isEpub(fileName, null)) { openInReader(ctx, location); return }
+        if (needsTypeProbe(fileName, mimeOf(ctx, FileNames.sanitize(fileName)))) {
+            // An EPUB without its extension: the type the system stores for the file tells (a query: never on the main thread).
+            val appCtx = ctx.applicationContext
+            Thread {
+                val type = try { appCtx.contentResolver.getType(toUri(appCtx, location)) } catch (e: Exception) { null }
+                val epub = app.grappin.reader.ReaderLogic.isEpub(null, type)
+                // Back on the main thread: a failure is told with a Toast, which needs a Looper.
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (epub) openInReader(appCtx, location) else openOutside(appCtx, location, fileName)
+                }
+            }.start()
+            return
+        }
+        openOutside(ctx, location, fileName)
     }
 
     fun share(ctx: Context, location: String, fileName: String) {
