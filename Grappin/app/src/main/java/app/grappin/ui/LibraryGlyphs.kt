@@ -29,6 +29,7 @@ object LibGlyphs {
     val Heart = Glyph(strokes = listOf("M12 20s-7-4.6-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.4-7 10-7 10z"))
     val HeartFilled = Glyph(fills = listOf("M12 20s-7-4.6-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.4-7 10-7 10z"))
     val Share = Glyph(strokes = listOf("M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"))
+    val Retry = Glyph(strokes = listOf("M20 12a8 8 0 1 1-8-8c2.2 0 4.3.9 5.9 2.4L20 8.5M20 4v4.5h-4.5"))
     val Info = Glyph(strokes = listOf("M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 11v5M12 8v.01"), strokeWidth = 2.4f)
     val Trash = Glyph(strokes = listOf("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"))
     val Shuffle = Glyph(strokes = listOf("M4 7h3c4 0 6 10 10 10h3M4 17h3c1.6 0 2.8-1.2 3.8-2.8M13 9c1-1.7 2.3-2 4-2h3M17 4l3 3-3 3M17 14l3 3-3 3"))

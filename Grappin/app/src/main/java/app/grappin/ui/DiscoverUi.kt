@@ -151,7 +151,7 @@ fun DiscoverProblem(text: String, onRetry: () -> Unit, modifier: Modifier = Modi
     val g = grappin
     Column(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(text, color = g.muted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        DiscoverButton(stringResource(R.string.disc_retry), LibGlyphs.Download, primary = false, onClick = onRetry)
+        DiscoverButton(stringResource(R.string.disc_retry), LibGlyphs.Retry, primary = false, onClick = onRetry)
     }
 }
 

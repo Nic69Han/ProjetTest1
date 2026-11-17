@@ -149,7 +149,7 @@ fun FreeBooksContent(state: FreeBooksState, actions: FreeBooksActions, modifier:
             }
             Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(notice), color = g.muted, fontSize = 13.sp, lineHeight = 18.sp)
-                DiscoverButton(stringResource(R.string.disc_retry), LibGlyphs.Download, primary = false, onClick = actions::reload)
+                DiscoverButton(stringResource(R.string.disc_retry), LibGlyphs.Retry, primary = false, onClick = actions::reload)
             }
         }
         items(rows, key = { r -> r.first().id }) { row ->
