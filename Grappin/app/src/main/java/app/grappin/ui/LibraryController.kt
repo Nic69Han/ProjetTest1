@@ -1,5 +1,6 @@
 package app.grappin.ui
 
+import app.grappin.player.PlaybackFailureText
 import app.grappin.R
 import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadStatus
@@ -445,7 +446,21 @@ internal class LibraryController(
         // A finished download may add a file: look at the disk again.
         scope.launch { completedDownloads.map { it.size }.distinctUntilChanged().drop(1).collect { refreshLibrary() } }
         // Items that cannot be played (file moved or deleted): tell the user, the player skips to the next one.
-        scope.launch { c.player.errors.collect { t -> messages.tryEmit(str(R.string.player_file_missing, t.ifBlank { "?" })) } }
+        scope.launch {
+            c.player.errors.collect { f ->
+                val title = f.title.ifBlank { "?" }
+                // Only a file that is really gone is reported as moved or deleted; anything else says why the player stopped.
+                val gone = !f.stream && f.location != null &&
+                    !kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PlaybackFiles.exists(application, f.location) }
+                messages.tryEmit(
+                    when {
+                        f.stream -> str(R.string.stream_failed, title) // played from the network: there is no file to speak of
+                        gone -> str(R.string.player_file_missing, title)
+                        else -> str(R.string.player_cant_play, title, PlaybackFailureText.short(f.reason))
+                    },
+                )
+            }
+        }
     }
 
     private companion object {

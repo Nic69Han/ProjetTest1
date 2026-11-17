@@ -584,6 +584,7 @@
     <string name="player_exit_fullscreen">Exit fullscreen</string>
     <string name="player_video">Video</string>
     <string name="player_file_missing">Can’t play “%1$s”. The file may have been moved or deleted.</string>
+    <string name="player_cant_play">Can’t play “%1$s”. The file is there but the player refused it (%2$s).</string>
     <string name="ext_from_file">File</string>
     <string name="ext_unreadable">Can’t open this file. It may be unreadable, or access to it was withdrawn.</string>
     <string name="player_unavailable">Playback is not available right now</string>

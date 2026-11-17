@@ -119,9 +119,9 @@ class PlayerController(
     private var lastSavedPos: Long? = null
     private var curDuration = 0L
     private var continuationKey: String? = null
-    private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    /** Titles of items that could not be played (missing or unreadable file). */
-    val errors: SharedFlow<String> = _errors.asSharedFlow()
+    private val _errors = MutableSharedFlow<PlaybackFailure>(extraBufferCapacity = 4)
+    /** Items that could not be played: missing, unreadable or undecodable files, with the player's reason. */
+    val errors: SharedFlow<PlaybackFailure> = _errors.asSharedFlow()
 
     // ---- streaming state
     private val streamItems = HashMap<Long, QueueItem>()
@@ -179,7 +179,16 @@ class PlayerController(
                 val now = SystemClock.elapsedRealtime()
                 if (id != null && now - (refreshedAt[id] ?: -STREAM_RETRY_MS) >= STREAM_RETRY_MS) { refreshedAt[id] = now; materialize(c.currentMediaItemIndex, fresh = true); return }
             }
-            _errors.tryEmit(c.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty())
+            val item = c.currentMediaItem
+            _errors.tryEmit(
+                PlaybackFailure(
+                    title = item?.mediaMetadata?.title?.toString().orEmpty(),
+                    // The location the item was built from: the controller's copy may lack the URI, and a path's URI is percent-encoded.
+                    location = ex?.getString(PlayerMediaItems.EXTRA_LOCATION) ?: item?.localConfiguration?.uri?.toString(),
+                    reason = error.errorCodeName,
+                    stream = ex?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true,
+                ),
+            )
             // Skip the broken item and go on with the queue.
             if (c.hasNextMediaItem()) { c.seekToNextMediaItem(); c.prepare(); c.play() }
         }
@@ -773,3 +782,6 @@ class PlayerController(
         const val STREAM_RETRY_MS = 120_000L
     }
 }
+
+/** One item the player gave up on. [reason] is the player's error code name (e.g. ERROR_CODE_DECODING_FAILED), kept for the message. */
+data class PlaybackFailure(val title: String, val location: String?, val reason: String, val stream: Boolean = false)
