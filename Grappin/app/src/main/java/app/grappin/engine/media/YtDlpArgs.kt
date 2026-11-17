@@ -67,9 +67,9 @@ object YtDlpArgs {
             MediaPreset.AUDIO_OPUS -> a += listOf("-f", "ba/b", "-x", "--audio-format", "opus")
             MediaPreset.CUSTOM -> {
                 val f = o.customFormat.trim()
-                if (f.isEmpty()) a += videoArgs(0) else a += listOf("-f", f, "--merge-output-format", "mp4")
+                if (f.isEmpty()) a += videoArgs(0, o.codecLimit) else a += listOf("-f", f, "--merge-output-format", "mp4")
             }
-            else -> a += videoArgs(o.preset.maxHeight)
+            else -> a += videoArgs(o.preset.maxHeight, o.codecLimit)
         }
 
         // Tags of a track found from a streaming link are written by the metadata step, so it runs even when "embed metadata" is off.
@@ -92,9 +92,9 @@ object YtDlpArgs {
         return a
     }
 
-    private fun videoArgs(maxHeight: Int): List<String> {
+    private fun videoArgs(maxHeight: Int, codecLimit: String?): List<String> {
         val a = arrayListOf("-f", "bv*+ba/b")
-        if (maxHeight > 0) a += listOf("-S", "res:$maxHeight")
+        VideoCodecs.sortValue(maxHeight, codecLimit)?.let { a += listOf("-S", it) }
         a += listOf("--merge-output-format", "mp4")
         return a
     }

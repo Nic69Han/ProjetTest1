@@ -35,6 +35,8 @@ import app.grappin.engine.media.MediaOptionsCodec
 import app.grappin.engine.media.MediaOptions
 import app.grappin.engine.media.MediaPhase
 import app.grappin.engine.media.MediaProgressTracker
+import app.grappin.engine.media.HardwareDecoders
+import app.grappin.engine.media.VideoCodecs
 import app.grappin.engine.media.YtDlpArgs
 import app.grappin.engine.media.YtDlpErrors
 import app.grappin.streaming.DrmFallback
@@ -755,6 +757,8 @@ class DownloadEngine(
         val opts = MediaOptionsCodec.fromJson(item.ytdlpOptions).copy(
             rateLimitKb = effectiveLimitKb().let { lim -> if (lim > 0) (lim / share).coerceAtLeast(1) else 0 },
             useAria2c = s.mediaUseAria2c && ytdlp.aria2cReady,
+            // Probing the decoders touches the codec list: done on the IO dispatcher (computed once per process).
+            codecLimit = withContext(Dispatchers.IO) { VideoCodecs.sortLimit(HardwareDecoders.mimeTypes()) },
         )
         // Signed in to this site: a temporary cookies file for this run only; deleted in the outer finally below.
         val cookieFile = ytdlp.cookieFiles?.let { runCatching { it.create(item.url) }.getOrNull() }

@@ -78,6 +78,8 @@ data class MediaOptions(
     val rateLimitKb: Int = 0,
     /** Use the bundled aria2c as external downloader. Set at run time, never persisted. */
     val useAria2c: Boolean = false,
+    /** Video codec ceiling for `-S` (see [VideoCodecs.sortLimit]); null = engine's own order. Set at run time, never persisted. */
+    val codecLimit: String? = null,
     /** Tags and file name of a track found from a streaming link (null = the page's own). */
     val tags: TrackTags? = null,
     /** Where the finished file goes in a Player playlist (null = nowhere). */

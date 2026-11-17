@@ -42,6 +42,21 @@ class YtDlpArgsTest {
         }
     }
 
+    @Test fun codecLimitIsOneSortArgumentWithResolutionFirst() {
+        val capped = YtDlpArgs.download(MediaOptions(MediaPreset.RES_720, codecLimit = "vcodec:vp9"), dir)
+        assertEquals("res:720,vcodec:vp9", capped.after("-S"))
+        assertEquals(1, capped.count { it == "-S" })
+        val best = YtDlpArgs.download(MediaOptions(MediaPreset.BEST_VIDEO, codecLimit = "vcodec:h264"), dir)
+        assertEquals("res,vcodec:h264", best.after("-S"))
+        val custom = YtDlpArgs.download(MediaOptions(MediaPreset.CUSTOM, customFormat = " ", codecLimit = "vcodec:h265"), dir)
+        assertEquals("res,vcodec:h265", custom.after("-S"))
+    }
+
+    @Test fun codecLimitLeavesAudioAndTypedFormatsAlone() {
+        assertFalse("-S" in YtDlpArgs.download(MediaOptions(MediaPreset.AUDIO_MP3, codecLimit = "vcodec:vp9"), dir))
+        assertFalse("-S" in YtDlpArgs.download(MediaOptions(MediaPreset.CUSTOM, customFormat = "18", codecLimit = "vcodec:vp9"), dir))
+    }
+
     @Test fun mp3ExtractsAudioAndEmbedsCover() {
         val a = YtDlpArgs.download(MediaOptions(MediaPreset.AUDIO_MP3), dir)
         assertTrue("-x" in a)
