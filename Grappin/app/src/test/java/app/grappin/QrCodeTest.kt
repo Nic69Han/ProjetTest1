@@ -24,10 +24,10 @@ class QrCodeTest {
         return Triple(n, n, px)
     }
 
-    @Test fun theReleasesAddressFitsVersion4() {
-        // 51 bytes in byte mode at level M: version 4 (capacity 62; version 3 holds 42) = 4 * 4 + 17 modules.
-        assertEquals(51, ShareLogic.RELEASES_URL.length)
-        assertEquals(33, qr.size)
+    @Test fun theReleasesAddressFitsVersion6() {
+        // 44 bytes in byte mode at level H need version 6 = 4 * 6 + 17 modules (version 5 is too small once the header is counted).
+        assertEquals(44, ShareLogic.RELEASES_URL.length)
+        assertEquals(41, qr.size)
     }
 
     @Test fun theFixedPatternsOfTheSymbolAreThere() {
@@ -45,7 +45,7 @@ class QrCodeTest {
             assertEquals("timing column at $i", i % 2 == 0, qr[6, i])
         }
         // The always-dark module next to the bottom-left finder.
-        assertTrue(qr[8, 4 * 4 + 9])
+        assertTrue(qr[8, 4 * 6 + 9])
     }
 
     @Test fun aScannerReadsTheAddressBack() {

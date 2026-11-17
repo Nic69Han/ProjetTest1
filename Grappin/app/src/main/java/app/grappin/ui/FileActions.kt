@@ -44,6 +44,7 @@ object FileActions {
                 .putExtra(Intent.EXTRA_STREAM, toUri(ctx, location))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             ctx.startActivity(Intent.createChooser(send, fileName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            app.grappin.comfort.InviteCenter.get(ctx).shared()
         } catch (e: Exception) {
             Toast.makeText(ctx, R.string.dl_open_failed, Toast.LENGTH_SHORT).show()
         }

@@ -275,7 +275,8 @@ class OnboardingState(private val readSeen: () -> Int, private val writeSeen: (I
 // ------------------------------------------------------------------ sharing the app
 
 object ShareLogic {
-    const val RELEASES_URL = "https://github.com/Nic69Han/Grappin/releases/latest"
+    /** The public download page of every release (betas included: "latest" would skip the pre-releases); one constant for the link, the QR code and the update page. */
+    const val RELEASES_URL = app.grappin.update.UpdateLogic.RELEASES_URL
     const val APK_MIME = "application/vnd.android.package-archive"
     const val SHARE_DIR = "share"
 

@@ -81,4 +81,20 @@
     <plurals name="cf_widget_paused">
         <item quantity="other">%d 个已暂停</item>
     </plurals>
+    <!-- Fais découvrir Grappin -->
+    <string name="inv_title">向朋友推荐 Grappin</string>
+    <string name="inv_scan">扫码安装 Grappin</string>
+    <string name="inv_sub">无需账号，没有广告。朋友会直接进入下载页面。</string>
+    <string name="inv_share">分享链接</string>
+    <string name="inv_copy">复制</string>
+    <string name="inv_copied">链接已复制</string>
+    <string name="inv_message">试试 Grappin：下载一切，播放一切。无需账号，没有广告。</string>
+    <string name="inv_other">其他分享方式</string>
+    <string name="inv_qr_cd">安装 Grappin 的二维码，打开 %1$s</string>
+    <string name="inv_card_title">喜欢 Grappin 吗？</string>
+    <string name="inv_card_text">推荐给一位朋友吧。</string>
+    <string name="inv_card_cta">分享</string>
+    <string name="inv_card_later">暂不</string>
+    <string name="inv_card_never">不再提示</string>
+    <string name="inv_card_cd">分享 Grappin</string>
 </resources>

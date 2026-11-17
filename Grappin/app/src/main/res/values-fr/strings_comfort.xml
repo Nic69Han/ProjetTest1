@@ -89,4 +89,20 @@
         <item quantity="many">%d en pause</item>
         <item quantity="other">%d en pause</item>
     </plurals>
+    <!-- Fais découvrir Grappin -->
+    <string name="inv_title">Fais découvrir Grappin</string>
+    <string name="inv_scan">Scanne pour installer Grappin</string>
+    <string name="inv_sub">Sans compte, sans pub. Ton ami arrive directement sur la page de téléchargement.</string>
+    <string name="inv_share">Partager le lien</string>
+    <string name="inv_copy">Copier</string>
+    <string name="inv_copied">Lien copié</string>
+    <string name="inv_message">Essaie Grappin : télécharge tout, écoute et regarde tout. Sans compte, sans pub.</string>
+    <string name="inv_other">Autres façons de partager</string>
+    <string name="inv_qr_cd">QR code pour installer Grappin, il ouvre %1$s</string>
+    <string name="inv_card_title">Tu aimes Grappin ?</string>
+    <string name="inv_card_text">Fais-le découvrir à un ami.</string>
+    <string name="inv_card_cta">Partager</string>
+    <string name="inv_card_later">Pas maintenant</string>
+    <string name="inv_card_never">Ne plus proposer</string>
+    <string name="inv_card_cd">Partager Grappin</string>
 </resources>

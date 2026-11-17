@@ -106,7 +106,8 @@ fun DiscoverHeader(title: String, subtitle: String?, onBack: () -> Unit, modifie
     Column(modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 20.dp, top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundGlyphButton(LibGlyphs.ChevronLeft, stringResource(R.string.rule_back), onBack)
-            Text(title, color = g.ink, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp).semantics { heading() })
+            // Two lines at most: a longer title ("Fais découvrir Grappin" on a 360 dp phone) wraps instead of losing its last words.
+            Text(title, color = g.ink, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp).semantics { heading() })
         }
         if (subtitle != null) Text(subtitle, color = g.muted, fontSize = 13.sp, maxLines = 2, modifier = Modifier.padding(start = 56.dp))
     }

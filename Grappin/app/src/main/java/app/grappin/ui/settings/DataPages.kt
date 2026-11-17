@@ -224,7 +224,6 @@ fun AboutPage(vm: MainViewModel, onBack: () -> Unit) {
     val noBrowser = stringResource(R.string.st_about_link_failed, AUTHOR_URL)
     var showLicenses by remember { mutableStateOf(false) }
     var showRar by remember { mutableStateOf(false) }
-    var showShare by remember { mutableStateOf(false) }
     AboutContent(
         s, update, BuildConfig.VERSION_NAME, onBack,
         onAuto = { c -> vm.updateSettings { it.copy(appAutoUpdate = c) } },
@@ -234,9 +233,8 @@ fun AboutPage(vm: MainViewModel, onBack: () -> Unit) {
         onLicenses = { showLicenses = true }, onRar = { showRar = true },
         analytics = if (app.grappin.analytics.Analytics.available) app.grappin.analytics.rememberConsentGranted() else null,
         onAnalytics = { app.grappin.analytics.Analytics.setConsent(it) },
-        onShare = { showShare = true }, onReplayIntro = { app.grappin.comfort.ComfortState.onboarding(ctx).reopen() },
+        onShare = { vm.open(app.grappin.ui.Screen.Invite) }, onReplayIntro = { app.grappin.comfort.ComfortState.onboarding(ctx).reopen() },
     )
-    if (showShare) app.grappin.comfort.ShareSheet { showShare = false }
     if (showLicenses) LicensesDialog { showLicenses = false }
     if (showRar) InfoSheet(stringResource(R.string.st_rar_licence_title), stringResource(R.string.st_rar_licence_text)) { showRar = false }
 }

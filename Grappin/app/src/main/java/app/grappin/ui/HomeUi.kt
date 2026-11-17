@@ -120,7 +120,14 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val fraction = remember(progress, data.music) {
         { if (data.music?.loaded == true) PlayerFormat.fraction(progress.value.positionMs, progress.value.durationMs) else data.music?.fraction ?: 0f }
     }
-    HomeContent(data, actions, fraction, findFiles, modifier, recovery = recovery)
+    // "Fais découvrir Grappin": the card is decided off the main thread when the page opens and appears through the flow.
+    val center = remember(ctx) { app.grappin.comfort.InviteCenter.get(ctx) }
+    LaunchedEffect(Unit) { center.evaluate() }
+    val inviteShown by center.visible.collectAsStateWithLifecycle()
+    val invite = if (inviteShown) remember(center, vm) {
+        app.grappin.comfort.InviteActions(open = { center.opened(); vm.open(Screen.Invite) }, close = center::dismiss, never = center::neverAgain)
+    } else null
+    HomeContent(data, actions, fraction, findFiles, modifier, recovery = recovery, invite = invite)
 }
 
 private class VmHomeActions(private val vm: MainViewModel, private val ctx: android.content.Context) : HomeActions {
@@ -156,6 +163,7 @@ private class VmHomeActions(private val vm: MainViewModel, private val ctx: andr
 fun HomeContent(
     data: HomeData, actions: HomeActions, musicFraction: () -> Float, findFiles: FindFiles?, modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(), recovery: RecoveryActions? = null,
+    invite: app.grappin.comfort.InviteActions? = null,
 ) {
     val g = grappin
     LazyColumn(
@@ -164,6 +172,7 @@ fun HomeContent(
     ) {
         item(key = "header") { LibraryHeader(stringResource(R.string.app_name), actions::search, actions::settings, Modifier.padding(horizontal = 20.dp)) }
         recovery?.let { r -> item(key = "recovery") { RecoveryOfferCard(r.pick, r.dismiss, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
+        invite?.let { i -> item(key = "invite") { app.grappin.comfort.InviteCard(i, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         // With an empty library, Découvrir comes first: there is already something to play and to read.
         val discover: @Composable () -> Unit = { DiscoverRow(regionLabel(data.chartsRegion), actions::openCharts, actions::openRadio, actions::openFreeBooks) }
         if (data.total == 0) {

@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
@@ -37,6 +38,7 @@ object ComfortCoordinator {
         val dao = container.db.downloadDao()
         val prefs = ComfortPrefs.get(app)
         val notifier = CompletionNotifier(app)
+        val invite = InviteCenter.get(app)
 
         // ---- notifications
         val processor = NotifyProcessor(object : NotifyPorts {
@@ -54,9 +56,15 @@ object ComfortCoordinator {
                 val t = StatusDiff.diff(previous, now)
                 previous = now
                 processor.events.trySend(NotifyEvent.Statuses(now))
-                t.completed.forEach { processor.events.trySend(NotifyEvent.Completed(it)) }
+                t.completed.forEach { processor.events.trySend(NotifyEvent.Completed(it)); invite.meaningful() }
                 t.failed.forEach { processor.events.trySend(NotifyEvent.Failed(it)) }
             }
+        }
+        // "Fais découvrir Grappin": a play that starts counts as one meaningful use (the finished downloads are counted above).
+        // Keyed on the item, not on isPlaying: a pause, a resume or a stream that buffers again is not a new play.
+        invite.start()
+        serial.launch {
+            container.player.state.map { if (it.loaded && it.isPlaying) it.mediaId ?: it.title else null }.filterNotNull().distinctUntilChanged().collect { invite.meaningful() }
         }
         // Looking at the list makes the notifications (and the failures already reported) obsolete.
         serial.launch { ComfortState.viewingDownloads.filter { it }.collect { processor.events.trySend(NotifyEvent.Viewed) } }

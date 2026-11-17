@@ -66,6 +66,7 @@ fun SettingsHome(vm: MainViewModel, query: String, onQuery: (String) -> Unit, sc
     SettingsHomeContent(
         s, pp, yt, stats, accounts.size, query, onQuery, scroll, onOpen = { page, highlight -> vm.openSettings(page, highlight) },
         updateVersion = update.available?.version?.toString(), onUpdate = { vm.showUpdateSheet() }, onClose = onClose,
+        onShare = { vm.open(app.grappin.ui.Screen.Invite) },
     )
 }
 
@@ -78,6 +79,8 @@ fun SettingsHomeContent(
     updateVersion: String? = null, onUpdate: () -> Unit = {},
     /** Settings is a full-screen page: the back button of its home closes it. Null: no back button (the screenshots). */
     onClose: (() -> Unit)? = null,
+    /** Opens the "Fais découvrir Grappin" page; null (the screenshots): the share sheet. */
+    onShare: (() -> Unit)? = null,
 ) {
     val res = androidx.compose.ui.platform.LocalContext.current.resources
     val language = app.grappin.i18n.AppLocale.current(androidx.compose.ui.platform.LocalContext.current)
@@ -130,7 +133,7 @@ fun SettingsHomeContent(
             row(nav(SettingsPage.BACKUP, SettingsSummaries.backup(s)))
         }
         SettingsGroup {
-            row { app.grappin.comfort.ShareHomeRow { shareOpen = true } }
+            row { app.grappin.comfort.ShareHomeRow { onShare?.invoke() ?: run { shareOpen = true } } }
             row(nav(SettingsPage.ABOUT, SettingsSummaries.about()))
         }
         if (shareOpen) app.grappin.comfort.ShareSheet { shareOpen = false }

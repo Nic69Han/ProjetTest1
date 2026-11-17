@@ -92,7 +92,7 @@ fun ShareSheet(onDismiss: () -> Unit) {
     }
 }
 
-private fun startChooser(ctx: Context, chooser: android.content.Intent) {
+internal fun startChooser(ctx: Context, chooser: android.content.Intent) {
     runCatching { ctx.startActivity(chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 

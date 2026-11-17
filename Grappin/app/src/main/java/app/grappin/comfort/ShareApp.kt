@@ -18,11 +18,11 @@ class QrMatrix(val size: Int, private val modules: BooleanArray) {
 }
 
 object QrCode {
-    /** Encodes [text] (UTF-8, error correction level M) with zxing's encoder; the smallest version that fits is chosen. */
+    /** Encodes [text] (UTF-8, high error correction: the code stays readable on a dusty screen or a glare) with zxing's encoder; the smallest version that fits is chosen. */
     fun encode(text: String): QrMatrix {
         val hints = mapOf(
             EncodeHintType.CHARACTER_SET to "UTF-8",
-            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H,
             EncodeHintType.MARGIN to 0,
         )
         // Width = height = 0: the matrix comes out at one pixel per module.

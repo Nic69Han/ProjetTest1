@@ -129,6 +129,8 @@ sealed interface Screen {
     data object Charts : Screen
     data object Radio : Screen
     data object FreeBooks : Screen
+    /** "Fais découvrir Grappin": the QR code and the share buttons. */
+    data object Invite : Screen
     /** The search over everything in the library. */
     data object Search : Screen
 }

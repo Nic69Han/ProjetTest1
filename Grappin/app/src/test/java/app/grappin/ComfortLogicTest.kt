@@ -242,8 +242,8 @@ class ComfortLogicTest {
     }
 
     @Test fun theLinkMessageCarriesThePitchAndTheReleasesAddress() {
-        assertEquals("https://github.com/Nic69Han/Grappin/releases/latest", ShareLogic.RELEASES_URL)
-        assertEquals("Pitch\nhttps://github.com/Nic69Han/Grappin/releases/latest", ShareLogic.linkMessage("Pitch"))
+        assertEquals("https://github.com/Nic69Han/Grappin/releases", ShareLogic.RELEASES_URL)
+        assertEquals("Pitch\nhttps://github.com/Nic69Han/Grappin/releases", ShareLogic.linkMessage("Pitch"))
         assertEquals("application/vnd.android.package-archive", ShareLogic.APK_MIME)
     }
 
