@@ -74,6 +74,9 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     val playerQueue = c.player.queue
     val playerTracks = c.player.tracks
     val playerDownload = c.player.download
+    /** Lyrics of the track now playing: its file, a .lrc beside it, what was remembered, then LRCLIB (never for a stream's address: only title, artist, album, duration). */
+    suspend fun loadLyrics(st: app.grappin.player.PlayerState, durationMs: Long): app.grappin.lyrics.LyricsResult =
+        c.lyrics.load(st.location, st.title, st.subtitle, st.source == app.grappin.player.PlaySource.STREAM, durationMs)
     val playerPrefs: StateFlow<PlayerPrefs> = c.playerPrefs.flow
     /** True while the activity is in picture-in-picture mode (the app chrome is hidden). */
     val inPip = MutableStateFlow(false)

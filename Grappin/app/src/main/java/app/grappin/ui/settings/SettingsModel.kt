@@ -62,6 +62,7 @@ object SettingId {
     const val AUDIO_FORMAT = "format.audioFormat"
     const val MAX_RES = "format.maxRes"
     const val EMBED = "format.embed"
+    const val LYRICS = "format.lyrics"
     const val ARIA2C = "format.multiConnection"
     const val SUBTITLES = "extras.subtitles"
     const val SUB_LANGS = "extras.subLangs"

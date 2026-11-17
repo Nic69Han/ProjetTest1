@@ -43,6 +43,9 @@ interface PlayerHost {
     /** Player ids of the podcast episodes of the library (the music player then shows the 15 s / 30 s skip buttons). */
     val podcastIds: StateFlow<Set<Long>> get() = NO_IDS
 
+    /** The lyrics of the item now playing (the "Lyrics" view of the music player); nothing found by default. [durationMs] is the player's. */
+    suspend fun loadLyrics(st: PlayerState, durationMs: Long): app.grappin.lyrics.LyricsResult = app.grappin.lyrics.LyricsResult.NotFound
+
     fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) {}
     fun playerToggle() {}
     fun playerNext() {}
@@ -107,6 +110,7 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override val playerDownload get() = vm.playerDownload
     override val podcastIds get() = vm.podcastIds
 
+    override suspend fun loadLyrics(st: PlayerState, durationMs: Long) = vm.loadLyrics(st, durationMs)
     override fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) { vm.updatePlayerPrefs(f) }
     override fun playerToggle() = vm.playerToggle()
     override fun playerNext() = vm.playerNext()

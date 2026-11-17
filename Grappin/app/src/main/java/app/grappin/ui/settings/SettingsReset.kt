@@ -27,7 +27,7 @@ object SettingsReset {
 
     fun format(s: AppSettings) = s.copy(
         mediaAudioDefault = d.mediaAudioDefault, mediaAudioFormat = d.mediaAudioFormat, mediaMaxHeight = d.mediaMaxHeight,
-        mediaEmbedMetadata = d.mediaEmbedMetadata, mediaUseAria2c = d.mediaUseAria2c,
+        mediaEmbedMetadata = d.mediaEmbedMetadata, mediaLyrics = d.mediaLyrics, mediaUseAria2c = d.mediaUseAria2c,
     )
 
     fun mediaExtras(s: AppSettings) = s.copy(

@@ -60,6 +60,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import app.grappin.engine.newpipe.NewPipeHolder
+import app.grappin.lyrics.LyricsService
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -113,7 +114,9 @@ class AppContainer(app: Application) {
     val bookOpener by lazy { BookOpener(app) }
     val books = BookRepository(app.cacheDir, db.bookDao(), { bookOpener }, CoroutineScope(SupervisorJob() + Dispatchers.Default))
     val readerSettings = ReaderSettingsStore(app)
-    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats, remote, spaceProbe, analyzer, resolver, cookies, db.playerDao())
+    /** Song lyrics (LRCLIB): read from the file, a .lrc or the network; its requests go through the cookie-free client. */
+    val lyrics = LyricsService.create(app, plainClient)
+    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats, remote, spaceProbe, analyzer, resolver, cookies, db.playerDao(), lyrics)
     /** The temporary cache of what is played from the network (limit from the Player settings, never taking the downloads' space). */
     val streamCache = StreamCache(app, { playerPrefs.current.streamCacheMb }, { settings.current.keepFreeBytes }, spaceProbe)
     val streamKeeper = StreamKeeper(db.streamDao(), db.downloadDao(), { engine.kick() })

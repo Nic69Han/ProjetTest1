@@ -1333,4 +1333,22 @@
     <string name="dl_err_size_mismatch">Tamanho de arquivo incorreto (%1$d de %2$d bytes), recomeçando</string>
     <string name="dl_err_no_file">Nenhum arquivo foi gerado</string>
     <string name="dl_retry">Nova tentativa %1$d/%2$d: %3$s</string>
+    <!-- Lyrics (LRCLIB) -->
+    <string name="st_lyrics">Letras</string>
+    <string name="st_lyrics_sub">As músicas baixadas recebem a letra, salva em um arquivo .lrc ao lado</string>
+    <string name="kw_format_lyrics">letras texto karaoke lrc sincronizadas musica</string>
+    <string name="lyrics_title">Letras</string>
+    <string name="lyrics_close">Fechar a letra</string>
+    <string name="lyrics_badge_synced">SINCRO</string>
+    <string name="lyrics_badge_plain">TEXTO</string>
+    <string name="lyrics_credit_lrclib">Letra: LRCLIB</string>
+    <string name="lyrics_credit_embedded">Letra: dentro do arquivo</string>
+    <string name="lyrics_credit_file">Letra: arquivo .lrc</string>
+    <string name="lyrics_not_found">Letra não encontrada</string>
+    <string name="lyrics_instrumental">Instrumental</string>
+    <string name="lyrics_failed">Não foi possível carregar a letra</string>
+    <string name="lyrics_retry">Tentar de novo</string>
+    <string name="lyrics_loading">Procurando a letra…</string>
+    <string name="lyrics_sub_synced">letra sincronizada</string>
+    <string name="lyrics_line_cd">Ir para: %1$s</string>
 </resources>

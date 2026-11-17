@@ -1268,4 +1268,22 @@
     <string name="dl_err_size_mismatch">文件大小不正确（%1$d / %2$d 字节），将重新开始</string>
     <string name="dl_err_no_file">未生成任何文件</string>
     <string name="dl_retry">重试 %1$d/%2$d：%3$s</string>
+    <!-- Lyrics (LRCLIB) -->
+    <string name="st_lyrics">歌词</string>
+    <string name="st_lyrics_sub">下载的歌曲会获取歌词，并保存在歌曲旁的 .lrc 文件中</string>
+    <string name="kw_format_lyrics">歌词 文本 卡拉OK lrc 同步 歌曲</string>
+    <string name="lyrics_title">歌词</string>
+    <string name="lyrics_close">关闭歌词</string>
+    <string name="lyrics_badge_synced">同步</string>
+    <string name="lyrics_badge_plain">文本</string>
+    <string name="lyrics_credit_lrclib">歌词：LRCLIB</string>
+    <string name="lyrics_credit_embedded">歌词：文件内嵌</string>
+    <string name="lyrics_credit_file">歌词：.lrc 文件</string>
+    <string name="lyrics_not_found">找不到歌词</string>
+    <string name="lyrics_instrumental">纯音乐</string>
+    <string name="lyrics_failed">无法加载歌词</string>
+    <string name="lyrics_retry">重试</string>
+    <string name="lyrics_loading">正在查找歌词…</string>
+    <string name="lyrics_sub_synced">同步歌词</string>
+    <string name="lyrics_line_cd">跳到：%1$s</string>
 </resources>

@@ -89,6 +89,7 @@ object SettingsSearch {
         SettingEntry(SettingId.AUDIO_FORMAT, SettingsPage.FORMAT, R.string.settings_media_audio_format, keywordsRes = R.string.kw_format_audioformat),
         SettingEntry(SettingId.MAX_RES, SettingsPage.FORMAT, R.string.settings_media_max_res, keywordsRes = R.string.kw_format_maxres),
         SettingEntry(SettingId.EMBED, SettingsPage.FORMAT, R.string.st_embed, keywordsRes = R.string.kw_format_embed),
+        SettingEntry(SettingId.LYRICS, SettingsPage.FORMAT, R.string.st_lyrics, keywordsRes = R.string.kw_format_lyrics),
         SettingEntry(SettingId.ARIA2C, SettingsPage.FORMAT, R.string.st_multi_connection, keywordsRes = R.string.kw_format_multiconnection),
 
         SettingEntry(SettingId.SUBTITLES, SettingsPage.MEDIA_EXTRAS, R.string.st_subtitles, keywordsRes = R.string.kw_extras_subtitles),

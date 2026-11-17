@@ -45,6 +45,7 @@ object Licenses {
         LicenseEntry("Radio Browser (community directory of radio stations: data)", "Open data, public API", "https://www.radio-browser.info"),
         LicenseEntry("Project Gutenberg (public-domain books and catalogue)", "Public domain / public catalogue", "https://www.gutenberg.org"),
         LicenseEntry("Apple Music RSS feeds (chart data)", "Public feed", "https://rss.marketingtools.apple.com"),
+        LicenseEntry("LRCLIB (song lyrics: data)", "Public API, open data", "https://lrclib.net"),
         LicenseEntry("Deezer public API (chart data)", "Public API", "https://developers.deezer.com"),
     )
 }

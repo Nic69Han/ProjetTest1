@@ -658,7 +658,7 @@ l'application dans son ensemble doit donc être distribuée sous une licence com
 | Readium Kotlin toolkit, Readium CSS | BSD-3-Clause |
 | Apache Commons Compress, Zip4j, Haze, Compose Reorderable, OkHttp, Coil, Jackson, AndroidX / Compose / Room / WorkManager / **Media3**, coroutines Kotlin | Apache-2.0 |
 | XZ for Java | Domaine public / 0BSD |
-| Données de « Découvrir » (lues en ligne, rien d'embarqué) : annuaire Radio Browser, catalogue de Project Gutenberg, flux RSS Apple Music, API publique Deezer | Données ouvertes / API publiques |
+| Données de « Découvrir » (lues en ligne, rien d'embarqué) : annuaire Radio Browser, catalogue de Project Gutenberg, flux RSS Apple Music, API publique Deezer, paroles de chansons LRCLIB (https://lrclib.net) | Données ouvertes / API publiques |
 | Junrar (extraction RAR) | Licence UnRAR (gratuite, extraction seule : interdit de recréer l'algorithme de compression RAR) |
 
 > **Note sur le RAR** : Junrar n'est pas sous licence libre. La licence UnRAR n'est pas compatible avec la GPL ;

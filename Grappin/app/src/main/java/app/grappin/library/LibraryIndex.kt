@@ -81,9 +81,11 @@ object LibraryIndex {
 
         // Files in Download/Grappin that no download knows (an earlier install, a copy): the same name and size as a download is the same file.
         val knownBySignature = done.filter { it.totalBytes > 0 }.mapTo(HashSet()) { it.fileName + "|" + it.totalBytes }
+        val songs = app.grappin.lyrics.LrcNames.mediaKeys(rows.filter { MediaKinds.of(it.name, it.mime) != null }.map { it.relativePath to it.name })
         for (r in rows) {
             if (r.uri in seen || r.uri in dlByLocation) continue
             if (MediaKinds.of(r.name, r.mime) != null) continue // media files come through the player's library
+            if (app.grappin.lyrics.LrcNames.isHiddenLyrics(r.relativePath, r.name, songs)) continue // the lyrics of a song are not a document
             if (r.sizeBytes > 0 && (r.name + "|" + r.sizeBytes) in knownBySignature) continue
             if (r.name.startsWith(".")) continue
             seen.add(r.uri)

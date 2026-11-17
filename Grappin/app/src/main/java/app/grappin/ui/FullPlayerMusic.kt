@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -124,6 +125,14 @@ internal fun MusicPage(
     onCollapse: () -> Unit, onTint: (Int?) -> Unit,
 ) {
     val queue by vm.playerQueue.collectAsStateWithLifecycle()
+    // Lyrics belong to songs: not to videos, podcast episodes or a radio.
+    val podcasts by vm.podcastIds.collectAsStateWithLifecycle()
+    val canLyrics = st.loaded && !st.isVideo && !st.live && st.title.isNotBlank() && !(st.mediaId != null && st.mediaId in podcasts)
+    var lyricsOpen by rememberSaveable { mutableStateOf(false) }
+    if (lyricsOpen && canLyrics) {
+        LyricsPage(vm, st, { lyricsOpen = false }, onTint)
+        return
+    }
     val header: @Composable () -> Unit = { MusicHeader(vm, st, onCollapse) }
     val info: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -138,7 +147,7 @@ internal fun MusicPage(
         val longForm = rememberLongForm(vm, st)
         MusicTransport(vm, st, longForm, Modifier.padding(top = 6.dp).testTag("player_transport"))
         // A podcast swaps shuffle / repeat for the skip buttons: they stay reachable in the options row.
-        PlayerOptionsRow(vm, st, modifier = Modifier.padding(top = 10.dp).testTag("player_options"), shuffleRepeat = longForm)
+        PlayerOptionsRow(vm, st, modifier = Modifier.padding(top = 10.dp).testTag("player_options"), shuffleRepeat = longForm, onLyrics = if (canLyrics) ({ lyricsOpen = true }) else null)
         UpNextBar(vm, st, Modifier.padding(top = 10.dp, bottom = 8.dp))
     }
     if (landscape) {

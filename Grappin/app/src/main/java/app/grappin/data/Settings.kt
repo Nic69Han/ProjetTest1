@@ -66,6 +66,8 @@ data class AppSettings(
     /** 0 = best available. */
     val mediaMaxHeight: Int = 0,
     val mediaEmbedMetadata: Boolean = true,
+    /** Fetch the lyrics of a downloaded song (LRCLIB) and keep them in a .lrc file next to it. */
+    val mediaLyrics: Boolean = true,
     val mediaSubtitles: Boolean = false,
     val mediaSubtitleLangs: String = "en",
     val mediaSponsorBlock: Boolean = false,
@@ -182,6 +184,7 @@ class SettingsRepository(private val context: Context) {
         mediaAudioFormat = DefaultAudioFormat.parse(prefs.getString("mediaAudioFormat", null)),
         mediaMaxHeight = prefs.getInt("mediaMaxHeight", 0).coerceAtLeast(0),
         mediaEmbedMetadata = prefs.getBoolean("mediaEmbedMetadata", true),
+        mediaLyrics = prefs.getBoolean("mediaLyrics", true),
         mediaSubtitles = prefs.getBoolean("mediaSubtitles", false),
         mediaSubtitleLangs = prefs.getString("mediaSubtitleLangs", "en") ?: "en",
         mediaSponsorBlock = prefs.getBoolean("mediaSponsorBlock", false),
@@ -249,6 +252,7 @@ class SettingsRepository(private val context: Context) {
             .putString("mediaAudioFormat", n.mediaAudioFormat.name)
             .putInt("mediaMaxHeight", n.mediaMaxHeight.coerceAtLeast(0))
             .putBoolean("mediaEmbedMetadata", n.mediaEmbedMetadata)
+            .putBoolean("mediaLyrics", n.mediaLyrics)
             .putBoolean("mediaSubtitles", n.mediaSubtitles)
             .putString("mediaSubtitleLangs", n.mediaSubtitleLangs)
             .putBoolean("mediaSponsorBlock", n.mediaSponsorBlock)

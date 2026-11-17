@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlaylistPlay
@@ -52,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -87,7 +89,7 @@ internal class PlusActions(
  * continuous playback, subtitles, audio track, picture-in-picture, add to a playlist) is in the More sheet.
  */
 @Composable
-internal fun PlayerOptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier, shuffleRepeat: Boolean = true) {
+internal fun PlayerOptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier, shuffleRepeat: Boolean = true, onLyrics: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     var speedSheet by remember { mutableStateOf(false) }
     var plus by remember { mutableStateOf(false) }
@@ -113,6 +115,9 @@ internal fun PlayerOptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean =
         OptionButton(
             stringResource(R.string.player_speed_short), onDark, st.speed != 1f, true, Modifier.weight(1f),
             glyph = PlayerFormat.speed(st.speed), state = PlayerFormat.speed(st.speed), click = { speedSheet = true },
+        )
+        if (onLyrics != null) OptionButton(
+            stringResource(R.string.lyrics_title), onDark, false, st.loaded, Modifier.weight(1f).testTag("player_lyrics"), icon = Icons.Filled.Lyrics, click = onLyrics,
         )
         OptionButton(stringResource(R.string.player_plus), onDark, false, true, Modifier.weight(1f), icon = Icons.Filled.MoreHoriz, click = { plus = true })
     }

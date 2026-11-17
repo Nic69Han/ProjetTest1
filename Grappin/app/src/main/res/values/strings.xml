@@ -1324,4 +1324,22 @@
     <string name="dl_err_size_mismatch">Wrong file size (%1$d of %2$d bytes), starting again</string>
     <string name="dl_err_no_file">No file was produced</string>
     <string name="dl_retry">Retry %1$d/%2$d: %3$s</string>
+    <!-- Lyrics (LRCLIB) -->
+    <string name="st_lyrics">Lyrics</string>
+    <string name="st_lyrics_sub">Songs you download get their lyrics, saved in a .lrc file next to them</string>
+    <string name="kw_format_lyrics">lyrics words karaoke lrc synced subtitles song text</string>
+    <string name="lyrics_title">Lyrics</string>
+    <string name="lyrics_close">Close the lyrics</string>
+    <string name="lyrics_badge_synced">SYNCED</string>
+    <string name="lyrics_badge_plain">TEXT</string>
+    <string name="lyrics_credit_lrclib">Lyrics: LRCLIB</string>
+    <string name="lyrics_credit_embedded">Lyrics: inside the file</string>
+    <string name="lyrics_credit_file">Lyrics: .lrc file</string>
+    <string name="lyrics_not_found">Lyrics not found</string>
+    <string name="lyrics_instrumental">Instrumental</string>
+    <string name="lyrics_failed">Could not load the lyrics</string>
+    <string name="lyrics_retry">Try again</string>
+    <string name="lyrics_loading">Looking for the lyrics…</string>
+    <string name="lyrics_sub_synced">synced lyrics</string>
+    <string name="lyrics_line_cd">Go to: %1$s</string>
 </resources>

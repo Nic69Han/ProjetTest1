@@ -1347,4 +1347,22 @@
     <string name="dl_err_size_mismatch">Taille de fichier incorrecte (%1$d sur %2$d octets), reprise à zéro</string>
     <string name="dl_err_no_file">Aucun fichier n\’a été produit</string>
     <string name="dl_retry">Nouvel essai %1$d/%2$d : %3$s</string>
+    <!-- Lyrics (LRCLIB) -->
+    <string name="st_lyrics">Paroles</string>
+    <string name="st_lyrics_sub">Les chansons téléchargées reçoivent leurs paroles, gardées dans un fichier .lrc à côté</string>
+    <string name="kw_format_lyrics">paroles texte karaoké lrc synchronisées chanson</string>
+    <string name="lyrics_title">Paroles</string>
+    <string name="lyrics_close">Fermer les paroles</string>
+    <string name="lyrics_badge_synced">SYNCHRO</string>
+    <string name="lyrics_badge_plain">TEXTE</string>
+    <string name="lyrics_credit_lrclib">Paroles : LRCLIB</string>
+    <string name="lyrics_credit_embedded">Paroles : intégrées au fichier</string>
+    <string name="lyrics_credit_file">Paroles : fichier .lrc</string>
+    <string name="lyrics_not_found">Paroles introuvables</string>
+    <string name="lyrics_instrumental">Instrumental</string>
+    <string name="lyrics_failed">Impossible de charger les paroles</string>
+    <string name="lyrics_retry">Réessayer</string>
+    <string name="lyrics_loading">Recherche des paroles…</string>
+    <string name="lyrics_sub_synced">paroles synchronisées</string>
+    <string name="lyrics_line_cd">Aller à : %1$s</string>
 </resources>

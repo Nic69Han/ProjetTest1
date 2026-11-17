@@ -170,6 +170,8 @@ class DownloadEngine(
     private val accounts: app.grappin.accounts.AccountAccess? = null,
     /** Where a finished track goes when it was started with a playlist slot (null: never). */
     private val playlists: app.grappin.data.PlayerDao? = null,
+    /** Fetches the lyrics of a downloaded song and writes them next to it (null: never). */
+    private val lyrics: app.grappin.lyrics.LyricsService? = null,
 ) {
     // Application-lifetime scope, on purpose: the engine lives as long as the process. Every per-download job it
     // launches is removed from [jobs] when it ends, and its entries in the maps below are dropped with it.
@@ -880,6 +882,7 @@ class DownloadEngine(
                 ).joinToString(" · ").ifEmpty { null }
                 dao.markCompleted(id, primarySize, p.location, note, p.name)
                 addToPlaylist(item, p.location)
+                saveLyrics(item, pkgDir, p)
                 item.redownloadOf?.let { dao.delete(it) }
                 diagnostics.delete(id)
                 stats.onCompleted(item.url, p.name, primarySize)
@@ -889,6 +892,24 @@ class DownloadEngine(
     }
 
     private val playlistLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * A song just downloaded gets its lyrics as a .lrc next to it (the setting "Lyrics"). Fire and forget: the download is already complete,
+     * a failure or a missing answer changes nothing, and it never holds the next download back.
+     */
+    private fun saveLyrics(item: DownloadEntity, relDir: String, saved: Saved) {
+        val svc = lyrics ?: return
+        if (!settings.current.mediaLyrics || app.grappin.player.MediaKinds.of(saved.name, item.mimeType) != app.grappin.player.MediaKind.AUDIO) return
+        if (app.grappin.library.PodcastKeys.isPodcast(item.mediaKey)) return
+        val tags = MediaOptionsCodec.fromJson(item.ytdlpOptions).tags
+        scope.launch {
+            try {
+                svc.writeSidecar(fileStore, relDir, saved.name, saved.location, tags?.title, tags?.artist, tags?.album)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) { /* lyrics are a bonus */ }
+        }
+    }
 
     /**
      * A track started from a streaming link with "Create a list in the Player" joins its playlist when it is finished, at the place it had

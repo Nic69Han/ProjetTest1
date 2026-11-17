@@ -231,7 +231,7 @@ object BackupCodec {
 /** The plain settings (everything that is a single value) as JSON; filters, rules, schedule, modules and passwords have their own sections. */
 object SettingsJson {
     private val bools = listOf("wifiOnly", "autoExtract", "deleteArchiveAfterExtract", "autoStart", "deepAnalysis", "ytdlpOtherSites",
-        "mediaAudioDefault", "mediaEmbedMetadata", "mediaSubtitles", "mediaSponsorBlock", "mediaUseAria2c", "ytdlpAutoUpdate")
+        "mediaAudioDefault", "mediaEmbedMetadata", "mediaLyrics", "mediaSubtitles", "mediaSponsorBlock", "mediaUseAria2c", "ytdlpAutoUpdate")
     private val ints = mapOf("maxParallel" to (1..10), "chunks" to (1..4), "speedLimitKb" to (0..Int.MAX_VALUE),
         "crawlDepth" to (0..2), "mediaMaxHeight" to (0..Int.MAX_VALUE))
     private val enums: Map<String, List<String>> = mapOf(
@@ -246,7 +246,7 @@ object SettingsJson {
         "autoExtract" to s.autoExtract, "deleteArchiveAfterExtract" to s.deleteArchiveAfterExtract, "existsPolicy" to s.existsPolicy.name, "duplicatePolicy" to s.duplicatePolicy.name,
         "autoStart" to s.autoStart, "themeMode" to s.themeMode.name, "deepAnalysis" to s.deepAnalysis, "crawlDepth" to s.crawlDepth,
         "ytdlpOtherSites" to s.ytdlpOtherSites, "mediaAudioDefault" to s.mediaAudioDefault, "mediaAudioFormat" to s.mediaAudioFormat.name,
-        "mediaMaxHeight" to s.mediaMaxHeight, "mediaEmbedMetadata" to s.mediaEmbedMetadata, "mediaSubtitles" to s.mediaSubtitles,
+        "mediaMaxHeight" to s.mediaMaxHeight, "mediaEmbedMetadata" to s.mediaEmbedMetadata, "mediaLyrics" to s.mediaLyrics, "mediaSubtitles" to s.mediaSubtitles,
         "mediaSubtitleLangs" to s.mediaSubtitleLangs, "mediaSponsorBlock" to s.mediaSponsorBlock, "mediaUseAria2c" to s.mediaUseAria2c,
         "ytdlpAutoUpdate" to s.ytdlpAutoUpdate, "ytdlpChannel" to s.ytdlpChannel.name,
     )
@@ -278,6 +278,7 @@ object SettingsJson {
         b("ytdlpOtherSites")?.let { s = s.copy(ytdlpOtherSites = it) }
         b("mediaAudioDefault")?.let { s = s.copy(mediaAudioDefault = it) }
         b("mediaEmbedMetadata")?.let { s = s.copy(mediaEmbedMetadata = it) }
+        b("mediaLyrics")?.let { s = s.copy(mediaLyrics = it) }
         b("mediaSubtitles")?.let { s = s.copy(mediaSubtitles = it) }
         b("mediaSponsorBlock")?.let { s = s.copy(mediaSponsorBlock = it) }
         b("mediaUseAria2c")?.let { s = s.copy(mediaUseAria2c = it) }

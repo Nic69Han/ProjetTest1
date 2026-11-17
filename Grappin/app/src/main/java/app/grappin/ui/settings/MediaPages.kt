@@ -64,6 +64,12 @@ fun FormatPage(vm: MainViewModel, onBack: () -> Unit) {
                     sub = stringResource(R.string.st_embed_sub), id = SettingId.EMBED,
                 )
             }
+            row {
+                SwitchRow(
+                    stringResource(R.string.st_lyrics), s.mediaLyrics, { c -> vm.updateSettings { it.copy(mediaLyrics = c) } },
+                    sub = stringResource(R.string.st_lyrics_sub), id = SettingId.LYRICS,
+                )
+            }
         }
         AdvancedGroup(listOf(SettingId.ARIA2C)) {
             row {
