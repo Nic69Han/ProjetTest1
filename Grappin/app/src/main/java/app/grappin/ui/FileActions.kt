@@ -10,7 +10,8 @@ import app.grappin.util.FileNames
 import java.io.File
 
 object FileActions {
-    private fun toUri(ctx: Context, location: String): Uri =
+    /** A content:// location as it is; a path (an earlier install's file in Download/Grappin) through the FileProvider. */
+    internal fun toUri(ctx: Context, location: String): Uri =
         if (location.startsWith("content://")) Uri.parse(location)
         else FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", File(location))
 

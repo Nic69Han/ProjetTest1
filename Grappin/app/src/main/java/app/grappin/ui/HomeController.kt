@@ -25,6 +25,8 @@ class HomeController(
     poster: StateFlow<BookResume?>,
     readerSettings: StateFlow<ReaderSettings>,
     player: StateFlow<PlayerState>,
+    moments: StateFlow<MomentsData>,
+    render: StateFlow<app.grappin.moments.RenderState>,
     scope: CoroutineScope,
 ) {
     private val region = app.discoverRegion()
@@ -38,9 +40,10 @@ class HomeController(
     private val library = combine(entries, counts, positions) { e, c, pos -> Triple(e, c, pos) }
     private val reading = combine(poster, readerSettings, now) { book, rs, n -> Triple(book, rs, n) }
 
-    val data: StateFlow<HomeData> = combine(library, reading) { (e, c, pos), (book, rs, n) -> build(e, c, pos, book, rs, n) }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), HomeData(chartsRegion = region))
+    private val momentsPart = combine(moments, render) { m, r -> m to r }
+    val data: StateFlow<HomeData> = combine(library, reading, momentsPart) { (e, c, pos), (book, rs, n), (m, r) -> build(e, c, pos, book, rs, n, m, r) }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), HomeData(chartsRegion = region))
 
-    private fun build(entries: List<LibraryEntry>, counts: Map<LibraryType, Int>, positions: Map<String, PlaybackStateEntity>, book: BookResume?, rs: ReaderSettings, n: Now): HomeData {
+    private fun build(entries: List<LibraryEntry>, counts: Map<LibraryType, Int>, positions: Map<String, PlaybackStateEntity>, book: BookResume?, rs: ReaderSettings, n: Now, m: MomentsData, r: app.grappin.moments.RenderState): HomeData {
         val last = HomeLogic.lastMusic(entries, positions)
         val music = when {
             n.loaded && !n.video -> MusicCard(n.title, n.subtitle, n.thumbnail, n.playing, 0f, loaded = true, location = n.location)
@@ -57,6 +60,7 @@ class HomeController(
             book = book, bookTheme = rs.theme, music = music,
             canFlow = (counts[LibraryType.MUSIC] ?: 0) > 0, souvenirs = HomeLogic.souvenirs(entries, t),
             recent = HomeLogic.recentlyAdded(entries), chartsRegion = region,
+            moment = m.suggestions.firstOrNull(), momentRender = r, hasMoments = m.suggestions.isNotEmpty() || m.films.isNotEmpty(),
         )
     }
 }

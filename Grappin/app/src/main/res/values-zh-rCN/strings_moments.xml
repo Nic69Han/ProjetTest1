@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Moments: automatic films of the photos and clips (rendered on the phone). -->
+<resources>
+    <string name="moments_title">时刻</string>
+    <string name="moments_subtitle">为你制作</string>
+    <string name="moments_caption">%1$d 秒影片 · %2$s</string>
+    <string name="moments_film_caption">影片 · %1$d 秒</string>
+    <string name="moments_make">制作影片</string>
+    <string name="moments_retry">重试</string>
+    <string name="moments_watch">▶ 观看</string>
+    <string name="moments_share">分享</string>
+    <string name="moments_later">以后再说</string>
+    <string name="moments_cancel">取消</string>
+    <string name="moments_rendering">制作中… %1$d%%</string>
+    <string name="moments_queued">等待开始…</string>
+    <string name="moments_music_line">♪ %1$s</string>
+    <string name="moments_music_calm">Grappin 舒缓音乐</string>
+    <string name="moments_music_change">更换音乐</string>
+    <string name="moments_music_sheet">影片音乐</string>
+    <string name="moments_delete">删除影片</string>
+    <string name="moments_empty_title">还没有时刻</string>
+    <string name="moments_empty_text">一天、一个周末或一次旅行，只要有至少 8 张照片或视频，就会在这里变成影片。影片在你的手机上制作，不会发送到任何地方。</string>
+    <string name="moments_tile_desc">时刻：%1$s</string>
+    <string name="moments_home_desc">时刻：%1$s。打开页面。</string>
+    <string name="moments_home_sub">%1$d 秒影片 · %2$d 项</string>
+    <string name="moments_year_ago">一年前</string>
+    <string name="moments_weekend">%1$s 的周末</string>
+    <string name="moments_trip">旅行，%1$s</string>
+    <string name="moments_made_with">由 Grappin 制作</string>
+    <string name="moments_share_chooser">分享影片</string>
+    <string name="moments_channel">时刻影片</string>
+    <string name="moments_notif_title">正在制作你的影片</string>
+    <string name="moments_notif_text">%1$d%%</string>
+    <string name="moments_done">你的影片已完成</string>
+    <string name="moments_failed">无法制作影片</string>
+    <plurals name="moments_photos">
+        <item quantity="other">%1$d 张照片</item>
+    </plurals>
+    <plurals name="moments_clips">
+        <item quantity="other">%1$d 段视频</item>
+    </plurals>
+</resources>

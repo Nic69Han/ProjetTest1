@@ -202,6 +202,7 @@ fun MainScreen(vm: MainViewModel) {
                     Screen.Radio -> RadioScreen(vm)
                     Screen.FreeBooks -> FreeBooksScreen(vm)
                     Screen.Invite -> app.grappin.comfort.InviteScreen(onBack = { vm.back() })
+                    Screen.Moments -> MomentsScreen(vm)
                 }
             }
             }

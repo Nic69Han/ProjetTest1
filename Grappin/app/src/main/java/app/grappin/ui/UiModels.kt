@@ -133,6 +133,8 @@ sealed interface Screen {
     data object Invite : Screen
     /** The search over everything in the library. */
     data object Search : Screen
+    /** Moments: the suggested films and the ones already made. */
+    data object Moments : Screen
 }
 
 /** One site found in a cookies.txt file, with the number of cookies it has. */

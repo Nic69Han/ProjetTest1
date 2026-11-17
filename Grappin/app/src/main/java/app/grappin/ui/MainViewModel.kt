@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.grappin.GrappinApp
 import app.grappin.backup.RestoreMode
+import app.grappin.comfort.InviteCenter
 import app.grappin.data.AppSettings
 import app.grappin.data.DownloadEntity
 import app.grappin.data.PackageEntity
@@ -158,8 +159,13 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     val discoverProgress = c.engine.progress
     /** "Resume reading": the pill above the mini-player and the poster of the home page. */
     val resumeBook = ResumeBookController(app, libIndex.entries, lib.positions, viewModelScope)
+    /** Moments: suggested films of the photos and clips, the render job, the share. */
+    val moments = MomentsController(
+        app, libIndex.entries, lib.favoriteLocations, lib.positions, c.momentStore, viewModelScope,
+        onFilmSaved = { lib.refreshLibrary() }, onShared = { InviteCenter.get(app).shared() },
+    )
     /** The home page's content, built off the main thread. */
-    val home = HomeController(app, libIndex.entries, libIndex.counts, lib.positions, resumeBook.poster, resumeBook.theme, playerState, viewModelScope)
+    val home = HomeController(app, libIndex.entries, libIndex.counts, lib.positions, resumeBook.poster, resumeBook.theme, playerState, moments.data, moments.render, viewModelScope)
     private val deleter = LibraryDeleteController(env, entries = { libIndex.entries.value }, items = { lib.library.value }, scanRows = { lib.scanRows.value }, refreshLibrary = lib::refreshLibrary)
     private val space = SpaceController(env, downloads, packageRows, settings, lib.positions, lib.favoriteLocations, refreshLibrary = lib::refreshLibrary)
     private val backup = BackupController(env)

@@ -81,6 +81,10 @@ data class HomeData(
     val bookTheme: app.grappin.reader.ReaderTheme = app.grappin.reader.ReaderTheme.PAPER,
     /** The chart country shown on the "Classements" card of Découvrir (the phone's, else the world). */
     val chartsRegion: app.grappin.discover.ChartRegion = app.grappin.discover.ChartRegion.FR,
+    /** The latest suggested film (Moments), the state of its render, and whether the Moments page has anything to show. */
+    val moment: MomentCard? = null,
+    val momentRender: app.grappin.moments.RenderState = app.grappin.moments.RenderState.Idle,
+    val hasMoments: Boolean = false,
 )
 
 /** What the home page does; nothing by default (the screenshot tests). */
@@ -91,6 +95,7 @@ interface HomeActions {
     fun openMusic() {}
     fun playFlow() {}
     fun openSouvenirs() {}
+    val moments: MomentsActions get() = object : MomentsActions {}
     fun openCategory(t: LibraryType) {}
     fun openGrid() {}
     fun open(e: LibraryEntry) {}
@@ -143,7 +148,9 @@ private class VmHomeActions(private val vm: MainViewModel, private val ctx: andr
     }
     override fun openMusic() { if (vm.playerState.value.let { it.loaded && !it.isVideo }) vm.expandPlayer() else toggleMusic() }
     override fun playFlow() = vm.playFlow()
+    override val moments: MomentsActions = VmMomentsActions(vm, ctx)
     override fun openSouvenirs() {
+        if (vm.home.data.value.hasMoments) { vm.open(Screen.Moments); return }
         val l = HomeLogic.souvenirs(vm.index.value, System.currentTimeMillis())
         if (l.isNotEmpty()) vm.open(Screen.PhotoViewer(l.map { it.location }, 0))
     }
@@ -183,12 +190,13 @@ fun HomeContent(
         data.book?.let { b -> item(key = "book") { ResumePoster(b, data.bookTheme, { actions.openBook(b.book.entry) }, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         data.resume?.let { r -> item(key = "resume") { ResumeCard(r, actions, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         data.music?.let { m -> item(key = "music") { MusicNowCard(m, musicFraction, actions, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
-        if (data.canFlow || data.souvenirs.isNotEmpty()) item(key = "quick") {
+        if (data.canFlow || (data.souvenirs.isNotEmpty() && data.moment == null)) item(key = "quick") {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (data.canFlow) FlowCard(actions::playFlow, Modifier.weight(1f))
-                if (data.souvenirs.isNotEmpty()) SouvenirsCard(data.souvenirs.first(), actions::openSouvenirs, Modifier.weight(1f))
+                if (data.souvenirs.isNotEmpty() && data.moment == null) SouvenirsCard(data.souvenirs.first(), actions::openSouvenirs, Modifier.weight(1f))
             }
         }
+        data.moment?.let { m -> item(key = "moment") { MomentHomeCard(m, data.momentRender, actions.moments, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         item(key = "discover") { discover() }
         item(key = "chips") { TypeChips(data.counts, actions::openCategory, Modifier.padding(top = 18.dp)) }
         if (data.recent.isNotEmpty()) {

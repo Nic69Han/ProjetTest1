@@ -14,6 +14,7 @@ import app.grappin.library.LibraryType
  *     Podcasts/<Show>/
  *     Images/<Gallery or source>/     (Images/ for a single picture)
  *     Books/  Documents/  Archives/  Other/
+ *     Moments/                    the films Grappin makes of the person's photos and clips (videos; never moved by the layout migration)
  *
  * An archive that is extracted keeps its own structure: Archives/<archive name>/<files of the archive>.
  * A folder the user chose for a package, or one set by an automatic rule, is not part of this: it is used as it is (see PostProcessor).
@@ -28,6 +29,8 @@ object LayoutFolders {
     const val DOCUMENTS = "Documents"
     const val ARCHIVES = "Archives"
     const val OTHER = "Other"
+    /** The films Grappin makes itself (Moments): videos, kept apart from the downloads. Not a kind of file: no [forType] maps to it. */
+    const val MOMENTS = "Moments"
     const val UNKNOWN_ARTIST = "Unknown artist"
 
     val ALL: List<String> = listOf(MUSIC, VIDEOS, PODCASTS, IMAGES, BOOKS, DOCUMENTS, ARCHIVES, OTHER)
@@ -44,7 +47,7 @@ object LayoutFolders {
     }
 
     /** True for the name of one of the type folders (exact spelling: they are always written the same way). */
-    fun isTypeFolder(segment: String): Boolean = segment in ALL
+    fun isTypeFolder(segment: String): Boolean = segment in ALL || segment == MOMENTS
 }
 
 /** What decides the folder of a file. Every field but [fileName] is optional: what is not known simply does not take part. */
@@ -139,6 +142,8 @@ object DownloadLayout {
         val segs = below.split('/').filter { it.isNotBlank() }
         if (segs.isEmpty()) return ""
         if (!LayoutFolders.isTypeFolder(segs[0])) return segs[0]
+        // The films of Moments are one group of the videos, whatever is below.
+        if (segs[0] == LayoutFolders.MOMENTS) return LayoutFolders.MOMENTS
         val rest = segs.drop(1)
         if (rest.isEmpty()) return ""
         return when (segs[0]) {

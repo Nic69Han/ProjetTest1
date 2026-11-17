@@ -25,6 +25,7 @@ import app.grappin.remote.ServerStore
 import app.grappin.remote.SftpConnector
 import kotlinx.coroutines.flow.first
 import app.grappin.housekeeping.Housekeeper
+import app.grappin.moments.MomentStore
 import app.grappin.update.UpdateManager
 import app.grappin.update.UpdateScheduler
 import app.grappin.engine.ScheduleManager
@@ -100,6 +101,8 @@ class AppContainer(app: Application) {
     /** NewPipeExtractor for fast search and stream addresses (its HTTP layer is the cookie-free client). */
     init { NewPipeHolder.install(plainClient) }
     val fileStore = FileStore(app)
+    /** Moments: the suggestions put aside and the music chosen for a film. */
+    val momentStore = MomentStore(app)
     /** The lasting access to Download/Grappin that the person may give (folder picker): how books and documents of an earlier install come back. */
     val tree = TreeAccess(app)
     val network = NetworkMonitor(app)

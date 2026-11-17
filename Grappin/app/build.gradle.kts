@@ -304,6 +304,10 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-session:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    // Moments: the automatic film of a day or a trip is rendered on the phone (Transformer + its effects), nothing is uploaded
+    implementation("androidx.media3:media3-transformer:$media3")
+    implementation("androidx.media3:media3-effect:$media3")
+    implementation("androidx.media3:media3-muxer:$media3")
 
     // Archives: 7z (+ xz codec), RAR (RAR 1.x-4.x only), password-protected ZIP
     implementation("org.apache.commons:commons-compress:1.27.1")
