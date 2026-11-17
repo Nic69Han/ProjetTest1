@@ -144,6 +144,14 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         onPlay = playNow::play,
     )
     private val libIndex = LibraryIndexController(env, downloads, lib.library, lib.scanRows, refresh = lib::refreshLibrary)
+    private val related = RelatedController(libIndex.entries, viewModelScope)
+    /** "Aussi dans ta bibliothèque": what the library holds that goes with [locations]. */
+    fun relatedTo(locations: List<String>) = related.relatedTo(locations)
+    /** A tap on a suggestion: a set of tracks plays in order, a file opens by its type (play, reader). */
+    fun openRelated(ctx: android.content.Context, r: app.grappin.library.Related) {
+        val tracks = r.playable
+        if (tracks.size > 1 && tracks.all { it.isPlayable }) playEntries(tracks, tracks.first().mediaId) else openEntry(ctx, r.entry)
+    }
     /** "Découvrir": charts, radio, free books. */
     val discover = DiscoverController(env, downloads, libIndex.entries, streaming, playNow::play)
     /** The running downloads' progress (the bar of a free book being fetched). */

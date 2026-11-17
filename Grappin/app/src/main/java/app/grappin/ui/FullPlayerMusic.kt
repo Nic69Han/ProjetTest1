@@ -149,6 +149,8 @@ internal fun MusicPage(
         // A podcast swaps shuffle / repeat for the skip buttons: they stay reachable in the options row.
         PlayerOptionsRow(vm, st, modifier = Modifier.padding(top = 10.dp).testTag("player_options"), shuffleRepeat = longForm, onLyrics = if (canLyrics) ({ lyricsOpen = true }) else null)
         UpNextBar(vm, st, Modifier.padding(top = 10.dp, bottom = 8.dp))
+        // What the library holds that goes with the song (its clip, a live version, the interview...): nothing is drawn when there is none.
+        if (st.loaded && st.source != PlaySource.STREAM && st.location.isNotBlank()) RelatedFor(vm, listOf(st.location), Modifier.padding(top = 8.dp, bottom = 28.dp), collapsedCount = 2)
     }
     if (landscape) {
         val cover = (maxHeight - 40.dp).coerceAtMost(maxWidth / 2 - 48.dp).coerceAtLeast(120.dp)

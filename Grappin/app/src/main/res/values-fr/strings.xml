@@ -1365,4 +1365,37 @@
     <string name="lyrics_loading">Recherche des paroles…</string>
     <string name="lyrics_sub_synced">paroles synchronisées</string>
     <string name="lyrics_line_cd">Aller à : %1$s</string>
+    <string name="related_title">Aussi dans ta bibliothèque</string>
+    <string name="related_clip">Clip</string>
+    <string name="related_live">Live</string>
+    <string name="related_concert">Même concert</string>
+    <string name="related_acoustic">Version acoustique</string>
+    <string name="related_remix">Remix</string>
+    <string name="related_cover">Reprise</string>
+    <string name="related_lyrics">Vidéo des paroles</string>
+    <string name="related_audio">Audio</string>
+    <string name="related_original">Version originale</string>
+    <string name="related_interview">Interview</string>
+    <string name="related_documentary">Documentaire</string>
+    <string name="related_movie">Le film</string>
+    <string name="related_book">Le livre</string>
+    <string name="related_soundtrack">Bande originale</string>
+    <string name="related_in_order">lire dans l’ordre</string>
+    <string name="related_less">Voir moins</string>
+    <string name="related_cd">%1$s, %2$s</string>
+    <plurals name="related_more">
+        <item quantity="one">Voir %1$d de plus</item>
+        <item quantity="many">Voir %1$d de plus</item>
+        <item quantity="other">Voir %1$d de plus</item>
+    </plurals>
+    <plurals name="related_concert_tracks">
+        <item quantity="one">%1$d titre du concert</item>
+        <item quantity="many">%1$d de titres du concert</item>
+        <item quantity="other">%1$d titres du concert</item>
+    </plurals>
+    <plurals name="related_soundtrack_tracks">
+        <item quantity="one">%1$d titre de la bande originale</item>
+        <item quantity="many">%1$d de titres de la bande originale</item>
+        <item quantity="other">%1$d titres de la bande originale</item>
+    </plurals>
 </resources>

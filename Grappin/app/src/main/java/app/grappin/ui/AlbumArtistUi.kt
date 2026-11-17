@@ -137,6 +137,7 @@ fun AlbumPage(host: MediaHost, album: LibraryGroup, onBack: () -> Unit) {
                 TrackNumberRow(n + 1, t, current = st.mediaId == t.id, playing = st.isPlaying, showArtist = t.artist != null && t.artist != album.subtitle, host, positions[t.location], t.location in favorites,
                     onClick = { if (st.mediaId == t.id) host.expandPlayer() else host.playList(tracks, startId = t.id, from = album.name) }) { pickFor = it }
             }
+            item(key = "related") { RelatedFor(host, remember(tracks) { tracks.map { it.location } }, Modifier.padding(horizontal = 20.dp).padding(top = 20.dp)) }
         }
     }
     PlaylistPicker(host, pickFor) { pickFor = null }
@@ -227,6 +228,7 @@ fun ArtistPage(host: MediaHost, artist: LibraryGroup, onBack: () -> Unit) {
                 TrackNumberRow(n + 1, t, current = st.mediaId == t.id, playing = st.isPlaying, showArtist = false, host, positions[t.location], t.location in favorites,
                     onClick = { if (st.mediaId == t.id) host.expandPlayer() else host.playList(all, startId = t.id, from = artist.name) }) { pickFor = it }
             }
+            item(key = "related") { RelatedFor(host, remember(all) { all.map { it.location } }, Modifier.padding(horizontal = 20.dp).padding(top = 20.dp)) }
             if (albums.isNotEmpty()) {
                 item(key = "albums-title") { SectionTitle(stringResource(R.string.mp_albums), Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 8.dp)) }
                 item(key = "albums-row") {

@@ -1286,4 +1286,31 @@
     <string name="lyrics_loading">正在查找歌词…</string>
     <string name="lyrics_sub_synced">同步歌词</string>
     <string name="lyrics_line_cd">跳到：%1$s</string>
+    <string name="related_title">你的资料库中还有</string>
+    <string name="related_clip">MV</string>
+    <string name="related_live">现场版</string>
+    <string name="related_concert">同一场演出</string>
+    <string name="related_acoustic">原声版</string>
+    <string name="related_remix">混音版</string>
+    <string name="related_cover">翻唱</string>
+    <string name="related_lyrics">歌词视频</string>
+    <string name="related_audio">音频</string>
+    <string name="related_original">原版</string>
+    <string name="related_interview">访谈</string>
+    <string name="related_documentary">纪录片</string>
+    <string name="related_movie">电影</string>
+    <string name="related_book">原著</string>
+    <string name="related_soundtrack">原声带</string>
+    <string name="related_in_order">按顺序播放</string>
+    <string name="related_less">收起</string>
+    <string name="related_cd">%1$s，%2$s</string>
+    <plurals name="related_more">
+        <item quantity="other">再显示 %1$d 项</item>
+    </plurals>
+    <plurals name="related_concert_tracks">
+        <item quantity="other">本场演出的 %1$d 首曲目</item>
+    </plurals>
+    <plurals name="related_soundtrack_tracks">
+        <item quantity="other">原声带的 %1$d 首曲目</item>
+    </plurals>
 </resources>

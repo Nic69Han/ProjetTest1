@@ -1342,4 +1342,34 @@
     <string name="lyrics_loading">Looking for the lyrics…</string>
     <string name="lyrics_sub_synced">synced lyrics</string>
     <string name="lyrics_line_cd">Go to: %1$s</string>
+    <string name="related_title">Also in your library</string>
+    <string name="related_clip">Clip</string>
+    <string name="related_live">Live</string>
+    <string name="related_concert">Same concert</string>
+    <string name="related_acoustic">Acoustic version</string>
+    <string name="related_remix">Remix</string>
+    <string name="related_cover">Cover</string>
+    <string name="related_lyrics">Lyric video</string>
+    <string name="related_audio">Audio</string>
+    <string name="related_original">Original version</string>
+    <string name="related_interview">Interview</string>
+    <string name="related_documentary">Documentary</string>
+    <string name="related_movie">The film</string>
+    <string name="related_book">The book</string>
+    <string name="related_soundtrack">Soundtrack</string>
+    <string name="related_in_order">play in order</string>
+    <string name="related_less">Show less</string>
+    <string name="related_cd">%1$s, %2$s</string>
+    <plurals name="related_more">
+        <item quantity="one">Show %1$d more</item>
+        <item quantity="other">Show %1$d more</item>
+    </plurals>
+    <plurals name="related_concert_tracks">
+        <item quantity="one">%1$d track from this concert</item>
+        <item quantity="other">%1$d tracks from this concert</item>
+    </plurals>
+    <plurals name="related_soundtrack_tracks">
+        <item quantity="one">%1$d soundtrack track</item>
+        <item quantity="other">%1$d soundtrack tracks</item>
+    </plurals>
 </resources>

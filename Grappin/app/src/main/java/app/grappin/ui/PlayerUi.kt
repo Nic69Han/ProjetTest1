@@ -523,6 +523,7 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
                     TransportRow(vm, st, modifier = Modifier.padding(top = 4.dp).testTag("player_transport"))
                     PlayerOptionsRow(vm, st, modifier = Modifier.padding(top = 6.dp).testTag("player_options"))
                     UpNextBar(vm, st, Modifier.padding(top = 8.dp, bottom = 8.dp))
+                    if (st.loaded && st.source != app.grappin.player.PlaySource.STREAM && st.location.isNotBlank()) RelatedFor(vm, listOf(st.location), Modifier.padding(top = 8.dp, bottom = 24.dp), collapsedCount = 2)
                 }
                 if (landscape) {
                     Row(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
