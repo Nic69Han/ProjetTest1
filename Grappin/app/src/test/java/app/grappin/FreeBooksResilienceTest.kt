@@ -339,3 +339,13 @@ class FreeBookSeedTest {
         assertTrue(FreeBookSeed.parse("nope").isEmpty())
     }
 }
+
+class BooksNoticeTest {
+    @Test fun theLineMatchesWhatIsShownAndWhy() {
+        assertEquals(app.grappin.discover.BooksNotice.OFFLINE_COPY, app.grappin.discover.BooksNotice.of(BooksOrigin.SAVED, false))
+        assertEquals(app.grappin.discover.BooksNotice.SITE_DOWN_SAVED, app.grappin.discover.BooksNotice.of(BooksOrigin.SAVED, true))
+        assertEquals(app.grappin.discover.BooksNotice.SITE_DOWN_SELECTION, app.grappin.discover.BooksNotice.of(BooksOrigin.SEED, true))
+        assertEquals(app.grappin.discover.BooksNotice.OFFLINE_SELECTION, app.grappin.discover.BooksNotice.of(BooksOrigin.SEED, false))
+        assertNull(app.grappin.discover.BooksNotice.of(BooksOrigin.LIVE, true))
+    }
+}

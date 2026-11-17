@@ -130,7 +130,13 @@ class DiscoverController internal constructor(
      */
     suspend fun freeBooks(language: String?, pageUrl: String? = null, force: Boolean = false): BooksResult {
         val r = booksRepo.get(language ?: "en", pageUrl, force)
-        return if (r.origin == BooksOrigin.LIVE && health.knownDown()) BooksResult(app.grappin.discover.BooksPage(r.page.books.map(GutenbergMirror::mirrored), r.page.next), r.origin, r.siteProblem) else r
+        if (r.origin == BooksOrigin.LIVE) {
+            return if (health.knownDown()) BooksResult(app.grappin.discover.BooksPage(r.page.books.map(GutenbergMirror::mirrored), r.page.next), r.origin, r.siteProblem) else r
+        }
+        // A copy or the selection: the cause is the phone's real connection now (the repository's own memory of the last failure can be stale
+        // when the site was skipped during its pause). With an internet-capable network the site is the problem, without one it is the connection.
+        val online = withContext(Dispatchers.IO) { c.network.isAllowed(wifiOnly = false) }
+        return BooksResult(r.page, r.origin, online)
     }
 
     private suspend fun loadSeed(): Map<String, List<FreeBook>> = withContext(Dispatchers.IO) {

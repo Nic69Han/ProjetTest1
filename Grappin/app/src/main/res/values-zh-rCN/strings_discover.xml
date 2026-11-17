@@ -38,6 +38,8 @@
     <string name="disc_books_package">Project Gutenberg</string>
     <string name="disc_books_unavailable">暂时无法访问目录。请检查网络后重试。</string>
     <string name="disc_books_down">Project Gutenberg 暂时无法访问。以下是精选书目。</string>
+    <string name="disc_books_down_saved">Project Gutenberg 暂时无法访问。以下是你已保存的副本。</string>
+    <string name="disc_books_offline_seed">无网络连接。以下是经典作品精选。</string>
     <string name="disc_books_none">此语言没有找到图书。</string>
     <string name="disc_books_note">轻点一下：图书直接在阅读器中打开，无需管理。来源：Project Gutenberg。</string>
     <string name="disc_book_read">阅读 ›</string>

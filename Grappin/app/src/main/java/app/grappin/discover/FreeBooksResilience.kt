@@ -201,6 +201,19 @@ enum class BooksOrigin {
 /** [siteProblem]: for a copy or the selection, the failure came from the site (an error answer), not from the phone having no connection. */
 class BooksResult(val page: BooksPage, val origin: BooksOrigin, val siteProblem: Boolean = false)
 
+/** The line above a copy or the selection: what is shown (saved copy or selection) crossed with why (the site, or no connection). Null for a live page. */
+enum class BooksNotice {
+    OFFLINE_COPY, SITE_DOWN_SAVED, SITE_DOWN_SELECTION, OFFLINE_SELECTION;
+
+    companion object {
+        fun of(origin: BooksOrigin, siteProblem: Boolean): BooksNotice? = when (origin) {
+            BooksOrigin.LIVE -> null
+            BooksOrigin.SAVED -> if (siteProblem) SITE_DOWN_SAVED else OFFLINE_COPY
+            BooksOrigin.SEED -> if (siteProblem) SITE_DOWN_SELECTION else OFFLINE_SELECTION
+        }
+    }
+}
+
 /** Tells a phone without a connection from a site that answers badly. */
 object BooksFault {
     fun isNetwork(e: Throwable): Boolean = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.NoRouteToHostException

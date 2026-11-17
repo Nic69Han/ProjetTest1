@@ -38,6 +38,8 @@
     <string name="disc_books_package">Project Gutenberg</string>
     <string name="disc_books_unavailable">Não foi possível acessar o catálogo agora. Verifique a conexão e tente de novo.</string>
     <string name="disc_books_down">O Project Gutenberg está temporariamente indisponível. Aqui vai uma seleção.</string>
+    <string name="disc_books_down_saved">O Project Gutenberg está temporariamente indisponível. Aqui vai a sua cópia salva.</string>
+    <string name="disc_books_offline_seed">Sem conexão. Aqui vai uma seleção de clássicos.</string>
     <string name="disc_books_none">Nenhum livro encontrado neste idioma.</string>
     <string name="disc_books_note">Um toque: o livro abre no leitor, sem nada para gerenciar. Fonte: Project Gutenberg.</string>
     <string name="disc_book_read">Ler ›</string>

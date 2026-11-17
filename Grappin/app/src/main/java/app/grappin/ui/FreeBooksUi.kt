@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.R
+import app.grappin.discover.BooksNotice
 import app.grappin.discover.BooksOrigin
 import app.grappin.discover.FreeBook
 import app.grappin.discover.FreeBookLanguages
@@ -140,9 +141,14 @@ fun FreeBooksContent(state: FreeBooksState, actions: FreeBooksActions, modifier:
         }
         // Kept when a next page fails: the books shown still come from the copy or the selection.
         if (state.books.isNotEmpty() && state.origin != BooksOrigin.LIVE) item(key = "origin") {
-            val down = state.origin == BooksOrigin.SEED || state.siteProblem
+            val notice = when (BooksNotice.of(state.origin, state.siteProblem)) {
+                BooksNotice.SITE_DOWN_SAVED -> R.string.disc_books_down_saved
+                BooksNotice.SITE_DOWN_SELECTION -> R.string.disc_books_down
+                BooksNotice.OFFLINE_SELECTION -> R.string.disc_books_offline_seed
+                else -> R.string.disc_offline_copy
+            }
             Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(if (down) R.string.disc_books_down else R.string.disc_offline_copy), color = g.muted, fontSize = 13.sp, lineHeight = 18.sp)
+                Text(stringResource(notice), color = g.muted, fontSize = 13.sp, lineHeight = 18.sp)
                 DiscoverButton(stringResource(R.string.disc_retry), LibGlyphs.Download, primary = false, onClick = actions::reload)
             }
         }
