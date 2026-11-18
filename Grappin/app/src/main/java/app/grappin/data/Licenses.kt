@@ -41,6 +41,7 @@ object Licenses {
         LicenseEntry("OpenDyslexic (font bundled with Readium)", "SIL Open Font License 1.1", "https://opendyslexic.org"),
         LicenseEntry("Timber, Joda-Time, kotlinx.serialization (Readium dependencies)", "Apache-2.0", "https://github.com/JakeWharton/timber"),
         LicenseEntry("Kotlin coroutines", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines"),
+        LicenseEntry("ZXing core (QR code of \"Share Grappin\")", "Apache-2.0", "https://github.com/zxing/zxing"),
         // Data sources of "Découvrir" (public data read over the network, nothing bundled).
         LicenseEntry("Radio Browser (community directory of radio stations: data)", "Open data, public API", "https://www.radio-browser.info"),
         LicenseEntry("Project Gutenberg (public-domain books and catalogue)", "Public domain / public catalogue", "https://www.gutenberg.org"),
