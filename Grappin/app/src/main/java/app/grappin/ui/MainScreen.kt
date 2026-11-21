@@ -176,7 +176,7 @@ fun MainScreen(vm: MainViewModel) {
         if (top != null) {
             BackHandler { vm.back() }
             // The Découvrir pages keep the mini-player: what is started there (a chart, a radio) is seen and controlled at once.
-            val discoverPage = top == Screen.Charts || top == Screen.Radio || top == Screen.FreeBooks
+            val discoverPage = top == Screen.Search || top == Screen.Charts || top == Screen.Radio || top == Screen.FreeBooks
             val pageHaze = remember { HazeState() }
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             ProvideBottomInset(if (discoverPage) navBottom + miniExtra else navBottom) {
@@ -197,7 +197,9 @@ fun MainScreen(vm: MainViewModel) {
                     is Screen.SignIn -> SignInScreen(vm, top.startUrl, top.label)
                     Screen.Settings -> ProvideBottomInset(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) { SettingsScreen(vm, Modifier.fillMaxSize(), onClose = { vm.back() }) }
                     is Screen.PhotoViewer -> PhotoViewerScreen(vm, top.keys, top.start)
-                    Screen.Search -> LibrarySearchScreen(vm)
+                    Screen.Search -> ExplorerScreen(vm)
+                    // Opened from the Explorer's "see all", it starts from the text typed there.
+                    Screen.LibrarySearch -> LibrarySearchScreen(vm, if (Screen.Search in screens) vm.explorer.value.query else "")
                     Screen.Charts -> ChartsScreen(vm)
                     Screen.Radio -> RadioScreen(vm)
                     Screen.FreeBooks -> FreeBooksScreen(vm)

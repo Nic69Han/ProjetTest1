@@ -1,0 +1,57 @@
+{
+ "data": [
+  {
+   "id": 6423436964,
+   "title": "French Touch Essentials",
+   "public": true,
+   "nb_tracks": 50,
+   "link": "https://www.deezer.com/playlist/6423436964",
+   "picture": "https://api.deezer.com/playlist/6423436964/image",
+   "picture_small": "https://cdn-images.dzcdn.net/images/playlist/4170d25870cbb3503c757ebf5694d5b5/56x56-000000-80-0-0.jpg",
+   "picture_medium": "https://cdn-images.dzcdn.net/images/playlist/4170d25870cbb3503c757ebf5694d5b5/250x250-000000-80-0-0.jpg",
+   "picture_big": "https://cdn-images.dzcdn.net/images/playlist/4170d25870cbb3503c757ebf5694d5b5/500x500-000000-80-0-0.jpg",
+   "picture_xl": "https://cdn-images.dzcdn.net/images/playlist/4170d25870cbb3503c757ebf5694d5b5/1000x1000-000000-80-0-0.jpg",
+   "checksum": "58de06f8f226303fce3523b5649499d0",
+   "tracklist": "https://api.deezer.com/playlist/6423436964/tracks",
+   "creation_date": "2019-08-22 10:32:05",
+   "add_date": "2026-11-06 20:56:11",
+   "mod_date": "2026-11-19 16:33:52",
+   "md5_image": "4170d25870cbb3503c757ebf5694d5b5",
+   "picture_type": "playlist",
+   "user": {
+    "id": 2834392844,
+    "name": "Laeti - Deezer Dance & EDM Editor",
+    "tracklist": "https://api.deezer.com/user/2834392844/flow",
+    "type": "user"
+   },
+   "type": "playlist"
+  },
+  {
+   "id": 3133294742,
+   "title": "100% Daft Punk",
+   "public": true,
+   "nb_tracks": 30,
+   "link": "https://www.deezer.com/playlist/3133294742",
+   "picture": "https://api.deezer.com/playlist/3133294742/image",
+   "picture_small": "https://cdn-images.dzcdn.net/images/playlist/15ac5cf9d4b990e246a8ed21e3eee3f3/56x56-000000-80-0-0.jpg",
+   "picture_medium": "https://cdn-images.dzcdn.net/images/playlist/15ac5cf9d4b990e246a8ed21e3eee3f3/250x250-000000-80-0-0.jpg",
+   "picture_big": "https://cdn-images.dzcdn.net/images/playlist/15ac5cf9d4b990e246a8ed21e3eee3f3/500x500-000000-80-0-0.jpg",
+   "picture_xl": "https://cdn-images.dzcdn.net/images/playlist/15ac5cf9d4b990e246a8ed21e3eee3f3/1000x1000-000000-80-0-0.jpg",
+   "checksum": "fd0707e899b3c0ddfd9bb1c75e4b85d8",
+   "tracklist": "https://api.deezer.com/playlist/3133294742/tracks",
+   "creation_date": "2017-05-17 09:49:49",
+   "add_date": "2026-10-30 23:19:27",
+   "mod_date": "2026-11-20 22:14:44",
+   "md5_image": "15ac5cf9d4b990e246a8ed21e3eee3f3",
+   "picture_type": "playlist",
+   "user": {
+    "id": 1990304482,
+    "name": "Deezer Artist Editor",
+    "tracklist": "https://api.deezer.com/user/1990304482/flow",
+    "type": "user"
+   },
+   "type": "playlist"
+  }
+ ],
+ "total": 150
+}

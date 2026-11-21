@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the search over the web catalogue, the genres and the library. -->
+<resources>
+    <string name="ex_hint">Título, artista, álbum, gênero…</string>
+    <string name="ex_all_genres">Todos os géneros</string>
+    <string name="ex_genre_cd">%1$s, género</string>
+    <string name="ex_filter_all">Tudo</string>
+    <string name="ex_filter_tracks">Faixas</string>
+    <string name="ex_filter_artists">Artistas</string>
+    <string name="ex_filter_albums">Álbuns</string>
+    <string name="ex_filter_playlists">Playlists</string>
+    <string name="ex_filter_videos">Vídeos</string>
+    <string name="ex_best">Melhor resultado</string>
+    <string name="ex_type_track">Faixa</string>
+    <string name="ex_type_artist">Artista</string>
+    <string name="ex_type_album">Álbum</string>
+    <string name="ex_type_playlist">Playlist</string>
+    <string name="ex_type_video">Vídeo</string>
+    <string name="ex_on_phone">No teu telemóvel</string>
+    <string name="ex_everywhere">Em todo o lado</string>
+    <string name="ex_see_all">Ver tudo</string>
+    <string name="ex_play">Reproduzir</string>
+    <string name="ex_play_cd">Reproduzir %1$s</string>
+    <string name="ex_keep_cd">Guardar %1$s</string>
+    <string name="ex_see_tracks">Faixas</string>
+    <string name="ex_see_tracks_cd">Ver as faixas de %1$s</string>
+    <string name="ex_none">Nada encontrado para «%1$s»</string>
+    <string name="ex_offline">Não é possível pesquisar online agora. Verifica a ligação.</string>
+    <string name="ex_genre_sub">Playlists, sets, faixas e rádios em direto</string>
+    <string name="ex_g_playlists">Playlists</string>
+    <string name="ex_g_sets">Sets e mixes</string>
+    <string name="ex_g_tracks">Faixas</string>
+    <string name="ex_g_radios">Rádios</string>
+    <string name="ex_live">Em direto</string>
+    <string name="ex_live_radios">Rádios em direto</string>
+    <string name="ex_genre_none">Nada para mostrar neste género por agora.</string>
+    <plurals name="ex_n_tracks">
+        <item quantity="one">%d faixa</item>
+        <item quantity="many">%d de faixas</item>
+        <item quantity="other">%d faixas</item>
+    </plurals>
+</resources>

@@ -131,8 +131,10 @@ sealed interface Screen {
     data object FreeBooks : Screen
     /** "Fais découvrir Grappin": the QR code and the share buttons. */
     data object Invite : Screen
-    /** The search over everything in the library. */
+    /** The Explorer: search over the whole web catalogue and the library, and the genres. */
     data object Search : Screen
+    /** The search over everything in the library only (the "Sur ton téléphone" section's "see all"). */
+    data object LibrarySearch : Screen
     /** Moments: the suggested films and the ones already made. */
     data object Moments : Screen
 }

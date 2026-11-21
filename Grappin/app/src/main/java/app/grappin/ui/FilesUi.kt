@@ -65,7 +65,7 @@ fun FilesScreen(vm: MainViewModel, type: LibraryType, modifier: Modifier = Modif
     val actions = remember(vm, ctx) {
         object : ShelfActions {
             override fun back() { vm.libraryBack() }
-            override fun search() = vm.open(Screen.Search)
+            override fun search() = vm.open(Screen.LibrarySearch)
             override fun settings() = vm.showSettings()
             override fun open(e: LibraryEntry) = vm.openEntry(ctx, e)
             override fun more(e: LibraryEntry) { sheet = e }

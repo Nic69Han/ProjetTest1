@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the search over the web catalogue, the genres and the library. -->
+<resources>
+    <string name="ex_hint">歌名、歌手、专辑、流派…</string>
+    <string name="ex_all_genres">全部流派</string>
+    <string name="ex_genre_cd">%1$s，流派</string>
+    <string name="ex_filter_all">全部</string>
+    <string name="ex_filter_tracks">歌曲</string>
+    <string name="ex_filter_artists">歌手</string>
+    <string name="ex_filter_albums">专辑</string>
+    <string name="ex_filter_playlists">播放列表</string>
+    <string name="ex_filter_videos">视频</string>
+    <string name="ex_best">最佳结果</string>
+    <string name="ex_type_track">歌曲</string>
+    <string name="ex_type_artist">歌手</string>
+    <string name="ex_type_album">专辑</string>
+    <string name="ex_type_playlist">播放列表</string>
+    <string name="ex_type_video">视频</string>
+    <string name="ex_on_phone">在你的手机上</string>
+    <string name="ex_everywhere">全网</string>
+    <string name="ex_see_all">查看全部</string>
+    <string name="ex_play">播放</string>
+    <string name="ex_play_cd">播放 %1$s</string>
+    <string name="ex_keep_cd">保存 %1$s</string>
+    <string name="ex_see_tracks">歌曲</string>
+    <string name="ex_see_tracks_cd">查看 %1$s 的歌曲</string>
+    <string name="ex_none">未找到“%1$s”的结果</string>
+    <string name="ex_offline">暂时无法在线搜索，请检查网络连接。</string>
+    <string name="ex_genre_sub">播放列表、混音、歌曲和直播电台</string>
+    <string name="ex_g_playlists">播放列表</string>
+    <string name="ex_g_sets">DJ 混音</string>
+    <string name="ex_g_tracks">歌曲</string>
+    <string name="ex_g_radios">电台</string>
+    <string name="ex_live">直播</string>
+    <string name="ex_live_radios">直播电台</string>
+    <string name="ex_genre_none">暂时没有该流派的内容。</string>
+    <plurals name="ex_n_tracks">
+        <item quantity="other">%d 首</item>
+    </plurals>
+</resources>

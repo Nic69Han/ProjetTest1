@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the search over the web catalogue, the genres and the library. -->
+<resources>
+    <string name="ex_hint">Titre, artiste, album, genre…</string>
+    <string name="ex_all_genres">Tous les genres</string>
+    <string name="ex_genre_cd">%1$s, genre</string>
+    <string name="ex_filter_all">Tout</string>
+    <string name="ex_filter_tracks">Titres</string>
+    <string name="ex_filter_artists">Artistes</string>
+    <string name="ex_filter_albums">Albums</string>
+    <string name="ex_filter_playlists">Playlists</string>
+    <string name="ex_filter_videos">Vidéos</string>
+    <string name="ex_best">Meilleur résultat</string>
+    <string name="ex_type_track">Titre</string>
+    <string name="ex_type_artist">Artiste</string>
+    <string name="ex_type_album">Album</string>
+    <string name="ex_type_playlist">Playlist</string>
+    <string name="ex_type_video">Vidéo</string>
+    <string name="ex_on_phone">Sur ton téléphone</string>
+    <string name="ex_everywhere">Partout</string>
+    <string name="ex_see_all">Tout voir</string>
+    <string name="ex_play">Lire</string>
+    <string name="ex_play_cd">Lire %1$s</string>
+    <string name="ex_keep_cd">Garder %1$s</string>
+    <string name="ex_see_tracks">Titres</string>
+    <string name="ex_see_tracks_cd">Voir les titres de %1$s</string>
+    <string name="ex_none">Aucun résultat pour « %1$s »</string>
+    <string name="ex_offline">Impossible de chercher en ligne pour l\'instant. Vérifie ta connexion.</string>
+    <string name="ex_genre_sub">Playlists, sets, titres et radios en direct</string>
+    <string name="ex_g_playlists">Playlists</string>
+    <string name="ex_g_sets">Sets &amp; mixes</string>
+    <string name="ex_g_tracks">Titres</string>
+    <string name="ex_g_radios">Radios</string>
+    <string name="ex_live">En direct</string>
+    <string name="ex_live_radios">Radios en direct</string>
+    <string name="ex_genre_none">Rien à montrer pour ce genre pour le moment.</string>
+    <plurals name="ex_n_tracks">
+        <item quantity="one">%d titre</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
+</resources>

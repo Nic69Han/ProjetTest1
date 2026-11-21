@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the search over the web catalogue, the genres and the library. -->
+<resources>
+    <string name="ex_hint">Título, artista, álbum, género…</string>
+    <string name="ex_all_genres">Todos los géneros</string>
+    <string name="ex_genre_cd">%1$s, género</string>
+    <string name="ex_filter_all">Todo</string>
+    <string name="ex_filter_tracks">Temas</string>
+    <string name="ex_filter_artists">Artistas</string>
+    <string name="ex_filter_albums">Álbumes</string>
+    <string name="ex_filter_playlists">Listas</string>
+    <string name="ex_filter_videos">Vídeos</string>
+    <string name="ex_best">Mejor resultado</string>
+    <string name="ex_type_track">Tema</string>
+    <string name="ex_type_artist">Artista</string>
+    <string name="ex_type_album">Álbum</string>
+    <string name="ex_type_playlist">Lista</string>
+    <string name="ex_type_video">Vídeo</string>
+    <string name="ex_on_phone">En tu teléfono</string>
+    <string name="ex_everywhere">En todas partes</string>
+    <string name="ex_see_all">Ver todo</string>
+    <string name="ex_play">Reproducir</string>
+    <string name="ex_play_cd">Reproducir %1$s</string>
+    <string name="ex_keep_cd">Guardar %1$s</string>
+    <string name="ex_see_tracks">Temas</string>
+    <string name="ex_see_tracks_cd">Ver los temas de %1$s</string>
+    <string name="ex_none">Nada encontrado para «%1$s»</string>
+    <string name="ex_offline">No se puede buscar en línea ahora. Comprueba tu conexión.</string>
+    <string name="ex_genre_sub">Listas, sets, temas y radios en directo</string>
+    <string name="ex_g_playlists">Listas</string>
+    <string name="ex_g_sets">Sets y mixes</string>
+    <string name="ex_g_tracks">Temas</string>
+    <string name="ex_g_radios">Radios</string>
+    <string name="ex_live">En directo</string>
+    <string name="ex_live_radios">Radios en directo</string>
+    <string name="ex_genre_none">Nada que mostrar para este género por ahora.</string>
+    <plurals name="ex_n_tracks">
+        <item quantity="one">%d tema</item>
+        <item quantity="many">%d de temas</item>
+        <item quantity="other">%d temas</item>
+    </plurals>
+</resources>

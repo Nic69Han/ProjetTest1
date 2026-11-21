@@ -14,6 +14,7 @@ import org.schabi.newpipe.extractor.exceptions.SoundCloudGoPlusContentException
 import org.schabi.newpipe.extractor.exceptions.YoutubeMusicPremiumContentException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
 import java.util.Locale
@@ -53,6 +54,19 @@ class NewPipeEngine(private val client: OkHttpClient, private val locale: () -> 
             ex.initialPage.items.filterIsInstance<StreamInfoItem>()
                 .filter { it.streamType == StreamType.VIDEO_STREAM || it.streamType == StreamType.AUDIO_STREAM }
                 .take(limit)
+        }
+    }
+
+    override suspend fun searchPlaylists(source: SearchSource, query: String, limit: Int): List<NpPlaylist> = withContext(Dispatchers.IO) {
+        timed("search playlists ${source.name}") {
+            ensureInit()
+            val ex = service(source).getSearchExtractor(query, listOf("playlists"), "")
+            ex.fetchPage()
+            ex.initialPage.items.filterIsInstance<PlaylistInfoItem>().take(limit).mapNotNull { p ->
+                val url = p.url?.takeIf { it.startsWith("http") } ?: return@mapNotNull null
+                val name = p.name?.trim().orEmpty().ifEmpty { return@mapNotNull null }
+                NpPlaylist(url, name, p.uploaderName?.trim()?.ifEmpty { null }, p.streamCount, p.thumbnails.maxByOrNull { it.height.coerceAtLeast(0) }?.url)
+            }
         }
     }
 

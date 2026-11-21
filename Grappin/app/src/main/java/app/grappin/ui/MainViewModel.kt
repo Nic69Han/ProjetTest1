@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.grappin.GrappinApp
+import app.grappin.discover.RadioQuery
 import app.grappin.backup.RestoreMode
 import app.grappin.comfort.InviteCenter
 import app.grappin.data.AppSettings
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -155,6 +157,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     }
     /** "Découvrir": charts, radio, free books. */
     val discover = DiscoverController(env, downloads, libIndex.entries, streaming, playNow::play)
+    private val explorerCtl = ExplorerController(env) { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }
     /** The running downloads' progress (the bar of a free book being fetched). */
     val discoverProgress = c.engine.progress
     /** "Resume reading": the pill above the mini-player and the poster of the home page. */
@@ -170,6 +173,70 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     private val space = SpaceController(env, downloads, packageRows, settings, lib.positions, lib.favoriteLocations, refreshLibrary = lib::refreshLibrary)
     private val backup = BackupController(env)
     private val ytdlp = YtDlpController(env)
+
+    // ---- Explorer (the search): what is typed, the genres, and how a result becomes a pasted link
+    private var explorerPlayJob: kotlinx.coroutines.Job? = null
+    val explorer: StateFlow<ExplorerUiState> = explorerCtl.state
+    fun explorerQuery(q: String) = explorerCtl.setQuery(q)
+    fun explorerSubmit() = explorerCtl.submit()
+    fun explorerFilter(f: app.grappin.explorer.ExplorerFilter) = explorerCtl.setFilter(f)
+    fun explorerLoadGenres() = explorerCtl.loadGenres()
+    fun explorerOpenGenre(g: app.grappin.explorer.Genre) = explorerCtl.openGenre(g)
+    fun explorerCloseGenre(): Boolean = explorerCtl.closeGenre()
+    fun explorerGenreFilter(f: app.grappin.explorer.GenreFilter) = explorerCtl.setGenreFilter(f)
+    fun playStation(s: app.grappin.discover.RadioStation) = discover.playStation(s)
+
+    /**
+     * A tap on a result: exactly what pasting its link does (the same [addText]: preview, format choice, album / playlist track list, download).
+     * False when the result has no address on an official host (nothing is opened).
+     */
+    fun explorerOpen(r: app.grappin.explorer.ExplorerResult): Boolean {
+        val url = app.grappin.explorer.ExplorerUrls.pasteUrl(r) ?: return false
+        explorerPaste(url, null)
+        return true
+    }
+
+    /**
+     * The paste of an Explorer result. A result tapped again (its link is already in the list) opens the Review page where it is, instead of
+     * only saying "already added".
+     */
+    private fun explorerPaste(url: String, mode: MediaMode?) {
+        if (addText(url, null, mode) > 0) return
+        val wanted = app.grappin.dupes.UrlNormalizer.normalize(url)
+        val known = packages.value.any { p -> p.items.any { app.grappin.dupes.UrlNormalizer.normalize(it.url) == wanted } }
+        if (known) openReview()
+    }
+
+    /** "Garder": the pasted-link flow too, asking for the music format (MP3) for what is music; a video keeps the default of the settings. */
+    fun explorerKeep(r: app.grappin.explorer.ExplorerResult): Boolean {
+        val url = app.grappin.explorer.ExplorerUrls.pasteUrl(r) ?: return false
+        explorerPaste(url, if (r.type == app.grappin.explorer.ResultType.VIDEO) null else MediaMode.AUDIO)
+        return true
+    }
+
+    /**
+     * "Lire": the pasted-link flow, and for a single title or video (not an album or a list) it also starts playing it as soon as the link is
+     * resolved (the same play-now as the Review page's play button, so the "streaming over Wi-Fi only" setting applies).
+     */
+    fun explorerPlay(r: app.grappin.explorer.ExplorerResult): Boolean {
+        val url = app.grappin.explorer.ExplorerUrls.pasteUrl(r) ?: return false
+        // Only the last "Lire" waits: an earlier one still resolving never starts after it (or over it).
+        explorerPlayJob?.cancel()
+        explorerPaste(url, null)
+        val single = r.type == app.grappin.explorer.ResultType.TRACK || r.type == app.grappin.explorer.ResultType.VIDEO
+        if (single && r.source != app.grappin.explorer.ExplorerSource.DEEZER) explorerPlayJob = viewModelScope.launch {
+            val wanted = app.grappin.dupes.UrlNormalizer.normalize(url)
+            // The wait ends when the Review page is closed (the person went elsewhere: nothing starts behind their back) or after 30 s.
+            val id = kotlinx.coroutines.withTimeoutOrNull(EXPLORER_PLAY_WAIT_MS) {
+                kotlinx.coroutines.flow.combine(packages, screens) { ps, sc ->
+                    if (Screen.Review !in sc) EXPLORER_PLAY_GONE
+                    else ps.firstNotNullOfOrNull { p -> p.items.firstOrNull { app.grappin.dupes.UrlNormalizer.normalize(it.url) == wanted && grabber.canPlay(it) } }?.id
+                }.filterNotNull().first()
+            }
+            if (id != null && id != EXPLORER_PLAY_GONE) grabber.playItem(id)
+        }
+        return true
+    }
 
     // ---- Links tab
     val packages: StateFlow<List<GrabPackage>> = grabber.packages
@@ -414,7 +481,12 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun copyDiagnostic(d: DownloadEntity) = ytdlp.copyDiagnostic(d)
 
     private fun nav() = NavState(_tab.value, _libraryStack.value, _screens.value)
-    private fun apply(n: NavState) { _tab.value = n.tab; _libraryStack.value = n.library; _screens.value = n.pages }
+    private fun apply(n: NavState) {
+        val hadExplorer = Screen.Search in _screens.value
+        _tab.value = n.tab; _libraryStack.value = n.library; _screens.value = n.pages
+        // A tab or a deep link that closes the Explorer ends its searches too, like its back button.
+        if (hadExplorer && Screen.Search !in n.pages) explorerReset()
+    }
 
     fun selectTab(t: Tab) {
         if (t == Tab.LIBRARY) refreshLibrary()
@@ -453,10 +525,16 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     // ---- full-screen pages above the tabs (statistics, rule lists and editors)
     fun open(s: Screen) {
         // The same page is never stacked on itself: one already open is brought to the front.
-        if (s == Screen.Search || s == Screen.Charts || s == Screen.Radio || s == Screen.FreeBooks) _screens.update { l -> l.filter { it != s } + s }
+        if (s == Screen.Search || s == Screen.LibrarySearch || s == Screen.Charts || s == Screen.Radio || s == Screen.FreeBooks) _screens.update { l -> l.filter { it != s } + s }
         else _screens.update { it + s }
     }
-    fun back() { _screens.update { it.dropLast(1) } }
+    fun back() {
+        val top = _screens.value.lastOrNull()
+        _screens.update { it.dropLast(1) }
+        // Closing the Explorer ends its searches; the next visit starts from the genres.
+        if (top == Screen.Search) explorerReset()
+    }
+    private fun explorerReset() { explorerCtl.reset(); explorerPlayJob?.cancel() }
     /** Opens the Space page once (from Settings, the Downloads menu, the "not enough space" card or the auto-free notification). */
     fun openSpace() { app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.SPACE_PAGE); _screens.update { l -> if (Screen.Space in l) l else l + Screen.Space } }
 
@@ -607,5 +685,8 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     private companion object {
         const val SAVED_TAB = "nav_tab"
         const val SAVED_LIBRARY = "nav_library"
+        const val EXPLORER_PLAY_WAIT_MS = 30_000L
+        /** No item id: the Review page was closed before the result could play. */
+        const val EXPLORER_PLAY_GONE = Long.MIN_VALUE
     }
 }

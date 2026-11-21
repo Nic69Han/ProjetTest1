@@ -94,7 +94,7 @@ fun PhotosScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val actions = remember(vm) {
         object : PhotoActions {
             override fun back() { vm.libraryBack() }
-            override fun search() = vm.open(Screen.Search)
+            override fun search() = vm.open(Screen.LibrarySearch)
             override fun settings() = vm.showSettings()
             override fun openPhoto(all: List<LibraryEntry>, index: Int) = vm.open(Screen.PhotoViewer(all.map { it.location }, index))
         }

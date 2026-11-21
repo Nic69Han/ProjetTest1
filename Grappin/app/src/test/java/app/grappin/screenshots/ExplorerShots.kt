@@ -1,0 +1,98 @@
+package app.grappin.screenshots
+
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import app.grappin.discover.RadioStation
+import app.grappin.explorer.ExplorerFilter
+import app.grappin.explorer.ExplorerResult
+import app.grappin.explorer.ExplorerSource
+import app.grappin.explorer.Genre
+import app.grappin.explorer.GenreCatalog
+import app.grappin.explorer.GenrePage
+import app.grappin.explorer.ResultType
+import app.grappin.explorer.SearchProgress
+import app.grappin.library.LibraryEntry
+import app.grappin.library.LibraryType
+import app.grappin.ui.ExplorerActions
+import app.grappin.ui.ExplorerContent
+import app.grappin.ui.ExplorerUiState
+import com.android.ide.common.rendering.api.SessionParams.RenderingMode
+import com.android.resources.Density
+import com.android.resources.NightMode
+import org.junit.Rule
+import org.junit.Test
+
+/** The Explorer of the search: the genres, the mixed results and a genre page (dark and light, French like the mockups). */
+class ExplorerShots {
+    private val config = DeviceConfig.PIXEL_5.copy(
+        screenWidth = 1080, screenHeight = 2400, xdpi = 420, ydpi = 420, density = Density.create(420), locale = "fr", nightMode = NightMode.NIGHT,
+    )
+
+    @get:Rule val rule = Paparazzi(deviceConfig = config, renderingMode = RenderingMode.NORMAL, useDeviceResolution = true)
+
+    private val arts = listOf("art:grid", "art:mix", "art:ocean", "art:dunes", "art:aurora", "art:peaks")
+
+    /** The 39 tiles; every official one has a picture, the sub-genres get one except two (they show as colour tiles). */
+    private val genres: List<Genre> = run {
+        val deezer = app.grappin.explorer.DeezerExplorerParser.genres(
+            object {}.javaClass.classLoader!!.getResourceAsStream("explorer/deezer_genre.json")!!.bufferedReader().use { it.readText() },
+        )
+        val subs = GenreCatalog.SUB_GENRES.mapIndexed { i, (k, _, _) -> k to "https://cdn-images.dzcdn.net/$i" }.filter { it.first != "ambient" && it.first != "punk" }.toMap()
+        GenreCatalog.build(deezer, subs).mapIndexed { i, g -> if (g.coverUrl != null) g.copy(coverUrl = arts[i % arts.size]) else g }
+    }
+
+    private fun r(type: ResultType, title: String, src: ExplorerSource, art: Int, artist: String? = null, dur: Long? = null, count: Int? = null) =
+        ExplorerResult(type, title, "https://www.deezer.com/x/$title", src, artist, dur, count, arts[art % arts.size])
+
+    private val daftPunk = r(ResultType.ARTIST, "Daft Punk", ExplorerSource.DEEZER, 1)
+    private val online = listOf(
+        r(ResultType.VIDEO, "Get Lucky (Official Video)", ExplorerSource.YOUTUBE, 2, dur = 369),
+        r(ResultType.ALBUM, "Random Access Memories", ExplorerSource.DEEZER, 3, count = 13),
+        r(ResultType.VIDEO, "Veridis Quo (live 2007)", ExplorerSource.YOUTUBE, 4, dur = 344),
+        r(ResultType.PLAYLIST, "Daft Punk — tous les tubes", ExplorerSource.YOUTUBE, 5, count = 50),
+        r(ResultType.TRACK, "Harder, Better, Faster, Stronger", ExplorerSource.SOUNDCLOUD, 0, "Daft Punk", 225),
+    )
+    private val library = listOf(
+        LibraryEntry("content://x/omt", "One More Time.mp3", "One More Time", LibraryType.MUSIC, null, 1000, 0, "Discovery", artist = "Daft Punk", durationMs = 320_000, thumbnailUrl = "art:dunes"),
+    )
+
+    private fun frame(dark: Boolean, state: ExplorerUiState, lib: List<LibraryEntry> = emptyList()) = rule.snapshot {
+        ShotFrame(dark, null) { ExplorerContent(state, lib, object : ExplorerActions {}) }
+    }
+
+    private fun results(filter: ExplorerFilter = ExplorerFilter.ALL) = ExplorerUiState(
+        query = "daft punk", filter = filter, genres = genres,
+        progress = SearchProgress(mapOf(ExplorerSource.DEEZER to (listOf(daftPunk) + online.filter { it.source == ExplorerSource.DEEZER }), ExplorerSource.YOUTUBE to online.filter { it.source == ExplorerSource.YOUTUBE }, ExplorerSource.SOUNDCLOUD to online.filter { it.source == ExplorerSource.SOUNDCLOUD })),
+    )
+
+    // ---- 1. search home
+    @Test fun explorer_home_dark() = frame(true, ExplorerUiState(genres = genres))
+    @Test fun explorer_home_light() = frame(false, ExplorerUiState(genres = genres))
+    /** Offline first launch: the sub-genres as colour tiles with their names. */
+    @Test fun explorer_home_no_pictures_dark() = frame(true, ExplorerUiState(genres = GenreCatalog.build(emptyList())))
+
+    // ---- 2. results
+    @Test fun explorer_results_dark() = frame(true, results(), library)
+    @Test fun explorer_results_light() = frame(false, results(), library)
+    @Test fun explorer_results_albums_dark() = frame(true, results(ExplorerFilter.ALBUMS), library)
+    @Test fun explorer_results_none_dark() = frame(true, ExplorerUiState(query = "zzzzqq", genres = genres, progress = SearchProgress()))
+    @Test fun explorer_results_offline_dark() = frame(true, ExplorerUiState(query = "daft punk", genres = genres, progress = SearchProgress(failed = ExplorerSource.entries.toSet())))
+
+    // ---- 3. a genre page
+    private val techno = genres.first { it.key == "techno" }.copy(coverUrl = "art:mix")
+    private val station = RadioStation("1", "Techno Live FM", "https://r/1", "https://r/1", country = "Allemagne")
+    private val page = GenrePage(
+        playlists = listOf(
+            r(ResultType.PLAYLIST, "Melodic Techno", ExplorerSource.DEEZER, 1, count = 70), r(ResultType.PLAYLIST, "Hard Techno", ExplorerSource.DEEZER, 3, count = 70),
+            r(ResultType.PLAYLIST, "Techno Tunnel", ExplorerSource.DEEZER, 2, count = 100),
+        ),
+        sets = listOf(
+            r(ResultType.VIDEO, "Warehouse Set — Berlin 2026", ExplorerSource.YOUTUBE, 4, dur = 3734), r(ResultType.TRACK, "Peak Time Techno Mix", ExplorerSource.SOUNDCLOUD, 2, dur = 3510),
+        ),
+        radios = listOf(station),
+    )
+
+    @Test fun explorer_genre_dark() = frame(true, ExplorerUiState(genres = genres, genre = techno, genrePage = page))
+    @Test fun explorer_genre_light() = frame(false, ExplorerUiState(genres = genres, genre = techno, genrePage = page))
+    @Test fun explorer_genre_loading_dark() = frame(true, ExplorerUiState(genres = genres, genre = techno, genreLoading = false))
+}

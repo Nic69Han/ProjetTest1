@@ -51,13 +51,13 @@ import app.grappin.R
 import app.grappin.library.LibrarySearch
 import app.grappin.ui.settings.GlyphIcon
 
-/** The search over every file of the library (music, videos, photos, books, documents...). */
+/** The search over every file of the library (music, videos, photos, books, documents...); [initialQuery]: the Explorer's text ("see all"). */
 @Composable
-fun LibrarySearchScreen(vm: MainViewModel) {
+fun LibrarySearchScreen(vm: MainViewModel, initialQuery: String = "") {
     val g = grappin
     val entries by vm.index.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
     val results = remember(entries, query) { LibrarySearch.filter(entries, query) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }

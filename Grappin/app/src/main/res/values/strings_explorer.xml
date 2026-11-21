@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the search over the web catalogue, the genres and the library. -->
+<resources>
+    <string name="ex_hint">Title, artist, album, genre…</string>
+    <string name="ex_all_genres">All genres</string>
+    <string name="ex_genre_cd">%1$s, genre</string>
+    <string name="ex_filter_all">All</string>
+    <string name="ex_filter_tracks">Tracks</string>
+    <string name="ex_filter_artists">Artists</string>
+    <string name="ex_filter_albums">Albums</string>
+    <string name="ex_filter_playlists">Playlists</string>
+    <string name="ex_filter_videos">Videos</string>
+    <string name="ex_best">Best result</string>
+    <string name="ex_type_track">Track</string>
+    <string name="ex_type_artist">Artist</string>
+    <string name="ex_type_album">Album</string>
+    <string name="ex_type_playlist">Playlist</string>
+    <string name="ex_type_video">Video</string>
+    <string name="ex_on_phone">On your phone</string>
+    <string name="ex_everywhere">Everywhere</string>
+    <string name="ex_see_all">See all</string>
+    <string name="ex_play">Play</string>
+    <string name="ex_play_cd">Play %1$s</string>
+    <string name="ex_keep_cd">Keep %1$s</string>
+    <string name="ex_see_tracks">Tracks</string>
+    <string name="ex_see_tracks_cd">See the tracks of %1$s</string>
+    <string name="ex_none">Nothing found for “%1$s”</string>
+    <string name="ex_offline">Can\'t search online right now. Check your connection.</string>
+    <string name="ex_genre_sub">Playlists, sets, tracks and live radios</string>
+    <string name="ex_g_playlists">Playlists</string>
+    <string name="ex_g_sets">Sets &amp; mixes</string>
+    <string name="ex_g_tracks">Tracks</string>
+    <string name="ex_g_radios">Radios</string>
+    <string name="ex_live">Live</string>
+    <string name="ex_live_radios">Live radios</string>
+    <string name="ex_genre_none">Nothing to show for this genre right now.</string>
+    <plurals name="ex_n_tracks">
+        <item quantity="one">%d track</item>
+        <item quantity="other">%d tracks</item>
+    </plurals>
+</resources>
