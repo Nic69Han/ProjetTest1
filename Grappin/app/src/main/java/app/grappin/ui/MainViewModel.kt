@@ -16,6 +16,7 @@ import app.grappin.engine.ConflictRequest
 import app.grappin.engine.FileCategory
 import app.grappin.engine.media.MediaPreset
 import app.grappin.R
+import app.grappin.explorer.ExplorerPlay.Path as P
 import app.grappin.player.LibraryItem
 import app.grappin.player.StreamEvent
 import app.grappin.player.StreamingPlaylists
@@ -176,6 +177,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
 
     // ---- Explorer (the search): what is typed, the genres, and how a result becomes a pasted link
     private var explorerPlayJob: kotlinx.coroutines.Job? = null
+    private var explorerPlayGen = 0L
     val explorer: StateFlow<ExplorerUiState> = explorerCtl.state
     fun explorerQuery(q: String) = explorerCtl.setQuery(q)
     fun explorerSubmit() = explorerCtl.submit()
@@ -215,27 +217,69 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     }
 
     /**
-     * "Lire": the pasted-link flow, and for a single title or video (not an album or a list) it also starts playing it as soon as the link is
-     * resolved (the same play-now as the Review page's play button, so the "streaming over Wi-Fi only" setting applies).
+     * "Lire" (the round ▶ of a result): plays at once, in the mini-player, without leaving the Explorer and without the Review page. The path
+     * depends on the result (see [app.grappin.explorer.ExplorerPlay.Path]); the "streaming over Wi-Fi only" setting is the player's, as for any play.
+     * Only the last tap works: an earlier one still being found is cancelled. False when nothing can be played from the result.
      */
     fun explorerPlay(r: app.grappin.explorer.ExplorerResult): Boolean {
-        val url = app.grappin.explorer.ExplorerUrls.pasteUrl(r) ?: return false
-        // Only the last "Lire" waits: an earlier one still resolving never starts after it (or over it).
-        explorerPlayJob?.cancel()
-        explorerPaste(url, null)
-        val single = r.type == app.grappin.explorer.ResultType.TRACK || r.type == app.grappin.explorer.ResultType.VIDEO
-        if (single && r.source != app.grappin.explorer.ExplorerSource.DEEZER) explorerPlayJob = viewModelScope.launch {
-            val wanted = app.grappin.dupes.UrlNormalizer.normalize(url)
-            // The wait ends when the Review page is closed (the person went elsewhere: nothing starts behind their back) or after 30 s.
-            val id = kotlinx.coroutines.withTimeoutOrNull(EXPLORER_PLAY_WAIT_MS) {
-                kotlinx.coroutines.flow.combine(packages, screens) { ps, sc ->
-                    if (Screen.Review !in sc) EXPLORER_PLAY_GONE
-                    else ps.firstNotNullOfOrNull { p -> p.items.firstOrNull { app.grappin.dupes.UrlNormalizer.normalize(it.url) == wanted && grabber.canPlay(it) } }?.id
-                }.filterNotNull().first()
+        val path = app.grappin.explorer.ExplorerPlay.pathOf(r) ?: return false
+        if (path == app.grappin.explorer.ExplorerPlay.Path.ARTIST) return false
+        explorerStopFinding()
+        explorerCtl.setFinding(r.key)
+        val gen = ++explorerPlayGen
+        explorerPlayJob = viewModelScope.launch {
+            try {
+                if (!explorerStart(r, path)) env.messages.tryEmit(env.str(R.string.ex_play_failed, r.title))
+            } finally {
+                // Cleared only by the tap that set it (a newer tap, even on the same row, owns the spinner now).
+                if (gen == explorerPlayGen) explorerCtl.setFinding(null)
             }
-            if (id != null && id != EXPLORER_PLAY_GONE) grabber.playItem(id)
         }
         return true
+    }
+
+    /** Finds and starts the sound of [r]; false when nothing could be played (the caller says so). */
+    private suspend fun explorerStart(r: app.grappin.explorer.ExplorerResult, path: P): Boolean {
+        val plan = app.grappin.explorer.ExplorerPlay
+        when (path) {
+            P.STREAM_SINGLE -> {
+                val defaults = env.c.settings.current.defaultMediaOptions()
+                val video = plan.playsAsVideo(r, defaults.preset.audioOnly)
+                playNow.play(listOf(plan.singleItem(r, if (video) app.grappin.engine.media.MediaOptionsCodec.toJson(defaults) else explorerKeepOptions(), video)), 0, "")
+            }
+            P.DEEZER_TRACK -> {
+                streaming.playChart(plan.oneTrackChart(r, System.currentTimeMillis()), 0, fromRow = true, savePlaylist = false)
+                explorerAwaitChart()
+            }
+            P.DEEZER_LIST -> {
+                val col = streaming.readTracks(r.url.trim()) ?: return false
+                streaming.playChart(plan.listChart(r, col, System.currentTimeMillis()), 0, fromRow = true)
+                explorerAwaitChart()
+            }
+            P.STREAM_LIST -> {
+                val info = try { env.c.ytdlp.fetchInfo(r.url.trim()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return false }
+                val items = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { plan.listItems(r, info.entries, explorerKeepOptions()) }
+                if (items.isEmpty()) return false
+                playNow.play(items, 0, info.title.ifBlank { r.title })
+            }
+            P.ARTIST -> return false
+        }
+        return true
+    }
+
+    /** The row waits (spinner) until the chart found its first title and plays, or told that it did not. */
+    private suspend fun explorerAwaitChart() {
+        streaming.chartRows.first { !app.grappin.explorer.ExplorerPlay.isExplorerChart(it.chartUrl) || it.pending == null }
+    }
+
+    /** What is kept when a played title is kept from the mini-player: music (MP3), as "Garder" does for a title. */
+    private fun explorerKeepOptions(): String =
+        app.grappin.engine.media.MediaOptionsCodec.toJson(env.c.settings.current.defaultMediaOptions().copy(preset = app.grappin.engine.media.MediaPreset.AUDIO_MP3))
+
+    /** What is still being found for a ▶ stops (a title that already plays is left alone). */
+    private fun explorerStopFinding() {
+        explorerPlayJob?.cancel()
+        streaming.chartRows.value.let { if (it.pending != null && app.grappin.explorer.ExplorerPlay.isExplorerChart(it.chartUrl)) streaming.cancelChartWork() }
     }
 
     // ---- Links tab
@@ -534,7 +578,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         // Closing the Explorer ends its searches; the next visit starts from the genres.
         if (top == Screen.Search) explorerReset()
     }
-    private fun explorerReset() { explorerCtl.reset(); explorerPlayJob?.cancel() }
+    private fun explorerReset() { explorerStopFinding(); explorerPlayGen++; explorerCtl.reset() }
     /** Opens the Space page once (from Settings, the Downloads menu, the "not enough space" card or the auto-free notification). */
     fun openSpace() { app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.SPACE_PAGE); _screens.update { l -> if (Screen.Space in l) l else l + Screen.Space } }
 
@@ -685,8 +729,5 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     private companion object {
         const val SAVED_TAB = "nav_tab"
         const val SAVED_LIBRARY = "nav_library"
-        const val EXPLORER_PLAY_WAIT_MS = 30_000L
-        /** No item id: the Review page was closed before the result could play. */
-        const val EXPLORER_PLAY_GONE = Long.MIN_VALUE
     }
 }

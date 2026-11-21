@@ -38,4 +38,5 @@
         <item quantity="one">%d track</item>
         <item quantity="other">%d tracks</item>
     </plurals>
+    <string name="ex_play_failed">Couldn’t play “%1$s” right now.</string>
 </resources>

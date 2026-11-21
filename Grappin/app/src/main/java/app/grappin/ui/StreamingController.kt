@@ -313,6 +313,14 @@ internal class StreamingController(
         rows = chart.tracks.mapIndexed { i, t -> StreamRow(i, t) },
     )
 
+    /** The public tracks of a Deezer album / playlist link (the paste flow's reader), off the main thread; null when the link is not readable or empty. */
+    suspend fun readTracks(url: String): StreamCollection? {
+        val link = StreamLinks.parse(url) ?: return null
+        return try {
+            kotlinx.coroutines.withContext(Dispatchers.Default) { reader.read(link) }.takeIf { it.tracks.isNotEmpty() && !it.kind.isPodcast }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+    }
+
     fun cancelChartWork() { chartJob?.cancel(); chartJob = null; _chartWork.value = null; _chartRows.update { it.playCleared() } }
 
     /**
@@ -321,7 +329,7 @@ internal class StreamingController(
      * the queue in the order of the chart as soon as everything before them is known. If the tapped title is not found or is protected, the row stops
      * waiting, it is told, and the chart goes on with the next title that is found. The streaming rules (Wi-Fi only, protected versions) are the player's.
      */
-    fun playChart(chart: app.grappin.discover.Chart, start: Int = 0, fromRow: Boolean = false) {
+    fun playChart(chart: app.grappin.discover.Chart, start: Int = 0, fromRow: Boolean = false, savePlaylist: Boolean = true) {
         val first = start.coerceIn(0, (chart.tracks.size - 1).coerceAtLeast(0))
         val tracks = chart.tracks.drop(first)
         if (tracks.isEmpty()) return
@@ -376,7 +384,7 @@ internal class StreamingController(
                 val saveLock = kotlinx.coroutines.sync.Mutex()
                 fun saveProgress() {
                     val n = s.foundCount
-                    if (n == 0 || (n != 1 && n - lastSavedAt < CHART_SAVE_EVERY)) return
+                    if (!savePlaylist || n == 0 || (n != 1 && n - lastSavedAt < CHART_SAVE_EVERY)) return
                     lastSavedAt = n
                     val snapshot = s
                     scope.launch { saveLock.withLock { StreamingPlaylists.planOf(snapshot)?.let { plan -> runCatching { playlistStore.save(plan, str(R.string.st_list_default)) } } } }
@@ -404,12 +412,14 @@ internal class StreamingController(
                 adder.join()
                 // Playing a chart saves it as a playlist of its titles (cloud until kept), like any streamed list.
                 // After the saves made on the way (same lock): an older snapshot never lands after the complete list.
-                saveLock.withLock { StreamingPlaylists.planOf(s)?.let { plan -> runCatching { playlistStore.save(plan, str(R.string.st_list_default)) } } }
-                if (s.foundCount == 0) env.messages.tryEmit(str(R.string.disc_chart_none_found))
+                if (savePlaylist) saveLock.withLock { StreamingPlaylists.planOf(s)?.let { plan -> runCatching { playlistStore.save(plan, str(R.string.st_list_default)) } } }
+                // One tapped title that was not found has already been told.
+                if (s.foundCount == 0 && !(fromRow && total == 1)) env.messages.tryEmit(str(R.string.disc_chart_none_found))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                env.messages.tryEmit(str(R.string.disc_chart_failed))
+                // A list that is not a chart (the Explorer's) is not called a chart.
+                env.messages.tryEmit(str(if (chart.key.custom != null) R.string.disc_chart_none_found else R.string.disc_chart_failed))
             } finally {
                 ready.close()
                 // A chart started meanwhile owns the progress line (and the waiting row) now: only this chart's own work is cleared.

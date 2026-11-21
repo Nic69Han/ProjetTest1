@@ -71,19 +71,25 @@ enum class ChartRegion(val code: String, val spotifyId: String?, val deezerId: L
     }
 }
 
-data class ChartKey(val source: ChartSource, val region: ChartRegion) {
+data class ChartKey(val source: ChartSource, val region: ChartRegion, val custom: String? = null) {
     val fileName: String get() = "${source.name.lowercase()}-${region.code.lowercase()}.json"
 
-    /** A stable address of the chart: what the saved streaming playlist of a played chart is keyed by (never fetched). */
-    val sourceUrl: String get() = "grappin-chart://${source.name.lowercase()}/${region.code.lowercase()}"
+    /** A stable address of the chart: what the saved streaming playlist of a played chart is keyed by (never fetched). [custom]: a list that is not a chart (the Explorer's). */
+    val sourceUrl: String get() = custom ?: "grappin-chart://${source.name.lowercase()}/${region.code.lowercase()}"
 }
 
 /** One chart as it was read: its titles in order, and when. */
-data class Chart(val key: ChartKey, val title: String, val tracks: List<StreamTrack>, val fetchedAt: Long, val coverUrl: String? = null) {
+data class Chart(
+    val key: ChartKey, val title: String, val tracks: List<StreamTrack>, val fetchedAt: Long, val coverUrl: String? = null,
+    /** What the list is (a chart is a playlist; the Explorer also plays an album or one title): it decides the folder a kept title goes to. */
+    val kind: StreamKind = StreamKind.PLAYLIST,
+    /** The album artist / playlist owner, when known. */
+    val owner: String? = null,
+) {
     val collection: StreamCollection
         get() = StreamCollection(
-            StreamKind.PLAYLIST, when (key.source) { ChartSource.SPOTIFY -> StreamService.SPOTIFY; ChartSource.DEEZER -> StreamService.DEEZER; ChartSource.APPLE -> null /* no streaming service of its own */ },
-            title, coverUrl, tracks,
+            kind, when (key.source) { ChartSource.SPOTIFY -> StreamService.SPOTIFY; ChartSource.DEEZER -> StreamService.DEEZER; ChartSource.APPLE -> null /* no streaming service of its own */ },
+            title, coverUrl, tracks, owner,
         )
 }
 
@@ -364,7 +370,10 @@ class ChartMatchPlan(val cached: Map<Int, TrackMatch>, val wanted: List<Int>)
 class ChartMatchCache(private val now: () -> Long = System::currentTimeMillis, private val maxAgeMs: Long = MAX_AGE_MS) {
     private class Bucket(val signature: String) { val matches = HashMap<String, Pair<Long, TrackMatch>>() }
 
-    private val buckets = HashMap<String, Bucket>()
+    // Bounded: the Explorer plays a list of its own per result, so the oldest lists used are forgotten (they are only searched again).
+    private val buckets = object : LinkedHashMap<String, Bucket>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bucket>?): Boolean = size > MAX_LISTS
+    }
 
     // The last chart whose signature was computed (by identity): a job asks for the same chart at each title, and normalizing every title each time is slow.
     private var lastChart: Chart? = null
@@ -408,7 +417,7 @@ class ChartMatchCache(private val now: () -> Long = System::currentTimeMillis, p
         return ChartMatchPlan(cached, wanted)
     }
 
-    companion object { const val MAX_AGE_MS = 6L * 3600 * 1000 }
+    companion object { const val MAX_AGE_MS = 6L * 3600 * 1000; const val MAX_LISTS = 48 }
 }
 
 /** What a tap on a title of a chart does when the chart already plays. */

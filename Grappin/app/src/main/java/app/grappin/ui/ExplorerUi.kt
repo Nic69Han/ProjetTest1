@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -86,6 +87,9 @@ interface ExplorerActions {
     fun playStation(s: RadioStation) {}
 }
 
+/** The key of the result whose ▶ is finding its sound (null: none); read by the rows so their button shows a spinner. */
+internal val LocalExplorerFinding = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
 /** The Explorer: search home (genres), results, or a genre page, over the library index [library] (matched on the phone, never sent anywhere). */
 @Composable
 fun ExplorerScreen(vm: MainViewModel) {
@@ -118,6 +122,7 @@ fun ExplorerScreen(vm: MainViewModel) {
 @Composable
 fun ExplorerContent(state: ExplorerUiState, library: List<LibraryEntry>, actions: ExplorerActions, modifier: Modifier = Modifier) {
     val g = grappin
+    androidx.compose.runtime.CompositionLocalProvider(LocalExplorerFinding provides state.finding) {
     Column(modifier.fillMaxSize().background(g.ground)) {
         val genre = state.genre
         if (genre != null) GenrePageContent(genre, state, actions)
@@ -125,6 +130,7 @@ fun ExplorerContent(state: ExplorerUiState, library: List<LibraryEntry>, actions
             SearchBar(state.query, actions, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             if (state.searching) ResultsContent(state, library, actions) else GenreGrid(state.genres, actions)
         }
+    }
     }
 }
 
@@ -297,6 +303,8 @@ private fun BestCard(r: ExplorerResult, actions: ExplorerActions, modifier: Modi
     val g = grappin
     val play = stringResource(if (r.type == ResultType.ARTIST) R.string.ex_see_tracks else R.string.ex_play)
     val playCd = stringResource(if (r.type == ResultType.ARTIST) R.string.ex_see_tracks_cd else R.string.ex_play_cd, r.title)
+    val finding = LocalExplorerFinding.current == r.key
+    val findingText = stringResource(R.string.disc_chart_row_finding)
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(g.card).clickable(role = Role.Button, onClickLabel = r.title) { actions.open(r) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -309,10 +317,11 @@ private fun BestCard(r: ExplorerResult, actions: ExplorerActions, modifier: Modi
         }
         Row(
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(g.amber).clickable(role = Role.Button, onClickLabel = playCd) { actions.play(r) }
-                .padding(horizontal = 14.dp).semantics { contentDescription = playCd },
+                .padding(horizontal = 14.dp).semantics { contentDescription = playCd; if (finding) stateDescription = findingText },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (r.type != ResultType.ARTIST) GlyphIcon(LibGlyphs.Play, g.onAmber, 16.dp)
+            if (finding) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = g.onAmber, strokeWidth = 2.dp)
+            else if (r.type != ResultType.ARTIST) GlyphIcon(LibGlyphs.Play, g.onAmber, 16.dp)
             Text(play, color = g.onAmber, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
     }
@@ -343,6 +352,7 @@ private fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
     val isArtist = r.type == ResultType.ARTIST
     val play = stringResource(if (isArtist) R.string.ex_see_tracks_cd else R.string.ex_play_cd, r.title)
     val keep = stringResource(R.string.ex_keep_cd, r.title)
+    val finding = LocalExplorerFinding.current == r.key
     val meta = metaOf(r)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClickLabel = r.title) { actions.open(r) }.padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
@@ -355,17 +365,21 @@ private fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
                 if (meta.isNotEmpty()) Text(meta, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        RowButton(LibGlyphs.Play, play) { actions.play(r) }
+        RowButton(LibGlyphs.Play, play, busy = finding) { actions.play(r) }
         if (!isArtist) RowButton(LibGlyphs.Download, keep) { actions.keep(r) }
     }
 }
 
 /** The round 36 dp button of a row (a 48 dp touch target). */
 @Composable
-private fun RowButton(glyph: app.grappin.ui.settings.Glyph, description: String, onClick: () -> Unit) {
+private fun RowButton(glyph: app.grappin.ui.settings.Glyph, description: String, busy: Boolean = false, onClick: () -> Unit) {
     val g = grappin
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = description, onClick = onClick).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(g.card), contentAlignment = Alignment.Center) { GlyphIcon(glyph, if (g.dark) Color(0xFFC3C8D8) else g.ink, 18.dp) }
+    val finding = stringResource(R.string.disc_chart_row_finding)
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = description, onClick = onClick).semantics { contentDescription = description; if (busy) stateDescription = finding }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(g.card), contentAlignment = Alignment.Center) {
+            if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = g.amber, strokeWidth = 2.dp)
+            else GlyphIcon(glyph, if (g.dark) Color(0xFFC3C8D8) else g.ink, 18.dp)
+        }
     }
 }
 

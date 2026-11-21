@@ -35,6 +35,8 @@ data class ExplorerUiState(
     val genreFilter: GenreFilter = GenreFilter.ALL,
     val genrePage: GenrePage = GenrePage(),
     val genreLoading: Boolean = false,
+    /** The [app.grappin.explorer.ExplorerResult.key] of the result whose ▶ is still finding its sound (a spinner on its row); null when none. */
+    val finding: String? = null,
 ) {
     /** A search is on screen (the text is long enough to have been asked). */
     val searching: Boolean get() = ExplorerQuery.searchable(query)
@@ -87,6 +89,8 @@ internal class ExplorerController(
         if (answeredQuery == q && searchJob?.isActive != true) return
         startSearch(q, immediate = true)
     }
+
+    fun setFinding(key: String?) = _state.update { it.copy(finding = key) }
 
     fun setFilter(f: ExplorerFilter) = _state.update { it.copy(filter = f) }
 

@@ -39,4 +39,5 @@
         <item quantity="many">%d de temas</item>
         <item quantity="other">%d temas</item>
     </plurals>
+    <string name="ex_play_failed">No se pudo reproducir “%1$s” ahora.</string>
 </resources>

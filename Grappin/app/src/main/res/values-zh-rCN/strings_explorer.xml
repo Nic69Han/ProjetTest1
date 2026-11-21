@@ -37,4 +37,5 @@
     <plurals name="ex_n_tracks">
         <item quantity="other">%d 首</item>
     </plurals>
+    <string name="ex_play_failed">暂时无法播放“%1$s”。</string>
 </resources>
