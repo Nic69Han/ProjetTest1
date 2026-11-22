@@ -100,7 +100,7 @@ object ExplorerMixer {
     /** The library entries the "Sur ton téléphone" section shows under [filter]: the same words search as the library's, music and videos first. */
     fun library(entries: List<LibraryEntry>, query: String, filter: ExplorerFilter, limit: Int = 5): List<LibraryEntry> {
         val types: Set<LibraryType> = when (filter) {
-            ExplorerFilter.ALL -> setOf(LibraryType.MUSIC, LibraryType.PODCASTS, LibraryType.VIDEOS)
+            ExplorerFilter.ALL -> setOf(LibraryType.MUSIC, LibraryType.PODCASTS, LibraryType.VIDEOS, LibraryType.BOOKS)
             ExplorerFilter.TRACKS -> setOf(LibraryType.MUSIC, LibraryType.PODCASTS)
             ExplorerFilter.VIDEOS -> setOf(LibraryType.VIDEOS)
             else -> return emptyList()

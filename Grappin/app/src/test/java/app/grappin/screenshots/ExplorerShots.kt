@@ -3,6 +3,7 @@ package app.grappin.screenshots
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import app.grappin.discover.RadioStation
+import app.grappin.explorer.BookInfo
 import app.grappin.explorer.ExplorerFilter
 import app.grappin.explorer.ExplorerResult
 import app.grappin.explorer.ExplorerSource
@@ -95,4 +96,32 @@ class ExplorerShots {
     @Test fun explorer_genre_dark() = frame(true, ExplorerUiState(genres = genres, genre = techno, genrePage = page))
     @Test fun explorer_genre_light() = frame(false, ExplorerUiState(genres = genres, genre = techno, genrePage = page))
     @Test fun explorer_genre_loading_dark() = frame(true, ExplorerUiState(genres = genres, genre = techno, genreLoading = false))
+
+    // ---- 4. free books (the "Livres" filter, and the books row of "Tout")
+    private fun hugo(title: String, art: Int, id: Int, pages: Int? = null, src: ExplorerSource = ExplorerSource.GUTENBERG) = ExplorerResult(
+        ResultType.BOOK, title, "https://www.gutenberg.org/ebooks/$id", src, "Victor Hugo", coverUrl = arts[art % arts.size],
+        book = BookInfo("gutenberg:$id", "fr", pages, "https://www.gutenberg.org/ebooks/$id.epub3.images", listOf("Victor Hugo"), gutenbergId = id),
+    )
+
+    private val hugoBooks = listOf(
+        hugo("Les Misérables", 2, 135, 1462), hugo("Notre-Dame de Paris", 3, 2610, 612), hugo("Les Contemplations", 4, 17, null),
+        hugo("Quatrevingt-treize", 1, 22, 380), hugo("Le Dernier Jour d'un condamné", 5, 62, 120), hugo("Les Travailleurs de la mer", 0, 51, 540),
+    )
+
+    private fun books(filter: ExplorerFilter) = ExplorerUiState(
+        query = "victor hugo", filter = filter, genres = genres, bookLanguage = "fr",
+        progress = SearchProgress(mapOf(ExplorerSource.DEEZER to listOf(r(ResultType.VIDEO, "Victor Hugo — Histoire d'un génie", ExplorerSource.YOUTUBE, 3, dur = 44_320)).filter { false })),
+        books = SearchProgress(mapOf(ExplorerSource.GUTENBERG to hugoBooks.take(3), ExplorerSource.ARCHIVE to hugoBooks.drop(3))),
+    )
+
+    private val bookInLibrary = listOf(
+        LibraryEntry("content://x/miserables.epub", "Les Misérables.epub", "Les Misérables (extrait lu)", LibraryType.BOOKS, null, 1000, 0, "", artist = "Victor Hugo", thumbnailUrl = "art:dunes"),
+    )
+
+    @Test fun explorer_books_dark() = frame(true, books(ExplorerFilter.BOOKS))
+    @Test fun explorer_books_light() = frame(false, books(ExplorerFilter.BOOKS))
+    @Test fun explorer_all_books_dark() = frame(true, books(ExplorerFilter.ALL), bookInLibrary)
+    @Test fun explorer_all_books_light() = frame(false, books(ExplorerFilter.ALL), bookInLibrary)
+    @Test fun explorer_books_loading_dark() = frame(true, ExplorerUiState(query = "victor hugo", filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", books = SearchProgress(pending = setOf(ExplorerSource.GUTENBERG))))
+    @Test fun explorer_books_none_dark() = frame(true, ExplorerUiState(query = "zzzzqq", filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", books = SearchProgress(mapOf(ExplorerSource.ARCHIVE to emptyList()))))
 }

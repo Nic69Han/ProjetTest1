@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -59,7 +60,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.R
+import app.grappin.discover.FreeBookState
 import app.grappin.discover.RadioStation
+import app.grappin.explorer.BookMixer
 import app.grappin.explorer.ExplorerFilter
 import app.grappin.explorer.ExplorerFormat
 import app.grappin.explorer.ExplorerMixer
@@ -68,6 +71,7 @@ import app.grappin.explorer.Genre
 import app.grappin.explorer.GenreFilter
 import app.grappin.explorer.ResultType
 import app.grappin.library.LibraryEntry
+import app.grappin.library.LibraryType
 import app.grappin.ui.settings.GlyphIcon
 
 /** What the Explorer pages do; the screen wires them to the view model, the screenshot tests leave them empty. */
@@ -85,16 +89,24 @@ interface ExplorerActions {
     fun openLibrary(e: LibraryEntry) {}
     fun seeAllLibrary() {}
     fun playStation(s: RadioStation) {}
+    /** A tap on a free book: its EPUB is downloaded and opens in the reader (never the paste flow). */
+    fun openBook(r: ExplorerResult) {}
+    fun bookLanguage(code: String) {}
 }
 
 /** The key of the result whose ▶ is finding its sound (null: none); read by the rows so their button shows a spinner. */
 internal val LocalExplorerFinding = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
+/** Where the book of a result is (not asked for, downloading, on the phone): the "Lire ›" pill shows it. */
+internal val LocalBookState = androidx.compose.runtime.compositionLocalOf<(ExplorerResult) -> FreeBookState> { { FreeBookState.Idle } }
 
 /** The Explorer: search home (genres), results, or a genre page, over the library index [library] (matched on the phone, never sent anywhere). */
 @Composable
 fun ExplorerScreen(vm: MainViewModel) {
     val state by vm.explorer.collectAsStateWithLifecycle()
     val entries by vm.index.collectAsStateWithLifecycle()
+    val downloads by vm.downloads.collectAsStateWithLifecycle()
+    val live by vm.discoverProgress.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { vm.explorerLoadGenres() }
     BackHandler { if (!vm.explorerCloseGenre()) vm.back() }
@@ -107,22 +119,28 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun openGenre(g: Genre) = vm.explorerOpenGenre(g)
             override fun genreFilter(f: GenreFilter) = vm.explorerGenreFilter(f)
             // An artist has no page of its own to paste: its name opens the titles found for it.
-            override fun open(r: ExplorerResult) { if (r.type == ResultType.ARTIST) refine(r) else vm.explorerOpen(r) }
-            override fun play(r: ExplorerResult) { if (r.type == ResultType.ARTIST) refine(r) else vm.explorerPlay(r) }
-            override fun keep(r: ExplorerResult) { vm.explorerKeep(r) }
+            // A book has its own flow: the download of its EPUB, then the reader.
+            override fun open(r: ExplorerResult) { when (r.type) { ResultType.ARTIST -> refine(r); ResultType.BOOK -> openBook(r); else -> vm.explorerOpen(r) } }
+            override fun play(r: ExplorerResult) { when (r.type) { ResultType.ARTIST -> refine(r); ResultType.BOOK -> openBook(r); else -> vm.explorerPlay(r) } }
+            override fun keep(r: ExplorerResult) { if (r.type == ResultType.BOOK) openBook(r) else vm.explorerKeep(r) }
+            override fun openBook(r: ExplorerResult) = vm.explorerOpenBook(ctx, r)
+            override fun bookLanguage(code: String) = vm.explorerBookLanguage(code)
             override fun openLibrary(e: LibraryEntry) = vm.openEntry(ctx, e)
             override fun seeAllLibrary() = vm.open(Screen.LibrarySearch)
             override fun playStation(s: RadioStation) = vm.playStation(s)
             private fun refine(r: ExplorerResult) { vm.explorerQuery(r.title); vm.explorerFilter(ExplorerFilter.TRACKS); vm.explorerSubmit() }
         }
     }
-    ExplorerContent(state, entries, actions)
+    ExplorerContent(state, entries, actions, bookState = { r -> vm.explorerBookState(r, downloads, live) })
 }
 
 @Composable
-fun ExplorerContent(state: ExplorerUiState, library: List<LibraryEntry>, actions: ExplorerActions, modifier: Modifier = Modifier) {
+fun ExplorerContent(
+    state: ExplorerUiState, library: List<LibraryEntry>, actions: ExplorerActions, modifier: Modifier = Modifier,
+    bookState: (ExplorerResult) -> FreeBookState = { FreeBookState.Idle },
+) {
     val g = grappin
-    androidx.compose.runtime.CompositionLocalProvider(LocalExplorerFinding provides state.finding) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalExplorerFinding provides state.finding, LocalBookState provides bookState) {
     Column(modifier.fillMaxSize().background(g.ground)) {
         val genre = state.genre
         if (genre != null) GenrePageContent(genre, state, actions)
@@ -205,6 +223,7 @@ private fun GenreTile(genre: Genre, onClick: () -> Unit, modifier: Modifier = Mo
 private fun ExplorerFilter.labelRes(): Int = when (this) {
     ExplorerFilter.ALL -> R.string.ex_filter_all
     ExplorerFilter.TRACKS -> R.string.ex_filter_tracks
+    ExplorerFilter.BOOKS -> R.string.ex_filter_books
     ExplorerFilter.ARTISTS -> R.string.ex_filter_artists
     ExplorerFilter.ALBUMS -> R.string.ex_filter_albums
     ExplorerFilter.PLAYLISTS -> R.string.ex_filter_playlists
@@ -217,9 +236,13 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
     // Every type of every source (the artists included) for the best result; each filter mixes its own type, so the cut never empties it.
     val mixed = remember(state.progress) { state.progress.mixed(ExplorerFilter.ALL, Int.MAX_VALUE) + state.progress.mixed(ExplorerFilter.ARTISTS, Int.MAX_VALUE) }
     val shown = remember(state.progress, state.filter) { state.progress.mixed(state.filter) }
+    // The free books: their own search, merged (no source floods, a book found twice comes once).
+    val books = remember(state.books, state.bookLanguage) { BookMixer.mix(state.books.answers, state.bookLanguage) }
     val best = remember(mixed, state.query, state.filter) {
         if (state.filter == ExplorerFilter.ALL || state.filter == ExplorerFilter.ARTISTS) ExplorerMixer.best(state.query, mixed) else null
     }
+    // A search for an author's name: the card of the author, when the music has no better result.
+    val author = remember(books, state.query, state.filter, best) { if (state.filter == ExplorerFilter.ALL && best == null) BookMixer.author(state.query, books) else null }
     val onPhoneAll = remember(library, state.query, state.filter) { ExplorerMixer.library(library, state.query, state.filter, Int.MAX_VALUE) }
     val onPhone = onPhoneAll.take(SHOWN_ON_PHONE)
     val onPhoneTotal = onPhoneAll.size
@@ -232,7 +255,20 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
                 ExplorerFilter.entries.forEach { f -> DiscoverChip(stringResource(f.labelRes()), f == state.filter, { actions.filter(f) }) }
             }
         }
+        if (state.filter == ExplorerFilter.BOOKS) {
+            bookItems(state, books, actions)
+            return@LazyColumn
+        }
         if (best != null) item(key = "best") { BestCard(best, actions, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp)) }
+        if (author != null) item(key = "author") { AuthorCard(author.name, author.count, actions, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp)) }
+        if (state.filter == ExplorerFilter.ALL && books.isNotEmpty()) {
+            item(key = "books-title") { PartTitle(stringResource(R.string.ex_filter_books), true) { actions.filter(ExplorerFilter.BOOKS) } }
+            item(key = "books-row") {
+                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(books.take(BookMixer.ROW_SIZE), key = { it.key }) { r -> BookCard(r, actions) }
+                }
+            }
+        }
         if (onPhone.isNotEmpty()) {
             item(key = "phone-title") {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -246,12 +282,131 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
             item(key = "online-title") { SectionTitle(stringResource(R.string.ex_everywhere), Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) }
             items(rows, key = { it.key }) { r -> ResultRow(r, actions) }
         }
+        val nothingElse = rows.isEmpty() && best == null && books.isEmpty() && author == null
         when {
-            !p.done && rows.isEmpty() && best == null -> item(key = "loading") { DiscoverSpinner() }
-            p.allFailed && onPhone.isEmpty() -> item(key = "offline") { DiscoverProblem(stringResource(R.string.ex_offline), actions::submit) }
-            p.done && rows.isEmpty() && best == null && onPhone.isEmpty() ->
+            !p.done && nothingElse -> item(key = "loading") { DiscoverSpinner() }
+            p.allFailed && onPhone.isEmpty() && books.isEmpty() -> item(key = "offline") { DiscoverProblem(stringResource(R.string.ex_offline), actions::submit) }
+            p.done && state.books.done && nothingElse && onPhone.isEmpty() ->
                 item(key = "none") { Text(stringResource(R.string.ex_none, state.query.trim()), color = g.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(20.dp)) }
         }
+    }
+}
+
+/** The name of a language in that language ("Français", "English", "Español"): the chips are the same whatever the language of the app. */
+private fun nativeLanguageName(code: String): String = java.util.Locale(code).getDisplayLanguage(java.util.Locale(code)).replaceFirstChar { it.uppercase() }
+
+/** The "Livres" page of the results: the language chips, the free books, and the one-line note. */
+private fun androidx.compose.foundation.lazy.LazyListScope.bookItems(state: ExplorerUiState, books: List<ExplorerResult>, actions: ExplorerActions) {
+    item(key = "book-langs") {
+        DiscoverChips(Modifier.padding(top = 0.dp)) {
+            app.grappin.explorer.BookLanguages.SUPPORTED.forEach { l -> DiscoverChip(nativeLanguageName(l), l == state.bookLanguage, { actions.bookLanguage(l) }) }
+        }
+    }
+    if (books.isNotEmpty()) {
+        item(key = "books-free-title") { SectionTitle(stringResource(R.string.disc_books), Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)) }
+        items(books, key = { it.key }) { r -> BookRow(r, actions) }
+        item(key = "books-note") { BooksNote() }
+    }
+    val p = state.books
+    when {
+        !p.done && books.isEmpty() -> item(key = "books-loading") { DiscoverSpinner() }
+        p.allFailed -> item(key = "books-offline") { DiscoverProblem(stringResource(R.string.ex_offline), actions::submit) }
+        p.done && books.isEmpty() -> item(key = "books-none") {
+            Text(stringResource(R.string.ex_books_none, state.query.trim()), color = grappin.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun BooksNote() {
+    val g = grappin
+    Text(
+        stringResource(R.string.ex_books_note), color = g.muted, fontSize = 13.sp, lineHeight = 18.sp,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(g.card).padding(14.dp),
+    )
+}
+
+/** The label of the pill of a book: "Lire ›", the progress of its download, or "Réessayer". */
+@Composable
+private fun bookLabel(st: FreeBookState): String = when (st) {
+    is FreeBookState.Downloading -> stringResource(R.string.disc_book_downloading, (st.fraction * 100).toInt())
+    FreeBookState.Failed -> stringResource(R.string.disc_retry)
+    else -> stringResource(R.string.disc_book_read)
+}
+
+/** A book of the "Livres" page: portrait cover (48 x 68), title, author, "EPUB · 612 pages" and the amber "Lire ›" pill. A tap anywhere on the row reads it. */
+@Composable
+private fun BookRow(r: ExplorerResult, actions: ExplorerActions) {
+    val g = grappin
+    val st = LocalBookState.current(r)
+    val label = bookLabel(st)
+    val author = r.subtitle.orEmpty()
+    val cd = stringResource(R.string.disc_book_cd, r.title, author, label)
+    val read = stringResource(R.string.ex_book_read_cd, r.title)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 80.dp).clickable(role = Role.Button, onClickLabel = read) { actions.openBook(r) }
+            .semantics(mergeDescendants = true) { contentDescription = cd }.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Cover(r.coverUrl, r.title, Modifier.size(width = 48.dp, height = 68.dp), RoundedCornerShape(6.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(r.title, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (author.isNotEmpty()) Text(author, color = g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(bookMeta(r), color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(g.amber).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            Text(label, color = g.onAmber, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        }
+    }
+}
+
+/** A cover of the books row of the "All" page (104 x 150) with the title and the author under it. */
+@Composable
+private fun BookCard(r: ExplorerResult, actions: ExplorerActions) {
+    val g = grappin
+    val st = LocalBookState.current(r)
+    val label = bookLabel(st)
+    val author = r.subtitle.orEmpty()
+    val cd = stringResource(R.string.disc_book_cd, r.title, author, label)
+    Column(
+        Modifier.width(104.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = stringResource(R.string.ex_book_read_cd, r.title)) { actions.openBook(r) }
+            .semantics(mergeDescendants = true) { contentDescription = cd },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(Modifier.size(width = 104.dp, height = 150.dp)) {
+            Cover(r.coverUrl, r.title, Modifier.matchParentSize(), RoundedCornerShape(10.dp))
+            if (st is FreeBookState.Downloading) {
+                Box(Modifier.matchParentSize().clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(progress = { st.fraction.coerceAtLeast(0.03f) }, color = g.amber, strokeWidth = 3.dp)
+                }
+            }
+        }
+        // A break is allowed after a hyphen ("Quatrevingt-/treize"), so a long compound word is not cut in the middle.
+        Text(r.title.replace("-", "-\u200B"), color = g.ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (author.isNotEmpty()) Text(author, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** "Meilleur résultat: Victor Hugo, Auteur · 6 livres gratuits" with the "Livres" button, which opens the books of the author. */
+@Composable
+private fun AuthorCard(name: String, count: Int, actions: ExplorerActions, modifier: Modifier = Modifier) {
+    val g = grappin
+    val open = stringResource(R.string.ex_author_open_cd, name)
+    val meta = pluralStringResource(R.plurals.ex_author_books, count, count)
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(g.card).clickable(role = Role.Button, onClickLabel = open) { actions.filter(ExplorerFilter.BOOKS) }.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Cover(null, name, Modifier.size(72.dp), CircleShape)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.ex_best).uppercase(), color = g.muted, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp, maxLines = 1)
+            Text(name, color = g.ink, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(meta, color = g.muted, fontSize = 12.sp, maxLines = 1)
+        }
+        Box(
+            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(g.amber).padding(horizontal = 16.dp).semantics { contentDescription = open },
+            contentAlignment = Alignment.Center,
+        ) { Text(stringResource(R.string.ex_filter_books), color = g.onAmber, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
     }
 }
 
@@ -278,6 +433,7 @@ private fun typeLabel(t: ResultType): String = stringResource(
         ResultType.ALBUM -> R.string.ex_type_album
         ResultType.PLAYLIST -> R.string.ex_type_playlist
         ResultType.VIDEO -> R.string.ex_type_video
+        ResultType.BOOK -> R.string.ex_type_book
     },
 )
 
@@ -290,8 +446,14 @@ private fun metaOf(r: ExplorerResult): String {
         ResultType.ALBUM -> listOfNotNull(r.subtitle, stringResource(R.string.ex_type_album), count).joinToString(" · ")
         ResultType.PLAYLIST -> listOfNotNull(stringResource(R.string.ex_type_playlist), count).joinToString(" · ")
         ResultType.ARTIST -> stringResource(R.string.ex_type_artist)
+        ResultType.BOOK -> bookMeta(r)
     }
 }
+
+/** "EPUB · 612 pages", or "EPUB" when the number of pages is not known (the name of a file format is the same in every language). */
+@Composable
+private fun bookMeta(r: ExplorerResult): String =
+    listOfNotNull("EPUB", r.book?.pages?.let { pluralStringResource(R.plurals.ex_n_pages, it, it) }).joinToString(" · ")
 
 @Composable
 private fun Cover(url: String?, seed: String, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
@@ -336,7 +498,7 @@ private fun LibraryRow(e: LibraryEntry, actions: ExplorerActions) {
             .semantics(mergeDescendants = true) { contentDescription = e.title + ", " + onPhone }.padding(horizontal = 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        EntryArt(e, Modifier.size(52.dp), RoundedCornerShape(10.dp), book = false)
+        EntryArt(e, Modifier.size(52.dp), RoundedCornerShape(10.dp), book = e.type == LibraryType.BOOKS)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(e.title, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(e.artist, ExplorerFormat.duration(e.durationMs / 1000)).joinToString(" · ")

@@ -45,6 +45,10 @@ object Licenses {
         // Data sources of "Découvrir" (public data read over the network, nothing bundled).
         LicenseEntry("Radio Browser (community directory of radio stations: data)", "Open data, public API", "https://www.radio-browser.info"),
         LicenseEntry("Project Gutenberg (public-domain books and catalogue)", "Public domain / public catalogue", "https://www.gutenberg.org"),
+        LicenseEntry("Internet Archive (texts free to read and copy: search data and files)", "Public domain / open licences, public API", "https://archive.org"),
+        LicenseEntry("Standard Ebooks (public-domain editions and catalogue)", "Public domain / public catalogue", "https://standardebooks.org"),
+        LicenseEntry("Wikisource (free texts and its EPUB export)", "Public domain / CC BY-SA, public API", "https://wikisource.org"),
+        LicenseEntry("Open Library (book catalogue: search data)", "Open data, public API", "https://openlibrary.org"),
         LicenseEntry("Apple Music RSS feeds (chart data)", "Public feed", "https://rss.marketingtools.apple.com"),
         LicenseEntry("LRCLIB (song lyrics: data)", "Public API, open data", "https://lrclib.net"),
         LicenseEntry("Deezer public API (chart, search and genre data)", "Public API", "https://developers.deezer.com"),

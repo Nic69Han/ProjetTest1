@@ -64,6 +64,7 @@ class ExplorerTest {
             ExplorerSource.DEEZER -> "https://www.deezer.com/track/${title.hashCode().toLong().and(0xffff) + 1}"
             ExplorerSource.YOUTUBE -> "https://www.youtube.com/watch?v=${title.hashCode()}"
             ExplorerSource.SOUNDCLOUD -> "https://soundcloud.com/a/${title.hashCode()}"
+            else -> throw IllegalArgumentException("not a music source")
         }, source, artist, dur, count)
 
     // ---------------------------------------------------------------- query

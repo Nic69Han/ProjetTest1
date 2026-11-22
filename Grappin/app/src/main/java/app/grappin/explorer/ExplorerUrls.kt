@@ -12,6 +12,12 @@ object ExplorerUrls {
         ExplorerSource.DEEZER to setOf("deezer.com", "www.deezer.com"),
         ExplorerSource.YOUTUBE to setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"),
         ExplorerSource.SOUNDCLOUD to setOf("soundcloud.com", "www.soundcloud.com", "m.soundcloud.com"),
+        ExplorerSource.GUTENBERG to setOf("gutenberg.org", "www.gutenberg.org"),
+        ExplorerSource.ARCHIVE to setOf("archive.org"),
+        ExplorerSource.STANDARD_EBOOKS to setOf("standardebooks.org"),
+        ExplorerSource.WIKISOURCE to BookHosts.WIKISOURCE.values.toSet(),
+        // An Open Library book is read from its Internet Archive file: its address is the item page.
+        ExplorerSource.OPEN_LIBRARY to setOf("openlibrary.org", "archive.org"),
     )
 
     /** The hosts of the sources' search and cover servers, for the network clients (https only). */
@@ -40,7 +46,7 @@ object ExplorerUrls {
     }
 
     fun deezer(type: ResultType, id: Long): String = "https://www.deezer.com/" + when (type) {
-        ResultType.TRACK, ResultType.VIDEO -> "track"
+        ResultType.TRACK, ResultType.VIDEO, ResultType.BOOK -> "track"
         ResultType.ALBUM -> "album"
         ResultType.PLAYLIST -> "playlist"
         ResultType.ARTIST -> "artist"
@@ -52,7 +58,7 @@ object ExplorerUrls {
 
     /**
      * The address handed to the paste flow for [r]; null when the result's address is not on its source's official hosts (never built from
-     * what a server says about a result).
+     * what a server says about a result). A book is never pasted: it has its own flow (download of the EPUB, then the reader).
      */
-    fun pasteUrl(r: ExplorerResult): String? = r.url.trim().takeIf { isOfficial(r.source, it) }
+    fun pasteUrl(r: ExplorerResult): String? = if (r.type == ResultType.BOOK) null else r.url.trim().takeIf { isOfficial(r.source, it) }
 }

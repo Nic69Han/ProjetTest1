@@ -3,7 +3,14 @@ package app.grappin.ui
 import app.grappin.discover.RadioStation
 import app.grappin.engine.newpipe.NewPipeBreaker
 import app.grappin.engine.newpipe.NewPipeHolder
+import app.grappin.discover.FreeBook
+import app.grappin.discover.FreeBookSeed
+import app.grappin.explorer.BookLanguages
+import app.grappin.explorer.BookSources
+import app.grappin.explorer.BoundBookSource
 import app.grappin.explorer.DeezerExplorerSource
+import app.grappin.explorer.OkHttpBookHttp
+import app.grappin.explorer.ResultType
 import app.grappin.explorer.ExplorerFilter
 import app.grappin.explorer.ExplorerQuery
 import app.grappin.explorer.ExplorerSearcher
@@ -30,6 +37,10 @@ data class ExplorerUiState(
     val query: String = "",
     val filter: ExplorerFilter = ExplorerFilter.ALL,
     val progress: SearchProgress = SearchProgress(),
+    /** The free books found for the text, in [bookLanguage]: the answers of the book sources (a search of their own, see [ExplorerController]). */
+    val books: SearchProgress = SearchProgress(),
+    /** The language of the book chips (fr, en or es): the app's language when it is one of them, else English. */
+    val bookLanguage: String = "en",
     val genres: List<Genre> = emptyList(),
     val genre: Genre? = null,
     val genreFilter: GenreFilter = GenreFilter.ALL,
@@ -61,13 +72,25 @@ internal class ExplorerController(
         NewPipeExplorerSource(ExplorerSource.SOUNDCLOUD, { NewPipeHolder.current }, NewPipeBreaker(maxFailures = 4, pauseMs = BREAKER_PAUSE_MS), NewPipeHolder::log),
     )
     private val searcher = ExplorerSearcher(listOf<app.grappin.explorer.ExplorerSourceClient>(deezer) + extractors)
+    // The free books: five sources, each behind its own breaker. A search of their own (a language chip asks only them again).
+    private val bookSources = BookSources.default(OkHttpBookHttp(c.plainClient, userAgent), ::loadSeed)
     private val genreRepo = GenreRepository(deezer, FileGenreStore(File(env.app.filesDir, "explorer/genres.json")))
     private val genreLoader = GenreLoader(deezer, extractors, radioStations)
 
-    private val _state = MutableStateFlow(ExplorerUiState())
+    private val _state = MutableStateFlow(ExplorerUiState(bookLanguage = BookLanguages.default(env.app.resources.configuration.locales[0]?.language ?: java.util.Locale.getDefault().language)))
     val state: StateFlow<ExplorerUiState> = _state.asStateFlow()
 
     private var searchJob: Job? = null
+    // The books are asked in two parts: the quick sources for the row of the "All" page, the others only once the "Books" page is shown.
+    private var booksJob: Job? = null
+    private var moreBooksJob: Job? = null
+    private var booksGen = 0L
+    private var quickBooks = SearchProgress()
+    private var moreBooks = SearchProgress()
+    /** "language|query" whose other sources were asked (null: only the quick ones so far). */
+    private var moreBooksKey: String? = null
+    /** "language|query|part" of the book search that ended with every source asked answering. */
+    private var answeredBooks: String? = null
     private var genreJob: Job? = null
     private var gridJob: Job? = null
     // Each search / genre page has its number: an answer of an older one (cancelled, but already past its last suspension) is never shown.
@@ -79,20 +102,81 @@ internal class ExplorerController(
     /** The text changed: the previous query is cancelled, the new one is asked after a short pause (each source on its own). */
     fun setQuery(raw: String) {
         if (raw == _state.value.query) return
-        _state.update { it.copy(query = raw, progress = SearchProgress()) }
+        _state.update { it.copy(query = raw, progress = SearchProgress(), books = SearchProgress()) }
         startSearch(raw, immediate = false)
+        startBooks(raw, immediate = false)
     }
 
     /** The keyboard's search key: no waiting (and no new request when every source has already answered this very text). */
     fun submit() {
         val q = _state.value.query
-        if (answeredQuery == q && searchJob?.isActive != true) return
+        val k = booksKey(q)
+        val booksAnswered = answeredBooks == "$k|true" || (!wantsAllBooks() && answeredBooks == "$k|false")
+        if (answeredQuery == q && searchJob?.isActive != true && booksAnswered) return
         startSearch(q, immediate = true)
+        startBooks(q, immediate = true)
     }
 
     fun setFinding(key: String?) = _state.update { it.copy(finding = key) }
 
-    fun setFilter(f: ExplorerFilter) = _state.update { it.copy(filter = f) }
+    fun setFilter(f: ExplorerFilter) {
+        _state.update { it.copy(filter = f) }
+        // The "Books" page: the sources the row of the "All" page did not ask are asked now (once per text and language).
+        if (f == ExplorerFilter.BOOKS) startMoreBooks(_state.value.query, immediate = true)
+    }
+
+    private fun wantsAllBooks() = _state.value.filter == ExplorerFilter.BOOKS
+
+    /** A language chip of the books: only the book sources are asked again. */
+    fun setBookLanguage(l: String) {
+        if (l == _state.value.bookLanguage || l !in BookLanguages.SUPPORTED) return
+        _state.update { it.copy(bookLanguage = l, books = SearchProgress()) }
+        startBooks(_state.value.query, immediate = true)
+    }
+
+    private fun booksKey(q: String) = _state.value.bookLanguage + "|" + q
+
+    private fun startBooks(raw: String, immediate: Boolean) {
+        booksJob?.cancel(); moreBooksJob?.cancel()
+        answeredBooks = null; moreBooksKey = null
+        quickBooks = SearchProgress(); moreBooks = SearchProgress()
+        val gen = ++booksGen
+        if (!ExplorerQuery.searchable(raw)) { _state.update { it.copy(books = SearchProgress()) }; return }
+        val language = _state.value.bookLanguage
+        booksJob = askBooks(raw, language, gen, immediate, bookSources.filter { it.source in BookSources.QUICK }) { quickBooks = it }
+        if (wantsAllBooks()) startMoreBooks(raw, immediate)
+    }
+
+    /** The sources that are not quick, for the "Books" page; nothing when they were already asked for this text and language. */
+    private fun startMoreBooks(raw: String, immediate: Boolean) {
+        if (!ExplorerQuery.searchable(raw)) return
+        val language = _state.value.bookLanguage
+        val key = "$language|$raw"
+        if (moreBooksKey == key) return
+        moreBooksKey = key
+        moreBooksJob?.cancel()
+        moreBooks = SearchProgress()
+        answeredBooks = null
+        moreBooksJob = askBooks(raw, language, booksGen, immediate, bookSources.filter { it.source !in BookSources.QUICK }) { moreBooks = it }
+    }
+
+    private fun askBooks(raw: String, language: String, gen: Long, immediate: Boolean, sources: List<app.grappin.explorer.BookSource>, keep: (SearchProgress) -> Unit) =
+        env.scope.launch {
+            ExplorerSearcher(sources.map { BoundBookSource(it, language) }).search(raw, setOf(ResultType.BOOK), immediate) { p ->
+                // A late answer of a search since replaced (another text or another language) is never shown.
+                if (gen != booksGen) return@search
+                keep(p)
+                val all = quickBooks.merge(moreBooks)
+                _state.update { s -> if (s.query == raw && s.bookLanguage == language) s.copy(books = all) else s }
+                if (all.done && all.failed.isEmpty()) answeredBooks = "$language|$raw|" + (moreBooksKey == "$language|$raw")
+            }
+        }
+
+    private fun SearchProgress.merge(o: SearchProgress) = SearchProgress(answers + o.answers, failed + o.failed, pending + o.pending)
+
+    private suspend fun loadSeed(): Map<String, List<FreeBook>> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching { env.app.assets.open(FreeBookSeed.ASSET).bufferedReader().use { FreeBookSeed.parse(it.readText()) } }.getOrDefault(emptyMap())
+    }
 
     private fun startSearch(raw: String, immediate: Boolean) {
         searchJob?.cancel()
@@ -100,7 +184,7 @@ internal class ExplorerController(
         val gen = ++searchGen
         if (!ExplorerQuery.searchable(raw)) { _state.update { it.copy(progress = SearchProgress()) }; return }
         searchJob = env.scope.launch {
-            searcher.search(raw, app.grappin.explorer.ExplorerFilter.ALL.types, immediate) { p ->
+            searcher.search(raw, ExplorerFilter.ALL.types - ResultType.BOOK, immediate) { p ->
                 // A late answer of a search since replaced (another text, or the same one asked again) is never shown.
                 if (gen != searchGen) return@search
                 _state.update { s -> if (s.query == raw) s.copy(progress = p) else s }
@@ -146,9 +230,10 @@ internal class ExplorerController(
 
     /** Leaving the Explorer for good: what is in flight stops and the next visit starts from the genres. */
     fun reset() {
-        searchJob?.cancel(); genreJob?.cancel()
-        searchGen++; genreGen++; answeredQuery = null
-        _state.update { ExplorerUiState(genres = it.genres) }
+        searchJob?.cancel(); genreJob?.cancel(); booksJob?.cancel(); moreBooksJob?.cancel()
+        searchGen++; genreGen++; booksGen++; answeredQuery = null; answeredBooks = null; moreBooksKey = null
+        quickBooks = SearchProgress(); moreBooks = SearchProgress()
+        _state.update { ExplorerUiState(genres = it.genres, bookLanguage = it.bookLanguage) }
     }
 
     private companion object { const val BREAKER_PAUSE_MS = 60_000L }

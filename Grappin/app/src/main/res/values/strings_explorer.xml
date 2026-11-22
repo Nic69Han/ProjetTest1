@@ -39,4 +39,18 @@
         <item quantity="other">%d tracks</item>
     </plurals>
     <string name="ex_play_failed">Couldn’t play “%1$s” right now.</string>
+    <string name="ex_filter_books">Books</string>
+    <string name="ex_type_book">Book</string>
+    <string name="ex_books_note">Books free of rights: one tap and they open in the reader.</string>
+    <string name="ex_books_none">No free books found for “%1$s” in this language.</string>
+    <string name="ex_book_read_cd">Read %1$s</string>
+    <string name="ex_author_open_cd">See the free books of %1$s</string>
+    <plurals name="ex_n_pages">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
+    <plurals name="ex_author_books">
+        <item quantity="one">Author · %d free book</item>
+        <item quantity="other">Author · %d free books</item>
+    </plurals>
 </resources>

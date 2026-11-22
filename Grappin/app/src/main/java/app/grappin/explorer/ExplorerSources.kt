@@ -111,7 +111,7 @@ class NewPipeExplorerSource(
     private val searchSource = when (source) {
         ExplorerSource.YOUTUBE -> SearchSource.YOUTUBE
         ExplorerSource.SOUNDCLOUD -> SearchSource.SOUNDCLOUD
-        ExplorerSource.DEEZER -> throw IllegalArgumentException("not an extractor source")
+        else -> throw IllegalArgumentException("not an extractor source")
     }
 
     override suspend fun search(query: String, types: Set<ResultType>, limit: Int): List<ExplorerResult> {

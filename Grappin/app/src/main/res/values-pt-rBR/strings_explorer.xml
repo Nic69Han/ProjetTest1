@@ -40,4 +40,20 @@
         <item quantity="other">%d faixas</item>
     </plurals>
     <string name="ex_play_failed">Não foi possível reproduzir “%1$s” agora.</string>
+    <string name="ex_filter_books">Livros</string>
+    <string name="ex_type_book">Livro</string>
+    <string name="ex_books_note">Livros livres de direitos: um toque e eles abrem no leitor.</string>
+    <string name="ex_books_none">Nenhum livro grátis encontrado para “%1$s” neste idioma.</string>
+    <string name="ex_book_read_cd">Ler %1$s</string>
+    <string name="ex_author_open_cd">Ver os livros grátis de %1$s</string>
+    <plurals name="ex_n_pages">
+        <item quantity="one">%d página</item>
+        <item quantity="many">%d de páginas</item>
+        <item quantity="other">%d páginas</item>
+    </plurals>
+    <plurals name="ex_author_books">
+        <item quantity="one">Autor · %d livro grátis</item>
+        <item quantity="many">Autor · %d de livros grátis</item>
+        <item quantity="other">Autor · %d livros grátis</item>
+    </plurals>
 </resources>

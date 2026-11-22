@@ -76,6 +76,14 @@ class GutenbergCatalog(private val client: OkHttpClient, private val userAgent: 
             .apply { language?.takeIf { it.matches(Regex("[a-z]{2,3}")) }?.let { addQueryParameter("query", "l.$it") } }
             .build().toString()
 
+        /** The catalogue's search for a typed text, in [language] when it is a plain code (most downloaded first); null for an empty text. */
+        fun searchUrl(query: String, language: String?): String? {
+            val q = app.grappin.explorer.ExplorerQuery.clean(query).ifEmpty { return null }
+            val l = language?.takeIf { it.matches(Regex("[a-z]{2,3}")) }
+            return "$BASE/ebooks/search.opds/".toHttpUrl().newBuilder().addQueryParameter("sort_order", "downloads")
+                .addQueryParameter("query", if (l != null) "$q l.$l" else q).build().toString()
+        }
+
         /** Next-page addresses are followed only on the catalogue's own host. */
         fun isOwnUrl(url: String): Boolean = url.startsWith("$BASE/ebooks/search.opds/")
 

@@ -4,18 +4,30 @@ package app.grappin.explorer
  * Where an online result comes from. Internal only: it decides how results are mixed and which address they turn into, and it is never
  * shown to the person (no name, no badge anywhere in the Explorer).
  */
-enum class ExplorerSource { DEEZER, YOUTUBE, SOUNDCLOUD }
+enum class ExplorerSource {
+    DEEZER, YOUTUBE, SOUNDCLOUD,
+
+    /** The free books: public-domain or openly licensed, EPUB only (see [BookSources]). */
+    GUTENBERG, ARCHIVE, STANDARD_EBOOKS, WIKISOURCE, OPEN_LIBRARY;
+
+    val isBook: Boolean get() = this in BOOK_SOURCES
+
+    companion object {
+        val BOOK_SOURCES: Set<ExplorerSource> = setOf(GUTENBERG, ARCHIVE, STANDARD_EBOOKS, WIKISOURCE, OPEN_LIBRARY)
+    }
+}
 
 /** What a result is. Drives the filter chips, the meta line and the "best result" card. */
-enum class ResultType { TRACK, ARTIST, ALBUM, PLAYLIST, VIDEO }
+enum class ResultType { TRACK, ARTIST, ALBUM, PLAYLIST, VIDEO, BOOK }
 
 /** The chips of the results page. */
 enum class ExplorerFilter {
-    ALL, TRACKS, ARTISTS, ALBUMS, PLAYLISTS, VIDEOS;
+    ALL, TRACKS, BOOKS, ARTISTS, ALBUMS, PLAYLISTS, VIDEOS;
 
     fun accepts(t: ResultType): Boolean = when (this) {
         ALL -> true
         TRACKS -> t == ResultType.TRACK
+        BOOKS -> t == ResultType.BOOK
         ARTISTS -> t == ResultType.ARTIST
         ALBUMS -> t == ResultType.ALBUM
         PLAYLISTS -> t == ResultType.PLAYLIST
@@ -27,6 +39,7 @@ enum class ExplorerFilter {
         get() = when (this) {
             ALL -> ResultType.entries.toSet()
             TRACKS -> setOf(ResultType.TRACK)
+            BOOKS -> setOf(ResultType.BOOK)
             ARTISTS -> setOf(ResultType.ARTIST)
             ALBUMS -> setOf(ResultType.ALBUM)
             PLAYLISTS -> setOf(ResultType.PLAYLIST)
@@ -47,6 +60,8 @@ data class ExplorerResult(
     val durationSec: Long? = null,
     val trackCount: Int? = null,
     val coverUrl: String? = null,
+    /** What only a book has (its language, its EPUB, where to resolve it); null for every other type. */
+    val book: BookInfo? = null,
 ) {
     /** A stable key for lists. */
     val key: String get() = "${source.name}|${type.name}|$url"
@@ -62,3 +77,17 @@ object ExplorerFormat {
         return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
     }
 }
+
+/**
+ * What a book result carries besides its title and author. [epubUrl] is the file to download when the source already says it (null: it is
+ * found when the person taps, from [ref]). [ref] says where the book comes from: "gutenberg:2650", "ia:<identifier>", "se:<path>",
+ * "ws:<language>:<title>". [authors] are the cleaned names ("Victor Hugo"), used to find an author's books.
+ */
+data class BookInfo(
+    val ref: String,
+    val language: String? = null,
+    val pages: Int? = null,
+    val epubUrl: String? = null,
+    val authors: List<String> = emptyList(),
+    val gutenbergId: Int? = null,
+)

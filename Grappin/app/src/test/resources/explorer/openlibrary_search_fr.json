@@ -1,0 +1,216 @@
+{
+ "numFound": 612,
+ "start": 0,
+ "numFoundExact": true,
+ "num_found": 612,
+ "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+ "q": "victor hugo language:fre ebook_access:public",
+ "offset": null,
+ "docs": [
+  {
+   "author_name": [
+    "Victor Hugo"
+   ],
+   "cover_i": 12721865,
+   "ebook_access": "public",
+   "first_publish_year": 1862,
+   "ia": [
+    "lesmiserables0000unse_b9l1",
+    "lesmisrables1903hugo",
+    "nybc207799",
+    "lesmisrables00hugo_1",
+    "lesmiserables0001vict",
+    "lesmiserables0000hugo_f6p8"
+   ],
+   "key": "/works/OL1063588W",
+   "language": [
+    "rus",
+    "yid",
+    "fre",
+    "chi",
+    "und",
+    "vie",
+    "por",
+    "mon",
+    "dut",
+    "ger",
+    "spa",
+    "eng",
+    "fin",
+    "gre",
+    "ita"
+   ],
+   "number_of_pages_median": 520,
+   "title": "Les Misérables"
+  },
+  {
+   "author_name": [
+    "Victor Hugo"
+   ],
+   "cover_i": 2626880,
+   "ebook_access": "public",
+   "first_publish_year": 1831,
+   "ia": [
+    "notredamedeparis0000hugo_h5i8",
+    "notredamedeparis01hugouoft",
+    "hunchbackofnotre00hugouoft",
+    "notredamedepar01hugo",
+    "notredamedepar02hugo",
+    "notredamedeparis02hugo"
+   ],
+   "key": "/works/OL15202030W",
+   "language": [
+    "eng",
+    "fre",
+    "ita",
+    "und",
+    "vie",
+    "chi",
+    "dut",
+    "tur",
+    "rus"
+   ],
+   "number_of_pages_median": 436,
+   "title": "Notre Dame de Paris"
+  },
+  {
+   "author_name": [
+    "Victor Hugo"
+   ],
+   "cover_i": 8245196,
+   "ebook_access": "public",
+   "first_publish_year": 1800,
+   "ia": [
+    "ninetythree01hugouoft",
+    "ninetythree01hugo",
+    "quatrevingttreiz00hugouoft",
+    "quatrevingttre00hugo",
+    "ninetythree00hugorich",
+    "cihm_07044"
+   ],
+   "key": "/works/OL15202029W",
+   "language": [
+    "rus",
+    "fre",
+    "lat",
+    "eng"
+   ],
+   "number_of_pages_median": 383,
+   "title": "Quatrevingt-treize"
+  },
+  {
+   "author_name": [
+    "Victor Hugo"
+   ],
+   "cover_i": 10240221,
+   "ebook_access": "public",
+   "first_publish_year": 1830,
+   "ia": [
+    "hernanidramaenci00hugo",
+    "hernani00hugo",
+    "hernanidramainfi00hugo",
+    "hernanidramaenci2635hugo",
+    "hernanidrameenci00hugo",
+    "hernanioelhonorc3949hugo"
+   ],
+   "key": "/works/OL1064116W",
+   "language": [
+    "arm",
+    "fre",
+    "spa",
+    "eng"
+   ],
+   "number_of_pages_median": 200,
+   "title": "Hernani"
+  },
+  {
+   "author_name": [
+    "Victor Hugo"
+   ],
+   "cover_i": 8245408,
+   "ebook_access": "public",
+   "first_publish_year": 1800,
+   "ia": [
+    "deordendelreylho00hugo",
+    "deordendelreylho01hugouoft",
+    "manwholaughs00hugo",
+    "manwholaughs01hugo",
+    "laughingman00hugouoft",
+    "manwholaughs01hugogoog"
+   ],
+   "key": "/works/OL1064112W",
+   "language": [
+    "fre",
+    "spa",
+    "eng"
+   ],
+   "number_of_pages_median": 575,
+   "title": "L'homme qui rit"
+  },
+  {
+   "author_name": [
+    "Victor Hugo"
+   ],
+   "cover_i": 110533,
+   "ebook_access": "public",
+   "first_publish_year": 1897,
+   "ia": [
+    "pomeschoisis1800hugouoft"
+   ],
+   "key": "/works/OL1063797W",
+   "language": [
+    "eng",
+    "fre"
+   ],
+   "number_of_pages_median": 303,
+   "title": "Poems"
+  },
+  {
+   "author_name": [
+    "Victor Hugo"
+   ],
+   "cover_i": 8244637,
+   "ebook_access": "public",
+   "first_publish_year": 1800,
+   "ia": [
+    "lalgendedessi00hugo",
+    "lalgendedessi04hugouoft",
+    "lalgendedessi189906hugo",
+    "lalgendedessi1907hugo",
+    "lalgendedess03hugo",
+    "lalgendedessi191202hugo"
+   ],
+   "key": "/works/OL1064114W",
+   "language": [
+    "fre",
+    "eng"
+   ],
+   "number_of_pages_median": 395,
+   "title": "La légende des siècles"
+  },
+  {
+   "author_name": [
+    "Victor Hugo"
+   ],
+   "cover_i": 8245447,
+   "ebook_access": "public",
+   "first_publish_year": 1800,
+   "ia": [
+    "toilersofseabugj00hugo",
+    "toilersofsea02hugouoft",
+    "toilersofsea01hugouoft",
+    "bwb_KN-075-564",
+    "toilerssea00hugogoog",
+    "toilersofsea0000hugo_g2b4"
+   ],
+   "key": "/works/OL15202027W",
+   "language": [
+    "fre",
+    "por",
+    "eng"
+   ],
+   "number_of_pages_median": 397,
+   "title": "Travailleurs de la mer"
+  }
+ ]
+}

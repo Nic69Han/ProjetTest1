@@ -39,4 +39,18 @@
         <item quantity="other">%d titres</item>
     </plurals>
     <string name="ex_play_failed">Impossible de lire “%1$s” pour l\'instant.</string>
+    <string name="ex_filter_books">Livres</string>
+    <string name="ex_type_book">Livre</string>
+    <string name="ex_books_note">Des livres libres de droits : un appui et ils s\'ouvrent dans le lecteur.</string>
+    <string name="ex_books_none">Aucun livre gratuit trouvé pour « %1$s » dans cette langue.</string>
+    <string name="ex_book_read_cd">Lire %1$s</string>
+    <string name="ex_author_open_cd">Voir les livres gratuits de %1$s</string>
+    <plurals name="ex_n_pages">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
+    <plurals name="ex_author_books">
+        <item quantity="one">Auteur · %d livre gratuit</item>
+        <item quantity="other">Auteur · %d livres gratuits</item>
+    </plurals>
 </resources>

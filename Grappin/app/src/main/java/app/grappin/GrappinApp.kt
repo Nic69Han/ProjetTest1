@@ -1,5 +1,6 @@
 package app.grappin
 
+import app.grappin.explorer.BookRedirectGuard
 import android.app.Application
 import androidx.room.Room
 import app.grappin.accounts.AesGcmCipher
@@ -91,6 +92,8 @@ class AppContainer(app: Application) {
     val client: OkHttpClient = OkHttpClient.Builder()
         // Cookie header only for hosts of stored sites, hop by hop (see CookieInterceptor).
         .addNetworkInterceptor(CookieInterceptor(cookies::headerFor))
+        // A free book's file is only ever fetched from its own service, whatever its redirects say.
+        .addNetworkInterceptor(BookRedirectGuard())
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)

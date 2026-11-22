@@ -151,25 +151,93 @@ class DiscoverController internal constructor(
      */
     fun getBook(ctx: android.content.Context, book: FreeBook) {
         val key = book.epubUrl?.takeIf { EpubPick.isGutenberg(it) } ?: return
-        // The application context: the download can outlast the page (and the activity) that asked for it.
-        val appCtx = ctx.applicationContext
-        // A second tap before the new row reaches the list must not queue the book twice.
-        if (!booksAsked.add(key)) return
-        env.scope.launch {
-            var url = key
-            try {
-                val state = FreeBookState.of(book, downloads.value, c.engine.progress.value)
-                if (state is FreeBookState.Ready) { app.grappin.ui.FileActions.open(appCtx, state.location, state.fileName); return@launch }
-                if (state is FreeBookState.Downloading) return@launch
+        fetchBook(
+            ctx, key, book.title, book.fileName, R.string.disc_books_package, book.epubUrls,
+            pick = {
                 // The site when it answers, else its official mirror (one quick probe, remembered for a few minutes).
                 val up = health.isUp()
-                url = GutenbergMirror.epubFor(book, up)?.takeIf { EpubPick.isGutenberg(it) } ?: return@launch
-                val cover = if (up) book.coverUrl else GutenbergMirror.coverUrl(book.id)
+                val url = GutenbergMirror.epubFor(book, up)?.takeIf { EpubPick.isGutenberg(it) }
+                url?.let { BookPick(it, if (up) book.coverUrl else GutenbergMirror.coverUrl(book.id)) }
+            },
+            // A failure from the site itself: the next tap goes to the mirror without probing again.
+            onFailed = { url -> if (url == key) health.markDown() },
+        )
+    }
+
+    // ---------------------------------------------------------------- books found by the Explorer
+
+    private val bookResolver = app.grappin.explorer.BookResolver(app.grappin.explorer.OkHttpBookHttp(c.plainClient, userAgent))
+    /** The EPUB address found for a book of the Explorer (by its reference): the row of its download is matched on it. */
+    private val resolvedBooks = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val _resolving = MutableStateFlow<Set<String>>(emptySet())
+
+    private fun knownUrls(info: app.grappin.explorer.BookInfo): List<String> {
+        val id = info.gutenbergId
+        return if (id != null) FreeBook(id, "", emptyList(), emptyList(), null, info.epubUrl).epubUrls else listOfNotNull(info.epubUrl, resolvedBooks[info.ref])
+    }
+
+    /** Where the book of an Explorer result is: not asked for, being found or downloaded, or on the phone (the "Read ›" of its row). */
+    fun explorerBookState(r: app.grappin.explorer.ExplorerResult, rows: List<DownloadEntity>, live: Map<Long, app.grappin.engine.LiveProgress>): FreeBookState {
+        val info = r.book ?: return FreeBookState.Idle
+        val st = FreeBookState.ofUrls(knownUrls(info), rows, live)
+        return if (st is FreeBookState.Idle && info.ref in _resolving.value) FreeBookState.Downloading(0f) else st
+    }
+
+    /**
+     * Tap on a book of the Explorer: the same flow as the free books page. A book of the public catalogue is the free book itself; any other has its
+     * EPUB address found first (an Internet Archive item has its files read), and only an address on a known host is ever downloaded. Nothing is
+     * offered, found or downloaded for a book that can only be borrowed or whose file is protected.
+     */
+    fun getExplorerBook(ctx: android.content.Context, r: app.grappin.explorer.ExplorerResult) {
+        val info = r.book ?: return
+        val id = info.gutenbergId
+        if (id != null) {
+            val epub = info.epubUrl?.takeIf { EpubPick.isGutenberg(it) } ?: return
+            getBook(ctx, FreeBook(id, r.title, info.authors, listOfNotNull(info.language), r.coverUrl, epub))
+            return
+        }
+        fetchBook(
+            ctx, "explorer:" + info.ref, r.title, app.grappin.explorer.BookNames.fileName(r.title, info.authors), R.string.disc_books, knownUrls(info),
+            pick = {
+                _resolving.update { it + info.ref }
+                try {
+                    val url = resolvedBooks[info.ref] ?: bookResolver.epubUrl(info)?.takeIf { app.grappin.explorer.BookHosts.isEpubUrl(it) }
+                    url?.let { resolvedBooks[info.ref] = it; BookPick(it, r.coverUrl) }
+                } finally { _resolving.update { it - info.ref } }
+            },
+        )
+    }
+
+    private class BookPick(val url: String, val cover: String?)
+
+    /**
+     * The download of a book and its opening, for every book: [pick] chooses the address (null: nothing can be downloaded), [knownUrls] are the
+     * addresses a download row of this book can have. A second tap before the new row reaches the list does not queue the book twice.
+     */
+    private fun fetchBook(
+        ctx: android.content.Context, key: String, title: String, fileName: String, packageRes: Int, knownUrls: List<String>,
+        pick: suspend () -> BookPick?, onFailed: (String) -> Unit = {},
+    ) {
+        // The application context: the download can outlast the page (and the activity) that asked for it.
+        val appCtx = ctx.applicationContext
+        if (!booksAsked.add(key)) return
+        env.scope.launch {
+            try {
+                fun stateOf(urls: List<String>) = FreeBookState.ofUrls(urls, downloads.value, c.engine.progress.value)
+                var state = stateOf(knownUrls)
+                if (state is FreeBookState.Ready) { app.grappin.ui.FileActions.open(appCtx, state.location, state.fileName); return@launch }
+                if (state is FreeBookState.Downloading) return@launch
+                val chosen = try { pick() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                if (chosen == null) { env.messages.tryEmit(env.str(R.string.disc_book_failed, title)); return@launch }
+                // The address is now known: a book already on the phone (an earlier session) opens, one being downloaded is left alone.
+                state = stateOf(listOf(chosen.url))
+                if (state is FreeBookState.Ready) { app.grappin.ui.FileActions.open(appCtx, state.location, state.fileName); return@launch }
+                if (state is FreeBookState.Downloading) return@launch
                 val id = withContext(Dispatchers.IO) {
                     val dao = c.db.downloadDao()
-                    val pkg = env.str(R.string.disc_books_package)
+                    val pkg = env.str(packageRes)
                     dao.insertPackages(listOf(PackageEntity(pkg, position = dao.maxPackagePosition() + 1)))
-                    val ids = dao.insertAll(listOf(DownloadEntity(packageName = pkg, url = url, fileName = book.fileName, mimeType = "application/epub+zip", kind = DownloadKind.FILE, thumbnailUrl = cover, position = dao.maxPosition() + 1)))
+                    val ids = dao.insertAll(listOf(DownloadEntity(packageName = pkg, url = chosen.url, fileName = fileName, mimeType = "application/epub+zip", kind = DownloadKind.FILE, thumbnailUrl = chosen.cover, position = dao.maxPosition() + 1)))
                     c.engine.kick()
                     ids.firstOrNull()
                 } ?: return@launch
@@ -187,12 +255,11 @@ class DiscoverController internal constructor(
                 if (end.status == DownloadStatus.COMPLETED && !saved.isNullOrBlank()) {
                     // In the background the reader is not opened over whatever the person is doing: the card shows "Read" and a short message tells it.
                     if (app.grappin.engine.AppForeground.resumed.value) app.grappin.ui.FileActions.open(appCtx, saved, end.fileName)
-                    else env.messages.tryEmit(env.str(R.string.disc_book_ready, book.title))
+                    else env.messages.tryEmit(env.str(R.string.disc_book_ready, title))
                 }
                 else if (end.status != DownloadStatus.CANCELED) {
-                    // A failure from the site itself: the next tap goes to the mirror without probing again.
-                    if (url == key) health.markDown()
-                    env.messages.tryEmit(env.str(R.string.disc_book_failed, book.title))
+                    onFailed(chosen.url)
+                    env.messages.tryEmit(env.str(R.string.disc_book_failed, title))
                 }
             } finally {
                 booksAsked.remove(key)

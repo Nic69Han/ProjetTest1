@@ -38,4 +38,16 @@
         <item quantity="other">%d 首</item>
     </plurals>
     <string name="ex_play_failed">暂时无法播放“%1$s”。</string>
+    <string name="ex_filter_books">图书</string>
+    <string name="ex_type_book">图书</string>
+    <string name="ex_books_note">免版权图书：轻点一下，就在阅读器中打开。</string>
+    <string name="ex_books_none">没有找到该语言的“%1$s”免费图书。</string>
+    <string name="ex_book_read_cd">阅读 %1$s</string>
+    <string name="ex_author_open_cd">查看 %1$s 的免费图书</string>
+    <plurals name="ex_n_pages">
+        <item quantity="other">%d 页</item>
+    </plurals>
+    <plurals name="ex_author_books">
+        <item quantity="other">作者 · %d 本免费图书</item>
+    </plurals>
 </resources>

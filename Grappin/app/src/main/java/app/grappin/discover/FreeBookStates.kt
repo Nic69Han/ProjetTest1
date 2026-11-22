@@ -12,8 +12,11 @@ sealed interface FreeBookState {
     data object Failed : FreeBookState
 
     companion object {
-        fun of(book: FreeBook, rows: List<DownloadEntity>, live: Map<Long, LiveProgress>): FreeBookState {
-            val urls = book.epubUrls.ifEmpty { return Idle }
+        fun of(book: FreeBook, rows: List<DownloadEntity>, live: Map<Long, LiveProgress>): FreeBookState = ofUrls(book.epubUrls, rows, live)
+
+        /** The state of the book whose file can be at any of [urls] (the same book, the site or its mirror). */
+        fun ofUrls(urls: List<String>, rows: List<DownloadEntity>, live: Map<Long, LiveProgress>): FreeBookState {
+            if (urls.isEmpty()) return Idle
             val mine = rows.filter { it.url in urls && it.removedAt == null }
             mine.firstOrNull { it.status == DownloadStatus.COMPLETED && !it.savedUri.isNullOrBlank() }?.let { return Ready(it.savedUri!!, it.fileName) }
             val d = mine.maxByOrNull { it.id } ?: return Idle

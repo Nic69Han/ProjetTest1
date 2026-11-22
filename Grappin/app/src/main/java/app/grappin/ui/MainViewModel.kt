@@ -182,6 +182,10 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun explorerQuery(q: String) = explorerCtl.setQuery(q)
     fun explorerSubmit() = explorerCtl.submit()
     fun explorerFilter(f: app.grappin.explorer.ExplorerFilter) = explorerCtl.setFilter(f)
+    fun explorerBookLanguage(l: String) = explorerCtl.setBookLanguage(l)
+    /** A tap on a free book: its EPUB is downloaded and opens in the reader (see [DiscoverController.getExplorerBook]); never the paste flow. */
+    fun explorerOpenBook(ctx: android.content.Context, r: app.grappin.explorer.ExplorerResult) = discover.getExplorerBook(ctx, r)
+    fun explorerBookState(r: app.grappin.explorer.ExplorerResult, rows: List<app.grappin.data.DownloadEntity>, live: Map<Long, app.grappin.engine.LiveProgress>) = discover.explorerBookState(r, rows, live)
     fun explorerLoadGenres() = explorerCtl.loadGenres()
     fun explorerOpenGenre(g: app.grappin.explorer.Genre) = explorerCtl.openGenre(g)
     fun explorerCloseGenre(): Boolean = explorerCtl.closeGenre()
