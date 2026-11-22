@@ -51,6 +51,9 @@ object ExplorerPlay {
     /** True for the address of a list made by this object. */
     fun isExplorerChart(url: String): Boolean = url.startsWith(CHART_PREFIX)
 
+    /** The address of the list made for [r] (what the player's chart marker carries while it plays). */
+    fun chartUrlOf(r: ExplorerResult): String = key(r).sourceUrl
+
     private fun key(r: ExplorerResult) = ChartKey(ChartSource.DEEZER, ChartRegion.WORLD, CHART_PREFIX + r.type.name.lowercase() + "/" + r.url.trim())
 
     /** A Deezer title as a chart of one title (title, artist, length and cover are what the matching works from). */

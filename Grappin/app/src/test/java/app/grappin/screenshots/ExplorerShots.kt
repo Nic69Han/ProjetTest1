@@ -5,6 +5,8 @@ import app.cash.paparazzi.Paparazzi
 import app.grappin.discover.RadioStation
 import app.grappin.explorer.BookInfo
 import app.grappin.explorer.ExplorerFilter
+import app.grappin.explorer.ExplorerPlayback
+import app.grappin.explorer.ExplorerPlay
 import app.grappin.explorer.ExplorerResult
 import app.grappin.explorer.ExplorerSource
 import app.grappin.explorer.Genre
@@ -57,8 +59,8 @@ class ExplorerShots {
         LibraryEntry("content://x/omt", "One More Time.mp3", "One More Time", LibraryType.MUSIC, null, 1000, 0, "Discovery", artist = "Daft Punk", durationMs = 320_000, thumbnailUrl = "art:dunes"),
     )
 
-    private fun frame(dark: Boolean, state: ExplorerUiState, lib: List<LibraryEntry> = emptyList()) = rule.snapshot {
-        ShotFrame(dark, null) { ExplorerContent(state, lib, object : ExplorerActions {}) }
+    private fun frame(dark: Boolean, state: ExplorerUiState, lib: List<LibraryEntry> = emptyList(), playback: ExplorerPlayback = ExplorerPlayback.NONE) = rule.snapshot {
+        ShotFrame(dark, null) { ExplorerContent(state, lib, object : ExplorerActions {}, playback = playback) }
     }
 
     private fun results(filter: ExplorerFilter = ExplorerFilter.ALL) = ExplorerUiState(
@@ -79,6 +81,18 @@ class ExplorerShots {
     @Test fun explorer_results_none_dark() = frame(true, ExplorerUiState(query = "zzzzqq", genres = genres, progress = SearchProgress()))
     @Test fun explorer_results_offline_dark() = frame(true, ExplorerUiState(query = "daft punk", genres = genres, progress = SearchProgress(failed = ExplorerSource.entries.toSet())))
 
+    // The streamed video plays (or is paused): its row is amber with a pause (play) symbol; the album row stays plain.
+    private val playingVideo = ExplorerPlayback(loaded = true, playing = true, sourceUrl = online[0].url)
+    @Test fun explorer_results_playing_dark() = frame(true, results(), library, playingVideo)
+    @Test fun explorer_results_playing_light() = frame(false, results(), library, playingVideo)
+    @Test fun explorer_results_paused_dark() = frame(true, results(), library, playingVideo.copy(playing = false))
+    @Test fun explorer_results_paused_light() = frame(false, results(), library, playingVideo.copy(playing = false))
+    /** A Deezer result is the best card; its matched source plays: the card says "Pause". */
+    @Test fun explorer_results_best_playing_dark() = frame(
+        true, results(ExplorerFilter.ALL).copy(query = "random access"), library,
+        ExplorerPlayback(loaded = true, playing = true, sourceUrl = "https://www.youtube.com/watch?v=t1", chartUrl = ExplorerPlay.chartUrlOf(online[1])),
+    )
+
     // ---- 3. a genre page
     private val techno = genres.first { it.key == "techno" }.copy(coverUrl = "art:mix")
     private val station = RadioStation("1", "Techno Live FM", "https://r/1", "https://r/1", country = "Allemagne")
@@ -95,6 +109,8 @@ class ExplorerShots {
 
     @Test fun explorer_genre_dark() = frame(true, ExplorerUiState(genres = genres, genre = techno, genrePage = page))
     @Test fun explorer_genre_light() = frame(false, ExplorerUiState(genres = genres, genre = techno, genrePage = page))
+    @Test fun explorer_genre_playing_dark() = frame(true, ExplorerUiState(genres = genres, genre = techno, genrePage = page), playback = ExplorerPlayback(loaded = true, playing = true, sourceUrl = page.sets[0].url, chartUrl = ExplorerPlay.chartUrlOf(page.playlists[0])))
+    @Test fun explorer_genre_paused_light() = frame(false, ExplorerUiState(genres = genres, genre = techno, genrePage = page), playback = ExplorerPlayback(loaded = true, playing = false, sourceUrl = page.sets[0].url))
     @Test fun explorer_genre_loading_dark() = frame(true, ExplorerUiState(genres = genres, genre = techno, genreLoading = false))
 
     // ---- 4. free books (the "Livres" filter, and the books row of "Tout")

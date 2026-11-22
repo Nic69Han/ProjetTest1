@@ -72,7 +72,14 @@ data class PlayerState(
     val from: String = "",
     /** The current item is a live stream (a radio): no duration, nothing to keep. */
     val live: Boolean = false,
-)
+    /** The player is asked to play (it may still be buffering, e.g. a stream that is filling its buffer). */
+    val playWhenReady: Boolean = false,
+    /** The queue played to its end (nothing plays until a tap starts it again). */
+    val ended: Boolean = false,
+) {
+    /** True when the play / pause button shows "pause": it plays, or it is about to (a stream buffering after a tap). */
+    val showsPause: Boolean get() = isPlaying || (buffering && playWhenReady)
+}
 
 /** One row of the queue screen. */
 data class QueueEntry(val index: Int, val id: Long, val title: String, val subtitle: String, val isVideo: Boolean, val thumbnailUrl: String?, val stream: Boolean = false, val location: String = "")
@@ -267,6 +274,8 @@ class PlayerController(
             sourceUrl = itemMd?.extras?.getString(EXTRA_LOCATION)?.takeIf { StreamLocations.isStream(it) }?.let { StreamLocations.urlOf(it) }.orEmpty(),
             from = playingFrom,
             live = itemMd?.extras?.getBoolean(PlayerMediaItems.EXTRA_LIVE, false) == true,
+            playWhenReady = c.playWhenReady,
+            ended = c.playbackState == Player.STATE_ENDED,
             videoAspect = c.videoSize.let { v -> if (v.width > 0 && v.height > 0) v.width * v.pixelWidthHeightRatio / v.height else 0f },
         )
         if (next != _state.value) _state.value = next
@@ -431,7 +440,8 @@ class PlayerController(
 
     fun toggle() {
         val c = controller ?: return
-        if (c.isPlaying) c.pause() else {
+        // A stream that is buffering after a tap is "playing" for the button: a tap pauses it (it must not be a no-op play()).
+        if (c.isPlaying || (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)) c.pause() else {
             if (c.playbackState == Player.STATE_ENDED) c.seekTo(0)
             if (c.playbackState == Player.STATE_IDLE) c.prepare()
             c.play()

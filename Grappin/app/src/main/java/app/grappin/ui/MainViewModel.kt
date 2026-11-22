@@ -36,11 +36,13 @@ import app.grappin.util.Priority
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import app.grappin.explorer.ExplorerPlayback
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -179,6 +181,20 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     private var explorerPlayJob: kotlinx.coroutines.Job? = null
     private var explorerPlayGen = 0L
     val explorer: StateFlow<ExplorerUiState> = explorerCtl.state
+    /** The result list whose ▶ started the queue now playing (key, queue name): a YouTube / SoundCloud list marks its row while any of its titles plays. */
+    private val explorerStarted = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, String>?>(null)
+    /** What the player does, as the Explorer rows need it (which result plays, and whether it is paused). */
+    val explorerPlayback: kotlinx.coroutines.flow.Flow<ExplorerPlayback> by lazy {
+        kotlinx.coroutines.flow.combine(playerState, discover.chartPlaying, explorerStarted) { st, chart, started ->
+            ExplorerPlayback(
+                // A queue that played to its end marks no row: a tap starts the result again (a list from its first title), it does not resume its last one.
+                loaded = st.loaded && !st.ended, playing = st.showsPause, sourceUrl = st.sourceUrl, title = st.title, subtitle = st.subtitle, from = st.from, live = st.live,
+                chartUrl = chart?.chartUrl, startedKey = started?.first, startedFrom = started?.second.orEmpty(),
+            )
+        }.distinctUntilChanged()
+    }
+    /** The ▶ of a row that is the one playing: pause or resume it (never a restart). */
+    fun explorerToggle() = playerToggle()
     fun explorerQuery(q: String) = explorerCtl.setQuery(q)
     fun explorerSubmit() = explorerCtl.submit()
     fun explorerFilter(f: app.grappin.explorer.ExplorerFilter) = explorerCtl.setFilter(f)
@@ -229,6 +245,8 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         val path = app.grappin.explorer.ExplorerPlay.pathOf(r) ?: return false
         if (path == app.grappin.explorer.ExplorerPlay.Path.ARTIST) return false
         explorerStopFinding()
+        // A new ▶ owns what plays: the list started earlier no longer marks its row (another queue could carry the same name).
+        explorerStarted.value = null
         explorerCtl.setFinding(r.key)
         val gen = ++explorerPlayGen
         explorerPlayJob = viewModelScope.launch {
@@ -264,7 +282,9 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
                 val info = try { env.c.ytdlp.fetchInfo(r.url.trim()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return false }
                 val items = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { plan.listItems(r, info.entries, explorerKeepOptions()) }
                 if (items.isEmpty()) return false
-                playNow.play(items, 0, info.title.ifBlank { r.title })
+                val name = info.title.ifBlank { r.title }
+                playNow.play(items, 0, name)
+                explorerStarted.value = r.key to name
             }
             P.ARTIST -> return false
         }

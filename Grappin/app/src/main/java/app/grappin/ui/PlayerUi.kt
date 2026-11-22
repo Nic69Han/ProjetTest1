@@ -231,14 +231,14 @@ private fun TransportRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = fals
         PlayerIconButton(Icons.Filled.Replay10, stringResource(R.string.player_back10), { vm.playerSkip(-skipMs) }, tint = ink, enabled = st.loaded, size = 52.dp, iconSize = 30.dp)
         Box(
             Modifier.size(72.dp).clip(CircleShape).background(if (onDark) Color.White else g.accent)
-                .clickable(role = Role.Button, onClickLabel = stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play)) {
+                .clickable(role = Role.Button, onClickLabel = stringResource(if (st.showsPause) R.string.player_pause else R.string.player_play)) {
                     haptic(HapticFeedbackType.TextHandleMove); vm.playerToggle()
                 },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play),
+                if (st.showsPause) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                stringResource(if (st.showsPause) R.string.player_pause else R.string.player_play),
                 Modifier.size(38.dp), tint = if (onDark) Color.Black else g.onAccent,
             )
         }
@@ -299,7 +299,9 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
         loaded = true, title = pend.title, subtitle = pend.artist, thumbnailUrl = pend.cover, isVideo = pend.isVideo,
         source = if (pend.url.startsWith("http")) PlaySource.STREAM else PlaySource.LOCAL,
     ) else real
-    val loading = preparing || (real.buffering && !real.isPlaying)
+    // Only the moment before the player has the item shows a bare progress circle; a stream that buffers keeps a live pause / play button (a ring turns around it).
+    val loading = preparing
+    val buffering = !preparing && real.buffering && !real.isPlaying
     val dl by vm.playerDownload.collectAsStateWithLifecycle()
     val g = grappin
     val haptic = rememberHaptic()
@@ -333,12 +335,15 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
             )
             if (loading) Box(Modifier.size(MiniButton), contentAlignment = Alignment.Center) {
                 androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), color = g.amber, strokeWidth = 2.5.dp)
-            } else PlayerIconButton(
-                if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play),
-                { haptic(HapticFeedbackType.TextHandleMove); vm.playerToggle() },
-                size = MiniButton, iconSize = 26.dp,
-            )
+            } else Box(Modifier.size(MiniButton), contentAlignment = Alignment.Center) {
+                PlayerIconButton(
+                    if (st.showsPause) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    stringResource(if (st.showsPause) R.string.player_pause else R.string.player_play),
+                    { haptic(HapticFeedbackType.TextHandleMove); vm.playerToggle() },
+                    size = MiniButton, iconSize = 26.dp,
+                )
+                if (buffering && st.playWhenReady) androidx.compose.material3.CircularProgressIndicator(Modifier.size(MiniButton - 4.dp), color = g.amber, strokeWidth = 2.dp)
+            }
             PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), { vm.playerNext() }, enabled = st.hasNext && !preparing, size = MiniButton, iconSize = 24.dp)
             Box {
                 PlayerIconButton(Icons.Filled.MoreVert, stringResource(R.string.player_more), { menu = true }, enabled = !preparing, size = MiniButton)
@@ -577,8 +582,8 @@ private fun BoxScope.VideoOverlay(
                 }
             } else {
                 PlayerIconButton(
-                    if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play),
+                    if (st.showsPause) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    stringResource(if (st.showsPause) R.string.player_pause else R.string.player_play),
                     { haptic(HapticFeedbackType.TextHandleMove); vm.playerToggle() },
                     modifier = Modifier.align(Alignment.Center), tint = Color.White, size = 64.dp, iconSize = 40.dp,
                 )

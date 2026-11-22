@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,7 +66,10 @@ import app.grappin.discover.RadioStation
 import app.grappin.explorer.BookMixer
 import app.grappin.explorer.ExplorerFilter
 import app.grappin.explorer.ExplorerFormat
+import app.grappin.explorer.ExplorerMark
 import app.grappin.explorer.ExplorerMixer
+import app.grappin.explorer.ExplorerNowPlaying
+import app.grappin.explorer.ExplorerPlayback
 import app.grappin.explorer.ExplorerResult
 import app.grappin.explorer.Genre
 import app.grappin.explorer.GenreFilter
@@ -97,6 +101,9 @@ interface ExplorerActions {
 /** The key of the result whose ▶ is finding its sound (null: none); read by the rows so their button shows a spinner. */
 internal val LocalExplorerFinding = androidx.compose.runtime.compositionLocalOf<String?> { null }
 
+/** What the player does (which result plays, paused or not); the rows read it so their ▶ shows play / pause. */
+internal val LocalExplorerPlayback = androidx.compose.runtime.compositionLocalOf { ExplorerPlayback.NONE }
+
 /** Where the book of a result is (not asked for, downloading, on the phone): the "Lire ›" pill shows it. */
 internal val LocalBookState = androidx.compose.runtime.compositionLocalOf<(ExplorerResult) -> FreeBookState> { { FreeBookState.Idle } }
 
@@ -107,6 +114,9 @@ fun ExplorerScreen(vm: MainViewModel) {
     val entries by vm.index.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     val live by vm.discoverProgress.collectAsStateWithLifecycle()
+    val playback by vm.explorerPlayback.collectAsStateWithLifecycle(ExplorerPlayback.NONE)
+    val playbackNow = androidx.compose.runtime.rememberUpdatedState(playback)
+    val findingNow = androidx.compose.runtime.rememberUpdatedState(state.finding)
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { vm.explorerLoadGenres() }
     BackHandler { if (!vm.explorerCloseGenre()) vm.back() }
@@ -121,26 +131,34 @@ fun ExplorerScreen(vm: MainViewModel) {
             // An artist has no page of its own to paste: its name opens the titles found for it.
             // A book has its own flow: the download of its EPUB, then the reader.
             override fun open(r: ExplorerResult) { when (r.type) { ResultType.ARTIST -> refine(r); ResultType.BOOK -> openBook(r); else -> vm.explorerOpen(r) } }
-            override fun play(r: ExplorerResult) { when (r.type) { ResultType.ARTIST -> refine(r); ResultType.BOOK -> openBook(r); else -> vm.explorerPlay(r) } }
+            override fun play(r: ExplorerResult) { when (r.type) { ResultType.ARTIST -> refine(r); ResultType.BOOK -> openBook(r); else -> playOrToggle(r) } }
+            // The result that plays (or is paused) is paused / resumed by its ▶, never restarted; a spinner row is left alone.
+            private fun playOrToggle(r: ExplorerResult) {
+                when (ExplorerNowPlaying.markOf(r, playbackNow.value, findingNow.value)) {
+                    ExplorerMark.PLAYING, ExplorerMark.PAUSED -> vm.explorerToggle()
+                    ExplorerMark.FINDING, ExplorerMark.IDLE -> vm.explorerPlay(r)
+                }
+            }
             override fun keep(r: ExplorerResult) { if (r.type == ResultType.BOOK) openBook(r) else vm.explorerKeep(r) }
             override fun openBook(r: ExplorerResult) = vm.explorerOpenBook(ctx, r)
             override fun bookLanguage(code: String) = vm.explorerBookLanguage(code)
             override fun openLibrary(e: LibraryEntry) = vm.openEntry(ctx, e)
             override fun seeAllLibrary() = vm.open(Screen.LibrarySearch)
-            override fun playStation(s: RadioStation) = vm.playStation(s)
+            override fun playStation(s: RadioStation) { if (ExplorerNowPlaying.tapToggles(ExplorerNowPlaying.radioMarkOf(s, playbackNow.value))) vm.explorerToggle() else vm.playStation(s) }
             private fun refine(r: ExplorerResult) { vm.explorerQuery(r.title); vm.explorerFilter(ExplorerFilter.TRACKS); vm.explorerSubmit() }
         }
     }
-    ExplorerContent(state, entries, actions, bookState = { r -> vm.explorerBookState(r, downloads, live) })
+    ExplorerContent(state, entries, actions, playback = playback, bookState = { r -> vm.explorerBookState(r, downloads, live) })
 }
 
 @Composable
 fun ExplorerContent(
     state: ExplorerUiState, library: List<LibraryEntry>, actions: ExplorerActions, modifier: Modifier = Modifier,
     bookState: (ExplorerResult) -> FreeBookState = { FreeBookState.Idle },
+    playback: ExplorerPlayback = ExplorerPlayback.NONE,
 ) {
     val g = grappin
-    androidx.compose.runtime.CompositionLocalProvider(LocalExplorerFinding provides state.finding, LocalBookState provides bookState) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalExplorerFinding provides state.finding, LocalExplorerPlayback provides playback, LocalBookState provides bookState) {
     Column(modifier.fillMaxSize().background(g.ground)) {
         val genre = state.genre
         if (genre != null) GenrePageContent(genre, state, actions)
@@ -464,9 +482,13 @@ private fun Cover(url: String?, seed: String, modifier: Modifier, shape: android
 private fun BestCard(r: ExplorerResult, actions: ExplorerActions, modifier: Modifier = Modifier) {
     val g = grappin
     val play = stringResource(if (r.type == ResultType.ARTIST) R.string.ex_see_tracks else R.string.ex_play)
-    val playCd = stringResource(if (r.type == ResultType.ARTIST) R.string.ex_see_tracks_cd else R.string.ex_play_cd, r.title)
-    val finding = LocalExplorerFinding.current == r.key
+    val playCd0 = stringResource(if (r.type == ResultType.ARTIST) R.string.ex_see_tracks_cd else R.string.ex_play_cd, r.title)
+    val mark = ExplorerNowPlaying.markOf(r, LocalExplorerPlayback.current, LocalExplorerFinding.current)
+    val finding = mark == ExplorerMark.FINDING
     val findingText = stringResource(R.string.disc_chart_row_finding)
+    val stateText = markText(mark) ?: if (finding) findingText else null
+    val pauseText = stringResource(R.string.player_pause)
+    val playCd = if (mark == ExplorerMark.PLAYING) stringResource(R.string.play_pause_cd, r.title) else playCd0
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(g.card).clickable(role = Role.Button, onClickLabel = r.title) { actions.open(r) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -479,12 +501,13 @@ private fun BestCard(r: ExplorerResult, actions: ExplorerActions, modifier: Modi
         }
         Row(
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(g.amber).clickable(role = Role.Button, onClickLabel = playCd) { actions.play(r) }
-                .padding(horizontal = 14.dp).semantics { contentDescription = playCd; if (finding) stateDescription = findingText },
+                .padding(horizontal = 14.dp).semantics { contentDescription = playCd; if (stateText != null) stateDescription = stateText },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (finding) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = g.onAmber, strokeWidth = 2.dp)
+            else if (mark == ExplorerMark.PLAYING) androidx.compose.material3.Icon(Icons.Filled.Pause, null, Modifier.size(18.dp), tint = g.onAmber)
             else if (r.type != ResultType.ARTIST) GlyphIcon(LibGlyphs.Play, g.onAmber, 16.dp)
-            Text(play, color = g.onAmber, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(if (mark == ExplorerMark.PLAYING) pauseText else play, color = g.onAmber, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
     }
 }
@@ -514,7 +537,8 @@ private fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
     val isArtist = r.type == ResultType.ARTIST
     val play = stringResource(if (isArtist) R.string.ex_see_tracks_cd else R.string.ex_play_cd, r.title)
     val keep = stringResource(R.string.ex_keep_cd, r.title)
-    val finding = LocalExplorerFinding.current == r.key
+    val mark = ExplorerNowPlaying.markOf(r, LocalExplorerPlayback.current, LocalExplorerFinding.current)
+    val active = mark == ExplorerMark.PLAYING || mark == ExplorerMark.PAUSED
     val meta = metaOf(r)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClickLabel = r.title) { actions.open(r) }.padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
@@ -523,24 +547,45 @@ private fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
         Row(Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = r.title + ", " + meta }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Cover(r.coverUrl, r.title, Modifier.size(52.dp), if (isArtist) CircleShape else RoundedCornerShape(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(r.title, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // Amber on black, navy on the light theme (amber text on white is not readable).
+                    if (active) NowPlayingBars(mark == ExplorerMark.PLAYING, Modifier, g.accent)
+                    Text(r.title, color = if (active) g.accent else g.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                }
                 if (meta.isNotEmpty()) Text(meta, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        RowButton(LibGlyphs.Play, play, busy = finding) { actions.play(r) }
+        RowButton(LibGlyphs.Play, if (mark == ExplorerMark.PLAYING) stringResource(R.string.play_pause_cd, r.title) else play, mark = mark) { actions.play(r) }
         if (!isArtist) RowButton(LibGlyphs.Download, keep) { actions.keep(r) }
     }
 }
 
-/** The round 36 dp button of a row (a 48 dp touch target). */
+/** The words a screen reader gets for a playing or paused row (null: nothing to add). */
 @Composable
-private fun RowButton(glyph: app.grappin.ui.settings.Glyph, description: String, busy: Boolean = false, onClick: () -> Unit) {
+private fun markText(mark: ExplorerMark): String? = when (mark) {
+    ExplorerMark.PLAYING -> stringResource(R.string.disc_chart_row_playing)
+    ExplorerMark.PAUSED -> stringResource(R.string.lib_paused)
+    ExplorerMark.FINDING -> stringResource(R.string.disc_chart_row_finding)
+    ExplorerMark.IDLE -> null
+}
+
+/**
+ * The round 36 dp button of a row (a 48 dp touch target). Playing: filled amber with a pause symbol; paused (the row's own title): an amber
+ * ring around play; getting its sound: a spinner; otherwise the plain glyph.
+ */
+@Composable
+private fun RowButton(glyph: app.grappin.ui.settings.Glyph, description: String, mark: ExplorerMark = ExplorerMark.IDLE, onClick: () -> Unit) {
     val g = grappin
-    val finding = stringResource(R.string.disc_chart_row_finding)
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = description, onClick = onClick).semantics { contentDescription = description; if (busy) stateDescription = finding }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(g.card), contentAlignment = Alignment.Center) {
-            if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = g.amber, strokeWidth = 2.dp)
-            else GlyphIcon(glyph, if (g.dark) Color(0xFFC3C8D8) else g.ink, 18.dp)
+    val state = markText(mark)
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = description, onClick = onClick).semantics { contentDescription = description; if (state != null) stateDescription = state }, contentAlignment = Alignment.Center) {
+        val ring = if (mark == ExplorerMark.PAUSED) Modifier.border(2.dp, g.accent, CircleShape) else Modifier
+        Box(Modifier.size(36.dp).clip(CircleShape).background(if (mark == ExplorerMark.PLAYING) g.amber else g.card).then(ring), contentAlignment = Alignment.Center) {
+            when (mark) {
+                ExplorerMark.FINDING -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = g.amber, strokeWidth = 2.dp)
+                ExplorerMark.PLAYING -> androidx.compose.material3.Icon(Icons.Filled.Pause, null, Modifier.size(20.dp), tint = g.onAmber)
+                ExplorerMark.PAUSED -> GlyphIcon(glyph, g.accent, 18.dp)
+                ExplorerMark.IDLE -> GlyphIcon(glyph, if (g.dark) Color(0xFFC3C8D8) else g.ink, 18.dp)
+            }
         }
     }
 }
@@ -616,12 +661,19 @@ private fun PartTitle(title: String, seeAll: Boolean, onSeeAll: () -> Unit) {
 private fun PlaylistCard(r: ExplorerResult, actions: ExplorerActions) {
     val g = grappin
     val meta = r.trackCount?.let { pluralStringResource(R.plurals.ex_n_tracks, it, it) }.orEmpty()
+    val mark = ExplorerNowPlaying.markOf(r, LocalExplorerPlayback.current, LocalExplorerFinding.current)
+    val state = markText(mark)
     Column(
         Modifier.width(128.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = r.title) { actions.open(r) }
-            .semantics(mergeDescendants = true) { contentDescription = r.title + ", " + meta },
+            .semantics(mergeDescendants = true) { contentDescription = r.title + ", " + meta; if (state != null) stateDescription = state },
     ) {
-        Cover(r.coverUrl, r.title, Modifier.size(128.dp), RoundedCornerShape(14.dp))
-        Text(r.title, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        Box(contentAlignment = Alignment.Center) {
+            Cover(r.coverUrl, r.title, Modifier.size(128.dp), RoundedCornerShape(14.dp))
+            if (mark == ExplorerMark.PLAYING || mark == ExplorerMark.PAUSED) Box(Modifier.size(128.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+                NowPlayingBars(mark == ExplorerMark.PLAYING, Modifier, g.amber)
+            }
+        }
+        Text(r.title, color = if (mark == ExplorerMark.PLAYING || mark == ExplorerMark.PAUSED) g.accent else g.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         if (meta.isNotEmpty()) Text(meta, color = g.muted, fontSize = 12.sp, maxLines = 1)
     }
 }
@@ -634,7 +686,8 @@ private fun RadioRow(s: RadioStation, actions: ExplorerActions) {
     // "En direct · Allemagne": the country in the person's language when its code is known, else as the directory writes it.
     val country = s.countryCode?.takeIf { it.length == 2 }?.let { java.util.Locale("", it).getDisplayCountry(locale).ifBlank { null } } ?: s.country
     val meta = listOfNotNull(live, country).joinToString(" · ")
-    val play = stringResource(R.string.ex_play_cd, s.name)
+    val mark = ExplorerNowPlaying.radioMarkOf(s, LocalExplorerPlayback.current)
+    val play = if (mark == ExplorerMark.PLAYING) stringResource(R.string.play_pause_cd, s.name) else stringResource(R.string.ex_play_cd, s.name)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClickLabel = play) { actions.playStation(s) }.padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -646,6 +699,6 @@ private fun RadioRow(s: RadioStation, actions: ExplorerActions) {
                 Text(meta, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        RowButton(LibGlyphs.Play, play) { actions.playStation(s) }
+        RowButton(LibGlyphs.Play, play, mark = mark) { actions.playStation(s) }
     }
 }
