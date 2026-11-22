@@ -70,4 +70,21 @@
     <string name="ex_artist_fans">%1$s 粉丝</string>
     <string name="ex_artist_fans_m">%1$s 粉丝</string>
     <string name="ex_loading_next">正在加载更多…</string>
+    <string name="ex_bcat_novels">小说</string>
+    <string name="ex_bcat_crime">推理</string>
+    <string name="ex_bcat_scifi">科幻</string>
+    <string name="ex_bcat_fantasy">奇幻</string>
+    <string name="ex_bcat_poetry">诗歌</string>
+    <string name="ex_bcat_theatre">戏剧</string>
+    <string name="ex_bcat_philosophy">哲学</string>
+    <string name="ex_bcat_history">历史</string>
+    <string name="ex_bcat_kids">少儿</string>
+    <string name="ex_bcat_adventure">冒险</string>
+    <string name="ex_bcat_romance">爱情</string>
+    <string name="ex_bcat_science">科学</string>
+    <string name="ex_bcat_religion">宗教</string>
+    <string name="ex_books_top">下载最多</string>
+    <string name="ex_books_categories">分类</string>
+    <string name="ex_hint_books">书名、作者、主题…</string>
+    <string name="ex_bcat_cd">%1$s，图书</string>
 </resources>

@@ -72,6 +72,7 @@ import app.grappin.explorer.ArtistTab
 import app.grappin.explorer.ArtistWorks
 import app.grappin.explorer.BookMixer
 import app.grappin.explorer.ExplorerFilter
+import app.grappin.explorer.ExplorerHomeKind
 import app.grappin.explorer.ExplorerFormat
 import app.grappin.explorer.ExplorerMark
 import app.grappin.explorer.ExplorerMixer
@@ -104,6 +105,12 @@ interface ExplorerActions {
     /** A tap on a free book: its EPUB is downloaded and opens in the reader (never the paste flow). */
     fun openBook(r: ExplorerResult) {}
     fun bookLanguage(code: String) {}
+    // ---- the home of the books (no text typed)
+    /** The "Books" page is shown without a text: its content is asked (a retry when [retry]). */
+    fun booksHome(retry: Boolean = false) {}
+    fun openBookCategory(c: app.grappin.explorer.BookCategory) {}
+    /** The open subject's list is near its end (or its retry was tapped). */
+    fun loadMoreBookCategory() {}
     /** The list is near its end: the next page of every source that has one. */
     fun loadMore() {}
     fun artistTab(t: ArtistTab) {}
@@ -167,10 +174,10 @@ fun ExplorerScreen(vm: MainViewModel) {
     val findingNow = androidx.compose.runtime.rememberUpdatedState(state.finding)
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { vm.explorerLoadGenres() }
-    BackHandler { if (!vm.explorerClosePodcast() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
+    BackHandler { if (!vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
     val actions = remember(vm, ctx) {
         object : ExplorerActions {
-            override fun back() { if (!vm.explorerClosePodcast() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
+            override fun back() { if (!vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
             override fun query(q: String) = vm.explorerQuery(q)
             override fun submit() = vm.explorerSubmit()
             override fun filter(f: ExplorerFilter) = vm.explorerFilter(f)
@@ -196,6 +203,9 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun keep(r: ExplorerResult) { if (r.type == ResultType.BOOK) openBook(r) else vm.explorerKeep(r) }
             override fun openBook(r: ExplorerResult) = vm.explorerOpenBook(ctx, r)
             override fun bookLanguage(code: String) = vm.explorerBookLanguage(code)
+            override fun booksHome(retry: Boolean) = vm.explorerLoadBooksHome(retry)
+            override fun openBookCategory(c: app.grappin.explorer.BookCategory) = vm.explorerOpenBookCategory(c)
+            override fun loadMoreBookCategory() = vm.explorerLoadMoreBookCategory()
             override fun podcastLanguage(code: String) = vm.explorerPodcastLanguage(code)
             override fun podcastCategory(c: app.grappin.explorer.PodcastCategory) = vm.explorerOpenPodcastCategory(c)
             override fun podcastSub(c: app.grappin.explorer.PodcastCategory?) = vm.explorerPodcastSub(c)
@@ -236,7 +246,7 @@ fun ExplorerContent(
     // Held here, not in the list: the results keep their place while an artist or a genre page is open over them.
     val resultsList = androidx.compose.runtime.key(state.searching) { rememberLazyListState() }
     // The same for the home (the open podcast category keeps its place while the page of one of its shows is open); a new one per filter and category.
-    val homeList = androidx.compose.runtime.key(state.filter, state.podcast.category?.id) { rememberLazyListState() }
+    val homeList = androidx.compose.runtime.key(state.filter, state.podcast.category?.id, state.booksHome.category?.id) { rememberLazyListState() }
     Column(modifier.fillMaxSize().background(g.ground)) {
         val genre = state.genre
         val artist = state.artist
@@ -245,7 +255,7 @@ fun ExplorerContent(
         else if (artist != null) ArtistWorksContent(artist, state.query, state.lookahead, actions)
         else if (genre != null) GenrePageContent(genre, state, actions)
         else Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-            SearchBar(state.query, actions, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            SearchBar(state.query, actions, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), if (state.filter == ExplorerFilter.BOOKS) R.string.ex_hint_books else R.string.ex_hint)
             if (state.searching) ResultsContent(state, library, actions, resultsList) else ExplorerHome(state, actions, homeList)
         }
     }
@@ -255,12 +265,12 @@ fun ExplorerContent(
 // ------------------------------------------------------------------------------------------------------------------------------ the search field
 
 @Composable
-internal fun SearchBar(query: String, actions: ExplorerActions, modifier: Modifier = Modifier) {
+internal fun SearchBar(query: String, actions: ExplorerActions, modifier: Modifier = Modifier, hintRes: Int = R.string.ex_hint) {
     val g = grappin
     val keyboard = LocalSoftwareKeyboardController.current
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         RoundGlyphButton(LibGlyphs.ChevronLeft, stringResource(R.string.rule_back), { actions.back() })
-        val hint = stringResource(R.string.ex_hint)
+        val hint = stringResource(hintRes)
         Row(
             Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(g.card)
                 .border(1.5.dp, if (query.isNotEmpty()) g.amber else g.divider, RoundedCornerShape(24.dp)).padding(start = 14.dp),
@@ -291,10 +301,19 @@ internal fun SearchBar(query: String, actions: ExplorerActions, modifier: Modifi
 @Composable
 private fun ExplorerHome(state: ExplorerUiState, actions: ExplorerActions, list: androidx.compose.foundation.lazy.LazyListState) {
     val ui = state.podcast
-    ScrollEndEffect(list, state.lookahead, ui.loadingMore, ui.shows) { if (state.filter == ExplorerFilter.PODCASTS && ui.category != null && !ui.loadFailed) actions.loadMorePodcasts() }
+    val kind = ExplorerHomeKind.of(state.filter)
+    val bh = state.booksHome
+    // The books of the home are asked when that page is shown (once per language), never before.
+    if (kind == ExplorerHomeKind.BOOKS) LaunchedEffect(state.bookLanguage) { actions.booksHome(false) }
+    ScrollEndEffect(list, state.lookahead, ui.loadingMore, ui.shows) { if (kind == ExplorerHomeKind.PODCASTS && ui.category != null && !ui.loadFailed) actions.loadMorePodcasts() }
+    ScrollEndEffect(list, state.lookahead, bh.loadingMore, bh.books) { if (kind == ExplorerHomeKind.BOOKS && bh.category != null && bh.books != null && !bh.failed) actions.loadMoreBookCategory() }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
         item(key = "chips", contentType = "chips") { FilterChips(state, actions, Modifier.padding(top = 4.dp)) }
-        if (state.filter == ExplorerFilter.PODCASTS) podcastHomeItems(ui, actions) else genreItems(state.genres, actions)
+        when (kind) {
+            ExplorerHomeKind.PODCASTS -> podcastHomeItems(ui, actions)
+            ExplorerHomeKind.BOOKS -> booksHomeItems(state, actions)
+            ExplorerHomeKind.GENRES -> genreItems(state.genres, actions)
+        }
     }
 }
 
@@ -418,13 +437,73 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
 /** The name of a language in that language ("Français", "English", "Español"): the chips are the same whatever the language of the app. */
 internal fun nativeLanguageName(code: String): String = java.util.Locale(code).getDisplayLanguage(java.util.Locale(code)).replaceFirstChar { it.uppercase() }
 
-/** The "Livres" page of the results: the language chips, the free books, and the one-line note. */
-private fun androidx.compose.foundation.lazy.LazyListScope.bookItems(state: ExplorerUiState, books: List<ExplorerResult>, actions: ExplorerActions) {
+private fun androidx.compose.foundation.lazy.LazyListScope.bookLanguageChips(state: ExplorerUiState, actions: ExplorerActions) {
     item(key = "book-langs") {
         DiscoverChips(Modifier.padding(top = 0.dp)) {
             app.grappin.explorer.BookLanguages.SUPPORTED.forEach { l -> DiscoverChip(nativeLanguageName(l), l == state.bookLanguage, { actions.bookLanguage(l) }) }
         }
     }
+}
+
+/**
+ * The "Livres" page with no text typed: the language chips, the most downloaded free books, then the subjects (a tile with the cover of the top
+ * book, the colour and the name until it is known); a subject opens its list (infinite scroll). Never the music genres.
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.booksHomeItems(state: ExplorerUiState, actions: ExplorerActions) {
+    val bh = state.booksHome
+    bookLanguageChips(state, actions)
+    val cat = bh.category
+    if (cat != null) {
+        item(key = "bcat-title") { SectionTitle(stringResource(cat.labelRes), Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)) }
+        val list = bh.books
+        when {
+            list == null && bh.failed -> item(key = "bcat-offline") { DiscoverProblem(stringResource(R.string.ex_offline), actions::loadMoreBookCategory) }
+            list == null -> item(key = "bcat-loading") { DiscoverSpinner() }
+            list.isEmpty() -> item(key = "bcat-none") { Text(stringResource(R.string.ex_end), color = grappin.muted, fontSize = 14.sp, modifier = Modifier.padding(20.dp)) }
+            else -> {
+                items(list, key = { it.key }) { r -> BookRow(r, actions) }
+                listFooter(bh.next != null || bh.loadingMore || bh.failed, bh.failed && !bh.loadingMore, actions::loadMoreBookCategory)
+            }
+        }
+        return
+    }
+    item(key = "btop-title") { SectionTitle(stringResource(R.string.ex_books_top), Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)) }
+    val top = bh.top
+    when {
+        top == null && bh.topFailed -> item(key = "btop-offline") { DiscoverProblem(stringResource(R.string.ex_offline), { actions.booksHome(true) }) }
+        top == null -> item(key = "btop-loading") { DiscoverSpinner() }
+        else -> item(key = "btop-row") {
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(top.take(12), key = { it.key }) { r -> BookCard(r, actions) }
+            }
+        }
+    }
+    item(key = "bcat-grid-title") { SectionTitle(stringResource(R.string.ex_books_categories), Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)) }
+    items(app.grappin.explorer.BookCategories.ALL.chunked(3), key = { row -> "bcats-" + row.first().id }, contentType = { "genres" }) { row ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { c -> BookCategoryTile(c, bh.covers[c.id], { actions.openBookCategory(c) }, Modifier.weight(1f)) }
+            repeat(3 - row.size) { Box(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun BookCategoryTile(c: app.grappin.explorer.BookCategory, cover: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = stringResource(c.labelRes)
+    val cd = stringResource(R.string.ex_bcat_cd, label)
+    Box(modifier.height(72.dp).clip(RoundedCornerShape(14.dp)).background(Color(c.color)).clickable(role = Role.Button, onClickLabel = cd, onClick = onClick).semantics { contentDescription = cd }) {
+        if (cover != null) ArtImage(cover, null, Modifier.matchParentSize(), ContentScale.Crop)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.35f to Color.Black.copy(alpha = 0.05f), 1f to Color.Black.copy(alpha = 0.8f))))
+        Text(
+            label.replace("-", "-\u200B"), color = Color(0xFFF2F3F7), fontSize = 14.sp, lineHeight = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 8.dp, bottom = 8.dp),
+        )
+    }
+}
+
+/** The "Livres" page of the results: the language chips, the free books, and the one-line note. */
+private fun androidx.compose.foundation.lazy.LazyListScope.bookItems(state: ExplorerUiState, books: List<ExplorerResult>, actions: ExplorerActions) {
+    bookLanguageChips(state, actions)
     if (books.isNotEmpty()) {
         item(key = "books-free-title") { SectionTitle(stringResource(R.string.disc_books), Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)) }
         items(books, key = { it.key }) { r -> BookRow(r, actions) }

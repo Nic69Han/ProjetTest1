@@ -91,6 +91,8 @@ data class ExplorerUiState(
     val artist: ArtistWorks? = null,
     /** The podcasts: language chips, categories, shows, the "All" row and the page of a show. */
     val podcast: PodcastUi = PodcastUi(),
+    /** The "Books" page while nothing is typed: the most downloaded books and the subjects. */
+    val booksHome: app.grappin.explorer.BooksHomeUi = app.grappin.explorer.BooksHomeUi(),
 ) {
     /** The rows of the list under the current filter: the paged ones when they are ready, else the mix of the first answers. */
     fun rows(): List<ExplorerResult> = if (paged != null && pagedFilter == filter) paged else progress.mixed(filter)
@@ -105,6 +107,8 @@ data class ExplorerUiState(
  */
 internal class ExplorerController(
     private val env: UiEnv,
+    /** A page of the free books catalogue in a language (the first page, or a subject / next page address); see [BooksBrowser]. */
+    private val freeBooks: suspend (String, String?) -> app.grappin.discover.BooksResult = { _, _ -> throw java.io.IOException("no catalogue") },
     private val radioStations: suspend (String) -> List<RadioStation>,
 ) {
     private val c = env.c
@@ -209,6 +213,8 @@ internal class ExplorerController(
         if (raw == _state.value.query) return
         _state.update { it.copy(query = raw, progress = SearchProgress(), books = SearchProgress(), artist = null) }
         closeArtistWork()
+        // A search replaces the books home: its open subject is not kept under the results (clearing the text shows the home).
+        if (ExplorerQuery.searchable(raw)) booksBrowser.close()
         // The Podcasts page asks the podcast catalogues only: the music and the books are asked when another filter is chosen (see [setFilter]).
         if (_state.value.filter != ExplorerFilter.PODCASTS) { startSearch(raw, immediate = false); startBooks(raw, immediate = false) }
         podcasts.onQuery(raw, _state.value.filter == ExplorerFilter.PODCASTS, _state.value.filter == ExplorerFilter.ALL, immediate = false)
@@ -229,11 +235,21 @@ internal class ExplorerController(
         podcasts.onQuery(q, _state.value.filter == ExplorerFilter.PODCASTS, _state.value.filter == ExplorerFilter.ALL, immediate = true)
     }
 
+    private val booksBrowser = BooksBrowser(env.scope, freeBooks, { f -> _state.update { it.copy(booksHome = f(it.booksHome)) } }, { _state.value.booksHome })
+
+    /** The "Books" page is shown without a text: the content of its home is asked (once per language). */
+    fun loadBooksHome(retry: Boolean = false) = booksBrowser.load(_state.value.bookLanguage, retry)
+    fun openBookCategory(c: app.grappin.explorer.BookCategory) = booksBrowser.open(c)
+    /** Only while the books home is what is shown: a subject left open under another chip or a search never takes a press of back. */
+    fun closeBookCategory(): Boolean = _state.value.filter == ExplorerFilter.BOOKS && !_state.value.searching && booksBrowser.close()
+    fun loadMoreBookCategory() = booksBrowser.more()
+
     fun setFinding(key: String?) = _state.update { it.copy(finding = key) }
 
     fun setFilter(f: ExplorerFilter) {
         val was = _state.value.filter
         _state.update { it.copy(filter = f) }
+        if (was == ExplorerFilter.BOOKS && f != ExplorerFilter.BOOKS) booksBrowser.close()
         // Leaving the Podcasts page: the music and the books of a text typed there were not asked yet.
         val q = _state.value.query
         if (was == ExplorerFilter.PODCASTS && f != ExplorerFilter.PODCASTS && ExplorerQuery.searchable(q) && answeredQuery != q && searchJob?.isActive != true) {
@@ -471,7 +487,7 @@ internal class ExplorerController(
     /** Leaving the Explorer for good: what is in flight stops and the next visit starts from the genres. */
     fun reset() {
         searchJob?.cancel(); genreJob?.cancel(); booksJob?.cancel(); moreBooksJob?.cancel()
-        closeArtistWork(); moreJob?.cancel(); pager = null; podcasts.reset()
+        closeArtistWork(); moreJob?.cancel(); pager = null; podcasts.reset(); booksBrowser.reset()
         searchGen++; genreGen++; booksGen++; answeredQuery = null; answeredBooks = null; moreBooksKey = null
         quickBooks = SearchProgress(); moreBooks = SearchProgress()
         _state.update {

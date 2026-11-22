@@ -160,7 +160,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     }
     /** "Découvrir": charts, radio, free books. */
     val discover = DiscoverController(env, downloads, libIndex.entries, streaming, playNow::play)
-    private val explorerCtl = ExplorerController(env) { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }
+    private val explorerCtl = ExplorerController(env, freeBooks = { l, u -> discover.freeBooks(l, u) }) { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }
     /** The running downloads' progress (the bar of a free book being fetched). */
     val discoverProgress = c.engine.progress
     /** "Resume reading": the pill above the mini-player and the poster of the home page. */
@@ -290,6 +290,10 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun explorerOpenBook(ctx: android.content.Context, r: app.grappin.explorer.ExplorerResult) = discover.getExplorerBook(ctx, r)
     fun explorerBookState(r: app.grappin.explorer.ExplorerResult, rows: List<app.grappin.data.DownloadEntity>, live: Map<Long, app.grappin.engine.LiveProgress>) = discover.explorerBookState(r, rows, live)
     fun explorerLoadGenres() = explorerCtl.loadGenres()
+    fun explorerLoadBooksHome(retry: Boolean = false) = explorerCtl.loadBooksHome(retry)
+    fun explorerOpenBookCategory(c: app.grappin.explorer.BookCategory) = explorerCtl.openBookCategory(c)
+    fun explorerCloseBookCategory(): Boolean = explorerCtl.closeBookCategory()
+    fun explorerLoadMoreBookCategory() = explorerCtl.loadMoreBookCategory()
     fun explorerOpenGenre(g: app.grappin.explorer.Genre) = explorerCtl.openGenre(g)
     fun explorerCloseGenre(): Boolean = explorerCtl.closeGenre()
     fun explorerGenreFilter(f: app.grappin.explorer.GenreFilter) = explorerCtl.setGenreFilter(f)

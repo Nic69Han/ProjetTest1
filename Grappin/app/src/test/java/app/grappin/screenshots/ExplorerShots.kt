@@ -146,6 +146,17 @@ class ExplorerShots {
     @Test fun explorer_books_light() = frame(false, books(ExplorerFilter.BOOKS))
     @Test fun explorer_all_books_dark() = frame(true, books(ExplorerFilter.ALL), bookInLibrary)
     @Test fun explorer_all_books_light() = frame(false, books(ExplorerFilter.ALL), bookInLibrary)
+    // The Books chip with no text: its own home (top books + subjects), never the music genres.
+    private val booksHomeUi = app.grappin.explorer.BooksHomeUi(
+        language = "fr", top = hugoBooks,
+        covers = app.grappin.explorer.BookCategories.ALL.take(7).associate { it.id to arts[it.id.length % arts.size] },
+    )
+    @Test fun explorer_books_home_dark() = frame(true, ExplorerUiState(filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", booksHome = booksHomeUi))
+    @Test fun explorer_books_home_light() = frame(false, ExplorerUiState(filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", booksHome = booksHomeUi))
+    @Test fun explorer_books_home_loading_dark() = frame(true, ExplorerUiState(filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr"))
+    @Test fun explorer_books_category_dark() = frame(
+        true, ExplorerUiState(filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", booksHome = booksHomeUi.copy(category = app.grappin.explorer.BookCategories.ALL[3], books = hugoBooks, next = "x")),
+    )
     @Test fun explorer_books_loading_dark() = frame(true, ExplorerUiState(query = "victor hugo", filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", books = SearchProgress(pending = setOf(ExplorerSource.GUTENBERG))))
     @Test fun explorer_books_none_dark() = frame(true, ExplorerUiState(query = "zzzzqq", filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", books = SearchProgress(mapOf(ExplorerSource.ARCHIVE to emptyList()))))
 

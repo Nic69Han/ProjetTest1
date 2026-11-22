@@ -78,4 +78,21 @@
     <string name="ex_artist_fans">%1$s fans</string>
     <string name="ex_artist_fans_m">%1$s de fans</string>
     <string name="ex_loading_next">Cargando más…</string>
+    <string name="ex_bcat_novels">Novelas</string>
+    <string name="ex_bcat_crime">Policíaca</string>
+    <string name="ex_bcat_scifi">Ciencia ficción</string>
+    <string name="ex_bcat_fantasy">Fantasía</string>
+    <string name="ex_bcat_poetry">Poesía</string>
+    <string name="ex_bcat_theatre">Teatro</string>
+    <string name="ex_bcat_philosophy">Filosofía</string>
+    <string name="ex_bcat_history">Historia</string>
+    <string name="ex_bcat_kids">Infantil</string>
+    <string name="ex_bcat_adventure">Aventuras</string>
+    <string name="ex_bcat_romance">Romance</string>
+    <string name="ex_bcat_science">Ciencias</string>
+    <string name="ex_bcat_religion">Religión</string>
+    <string name="ex_books_top">Los más descargados</string>
+    <string name="ex_books_categories">Categorías</string>
+    <string name="ex_hint_books">Título, autor, tema…</string>
+    <string name="ex_bcat_cd">%1$s, libros</string>
 </resources>
