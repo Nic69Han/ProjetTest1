@@ -2,6 +2,8 @@ package app.grappin.ui
 
 import android.app.Application
 import app.grappin.data.PlaybackStateEntity
+import app.grappin.library.DiscoverCovers
+import app.grappin.library.DiscoverCoversLoader
 import app.grappin.library.HomeLogic
 import app.grappin.library.LibraryEntry
 import app.grappin.library.LibraryType
@@ -15,6 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** What the home page draws, computed off the main thread and published only when it really changed. */
 class HomeController(
@@ -27,7 +30,7 @@ class HomeController(
     player: StateFlow<PlayerState>,
     moments: StateFlow<MomentsData>,
     render: StateFlow<app.grappin.moments.RenderState>,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
 ) {
     private val region = app.discoverRegion()
 
@@ -42,6 +45,20 @@ class HomeController(
 
     private val momentsPart = combine(moments, render) { m, r -> m to r }
     val data: StateFlow<HomeData> = combine(library, reading, momentsPart) { (e, c, pos), (book, rs, n), (m, r) -> build(e, c, pos, book, rs, n, m, r) }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), HomeData(chartsRegion = region))
+
+    private val filesDir = app.filesDir
+    private val language = (app.resources.configuration.locales[0] ?: java.util.Locale.getDefault()).language
+    private val _covers = kotlinx.coroutines.flow.MutableStateFlow(DiscoverCovers())
+    /** The pictures of the "Discover" cards, from what the Explorer already keeps on the phone. */
+    val covers: StateFlow<DiscoverCovers> = _covers
+
+    /** The home page opens: the pictures are read again (the Explorer may have found new ones since). Off the main thread. */
+    fun refreshCovers() {
+        scope.launch(Dispatchers.IO) {
+            val c = runCatching { DiscoverCoversLoader.load(filesDir, language) }.getOrNull() ?: return@launch
+            if (c != _covers.value) _covers.value = c
+        }
+    }
 
     private fun build(entries: List<LibraryEntry>, counts: Map<LibraryType, Int>, positions: Map<String, PlaybackStateEntity>, book: BookResume?, rs: ReaderSettings, n: Now, m: MomentsData, r: app.grappin.moments.RenderState): HomeData {
         val last = HomeLogic.lastMusic(entries, positions)

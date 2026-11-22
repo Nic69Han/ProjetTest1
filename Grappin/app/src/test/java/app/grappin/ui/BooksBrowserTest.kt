@@ -30,7 +30,8 @@ class BooksBrowserTest {
     @Test fun homeKindPerFilter() {
         assertEquals(ExplorerHomeKind.BOOKS, ExplorerHomeKind.of(ExplorerFilter.BOOKS))
         assertEquals(ExplorerHomeKind.PODCASTS, ExplorerHomeKind.of(ExplorerFilter.PODCASTS))
-        ExplorerFilter.entries.filter { it != ExplorerFilter.BOOKS && it != ExplorerFilter.PODCASTS }.forEach { assertEquals(it.name, ExplorerHomeKind.GENRES, ExplorerHomeKind.of(it)) }
+        assertEquals(ExplorerHomeKind.RADIOS, ExplorerHomeKind.of(ExplorerFilter.RADIOS))
+        ExplorerFilter.entries.filter { it != ExplorerFilter.BOOKS && it != ExplorerFilter.PODCASTS && it != ExplorerFilter.RADIOS }.forEach { assertEquals(it.name, ExplorerHomeKind.GENRES, ExplorerHomeKind.of(it)) }
     }
 
     @Test fun categoryAddressesStayOnTheCatalogue() {

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: type row, My library / Online toggle, radios; home page: search field, Resume card, Discover cards. -->
+<resources>
+    <string name="ex_kind_music">音乐</string>
+    <string name="ex_kind_radios">电台</string>
+    <string name="ex_scope_library">我的资料库</string>
+    <string name="ex_scope_online">在线 ☁</string>
+    <string name="ex_scope_library_cd">我的资料库：仅限手机上的内容</string>
+    <string name="ex_scope_online_cd">在线：通过互联网流式播放的结果</string>
+    <string name="ex_lib_nothing_else">手机上没有更多内容了。到网上搜索，继续收听。</string>
+    <string name="ex_lib_nothing">手机上没有相关内容。到网上搜索来收听。</string>
+    <string name="ex_hint_all">歌名、歌手、电台、图书…</string>
+    <string name="ex_hint_radios">电台名称…</string>
+    <string name="ex_hint_library">搜索手机上的内容…</string>
+    <string name="ex_radios_trending">热门</string>
+    <string name="ex_radios_genres">流派</string>
+    <string name="ex_radios_none">没有找到符合搜索的电台。</string>
+    <string name="ex_radios_recent">最近收听</string>
+    <string name="ex_radio_genre_cd">%1$s电台</string>
+    <string name="ex_charts_cd">榜单：%1$s</string>
+    <string name="home_search_hint">全部搜索…</string>
+    <string name="home_search_cd">全部搜索：歌名、歌手、电台、图书</string>
+    <string name="home_resume_label">继续</string>
+    <string name="home_percent">%1$d %%</string>
+    <string name="home_time_left">还剩 %1$s</string>
+    <string name="home_music_sub">榜单、流派</string>
+    <string name="home_radios_sub">超过 5 万个电台</string>
+    <string name="home_books_sub">免费经典</string>
+    <plurals name="home_podcasts_sub">
+        <item quantity="other">%d 个分类</item>
+    </plurals>
+</resources>

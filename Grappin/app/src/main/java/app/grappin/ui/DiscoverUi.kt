@@ -62,41 +62,6 @@ fun regionLabel(r: ChartRegion): String {
 @Composable
 fun chartTitle(s: ChartSource): String = stringResource(when (s) { ChartSource.SPOTIFY -> R.string.disc_chart_top50; ChartSource.DEEZER -> R.string.disc_chart_top100; ChartSource.APPLE -> R.string.disc_chart_top_titles })
 
-// ------------------------------------------------------------------ the row of the home page
-
-/** "Découvrir — free, no account": three picture cards. [region] is the name of the chart country shown under "Classements". */
-@Composable
-fun DiscoverRow(region: String, onCharts: () -> Unit, onRadio: () -> Unit, onBooks: () -> Unit, modifier: Modifier = Modifier) {
-    val g = grappin
-    Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.disc_title), color = g.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.semantics { heading() })
-            Text(stringResource(R.string.disc_tagline), color = g.muted, fontSize = 12.sp, maxLines = 1)
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DiscoverCard(DiscoverGlyphs.Chart, stringResource(R.string.disc_charts), stringResource(R.string.disc_charts_sub, region), listOf(Color(0xFF8B0F14), Color(0xFFD8323A), Color(0xFF1A1A1A)), onCharts, Modifier.weight(1f))
-            DiscoverCard(DiscoverGlyphs.Radio, stringResource(R.string.disc_radio), stringResource(R.string.disc_radio_sub), listOf(Color(0xFF111111), Color(0xFF3B1D4E), Color(0xFFC04BA0)), onRadio, Modifier.weight(1f))
-            DiscoverCard(LibGlyphs.Book, stringResource(R.string.disc_books), stringResource(R.string.disc_books_sub), listOf(Color(0xFFE7D9C9), Color(0xFFB9A38F), Color(0xFF5B4636)), onBooks, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun DiscoverCard(glyph: Glyph, title: String, subtitle: String, colors: List<Color>, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier.height(150.dp).clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(colors, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(300f, 900f)))
-            .clickable(role = Role.Button, onClickLabel = title, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "$title, $subtitle" },
-    ) {
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))
-        GlyphIcon(glyph, Color.White, 24.dp, Modifier.align(Alignment.TopStart).padding(10.dp))
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 8.dp, bottom = 10.dp)) {
-            Text(title, color = Color(0xFFF2F3F7), fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, color = Color(0xFFC3C8D8), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-        }
-    }
-}
-
-
 // ------------------------------------------------------------------ shared by the three pages
 
 /** The header of a Découvrir page: the round back button, the title (30 sp) and a short line under it. */

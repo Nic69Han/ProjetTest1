@@ -59,7 +59,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.grappin.R
 import app.grappin.library.HomeLogic
 import app.grappin.library.LibraryEntry
+import app.grappin.library.DiscoverCovers
 import app.grappin.library.LibraryType
+import app.grappin.explorer.ExplorerKind
+import app.grappin.library.ResumeHero
+import app.grappin.library.ResumeHeroLogic
 import app.grappin.library.ResumePick
 import app.grappin.player.PlayerFormat
 import app.grappin.ui.settings.GlyphIcon
@@ -79,8 +83,10 @@ data class HomeData(
     /** The book to pick up again, shown as a poster in the colours of its reading theme (replaces [resume] when it is the latest). */
     val book: BookResume? = null,
     val bookTheme: app.grappin.reader.ReaderTheme = app.grappin.reader.ReaderTheme.PAPER,
-    /** The chart country shown on the "Classements" card of Découvrir (the phone's, else the world). */
+    /** The chart country (the phone's, else the world); the Explorer's Music home uses it. */
     val chartsRegion: app.grappin.discover.ChartRegion = app.grappin.discover.ChartRegion.FR,
+    /** The pictures of the four "Discover" cards (any may be missing: the card is then a colour). */
+    val covers: app.grappin.library.DiscoverCovers = app.grappin.library.DiscoverCovers(),
     /** The latest suggested film (Moments), the state of its render, and whether the Moments page has anything to show. */
     val moment: MomentCard? = null,
     val momentRender: app.grappin.moments.RenderState = app.grappin.moments.RenderState.Idle,
@@ -99,12 +105,12 @@ interface HomeActions {
     fun openCategory(t: LibraryType) {}
     fun openGrid() {}
     fun open(e: LibraryEntry) {}
+    /** The large search field: opens the Explorer with the keyboard. */
     fun search() {}
     fun settings() {}
     fun add() {}
-    fun openCharts() {}
-    fun openRadio() {}
-    fun openFreeBooks() {}
+    /** A card of "Discover": the Explorer opens on that type's home. */
+    fun openDiscover(kind: app.grappin.explorer.ExplorerKind) {}
 }
 
 /** The Bibliothèque tab's home, from the app's state. */
@@ -116,6 +122,8 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.HOME_OPENED) }
 
     val actions = remember(vm, ctx) { VmHomeActions(vm, ctx) }
+    val covers by vm.home.covers.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.home.refreshCovers() }
     val treeGranted by vm.treeGranted.collectAsStateWithLifecycle()
     val offer by vm.recoveryOffer.collectAsStateWithLifecycle()
     val findFiles = rememberFindFiles(onReady = vm::findExistingFiles, onTree = vm::onTreePicked, treeGranted = treeGranted)
@@ -132,7 +140,7 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val invite = if (inviteShown) remember(center, vm) {
         app.grappin.comfort.InviteActions(open = { center.opened(); vm.open(Screen.Invite) }, close = center::dismiss, never = center::neverAgain)
     } else null
-    HomeContent(data, actions, fraction, findFiles, modifier, recovery = recovery, invite = invite)
+    HomeContent(data.copy(covers = covers), actions, fraction, findFiles, modifier, recovery = recovery, invite = invite)
 }
 
 private class VmHomeActions(private val vm: MainViewModel, private val ctx: android.content.Context) : HomeActions {
@@ -157,12 +165,11 @@ private class VmHomeActions(private val vm: MainViewModel, private val ctx: andr
     override fun openCategory(t: LibraryType) = vm.openCategory(t)
     override fun openGrid() = vm.openLibraryGrid()
     override fun open(e: LibraryEntry) = vm.openEntry(ctx, e)
-    override fun search() = vm.open(Screen.Search)
+    // The side of the toggle the person last chose is kept for the session (online by default).
+    override fun search() = vm.openExplorer(app.grappin.explorer.ExplorerEntry.fromSearchField(vm.explorerChosenScope()))
     override fun settings() = vm.showSettings()
     override fun add() = vm.openAddSheet()
-    override fun openCharts() = vm.open(Screen.Charts)
-    override fun openRadio() = vm.open(Screen.Radio)
-    override fun openFreeBooks() = vm.open(Screen.FreeBooks)
+    override fun openDiscover(kind: app.grappin.explorer.ExplorerKind) = vm.openExplorer(app.grappin.explorer.ExplorerEntry.fromCard(kind))
 }
 
 /** The home page drawn from plain data. [musicFraction] is read while drawing the waveform. */
@@ -179,18 +186,21 @@ fun HomeContent(
         state = listState, modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, bottom = LocalBottomBarInset.current + 24.dp),
     ) {
-        item(key = "header") { LibraryHeader(stringResource(R.string.app_name), actions::search, actions::settings, Modifier.padding(horizontal = 20.dp)) }
-        recovery?.let { r -> item(key = "recovery") { RecoveryOfferCard(r.pick, r.dismiss, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
-        invite?.let { i -> item(key = "invite") { app.grappin.comfort.InviteCard(i, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
-        // With an empty library, Découvrir comes first: there is already something to play and to read.
-        val discover: @Composable () -> Unit = { DiscoverRow(regionLabel(data.chartsRegion), actions::openCharts, actions::openRadio, actions::openFreeBooks) }
+        // The search field first (the Explorer, with the keyboard), the settings beside it.
+        item(key = "header") { HomeSearchHeader(actions::search, actions::settings, Modifier.padding(horizontal = 20.dp)) }
+        val discover: @Composable () -> Unit = { DiscoverCards(data.covers, actions::openDiscover) }
+        // With an empty library, Discover comes first: there is already something to play and to read.
         if (data.total == 0) {
+            recovery?.let { r -> item(key = "recovery") { RecoveryOfferCard(r.pick, r.dismiss, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
+            invite?.let { i -> item(key = "invite") { app.grappin.comfort.InviteCard(i, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
             item(key = "discover") { discover() }
             item(key = "empty") { HomeEmpty(actions::add, findFiles, Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
             return@LazyColumn
         }
-        data.book?.let { b -> item(key = "book") { ResumePoster(b, data.bookTheme, { actions.openBook(b.book.entry) }, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
-        data.resume?.let { r -> item(key = "resume") { ResumeCard(r, actions, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
+        // The big card: what to pick up again (a book, a video, a podcast), then the conditional cards (they were above before).
+        ResumeHeroLogic.of(data.book?.book, data.resume)?.let { h -> item(key = "resume") { ResumeHeroCard(h, { data.book?.let { b -> actions.openBook(b.book.entry) } ?: data.resume?.let(actions::resume) }, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) } }
+        recovery?.let { r -> item(key = "recovery") { RecoveryOfferCard(r.pick, r.dismiss, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
+        invite?.let { i -> item(key = "invite") { app.grappin.comfort.InviteCard(i, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         data.music?.let { m -> item(key = "music") { MusicNowCard(m, musicFraction, actions, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         if (data.canFlow || (data.souvenirs.isNotEmpty() && data.moment == null)) item(key = "quick") {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -200,9 +210,8 @@ fun HomeContent(
         }
         data.moment?.let { m -> item(key = "moment") { MomentHomeCard(m, data.momentRender, actions.moments, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         item(key = "discover") { discover() }
-        item(key = "chips") { TypeChips(data.counts, actions::openCategory, Modifier.padding(top = 18.dp)) }
         if (data.recent.isNotEmpty()) {
-            item(key = "recent-head") { SectionHeader(stringResource(R.string.home_recent), Modifier.padding(horizontal = 20.dp), stringResource(R.string.home_all), actions::openGrid) }
+            item(key = "recent-head") { SectionHeader(stringResource(R.string.home_recent), Modifier.padding(horizontal = 20.dp), stringResource(R.string.ex_see_all) + " ›", actions::openGrid, size = 17) }
             item(key = "recent") {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(data.recent, key = { it.location }) { e -> RecentTile(e, actions) }
@@ -221,46 +230,94 @@ private fun kindLabel(t: LibraryType): Int = when (t) {
     else -> R.string.lib_kind_document
 }
 
+/** The large search field of the home page ("Search everywhere…") and the settings button beside it. */
 @Composable
-private fun ResumeCard(r: ResumePick, actions: HomeActions, modifier: Modifier = Modifier) {
-    val e = r.entry
-    val kind = stringResource(kindLabel(e.type)).uppercase()
-    val left = if (r.isReading) stringResource(R.string.home_read_percent, (r.fraction * 100).toInt()) else PlayerFormat.hoursMinutes(r.remainingMs)
-    val desc = stringResource(R.string.home_resume_desc, e.title, left)
-    val ids = remember(e.location) { listOf(e.location) }
-    EntryArt(
-        e, modifier.fillMaxWidth().height(236.dp).pickable(ids, onClickLabel = stringResource(R.string.lib_resume), onClick = { actions.resume(r) }).semantics(mergeDescendants = true) { contentDescription = desc }
-            .selectMark(ids, RoundedCornerShape(24.dp), disc = 28.dp, inset = 12.dp),
-        RoundedCornerShape(24.dp), book = false,
-    ) {
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.home_resume_kind, kind), color = grappin.amber, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.9.sp, maxLines = 1)
-            Text(e.title, color = Color(0xFFF2F3F7), fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFFFFB547)).padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    GlyphIcon(LibGlyphs.Play, Color(0xFF12141F), 16.dp)
-                    Text(left, color = Color(0xFF12141F), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                }
-                if (e.hasSubtitles) CardBadge("CC")
-                if (e.is4k) CardBadge("4K")
-            }
+private fun HomeSearchHeader(onSearch: () -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+    val g = grappin
+    val hint = stringResource(R.string.home_search_hint)
+    val cd = stringResource(R.string.home_search_cd)
+    Row(modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(g.card).clickable(role = Role.Button, onClickLabel = cd, onClick = onSearch)
+                .padding(horizontal = 16.dp).semantics { contentDescription = cd },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GlyphIcon(LibGlyphs.Search, g.muted, 18.dp)
+            Text(hint, color = g.muted, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        CoverProgress(r.fraction, 4.dp, grappin.amber)
+        RoundGlyphButton(LibGlyphs.Settings, stringResource(R.string.tab_settings), onSettings)
     }
 }
 
+/** The big "Resume" card: the cover, "Book · 38 % · Victor Hugo" under the title, and the amber "Resume ›". One tap opens it where it stopped. */
 @Composable
-private fun CardBadge(text: String) {
-    Text(
-        text, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
-        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color.Transparent).drawBehind {
-            drawRoundRect(Color.White.copy(alpha = 0.55f), cornerRadius = CornerRadius(4.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-        }.padding(horizontal = 5.dp, vertical = 1.dp),
-    )
+private fun ResumeHeroCard(h: ResumeHero, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val e = h.entry
+    val kind = stringResource(kindLabel(e.type))
+    val progress = if (h.reading) stringResource(R.string.home_percent, h.percent) else stringResource(R.string.home_time_left, PlayerFormat.hoursMinutes(h.remainingMs))
+    val sub = listOfNotNull(kind, progress, e.artist?.takeIf { it.isNotBlank() }).joinToString(" · ")
+    val desc = stringResource(R.string.home_resume_desc, e.title, progress)
+    val ids = remember(e.location) { listOf(e.location) }
+    val shape = RoundedCornerShape(22.dp)
+    EntryArt(
+        e, modifier.fillMaxWidth().height(170.dp).pickable(ids, onClickLabel = stringResource(R.string.lib_resume), onClick = onClick).semantics(mergeDescendants = true) { contentDescription = desc }
+            .selectMark(ids, shape, disc = 28.dp, inset = 12.dp),
+        shape, book = false,
+    ) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.05f to Color.Black.copy(alpha = 0.05f), 1f to Color.Black.copy(alpha = 0.85f))))
+        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 16.dp, end = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.home_resume_label), color = Color(0xFFFFCF85), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.9.sp, maxLines = 1)
+                Text(e.title, color = Color(0xFFF2F3F7), fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(sub, color = Color(0xFFC3C8D8), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFFFFB547)).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.lib_resume) + " ›", color = Color(0xFF1A1305), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            }
+        }
+        CoverProgress(h.fraction, 4.dp, grappin.amber)
+    }
+}
+
+/**
+ * "Discover": four cards in two rows (Music, Podcasts, Radios, Books), each with a picture and a short line. A card opens the Explorer on that type's
+ * home. The picture is a cover the Explorer already knows; without one the card is a colour (never empty).
+ */
+@Composable
+private fun DiscoverCards(covers: DiscoverCovers, onOpen: (ExplorerKind) -> Unit, modifier: Modifier = Modifier) {
+    val g = grappin
+    Column(modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.disc_title), color = g.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp).semantics { heading() })
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DiscoverCard(stringResource(R.string.ex_kind_music), stringResource(R.string.home_music_sub), covers.music, listOf(Color(0xFFE7D9C9), Color(0xFFB9A38F), Color(0xFF5B4636)), { onOpen(ExplorerKind.MUSIC) }, Modifier.weight(1f))
+                DiscoverCard(stringResource(R.string.ex_filter_podcasts), pluralStringResource(R.plurals.home_podcasts_sub, PODCAST_CATEGORIES, PODCAST_CATEGORIES), covers.podcasts, listOf(Color(0xFF8B0F14), Color(0xFFD8323A), Color(0xFF1A1A1A)), { onOpen(ExplorerKind.PODCASTS) }, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DiscoverCard(stringResource(R.string.ex_kind_radios), stringResource(R.string.home_radios_sub), covers.radios, listOf(Color(0xFFC9D4D6), Color(0xFF6C7F86), Color(0xFF1F2A30)), { onOpen(ExplorerKind.RADIOS) }, Modifier.weight(1f))
+                DiscoverCard(stringResource(R.string.ex_filter_books), stringResource(R.string.home_books_sub), covers.books, listOf(Color(0xFF1B1F3B), Color(0xFFD44C8C), Color(0xFF7FD3E8)), { onOpen(ExplorerKind.BOOKS) }, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** The categories of the podcast directory (the top level of the bundled tree). */
+internal const val PODCAST_CATEGORIES = 19
+
+@Composable
+private fun DiscoverCard(title: String, subtitle: String, cover: String?, colors: List<Color>, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.height(92.dp).clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(colors, Offset(0f, 0f), Offset(300f, 900f)))
+            .clickable(role = Role.Button, onClickLabel = title, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "$title, $subtitle" },
+    ) {
+        // The colour is always there: it is the card while the picture loads, or when there is none.
+        if (cover != null) ArtImage(cover, null, Modifier.matchParentSize(), ContentScale.Crop)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.25f to Color.Black.copy(alpha = 0.05f), 1f to Color.Black.copy(alpha = 0.8f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 8.dp, bottom = 10.dp)) {
+            Text(title, color = Color(0xFFF2F3F7), fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = Color(0xFFC3C8D8), fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 @Composable
@@ -333,32 +390,6 @@ private fun SouvenirsCard(first: LibraryEntry, onClick: () -> Unit, modifier: Mo
     ) {
         EntryArt(first, Modifier.size(40.dp), RoundedCornerShape(10.dp))
         Text(stringResource(R.string.home_souvenirs), color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun TypeChips(counts: Map<LibraryType, Int>, onOpen: (LibraryType) -> Unit, modifier: Modifier = Modifier) {
-    val g = grappin
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (t in LibraryType.entries) {
-            val n = counts[t] ?: 0
-            if (n == 0) continue
-            val label = stringResource(typeLabel(t))
-            Box(
-                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClickLabel = label) { onOpen(t) }
-                    .semantics { contentDescription = "$label, $n" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(g.card).padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    GlyphIcon(LibGlyphs.of(t), typeColors(t).accent, 18.dp)
-                    Text(label, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                    Text(n.toString(), color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-            }
-        }
     }
 }
 

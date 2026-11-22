@@ -283,7 +283,7 @@ class PodcastExplorerTest {
     }
 
     @Test fun `the filter comes fourth and asks no result type`() {
-        assertEquals(listOf("ALL", "TRACKS", "BOOKS", "PODCASTS", "ARTISTS", "ALBUMS", "PLAYLISTS", "VIDEOS"), ExplorerFilter.entries.map { it.name })
+        assertEquals(listOf("ALL", "TRACKS", "BOOKS", "PODCASTS", "ARTISTS", "ALBUMS", "PLAYLISTS", "VIDEOS", "RADIOS"), ExplorerFilter.entries.map { it.name })
         assertTrue(ExplorerFilter.PODCASTS.types.isEmpty())
         assertTrue(app.grappin.explorer.ResultType.entries.none { ExplorerFilter.PODCASTS.accepts(it) })
     }

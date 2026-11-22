@@ -1,6 +1,13 @@
 package app.grappin.ui
 
+import app.grappin.discover.RadioQuery
 import app.grappin.discover.RadioStation
+import app.grappin.explorer.ExplorerEntry
+import app.grappin.explorer.ExplorerKind
+import app.grappin.explorer.ExplorerKinds
+import app.grappin.explorer.ExplorerRadioUi
+import app.grappin.explorer.ExplorerScope
+import app.grappin.explorer.MusicSub
 import app.grappin.engine.newpipe.NewPipeBreaker
 import app.grappin.engine.newpipe.NewPipeHolder
 import app.grappin.discover.FreeBook
@@ -64,6 +71,12 @@ import java.io.File
 data class ExplorerUiState(
     val query: String = "",
     val filter: ExplorerFilter = ExplorerFilter.ALL,
+    /** The sub-filter chosen under Music (kept while another type is shown, so that Music comes back on the same one). */
+    val musicSub: MusicSub = MusicSub.TRACKS,
+    /** The toggle under the types: the person's own content, or the online results. The last choice is kept for the session. */
+    val scope: ExplorerScope = ExplorerScope.ONLINE,
+    /** The search field takes the keyboard when the page opens (from the search field of the home page); consumed once. */
+    val focusSearch: Boolean = false,
     val progress: SearchProgress = SearchProgress(),
     /** The free books found for the text, in [bookLanguage]: the answers of the book sources (a search of their own, see [ExplorerController]). */
     val books: SearchProgress = SearchProgress(),
@@ -93,7 +106,12 @@ data class ExplorerUiState(
     val podcast: PodcastUi = PodcastUi(),
     /** The "Books" page while nothing is typed: the most downloaded books and the subjects. */
     val booksHome: app.grappin.explorer.BooksHomeUi = app.grappin.explorer.BooksHomeUi(),
+    /** The Radios type: countries, trending, genres, the stations of a search. */
+    val radio: ExplorerRadioUi = ExplorerRadioUi(),
 ) {
+    /** The type chosen in the row (the filter of the pagers seen from the person's side). */
+    val kind: ExplorerKind get() = ExplorerKinds.kindOf(filter)
+
     /** The rows of the list under the current filter: the paged ones when they are ready, else the mix of the first answers. */
     fun rows(): List<ExplorerResult> = if (paged != null && pagedFilter == filter) paged else progress.mixed(filter)
 
@@ -110,6 +128,8 @@ internal class ExplorerController(
     /** A page of the free books catalogue in a language (the first page, or a subject / next page address); see [BooksBrowser]. */
     private val freeBooks: suspend (String, String?) -> app.grappin.discover.BooksResult = { _, _ -> throw java.io.IOException("no catalogue") },
     private val radioStations: suspend (String) -> List<RadioStation>,
+    /** A search of the radio directory (the Radios type); the first one fails when the directory cannot be reached. */
+    private val radioQuery: suspend (RadioQuery) -> List<RadioStation> = { throw java.io.IOException("no directory") },
 ) {
     private val c = env.c
     private val userAgent = "Grappin/${app.grappin.BuildConfig.VERSION_NAME}"
@@ -136,6 +156,7 @@ internal class ExplorerController(
         ExplorerUiState(
             lookahead = profile.lookahead, bookLanguage = BookLanguages.default(deviceLocale.language),
             podcast = PodcastUi(language = podcastLanguage, defaultLanguage = podcastLanguage),
+            radio = ExplorerRadioUi(deviceCountry = deviceLocale.country.takeIf { it.length == 2 }?.uppercase()),
         ),
     )
     val state: StateFlow<ExplorerUiState> = _state.asStateFlow()
@@ -159,6 +180,12 @@ internal class ExplorerController(
     private suspend fun loadPodcastTree(): PodcastTree = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         runCatching { env.app.assets.open("podcast_genres.json").bufferedReader().use { ApplePodcastParser.categories(it.readText()) } }.getOrDefault(PodcastTree.EMPTY)
     }
+
+    // The radios: the countries, "Trending", the genres and the search by name (their own requests, paged by offset).
+    private val radios = ExplorerRadios(
+        env.scope, radioQuery, { _state.value.radio }, { f -> _state.update { it.copy(radio = f(it.radio)) } },
+        pageSize = profile.pageSize.coerceIn(20, 50), debounceMs = profile.debounceMs,
+    )
 
     private var searchJob: Job? = null
     // The paging of the list on screen (one filter of one search); replaced at every new search and every change of filter.
@@ -215,16 +242,34 @@ internal class ExplorerController(
         closeArtistWork()
         // A search replaces the books home: its open subject is not kept under the results (clearing the text shows the home).
         if (ExplorerQuery.searchable(raw)) booksBrowser.close()
-        // The Podcasts page asks the podcast catalogues only: the music and the books are asked when another filter is chosen (see [setFilter]).
-        if (_state.value.filter != ExplorerFilter.PODCASTS) { startSearch(raw, immediate = false); startBooks(raw, immediate = false) }
-        podcasts.onQuery(raw, _state.value.filter == ExplorerFilter.PODCASTS, _state.value.filter == ExplorerFilter.ALL, immediate = false)
+        // The Podcasts and Radios pages ask their own catalogues only: the music and the books are asked when another filter is chosen (see [setFilter]).
+        // On the "My library" side of the toggle nothing is asked online: the text only filters what is on the phone (the online side asks when it is chosen).
+        askOnline(raw, immediate = false)
+    }
+
+    /** The online part of a text typed or submitted: every source of the page shown (nothing when the library side is shown). */
+    private fun askOnline(raw: String, immediate: Boolean) {
+        val s = _state.value
+        if (s.scope != ExplorerScope.ONLINE) {
+            // What was answered is no longer on screen (the text changed): the online side asks again when it is chosen.
+            searchJob?.cancel(); answeredQuery = null; answeredBooks = null
+            return
+        }
+        if (!ExplorerKinds.ownSearch(s.filter)) { startSearch(raw, immediate); startBooks(raw, immediate) }
+        podcasts.onQuery(raw, s.filter == ExplorerFilter.PODCASTS, s.filter == ExplorerFilter.ALL, immediate)
+        radios.onQuery(raw, s.filter == ExplorerFilter.RADIOS, s.filter == ExplorerFilter.ALL, immediate)
     }
 
     /** The keyboard's search key: no waiting (and no new request when every source has already answered this very text). */
     fun submit() {
         val q = _state.value.query
+        if (_state.value.scope != ExplorerScope.ONLINE) return
         if (_state.value.filter == ExplorerFilter.PODCASTS) {
             podcasts.onQuery(q, onPodcasts = true, onAll = false, immediate = true)
+            return
+        }
+        if (_state.value.filter == ExplorerFilter.RADIOS) {
+            radios.onQuery(q, onRadios = true, onAll = false, immediate = true)
             return
         }
         val k = booksKey(q)
@@ -233,6 +278,7 @@ internal class ExplorerController(
         startSearch(q, immediate = true)
         startBooks(q, immediate = true)
         podcasts.onQuery(q, _state.value.filter == ExplorerFilter.PODCASTS, _state.value.filter == ExplorerFilter.ALL, immediate = true)
+        radios.onQuery(q, _state.value.filter == ExplorerFilter.RADIOS, _state.value.filter == ExplorerFilter.ALL, immediate = true)
     }
 
     private val booksBrowser = BooksBrowser(env.scope, freeBooks, { f -> _state.update { it.copy(booksHome = f(it.booksHome)) } }, { _state.value.booksHome })
@@ -241,24 +287,72 @@ internal class ExplorerController(
     fun loadBooksHome(retry: Boolean = false) = booksBrowser.load(_state.value.bookLanguage, retry)
     fun openBookCategory(c: app.grappin.explorer.BookCategory) = booksBrowser.open(c)
     /** Only while the books home is what is shown: a subject left open under another chip or a search never takes a press of back. */
-    fun closeBookCategory(): Boolean = _state.value.filter == ExplorerFilter.BOOKS && !_state.value.searching && booksBrowser.close()
+    fun closeBookCategory(): Boolean = _state.value.filter == ExplorerFilter.BOOKS && !_state.value.searching && _state.value.scope == ExplorerScope.ONLINE && booksBrowser.close()
     fun loadMoreBookCategory() = booksBrowser.more()
 
     fun setFinding(key: String?) = _state.update { it.copy(finding = key) }
 
     fun setFilter(f: ExplorerFilter) {
         val was = _state.value.filter
-        _state.update { it.copy(filter = f) }
+        _state.update { it.copy(filter = f, musicSub = ExplorerKinds.subOf(f) ?: it.musicSub) }
         if (was == ExplorerFilter.BOOKS && f != ExplorerFilter.BOOKS) booksBrowser.close()
-        // Leaving the Podcasts page: the music and the books of a text typed there were not asked yet.
+        // Leaving the Podcasts or the Radios page: the music and the books of a text typed there were not asked yet.
         val q = _state.value.query
-        if (was == ExplorerFilter.PODCASTS && f != ExplorerFilter.PODCASTS && ExplorerQuery.searchable(q) && answeredQuery != q && searchJob?.isActive != true) {
+        val online = _state.value.scope == ExplorerScope.ONLINE
+        if (online && ExplorerKinds.ownSearch(was) && !ExplorerKinds.ownSearch(f) && ExplorerQuery.searchable(q) && answeredQuery != q && searchJob?.isActive != true) {
             startSearch(q, immediate = true); startBooks(q, immediate = true)
         } else rebuildPager()
         // The "Books" page: the sources the row of the "All" page did not ask are asked now (once per text and language).
-        if (f == ExplorerFilter.BOOKS) startMoreBooks(_state.value.query, immediate = true)
-        podcasts.onFilter(_state.value.query, f == ExplorerFilter.PODCASTS, f == ExplorerFilter.ALL)
+        if (f == ExplorerFilter.BOOKS && online) startMoreBooks(_state.value.query, immediate = true)
+        if (online) {
+            podcasts.onFilter(_state.value.query, f == ExplorerFilter.PODCASTS, f == ExplorerFilter.ALL)
+            radios.onFilter(_state.value.query, f == ExplorerFilter.RADIOS, f == ExplorerFilter.ALL)
+        }
     }
+
+    /** A chip of the type row: Music comes back on the sub-filter it was left on. */
+    fun setKind(k: ExplorerKind) = setFilter(ExplorerKinds.filterOf(k, _state.value.musicSub))
+
+    /** A sub-filter under Music (Titles, Artists, Albums, Playlists). */
+    fun setMusicSub(s: MusicSub) = setFilter(s.filter)
+
+    /** The toggle. The online side asks what the text typed meanwhile did not ask (nothing when everything was already answered). */
+    fun setScope(scope: ExplorerScope) {
+        chosenScope = scope
+        if (scope == _state.value.scope) return
+        _state.update { it.copy(scope = scope) }
+        if (scope == ExplorerScope.ONLINE) {
+            val q = _state.value.query
+            val f = _state.value.filter
+            if (ExplorerQuery.searchable(q) && !ExplorerKinds.ownSearch(f) && answeredQuery != q && searchJob?.isActive != true) { startSearch(q, immediate = true); startBooks(q, immediate = true) }
+            if (f == ExplorerFilter.BOOKS) startMoreBooks(q, immediate = true)
+            // What the filter chosen on the library side did not ask (the podcast categories, a text cleared inside a radio genre…).
+            podcasts.onFilter(q, f == ExplorerFilter.PODCASTS, f == ExplorerFilter.ALL)
+            radios.onFilter(q, f == ExplorerFilter.RADIOS, f == ExplorerFilter.ALL)
+            rebuildPager()
+        }
+    }
+
+    /** The side the person chose last with the toggle (a card of the home page opens online without changing it). */
+    private var chosenScope: ExplorerScope = ExplorerScope.ONLINE
+    fun chosenScope(): ExplorerScope = chosenScope
+
+    /** The Explorer opens: on a card of the home page (a type's home) or on the search field of the home page (the keyboard). */
+    fun enter(e: ExplorerEntry) {
+        _state.update { it.copy(scope = e.scope, focusSearch = e.focusSearch) }
+        setFilter(e.filter)
+    }
+
+    /** The keyboard was asked for once: it is not asked again by a rotation or a return to the page. */
+    fun focusConsumed() = _state.update { it.copy(focusSearch = false) }
+
+    // ---- the radios
+    fun loadRadioHome(retry: Boolean = false) = radios.loadHome(retry)
+    fun setRadioCountry(code: String?) = radios.setCountry(code, _state.value.query, _state.value.filter == ExplorerFilter.RADIOS)
+    fun openRadioGenre(g: app.grappin.discover.RadioGenre) = radios.openTag(g)
+    fun loadMoreRadios() = radios.loadMore()
+    /** True when a genre of the Radios page was open (and is now closed): the caller keeps its own back for the next press. */
+    fun closeRadioGenre(): Boolean = _state.value.filter == ExplorerFilter.RADIOS && !_state.value.searching && _state.value.scope == ExplorerScope.ONLINE && radios.closeTag()
 
     private fun wantsAllBooks() = _state.value.filter == ExplorerFilter.BOOKS
 
@@ -334,7 +428,7 @@ internal class ExplorerController(
     private fun rebuildPager() {
         moreJob?.cancel()
         val s = _state.value
-        if (!s.progress.done || !s.searching || s.filter == ExplorerFilter.BOOKS || s.filter == ExplorerFilter.PODCASTS) { pager = null; publishPager(); return }
+        if (!s.progress.done || !s.searching || s.filter == ExplorerFilter.BOOKS || ExplorerKinds.ownSearch(s.filter)) { pager = null; publishPager(); return }
         pager = ExplorerPager(s.filter, searchGen, profile.windowRows, profile.indexMax).also { it.start(s.progress.answers, s.progress.cursors) }
         publishPager()
     }
@@ -482,17 +576,19 @@ internal class ExplorerController(
     suspend fun vetPodcastAudio(url: String): Boolean = podcasts.vet(url)
 
     /** True when a page of a show, or an open category, was shown (and is now closed): the caller keeps its own back for the next press. */
-    fun closePodcast(): Boolean = podcasts.closeShow() || podcasts.closeCategory()
+    // A category is only on screen on the online side: on the library side, back leaves the page (the category is still there online).
+    fun closePodcast(): Boolean = podcasts.closeShow() || (_state.value.scope == ExplorerScope.ONLINE && podcasts.closeCategory())
 
     /** Leaving the Explorer for good: what is in flight stops and the next visit starts from the genres. */
     fun reset() {
         searchJob?.cancel(); genreJob?.cancel(); booksJob?.cancel(); moreBooksJob?.cancel()
-        closeArtistWork(); moreJob?.cancel(); pager = null; podcasts.reset(); booksBrowser.reset()
+        closeArtistWork(); moreJob?.cancel(); pager = null; podcasts.reset(); booksBrowser.reset(); radios.reset()
         searchGen++; genreGen++; booksGen++; answeredQuery = null; answeredBooks = null; moreBooksKey = null
         quickBooks = SearchProgress(); moreBooks = SearchProgress()
         _state.update {
             ExplorerUiState(
-                genres = it.genres, bookLanguage = it.bookLanguage, lookahead = it.lookahead,
+                genres = it.genres, bookLanguage = it.bookLanguage, lookahead = it.lookahead, scope = it.scope, musicSub = it.musicSub,
+                radio = ExplorerRadioUi(deviceCountry = it.radio.deviceCountry),
                 podcast = PodcastUi(language = it.podcast.defaultLanguage, defaultLanguage = it.podcast.defaultLanguage, tree = it.podcast.tree, covers = it.podcast.covers),
             )
         }

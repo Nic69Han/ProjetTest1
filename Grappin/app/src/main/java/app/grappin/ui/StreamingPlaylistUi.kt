@@ -137,7 +137,7 @@ fun StreamingPlaylistPage(host: MediaHost, p: PlaylistView, onBack: () -> Unit) 
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(g.card).padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("☁", color = SourceColors.Stream, fontSize = 20.sp)
+                    SourceMark(false, size = 20.sp, describe = false)
                     Text(stringResource(R.string.mp_stream_note), color = g.muted, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -172,8 +172,8 @@ private fun StreamingRow(number: Int, title: String, sub: String, state: RowStat
             if (sub.isNotEmpty()) Text(sub, color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Tnum)
         }
         when (state) {
-            RowState.LOCAL -> Text("✓", color = SourceColors.Local, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.semantics { contentDescription = cd })
-            RowState.CLOUD -> Text("☁", color = SourceColors.Stream, fontSize = 16.sp, modifier = Modifier.semantics { contentDescription = cd })
+            RowState.LOCAL -> SourceMark(true)
+            RowState.CLOUD -> SourceMark(false)
             RowState.GONE -> Text(stringResource(R.string.lib_unavailable), color = g.muted, fontSize = 12.sp)
         }
     }

@@ -191,7 +191,7 @@ private fun TrackNumberRow(
             Text(t.title, color = if (current) g.accent else g.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sub.isNotEmpty()) Text(sub, color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Tnum)
         }
-        Text("✓", color = SourceColors.Local, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.semantics { contentDescription = cd })
+        SourceMark(true)
         ItemMenuButton(t, host, current, playing, saved, favorite, onPlaylist, Modifier.padding(end = 2.dp))
     }
 }

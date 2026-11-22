@@ -104,7 +104,72 @@ object RadioStreams {
 }
 
 /** Where the stations' lists come from: what is asked of the directory. */
-data class RadioQuery(val countryCode: String? = null, val tag: String? = null, val limit: Int = 40)
+data class RadioQuery(
+    val countryCode: String? = null, val tag: String? = null, val limit: Int = 40,
+    /** A part of the station's name (the Explorer's search); null for a list by country and tag. */
+    val name: String? = null,
+    /** Where the page starts (the directory pages by index): 0 is the first page. */
+    val offset: Int = 0,
+    val order: RadioOrder = RadioOrder.VOTES,
+)
+
+/** How the directory sorts the stations (always the biggest first): by votes (the page of Discover) or by listeners' clicks (the Explorer). */
+enum class RadioOrder(val api: String) { VOTES("votes"), CLICKS("clickcount") }
+
+/** The address of a search of the directory. Pure: the Explorer's paging and the mirrors are tested through it. */
+object RadioUrls {
+    fun search(host: String, q: RadioQuery): String = "https://$host/json/stations/search".toHttpUrl().newBuilder()
+        .addQueryParameter("hidebroken", "true").addQueryParameter("order", q.order.api).addQueryParameter("reverse", "true")
+        .addQueryParameter("limit", q.limit.toString())
+        .apply {
+            if (q.offset > 0) addQueryParameter("offset", q.offset.toString())
+            q.name?.trim()?.takeIf { it.isNotEmpty() }?.let { addQueryParameter("name", it) }
+            q.countryCode?.let { addQueryParameter("countrycode", it) }
+            q.tag?.let { addQueryParameter("tag", it); addQueryParameter("tagExact", "true") }
+        }.build().toString()
+}
+
+/** The pages of one list of stations (a search, a country, a genre): rows in a stable order, never twice, and whether the directory has more. Pure. */
+class RadioPager(val pageSize: Int) {
+    private val seen = HashSet<String>()
+    private val _rows = ArrayList<RadioStation>()
+    /** A copy: the list published to the screen is never changed under it by the next page. */
+    val rows: List<RadioStation> get() = _rows.toList()
+    /** Where the next page starts: the number of stations the directory answered so far (what it paged, not what was kept). */
+    var offset: Int = 0; private set
+    /** True until a page comes back shorter than asked. */
+    var hasMore: Boolean = true; private set
+
+    fun add(page: List<RadioStation>) {
+        offset += page.size
+        if (page.size < pageSize) hasMore = false
+        page.forEach { if (seen.add(it.id)) _rows += it }
+    }
+}
+
+/** The country chips of the Radios page: everywhere, the person's country, then a few popular ones. Pure. */
+object RadioCountries {
+    val POPULAR = listOf("US", "GB", "DE", "FR", "ES", "BR", "IT", "CA")
+
+    /** Null is "everywhere"; the device country comes next (when the phone says one), then the popular ones without a repeat. */
+    fun chips(device: String?): List<String?> {
+        val d = device?.uppercase()?.takeIf { it.length == 2 }
+        return listOf<String?>(null) + listOfNotNull(d) + POPULAR.filter { it != d }
+    }
+}
+
+/** The radios played lately, saved on the phone (never sent anywhere), the newest first. */
+class RadioRecentsStore(private val file: File, private val max: Int = MAX) {
+    private val inner = RadioFavoritesStore(file)
+    fun load(): List<RadioStation> = inner.load()
+    fun save(list: List<RadioStation>) = inner.save(list.take(max))
+
+    companion object {
+        const val MAX = 20
+        /** [station] at the top; an older copy of it is dropped; the list stays short. */
+        fun push(list: List<RadioStation>, station: RadioStation, max: Int = MAX): List<RadioStation> = (listOf(station) + list.filter { it.id != station.id }).take(max)
+    }
+}
 
 /**
  * The Radio Browser API. Public, no account, no key; each request names the app ("Grappin/<version>", nothing personal) as their usage
@@ -132,13 +197,7 @@ class RadioApi(private val client: OkHttpClient, private val userAgent: String, 
     suspend fun stations(q: RadioQuery): List<RadioStation> {
         var failure: IOException? = null
         for (host in order().take(3)) {
-            val url = "https://$host/json/stations/search".toHttpUrl().newBuilder()
-                .addQueryParameter("hidebroken", "true").addQueryParameter("order", "votes").addQueryParameter("reverse", "true")
-                .addQueryParameter("limit", q.limit.toString())
-                .apply {
-                    q.countryCode?.let { addQueryParameter("countrycode", it) }
-                    q.tag?.let { addQueryParameter("tag", it); addQueryParameter("tagExact", "true") }
-                }.build().toString()
+            val url = RadioUrls.search(host, q)
             try { return RadioBrowserParser.stations(get(url)) } catch (e: IOException) { failure = e }
         }
         throw failure ?: IOException("no server")

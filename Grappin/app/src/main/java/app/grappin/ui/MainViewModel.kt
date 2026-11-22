@@ -160,7 +160,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     }
     /** "Découvrir": charts, radio, free books. */
     val discover = DiscoverController(env, downloads, libIndex.entries, streaming, playNow::play)
-    private val explorerCtl = ExplorerController(env, freeBooks = { l, u -> discover.freeBooks(l, u) }) { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }
+    private val explorerCtl = ExplorerController(env, freeBooks = { l, u -> discover.freeBooks(l, u) }, radioStations = { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }, radioQuery = { q -> discover.stations(q) })
     /** The running downloads' progress (the bar of a free book being fetched). */
     val discoverProgress = c.engine.progress
     /** "Resume reading": the pill above the mini-player and the poster of the home page. */
@@ -198,6 +198,22 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun explorerQuery(q: String) = explorerCtl.setQuery(q)
     fun explorerSubmit() = explorerCtl.submit()
     fun explorerFilter(f: app.grappin.explorer.ExplorerFilter) = explorerCtl.setFilter(f)
+    fun explorerKind(k: app.grappin.explorer.ExplorerKind) = explorerCtl.setKind(k)
+    fun explorerMusicSub(s: app.grappin.explorer.MusicSub) = explorerCtl.setMusicSub(s)
+    fun explorerScope(s: app.grappin.explorer.ExplorerScope) = explorerCtl.setScope(s)
+    fun explorerFocusConsumed() = explorerCtl.focusConsumed()
+    /** The side of the toggle the person chose last (the home page's search field opens on it). */
+    fun explorerChosenScope() = explorerCtl.chosenScope()
+    fun explorerLoadRadioHome(retry: Boolean = false) = explorerCtl.loadRadioHome(retry)
+    fun explorerRadioCountry(code: String?) = explorerCtl.setRadioCountry(code)
+    fun explorerOpenRadioGenre(g: app.grappin.discover.RadioGenre) = explorerCtl.openRadioGenre(g)
+    fun explorerLoadMoreRadios() = explorerCtl.loadMoreRadios()
+    fun explorerCloseRadioGenre(): Boolean = explorerCtl.closeRadioGenre()
+    /** Opens the Explorer from the home page: on a type's home (a card) or on the search field with the keyboard. */
+    fun openExplorer(e: app.grappin.explorer.ExplorerEntry) {
+        explorerCtl.enter(e)
+        open(Screen.Search)
+    }
     fun explorerBookLanguage(l: String) = explorerCtl.setBookLanguage(l)
     fun explorerLoadMore() = explorerCtl.loadMore()
     fun explorerOpenArtist(r: app.grappin.explorer.ExplorerResult) = explorerCtl.openArtist(r)

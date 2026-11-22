@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -111,6 +112,29 @@ class DiscoverController internal constructor(
 
     suspend fun stations(q: RadioQuery): List<RadioStation> = radio.stations(q)
 
+    // The radios played lately (the "My library" side of the Explorer's Radios), saved on the phone like the favourites.
+    private val recentStore = app.grappin.discover.RadioRecentsStore(File(env.app.filesDir, "discover/radio-recents.json"))
+    private val _recents = MutableStateFlow<List<RadioStation>>(emptyList())
+    val recents: StateFlow<List<RadioStation>> = _recents.asStateFlow()
+    private var recentsLoaded = false
+    // The file is read before the first station is added (a station played before the Explorer opened never replaces the older ones).
+    private val recentsLock = kotlinx.coroutines.sync.Mutex()
+
+    suspend fun loadRecents() = recentsLock.withLock { loadRecentsLocked() }
+
+    private suspend fun loadRecentsLocked() {
+        if (recentsLoaded) return
+        _recents.value = withContext(Dispatchers.IO) { recentStore.load() }
+        recentsLoaded = true
+    }
+
+    private suspend fun remember(s: RadioStation) = recentsLock.withLock {
+        loadRecentsLocked()
+        val next = app.grappin.discover.RadioRecentsStore.push(_recents.value, s)
+        _recents.value = next
+        withContext(Dispatchers.IO) { recentStore.save(next) }
+    }
+
     /** Plays a station live. A dead stream (no address, refused, not an audio stream) is told, never left spinning. */
     fun playStation(s: RadioStation) {
         env.scope.launch {
@@ -119,6 +143,7 @@ class DiscoverController internal constructor(
             val hint = if (s.hls) app.grappin.player.ResolvedStream(url, hls = true) else null
             val spec = StreamSpec(url, direct = true, prefetched = hint, live = true)
             play(listOf(QueueItem.streamed(spec, s.name, s.subtitle.ifBlank { env.str(R.string.radio_live) }, MediaKind.AUDIO, s.favicon)), 0, "")
+            remember(s)
         }
     }
 

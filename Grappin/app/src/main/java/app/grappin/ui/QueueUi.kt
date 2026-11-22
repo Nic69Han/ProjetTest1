@@ -105,11 +105,7 @@ private fun EditableRow(
             }
             if (source != null) {
                 val stream = source == app.grappin.player.PlaySource.STREAM
-                val cd = stringResource(if (stream) R.string.stream_cd_cloud else R.string.stream_cd_local)
-                Text(
-                    if (stream) "☁" else "✓", color = if (stream) SourceColors.Stream else SourceColors.Local, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(end = 6.dp).semantics { contentDescription = cd },
-                )
+                SourceMark(!stream, Modifier.padding(end = 6.dp))
             }
             if (current) NowPlayingBars(playing, Modifier.padding(end = 4.dp), g.accent)
             if (handle != null) Box(handle.size(48.dp), contentAlignment = Alignment.Center) {

@@ -55,12 +55,13 @@ data class BooksHomeUi(
 
 /** What the empty-text page shows under the chips of the Explorer: each filter has its own (never the music genres under "Books"). */
 enum class ExplorerHomeKind {
-    GENRES, PODCASTS, BOOKS;
+    GENRES, PODCASTS, BOOKS, RADIOS;
 
     companion object {
         fun of(f: ExplorerFilter): ExplorerHomeKind = when (f) {
             ExplorerFilter.PODCASTS -> PODCASTS
             ExplorerFilter.BOOKS -> BOOKS
+            ExplorerFilter.RADIOS -> RADIOS
             else -> GENRES
         }
     }
