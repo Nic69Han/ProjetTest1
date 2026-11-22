@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -86,15 +87,18 @@ private fun EditableRow(
     trailing: (@Composable () -> Unit)? = null,
     /** Where the item plays from: a green tick (on the phone) or a blue cloud (streamed); null = not shown. */
     source: app.grappin.player.PlaySource? = null,
+    /** The ids this row ticks in the selection mode (a long press on it turns the mode on); null = the row is not selectable (the queue). */
+    pickIds: List<String>? = null,
 ) {
     val g = grappin
     val row: @Composable () -> Unit = {
+        val artShape = RoundedCornerShape(10.dp)
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (dragging) g.surface2 else g.card)
-                .clickable(role = Role.Button, onClick = onClick).padding(start = 10.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (dragging) g.surface2 else g.card).background(if (pickIds != null) rowTint(pickIds) else Color.Transparent)
+                .then(if (pickIds != null) Modifier.pickable(pickIds, onClick = onClick) else Modifier.clickable(role = Role.Button, onClick = onClick)).padding(start = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MediaArt(thumb, local, title, Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)), video = video)
+            MediaArt(thumb, local, title, Modifier.size(44.dp).clip(artShape).then(if (pickIds != null) Modifier.selectMark(pickIds, artShape, disc = 20.dp, inset = 2.dp) else Modifier), video = video)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(title, color = if (current) g.accent else if (dimmed) g.muted else g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle.isNotBlank()) Text(subtitle, color = if (current) g.currentSubtitle else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -178,6 +182,9 @@ fun PlaylistScreen(vm: MainViewModel, id: Long) {
     }
     BackHandler { vm.back() }
     if (p == null) return
+    // The selection mode on a playlist only takes entries off the list ("Retirer"): the files are never touched.
+    val removeFromList = remember(id) { ListSelectAction(R.string.sel_remove) { ids -> vm.removeFromPlaylist(id, ids) } }
+    RegisterSelectable(removeFromList) { p.locations }
     // A playlist made from a streaming link has its own page: cover, Play all / Keep all, files and streamed titles.
     if (p.streaming != null) { StreamingPlaylistScreen(vm, p); return }
     Column(Modifier.fillMaxSize().background(g.ground)) {
@@ -205,7 +212,7 @@ fun PlaylistScreen(vm: MainViewModel, id: Long) {
                         stringResource(R.string.pl_remove), local = item?.localThumb(), onRemove = { vm.removeFromPlaylist(id, idx) },
                         onClick = { if (item != null && item.available) vm.playItems(p.items, startId = item.id, from = p.name) },
                         handle = Modifier.draggableHandle(onDragStarted = { haptic(HapticFeedbackType.LongPress) }), dragging = dragging,
-                        dimmed = item == null || !item.available, playing = st.isPlaying,
+                        dimmed = item == null || !item.available, playing = st.isPlaying, pickIds = listOf(p.locations[idx]),
                     )
                 }
             }
@@ -258,6 +265,9 @@ private fun ReadOnlyListScreen(vm: MainViewModel, host: PlayerHost, title: Strin
     // Entries whose file is gone stay in the list (dimmed, removable) but are not played.
     val items = entries.mapNotNull { it.item }
     BackHandler { vm.back() }
+    // Favourites: the selection mode takes entries off the list ("Retirer"); the recents are files, deleted like any other.
+    val removeFavorites = remember(removable) { if (removable) ListSelectAction(R.string.sel_remove) { ids -> vm.removeFavorites(ids) } else null }
+    RegisterSelectable(removeFavorites) { entries.map { it.location } }
     Column(Modifier.fillMaxSize().background(g.ground)) {
         ScreenTopBar(title, { vm.back() }, stringResource(R.string.pl_back))
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -280,6 +290,7 @@ private fun ReadOnlyListScreen(vm: MainViewModel, host: PlayerHost, title: Strin
                     trailing = if (removable || i == null) null else ({
                         PlayerIconButton(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.pl_pick) + ": " + i.title, { pickFor = listOf(i.location) }, tint = g.muted)
                     }),
+                    pickIds = listOf(e.location),
                 )
             }
         }

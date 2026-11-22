@@ -71,6 +71,7 @@ fun LibraryGridScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val positions by vm.positions.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val recent = remember(entries) { HomeLogic.recentlyAdded(entries, 30) }
+    RegisterSelectable { recent.map { it.location } }
     // The newest covers of every type, worked out off the main thread so a big library never stalls the page.
     // Starts from the last result, so coming back to the page shows the covers at once instead of a frame of bare tiles.
     val latest by produceState(TypeTiles.lastLatest, entries) {
@@ -198,12 +199,13 @@ private fun RecentGridTile(e: LibraryEntry, saved: PlaybackStateEntity?, actions
         e.sizeBytes > 0 -> Format.size(e.sizeBytes)
         else -> e.format
     }
+    val ids = remember(e.location) { listOf(e.location) }
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = stringResource(R.string.action_open)) { actions.open(e) }
+        modifier.clip(RoundedCornerShape(14.dp)).pickable(ids, onClickLabel = stringResource(R.string.action_open), onClick = { actions.open(e) })
             .semantics(mergeDescendants = true) { contentDescription = e.title + ", " + sub },
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        EntryArt(e, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(14.dp)) {
+        EntryArt(e, Modifier.fillMaxWidth().aspectRatio(1f).selectMark(ids, RoundedCornerShape(14.dp)), RoundedCornerShape(14.dp)) {
             TypeCorner(e.type, Modifier.align(Alignment.TopStart).padding(7.dp))
             if (fraction > 0f) CoverProgress(fraction)
         }

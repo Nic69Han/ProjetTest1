@@ -120,6 +120,7 @@ object PhoneScanLogic {
         for (r in rows) {
             if (!s.enabled(r.kind)) continue
             if (PhoneRules.isGrappinFolder(r.relativePath)) continue // the Grappin library, not the phone
+            if (r.uri in s.hidden) continue // taken out of Grappin by hand: neither listed nor counted
             if (PhoneFilter.skipReason(r, s) != null) { ignored++; continue }
             val key = PhoneRules.folderKey(r.relativePath)
             val acc = folders.getOrPut(key) { Acc() }

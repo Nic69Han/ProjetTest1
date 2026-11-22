@@ -72,4 +72,22 @@ object FileActions {
             Toast.makeText(ctx, R.string.dl_open_failed, Toast.LENGTH_SHORT).show()
         }
     }
+
+    /** Several files at once: one sharing sheet; a single file is shared as before. */
+    fun shareMany(ctx: Context, files: List<Pair<String, String>>) {
+        if (files.isEmpty()) return
+        if (files.size == 1) { share(ctx, files[0].first, files[0].second); return }
+        try {
+            val uris = ArrayList<Uri>(files.map { toUri(ctx, it.first) })
+            val types = files.map { mimeOf(ctx, FileNames.sanitize(it.second)) }.distinct()
+            val send = Intent(Intent.ACTION_SEND_MULTIPLE)
+                .setType(types.singleOrNull() ?: "*/*")
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ctx.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            app.grappin.comfort.InviteCenter.get(ctx).shared()
+        } catch (e: Exception) {
+            Toast.makeText(ctx, R.string.dl_open_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
 }

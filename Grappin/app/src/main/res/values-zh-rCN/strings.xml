@@ -1314,4 +1314,54 @@
     <plurals name="related_soundtrack_tracks">
         <item quantity="other">原声带的 %1$d 首曲目</item>
     </plurals>
+
+    <!-- Multi-selection delete (long press on a cover) -->
+    <string name="sel_all">全选</string>
+    <string name="sel_playlist">播放列表</string>
+    <string name="sel_remove">移除</string>
+    <string name="del_nothing">这里没有可删除的内容。</string>
+    <string name="del_body_grappin">Grappin 保存的文件将被永久删除，连同封面和歌词，无法恢复。</string>
+    <string name="del_playing">正在播放“%1$s”：它将从队列中移除，并继续播放下一项。</string>
+    <string name="del_freed">释放 %1$s</string>
+    <string name="del_phone_body">这些文件不是 Grappin 保存的。你可以将它们从资料库中移除，或从手机中删除。</string>
+    <string name="del_phone_hide">仅从 Grappin 中移除</string>
+    <string name="del_phone_hide_hint">文件仍保留在手机上</string>
+    <string name="del_phone_delete">从手机中删除</string>
+    <string name="del_partial">已删除 %1$d 项，%2$d 项无法删除</string>
+    <string name="del_cause_refused">Android 未允许。</string>
+    <string name="del_cause_missing">找不到文件。</string>
+    <string name="del_cause_not_allowed">无法在此处操作。</string>
+    <string name="del_cause_unknown">未知错误。</string>
+    <string name="sources_hidden_hint">它们仍在你的手机上。</string>
+    <string name="sources_hidden_restore">恢复显示</string>
+    <plurals name="del_title_many">
+        <item quantity="other">删除 %d 项？</item>
+    </plurals>
+    <plurals name="del_count">
+        <item quantity="other">%d 项</item>
+    </plurals>
+    <plurals name="del_phone_title">
+        <item quantity="other">手机上的 %d 项</item>
+    </plurals>
+    <plurals name="del_phone_optin">
+        <item quantity="other">我同时要从手机中删除这 %d 个文件（Android 会请你确认）</item>
+    </plurals>
+    <plurals name="del_done">
+        <item quantity="other">已删除 %d 项</item>
+    </plurals>
+    <plurals name="del_hidden">
+        <item quantity="other">已从 Grappin 移除 %d 项</item>
+    </plurals>
+    <plurals name="del_phone_done">
+        <item quantity="other">已从手机删除 %d 项</item>
+    </plurals>
+    <plurals name="sel_removed_list">
+        <item quantity="other">已从列表移除 %d 项</item>
+    </plurals>
+    <plurals name="sel_removed_fav">
+        <item quantity="other">已从收藏移除 %d 项</item>
+    </plurals>
+    <plurals name="sources_hidden_title">
+        <item quantity="other">已从 Grappin 移除 %d 个文件</item>
+    </plurals>
 </resources>

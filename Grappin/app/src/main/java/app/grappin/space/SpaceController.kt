@@ -100,6 +100,9 @@ class SpaceController(
 
     fun trashRequest(uris: Collection<android.net.Uri>) = trash.trashRequest(uris)
 
+    /** Android's dialog for deleting these files for good (MediaStore.createDeleteRequest), never the trash. */
+    fun deleteRequestFor(uris: Collection<android.net.Uri>): android.app.PendingIntent = trash.deleteRequest(uris)
+
     /** The MediaStore URI of a saved location (null for a plain path or another provider's URI). */
     fun uriOf(location: String?): android.net.Uri? = trash.uriOf(location)
 

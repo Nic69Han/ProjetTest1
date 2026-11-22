@@ -158,17 +158,19 @@ internal fun MusicRow(
     val g = grappin
     val haptic = rememberHaptic()
     val frac = resumeFraction(i, saved)
+    val ids = remember(i.location) { listOf(i.location) }
+    val artShape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(16.dp)).background(if (current) g.selectedTint else Color.Transparent)
-            .clickable(role = Role.Button, onClickLabel = stringResource(if (current) R.string.player_open else R.string.menu_play)) {
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(16.dp)).background(if (current) g.selectedTint else rowTint(ids))
+            .pickable(ids, onClickLabel = stringResource(if (current) R.string.player_open else R.string.menu_play), onClick = {
                 haptic(HapticFeedbackType.TextHandleMove)
                 // The current item is controlled from the mini-player: a tap opens the full player instead of toggling playback.
                 if (current) vm.expandPlayer() else vm.playLibraryItem(i.id)
-            }
+            })
             .padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ItemArt(i, Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)), 24.dp)
+        ItemArt(i, Modifier.size(48.dp).clip(artShape).selectMark(ids, artShape, disc = 20.dp, inset = 3.dp), 24.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(i.title, color = if (current) g.accent else g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val parts = listOfNotNull(i.subtitle, i.durationMs.takeIf { it > 0 }?.let { PlayerFormat.clock(it) }, if (current) stringResource(if (playing) R.string.lib_playing else R.string.lib_paused) else null)
@@ -291,17 +293,20 @@ internal fun VideoTile(
     var menu by remember { mutableStateOf(false) }
     val frac = resumeFraction(i, saved)
     val shape = RoundedCornerShape(14.dp)
+    val ids = remember(i.location) { listOf(i.location) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(g.surface2)
                 .then(if (current) Modifier.border(2.dp, g.accent, shape) else Modifier)
-                .combinedClickable(
-                    role = Role.Button, onClickLabel = stringResource(if (current) R.string.player_open else R.string.menu_play),
+                .pickable(
+                    ids, onClickLabel = stringResource(if (current) R.string.player_open else R.string.menu_play),
                     onLongClickLabel = stringResource(R.string.action_more), onLongClick = { haptic(HapticFeedbackType.LongPress); menu = true },
-                ) {
-                    haptic(HapticFeedbackType.TextHandleMove)
-                    if (current) vm.expandPlayer() else vm.playLibraryItem(i.id)
-                },
+                    onClick = {
+                        haptic(HapticFeedbackType.TextHandleMove)
+                        if (current) vm.expandPlayer() else vm.playLibraryItem(i.id)
+                    },
+                )
+                .selectMark(ids, shape),
             contentAlignment = Alignment.Center,
         ) {
             ThumbFill(i, 32.dp)

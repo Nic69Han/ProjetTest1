@@ -113,6 +113,9 @@ fun AlbumPage(host: MediaHost, album: LibraryGroup, onBack: () -> Unit) {
         album.durationMs.takeIf { it > 0 }?.let { PlayerFormat.hoursMinutes(it) },
     ).joinToString(" · ").uppercase()
     val haptic = rememberHaptic()
+    // The selection mode: "Tout" ticks every track; a long press on the cover ticks the whole album (each track can then be unticked).
+    val albumIds = remember(tracks) { tracks.map { it.location } }
+    RegisterSelectable { albumIds }
     Tinted(tint, 440.dp) {
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -121,7 +124,12 @@ fun AlbumPage(host: MediaHost, album: LibraryGroup, onBack: () -> Unit) {
             item(key = "bar") { Row(Modifier.padding(horizontal = 8.dp)) { RoundGlyphButton(LibGlyphs.ChevronLeft, stringResource(R.string.pl_back), onBack) } }
             item(key = "head") {
                 Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GroupArt(album, album.name, Modifier.size(230.dp).shadow(24.dp, RoundedCornerShape(14.dp), ambientColor = Color.Black, spotColor = Color.Black).clip(RoundedCornerShape(14.dp)), onColor = onColor)
+                    GroupArt(
+                        album, album.name,
+                        Modifier.size(230.dp).shadow(24.dp, RoundedCornerShape(14.dp), ambientColor = Color.Black, spotColor = Color.Black).clip(RoundedCornerShape(14.dp))
+                            .pickable(albumIds, onClick = {}, role = androidx.compose.ui.semantics.Role.Image).selectMark(albumIds, RoundedCornerShape(14.dp), disc = 30.dp, inset = 10.dp),
+                        onColor = onColor,
+                    )
                     Text(album.name, color = g.ink, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp, start = 24.dp, end = 24.dp).semantics { heading() })
                     album.subtitle?.let { Text(it, color = g.amber, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Text(meta, color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.06.sp, maxLines = 1)
@@ -169,10 +177,13 @@ private fun TrackNumberRow(
     val g = grappin
     val cd = stringResource(R.string.stream_cd_local)
     val sub = listOfNotNull(t.artist.takeIf { showArtist }, t.durationMs.takeIf { it > 0 }?.let { PlayerFormat.clock(it) }).joinToString(" · ")
+    val ids = remember(t.location) { listOf(t.location) }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClickLabel = stringResource(if (current) R.string.player_open else R.string.menu_play), onClick = onClick).padding(start = 20.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).background(rowTint(ids))
+            .pickable(ids, onClick = onClick, onClickLabel = stringResource(if (current) R.string.player_open else R.string.menu_play)).padding(start = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        SelectDot(ids)
         Box(Modifier.size(22.dp), contentAlignment = Alignment.CenterEnd) {
             if (current) NowPlayingBars(playing, Modifier, g.accent) else Text(number.toString(), color = g.muted, fontSize = 15.sp, fontWeight = FontWeight.Bold, style = Tnum)
         }
@@ -197,6 +208,8 @@ fun ArtistPage(host: MediaHost, artist: LibraryGroup, onBack: () -> Unit) {
     val top = remember(artist, positions) { MediaPages.artistTop(artist.items, positions) }
     val all = remember(artist) { artist.items.sortedByDescending { it.addedAt } }
     val haptic = rememberHaptic()
+    val artistIds = remember(all) { all.map { it.location } }
+    RegisterSelectable { artistIds }
     val meta = listOfNotNull(
         albums.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.mp_albums_n, it, it) },
         pluralStringResource(R.plurals.lib_tracks, artist.count, artist.count),
@@ -205,7 +218,11 @@ fun ArtistPage(host: MediaHost, artist: LibraryGroup, onBack: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp + navBarBottom())) {
             item(key = "hero") {
                 Box(Modifier.fillMaxWidth().height(340.dp)) {
-                    GroupArt(artist, artist.name, Modifier.fillMaxSize(), onColor = onColor)
+                    GroupArt(
+                        artist, artist.name,
+                        Modifier.fillMaxSize().pickable(artistIds, onClick = {}, role = androidx.compose.ui.semantics.Role.Image).selectMark(artistIds, RoundedCornerShape(0.dp), disc = 30.dp, inset = 10.dp),
+                        onColor = onColor,
+                    )
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Transparent, g.ground), startY = 0f)))
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, g.ground), startY = 380f)))
                     Row(Modifier.padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 6.dp, start = 8.dp)) {

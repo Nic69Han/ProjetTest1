@@ -1384,4 +1384,74 @@
         <item quantity="many">%1$d de faixas da banda sonora</item>
         <item quantity="other">%1$d faixas da banda sonora</item>
     </plurals>
+
+    <!-- Multi-selection delete (long press on a cover) -->
+    <string name="sel_all">Tudo</string>
+    <string name="sel_playlist">Playlist</string>
+    <string name="sel_remove">Remover</string>
+    <string name="del_nothing">Nada para eliminar aqui.</string>
+    <string name="del_body_grappin">Os ficheiros do Grappin são apagados definitivamente, com as capas e as letras. Não é possível recuperá-los.</string>
+    <string name="del_playing">“%1$s” está a ser reproduzido: sai da fila e a reprodução passa ao seguinte.</string>
+    <string name="del_freed">%1$s libertados</string>
+    <string name="del_phone_body">Estes ficheiros não vieram do Grappin. Podes retirá-los da biblioteca ou eliminá-los do telemóvel.</string>
+    <string name="del_phone_hide">Retirar só do Grappin</string>
+    <string name="del_phone_hide_hint">Os ficheiros ficam no telemóvel</string>
+    <string name="del_phone_delete">Eliminar do telemóvel</string>
+    <string name="del_partial">%1$d eliminados, %2$d impossíveis</string>
+    <string name="del_cause_refused">O Android não permitiu.</string>
+    <string name="del_cause_missing">Ficheiro não encontrado.</string>
+    <string name="del_cause_not_allowed">Não permitido a partir daqui.</string>
+    <string name="del_cause_unknown">Erro desconhecido.</string>
+    <string name="sources_hidden_hint">Continuam no teu telemóvel.</string>
+    <string name="sources_hidden_restore">Voltar a pô-los</string>
+    <plurals name="del_title_many">
+        <item quantity="one">Eliminar %d item?</item>
+        <item quantity="many">Eliminar %d de itens?</item>
+        <item quantity="other">Eliminar %d itens?</item>
+    </plurals>
+    <plurals name="del_count">
+        <item quantity="one">%d item</item>
+        <item quantity="many">%d de itens</item>
+        <item quantity="other">%d itens</item>
+    </plurals>
+    <plurals name="del_phone_title">
+        <item quantity="one">%d item do telemóvel</item>
+        <item quantity="many">%d de itens do telemóvel</item>
+        <item quantity="other">%d itens do telemóvel</item>
+    </plurals>
+    <plurals name="del_phone_optin">
+        <item quantity="one">Quero também eliminar %d ficheiro do telemóvel (o Android vai pedir confirmação)</item>
+        <item quantity="many">Quero também eliminar estes %d ficheiros do telemóvel (o Android vai pedir confirmação)</item>
+        <item quantity="other">Quero também eliminar estes %d ficheiros do telemóvel (o Android vai pedir confirmação)</item>
+    </plurals>
+    <plurals name="del_done">
+        <item quantity="one">%d item eliminado</item>
+        <item quantity="many">%d de itens eliminados</item>
+        <item quantity="other">%d itens eliminados</item>
+    </plurals>
+    <plurals name="del_hidden">
+        <item quantity="one">%d item retirado do Grappin</item>
+        <item quantity="many">%d de itens retirados do Grappin</item>
+        <item quantity="other">%d itens retirados do Grappin</item>
+    </plurals>
+    <plurals name="del_phone_done">
+        <item quantity="one">%d item eliminado do telemóvel</item>
+        <item quantity="many">%d de itens eliminados do telemóvel</item>
+        <item quantity="other">%d itens eliminados do telemóvel</item>
+    </plurals>
+    <plurals name="sel_removed_list">
+        <item quantity="one">%d item retirado da lista</item>
+        <item quantity="many">%d de itens retirados da lista</item>
+        <item quantity="other">%d itens retirados da lista</item>
+    </plurals>
+    <plurals name="sel_removed_fav">
+        <item quantity="one">%d item retirado dos favoritos</item>
+        <item quantity="many">%d de itens retirados dos favoritos</item>
+        <item quantity="other">%d itens retirados dos favoritos</item>
+    </plurals>
+    <plurals name="sources_hidden_title">
+        <item quantity="one">%d ficheiro retirado do Grappin</item>
+        <item quantity="many">%d de ficheiros retirados do Grappin</item>
+        <item quantity="other">%d ficheiros retirados do Grappin</item>
+    </plurals>
 </resources>

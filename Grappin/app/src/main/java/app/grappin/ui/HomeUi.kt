@@ -173,6 +173,8 @@ fun HomeContent(
     invite: app.grappin.comfort.InviteActions? = null,
 ) {
     val g = grappin
+    // "Tout" on the home page ticks the recent files (what the "Ajoutés récemment" row shows).
+    RegisterSelectable { data.recent.map { it.location } }
     LazyColumn(
         state = listState, modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, bottom = LocalBottomBarInset.current + 24.dp),
@@ -225,8 +227,10 @@ private fun ResumeCard(r: ResumePick, actions: HomeActions, modifier: Modifier =
     val kind = stringResource(kindLabel(e.type)).uppercase()
     val left = if (r.isReading) stringResource(R.string.home_read_percent, (r.fraction * 100).toInt()) else PlayerFormat.hoursMinutes(r.remainingMs)
     val desc = stringResource(R.string.home_resume_desc, e.title, left)
+    val ids = remember(e.location) { listOf(e.location) }
     EntryArt(
-        e, modifier.fillMaxWidth().height(236.dp).clickable(role = Role.Button, onClickLabel = stringResource(R.string.lib_resume)) { actions.resume(r) }.semantics(mergeDescendants = true) { contentDescription = desc },
+        e, modifier.fillMaxWidth().height(236.dp).pickable(ids, onClickLabel = stringResource(R.string.lib_resume), onClick = { actions.resume(r) }).semantics(mergeDescendants = true) { contentDescription = desc }
+            .selectMark(ids, RoundedCornerShape(24.dp), disc = 28.dp, inset = 12.dp),
         RoundedCornerShape(24.dp), book = false,
     ) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
@@ -361,12 +365,13 @@ private fun TypeChips(counts: Map<LibraryType, Int>, onOpen: (LibraryType) -> Un
 @Composable
 private fun RecentTile(e: LibraryEntry, actions: HomeActions) {
     val g = grappin
+    val ids = remember(e.location) { listOf(e.location) }
     Column(
-        Modifier.width(110.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = stringResource(R.string.action_open)) { actions.open(e) }
+        Modifier.width(110.dp).clip(RoundedCornerShape(14.dp)).pickable(ids, onClickLabel = stringResource(R.string.action_open), onClick = { actions.open(e) })
             .semantics(mergeDescendants = true) { contentDescription = e.title },
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        EntryArt(e, Modifier.size(110.dp), RoundedCornerShape(14.dp)) {
+        EntryArt(e, Modifier.size(110.dp).selectMark(ids, RoundedCornerShape(14.dp)), RoundedCornerShape(14.dp)) {
             TypeCorner(e.type, Modifier.align(Alignment.TopStart).padding(7.dp))
         }
         Text(e.title, color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

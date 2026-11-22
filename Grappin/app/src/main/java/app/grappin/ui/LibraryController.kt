@@ -412,6 +412,17 @@ internal class LibraryController(
     fun removeFromPlaylist(id: Long, index: Int) {
         scope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().replaceItems(id, PlaylistOps.remove(playlistLocations(id), index)) }
     }
+    /** The ticked entries leave a playlist (a link is removed, never a file). */
+    fun removeFromPlaylist(id: Long, locations: Collection<String>) {
+        val gone = locations.toSet()
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().replaceItems(id, playlistLocations(id).filter { it !in gone }) }
+        messages.tryEmit(env.app.resources.getQuantityString(R.plurals.sel_removed_list, gone.size, gone.size))
+    }
+    fun removeFavorites(locations: Collection<String>) {
+        val gone = locations.toSet()
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { for (l in gone) c.db.playerDao().removeFavorite(l) }
+        messages.tryEmit(env.app.resources.getQuantityString(R.plurals.sel_removed_fav, gone.size, gone.size))
+    }
     fun movePlaylistItem(id: Long, from: Int, to: Int) {
         scope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().replaceItems(id, PlaylistOps.move(playlistLocations(id), from, to)) }
     }

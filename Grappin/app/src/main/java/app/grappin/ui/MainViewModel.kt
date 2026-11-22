@@ -172,7 +172,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     )
     /** The home page's content, built off the main thread. */
     val home = HomeController(app, libIndex.entries, libIndex.counts, lib.positions, resumeBook.poster, resumeBook.theme, playerState, moments.data, moments.render, viewModelScope)
-    private val deleter = LibraryDeleteController(env, entries = { libIndex.entries.value }, items = { lib.library.value }, scanRows = { lib.scanRows.value }, refreshLibrary = lib::refreshLibrary)
+    private val deleter = LibraryDeleteController(env, entries = { libIndex.entries.value }, items = { lib.library.value }, scanRows = { lib.scanRows.value }, playingLocation = { playerState.value.takeIf { it.loaded }?.location?.takeIf { it.isNotEmpty() } }, refreshLibrary = lib::refreshLibrary)
     private val space = SpaceController(env, downloads, packageRows, settings, lib.positions, lib.favoriteLocations, refreshLibrary = lib::refreshLibrary)
     private val backup = BackupController(env)
     private val ytdlp = YtDlpController(env)
@@ -545,15 +545,22 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         }
     }
 
-    // ---- "Supprimer" (the ⋮ of a title, the sheet of a book / document / file)
-    /** The confirmation on screen, and the system dialog the deletion waits for. */
-    val deleteAsk = deleter.ask
+    // ---- "Supprimer" (the ⋮ of a title, the sheet of a book / document / file, the selection mode)
+    /** The sheet on screen (the confirmation of Grappin's files, the phone sheet), and the system dialog the deletion waits for. */
+    val deleteFlow = deleter.flow
     val deleteConsent = deleter.consent
-    fun askDelete(location: String) = deleter.askDelete(location)
+    fun askDelete(location: String) = deleter.begin(listOf(location))
+    fun askDelete(locations: Collection<String>) = deleter.begin(locations)
     fun cancelDelete() = deleter.cancel()
-    fun confirmDelete() = deleter.confirm()
+    fun confirmGrappinDelete() = deleter.confirmGrappin()
+    fun hideFromGrappin() = deleter.hideFromGrappin()
+    fun deleteFromPhone(optedIn: Boolean) = deleter.deleteFromPhone(optedIn)
+    fun dismissPhoneSheet() = deleter.dismissPhone()
     fun deleteConsentLaunched(id: Long) = deleter.consentLaunched(id)
     fun deleteConsentAnswered(allowed: Boolean) = deleter.consentAnswered(allowed)
+    /** Takes these files off a playlist (the files themselves are never touched). */
+    fun removeFromPlaylist(id: Long, locations: Collection<String>) = lib.removeFromPlaylist(id, locations)
+    fun removeFavorites(locations: Collection<String>) = lib.removeFavorites(locations)
 
     /** The picture of an EPUB (its cover) or a PDF (its first page); null for the rest. */
     suspend fun coverOf(e: app.grappin.library.LibraryEntry): Any? = when {

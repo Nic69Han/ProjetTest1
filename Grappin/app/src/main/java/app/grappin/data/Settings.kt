@@ -211,6 +211,7 @@ class SettingsRepository(private val context: Context) {
             minVideoSeconds = prefs.getInt("psMinVideoSec", 10), minPhotoKb = prefs.getInt("psMinPhotoKb", 50), minPhotoPx = prefs.getInt("psMinPhotoPx", 400),
             screenRecordings = prefs.getBoolean("psScreenRec", false), screenshots = prefs.getBoolean("psScreenshots", false),
             folders = app.grappin.phone.PhoneSources.decodeFolders(prefs.getStringSet("psFolders", null)),
+            hidden = prefs.getStringSet("psHidden", null)?.filter { it.isNotBlank() }?.take(app.grappin.phone.PhoneSources.MAX_HIDDEN)?.toSet().orEmpty(),
         ).sanitized(),
     )
 
@@ -277,6 +278,7 @@ class SettingsRepository(private val context: Context) {
             .putInt("psMinPhotoPx", n.phoneSources.sanitized().minPhotoPx)
             .putBoolean("psScreenRec", n.phoneSources.screenRecordings).putBoolean("psScreenshots", n.phoneSources.screenshots)
             .putStringSet("psFolders", app.grappin.phone.PhoneSources.encodeFolders(n.phoneSources.folders))
+            .putStringSet("psHidden", n.phoneSources.hidden.toSet())
         UpdateLogic.betaChoiceToStore(_flow.value.betaUpdates, n.betaUpdates)?.let { ed.putBoolean(UpdateLogic.BETA_CHOICE_KEY, it) }
         ed.remove("betaUpdates")   // legacy key
         ed.apply()

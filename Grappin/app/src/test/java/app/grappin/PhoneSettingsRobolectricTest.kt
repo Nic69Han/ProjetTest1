@@ -53,4 +53,13 @@ class PhoneSettingsRobolectricTest {
         repo.update { it.copy(phoneSources = it.phoneSources.withFolder("WhatsApp", null)) }
         assertTrue(SettingsRepository(ctx).current.phoneSources.folders.isEmpty())
     }
+
+    @Test fun theFilesTakenOutOfGrappinSurviveARestart() {
+        ctx.getSharedPreferences("settings", 0).edit().clear().commit()
+        val repo = SettingsRepository(ctx)
+        repo.update { it.copy(phoneSources = it.phoneSources.withHidden(listOf("content://media/external/audio/media/7", "content://media/external/video/media/9"))) }
+        assertEquals(setOf("content://media/external/audio/media/7", "content://media/external/video/media/9"), SettingsRepository(ctx).current.phoneSources.hidden)
+        repo.update { it.copy(phoneSources = it.phoneSources.withoutHidden()) }
+        assertTrue(SettingsRepository(ctx).current.phoneSources.hidden.isEmpty())
+    }
 }

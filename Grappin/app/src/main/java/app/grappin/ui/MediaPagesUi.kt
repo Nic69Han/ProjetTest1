@@ -161,6 +161,12 @@ fun MediaPagesScreen(
 
     // The phone's files are in the library (or a chip is on): the Tout / Grappin / Téléphone chips and the origin marks show.
     val originChips = view.hasPhone || prefs.origin != app.grappin.phone.OriginFilter.ALL
+    // "Tout" of the selection mode ticks the titles / videos of the list (the albums and artists rows are groups of these titles).
+    // On the lists tab nothing is ticked by "Tout" (a page underneath must not answer for it), and the ticks of one tab never follow to another.
+    RegisterSelectable { if (tab == LibraryTab.LISTS) emptyList() else view.items.map { it.location } }
+    val selection = LocalSelection.current
+    var selTab by remember { mutableStateOf(tab) }
+    LaunchedEffect(tab) { if (selTab != tab) { selTab = tab; selection?.clear() } }
     androidx.compose.runtime.CompositionLocalProvider(LocalOriginMarks provides view.hasPhone) {
     Box(modifier.fillMaxSize()) {
         LazyColumn(
@@ -341,11 +347,14 @@ internal fun AlbumCard(a: LibraryGroup, size: androidx.compose.ui.unit.Dp, onCli
     val g = grappin
     val line = a.subtitle ?: pluralStringResource(R.plurals.lib_tracks, a.count, a.count)
     val cd = stringResource(R.string.mp_open_album, a.name)
+    // A long press on the cover ticks the whole album (its tracks); a tap in the selection mode ticks or unticks all of them.
+    val ids = remember(a.key, a.items) { a.items.map { it.location } }
+    val art = RoundedCornerShape(14.dp)
     Column(
-        Modifier.width(size).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClickLabel = cd, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "${a.name}, $line" },
+        Modifier.width(size).clip(RoundedCornerShape(16.dp)).pickable(ids, onClick = onClick, onClickLabel = cd).semantics(mergeDescendants = true) { contentDescription = "${a.name}, $line" },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        GroupArt(a, a.name, Modifier.size(size).clip(RoundedCornerShape(14.dp)))
+        GroupArt(a, a.name, Modifier.size(size).clip(art).selectMark(ids, art))
         Text(a.name, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         Text(line, color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -355,11 +364,12 @@ internal fun AlbumCard(a: LibraryGroup, size: androidx.compose.ui.unit.Dp, onCli
 @Composable
 internal fun ArtistCircle(a: LibraryGroup, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     val cd = stringResource(R.string.mp_open_artist, a.name)
+    val ids = remember(a.key, a.items) { a.items.map { it.location } }
     Column(
-        Modifier.width(size).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClickLabel = cd, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = a.name },
+        Modifier.width(size).clip(RoundedCornerShape(16.dp)).pickable(ids, onClick = onClick, onClickLabel = cd).semantics(mergeDescendants = true) { contentDescription = a.name },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        GroupArt(a, a.name, Modifier.size(size).clip(CircleShape))
+        GroupArt(a, a.name, Modifier.size(size).clip(CircleShape).selectMark(ids, CircleShape, disc = 22.dp, inset = 4.dp))
         Text(a.name, color = grappin.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
@@ -434,9 +444,11 @@ internal fun VideoHero(r: ResumeInfo, onClick: () -> Unit) {
     val g = grappin
     val left = leftText(r.remainingMs)
     val desc = stringResource(R.string.lib_resume_video, r.item.title) + ", " + left
+    val ids = remember(r.item.location) { listOf(r.item.location) }
     Box(
         Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).background(g.surface2)
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.menu_play), onClick = onClick).semantics(mergeDescendants = true) { contentDescription = desc },
+            .pickable(ids, onClick = onClick, onClickLabel = stringResource(R.string.menu_play)).semantics(mergeDescendants = true) { contentDescription = desc }
+            .selectMark(ids, RoundedCornerShape(20.dp)),
     ) {
         ThumbFill(r.item, 40.dp)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)), startY = 120f)))
@@ -460,12 +472,13 @@ internal fun VideoHero(r: ResumeInfo, onClick: () -> Unit) {
 @Composable
 internal fun Poster(v: LibraryItem, width: androidx.compose.ui.unit.Dp, progress: Float, sub: String?, onClick: () -> Unit) {
     val g = grappin
+    val ids = remember(v.location) { listOf(v.location) }
     Column(
-        Modifier.width(width).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = stringResource(R.string.menu_play), onClick = onClick)
+        Modifier.width(width).clip(RoundedCornerShape(14.dp)).pickable(ids, onClick = onClick, onClickLabel = stringResource(R.string.menu_play))
             .semantics(mergeDescendants = true) { contentDescription = v.title + (sub?.let { ", $it" } ?: "") },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(g.surface2)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(g.surface2).selectMark(ids, RoundedCornerShape(12.dp))) {
             ThumbFill(v, 32.dp)
             if (v.durationMs > 0) Text(
                 PlayerFormat.clock(v.durationMs), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, style = Tnum,
@@ -483,12 +496,13 @@ internal fun Poster(v: LibraryItem, width: androidx.compose.ui.unit.Dp, progress
 private fun SeriesCard(s: SeriesGroup, width: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     val g = grappin
     val count = pluralStringResource(R.plurals.lib_videos_count, s.items.size, s.items.size)
+    val ids = remember(s.name, s.items) { s.items.map { it.location } }
     Column(
-        Modifier.width(width).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = stringResource(R.string.menu_play), onClick = onClick)
+        Modifier.width(width).clip(RoundedCornerShape(14.dp)).pickable(ids, onClick = onClick, onClickLabel = stringResource(R.string.menu_play))
             .semantics(mergeDescendants = true) { contentDescription = "${s.name}, $count" },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(g.surface2)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(g.surface2).selectMark(ids, RoundedCornerShape(12.dp))) {
             ThumbFill(s.items.first(), 32.dp)
             Text(
                 s.items.size.toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,

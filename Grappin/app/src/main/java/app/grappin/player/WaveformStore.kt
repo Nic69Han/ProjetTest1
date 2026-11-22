@@ -82,6 +82,18 @@ object WaveformStore {
         } else File(location.removePrefix("file://")).let { it.lastModified() to it.length() }
     }.getOrDefault(0L to 0L)
 
+    /** A file was deleted: its cached waveform goes too (the key needs the file's date and size, so this is called before the file is removed). */
+    suspend fun forget(ctx: Context, location: String) = withContext(Dispatchers.IO) {
+        runCatching {
+            val app = ctx.applicationContext
+            val (modified, size) = stat(app, location)
+            val key = WaveformLogic.cacheKey(location, modified, size)
+            synchronized(memory) { memory.remove(key) }
+            File(File(app.cacheDir, "waveforms"), "$key.wf").delete()
+        }
+        Unit
+    }
+
     private fun readCached(file: File): FloatArray? = runCatching { if (file.isFile) WaveformLogic.decode(file.readBytes()) else null }.getOrNull()
 
     private fun write(file: File, peaks: FloatArray) {

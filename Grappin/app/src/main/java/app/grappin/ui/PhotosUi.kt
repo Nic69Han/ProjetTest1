@@ -119,6 +119,7 @@ fun PhotosContent(
     val shown = remember(photos, album) { if (album == null) photos else photos.filter { it.folder.ifBlank { PhotoLogic.DEFAULT_ALBUM } == album } }
     val sections = remember(shown, now) { PhotoLogic.sections(shown, now, zone) }
     val flat = remember(sections) { sections.flatMap { it.photos } }
+    RegisterSelectable { flat.map { it.location } }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, bottom = LocalBottomBarInset.current + 24.dp),
@@ -145,10 +146,11 @@ fun PhotosContent(
             items(s.photos.chunked(4), key = { row -> "g-" + row.first().location }) { row ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     for (p in row) {
+                        val ids = remember(p.location) { listOf(p.location) }
                         EntryArt(
                             p,
-                            Modifier.weight(1f).aspectRatio(1f).clickable(role = Role.Button, onClickLabel = stringResource(R.string.photos_open)) { actions.openPhoto(flat, flat.indexOf(p)) }
-                                .semantics { contentDescription = p.title },
+                            Modifier.weight(1f).aspectRatio(1f).pickable(ids, onClickLabel = stringResource(R.string.photos_open), onClick = { actions.openPhoto(flat, flat.indexOf(p)) })
+                                .semantics { contentDescription = p.title }.selectMark(ids, RoundedCornerShape(4.dp), disc = 20.dp, inset = 4.dp),
                             RoundedCornerShape(4.dp),
                         )
                     }
@@ -174,11 +176,13 @@ private fun periodTitle(p: PhotoPeriod, now: Long, zone: ZoneId): String = when 
 private fun AlbumTile(a: PhotoAlbum, selected: Boolean, onClick: () -> Unit) {
     val g = grappin
     val count = pluralStringResource(R.plurals.photos_count, a.photos.size, a.photos.size)
+    // A long press on an album's cover ticks every photo of the album.
+    val ids = remember(a.name, a.photos) { a.photos.map { it.location } }
     Column(
-        Modifier.width(120.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = a.name + ", " + count },
+        Modifier.width(120.dp).clip(RoundedCornerShape(14.dp)).pickable(ids, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = a.name + ", " + count },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        EntryArt(a.cover, Modifier.size(120.dp).then(if (selected) Modifier.border(2.dp, g.amber, RoundedCornerShape(14.dp)) else Modifier), RoundedCornerShape(14.dp))
+        EntryArt(a.cover, Modifier.size(120.dp).then(if (selected) Modifier.border(2.dp, g.amber, RoundedCornerShape(14.dp)) else Modifier).selectMark(ids, RoundedCornerShape(14.dp)), RoundedCornerShape(14.dp))
         Text(a.name, color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(count, color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 0.dp))
     }

@@ -1373,4 +1373,64 @@
         <item quantity="one">%1$d soundtrack track</item>
         <item quantity="other">%1$d soundtrack tracks</item>
     </plurals>
+
+    <!-- Multi-selection delete (long press on a cover) -->
+    <string name="sel_all">All</string>
+    <string name="sel_playlist">Playlist</string>
+    <string name="sel_remove">Remove</string>
+    <string name="del_nothing">Nothing to delete here.</string>
+    <string name="del_body_grappin">Files saved by Grappin are erased for good, with their covers and lyrics. They can’t be recovered.</string>
+    <string name="del_playing">“%1$s” is playing: it leaves the queue and playback moves on.</string>
+    <string name="del_freed">%1$s freed</string>
+    <string name="del_phone_body">These files didn’t come from Grappin. You can take them out of the library, or delete them from the phone.</string>
+    <string name="del_phone_hide">Remove from Grappin only</string>
+    <string name="del_phone_hide_hint">The files stay on the phone</string>
+    <string name="del_phone_delete">Delete from phone</string>
+    <string name="del_partial">%1$d deleted, %2$d impossible</string>
+    <string name="del_cause_refused">Android didn’t allow it.</string>
+    <string name="del_cause_missing">File not found.</string>
+    <string name="del_cause_not_allowed">Not allowed from here.</string>
+    <string name="del_cause_unknown">Unknown error.</string>
+    <string name="sources_hidden_hint">They are still on your phone.</string>
+    <string name="sources_hidden_restore">Put them back</string>
+    <plurals name="del_title_many">
+        <item quantity="one">Delete %d item?</item>
+        <item quantity="other">Delete %d items?</item>
+    </plurals>
+    <plurals name="del_count">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+    <plurals name="del_phone_title">
+        <item quantity="one">%d item on your phone</item>
+        <item quantity="other">%d items on your phone</item>
+    </plurals>
+    <plurals name="del_phone_optin">
+        <item quantity="one">I also want to delete %d file from the phone (Android will ask you to confirm)</item>
+        <item quantity="other">I also want to delete these %d files from the phone (Android will ask you to confirm)</item>
+    </plurals>
+    <plurals name="del_done">
+        <item quantity="one">%d item deleted</item>
+        <item quantity="other">%d items deleted</item>
+    </plurals>
+    <plurals name="del_hidden">
+        <item quantity="one">%d item removed from Grappin</item>
+        <item quantity="other">%d items removed from Grappin</item>
+    </plurals>
+    <plurals name="del_phone_done">
+        <item quantity="one">%d item deleted from the phone</item>
+        <item quantity="other">%d items deleted from the phone</item>
+    </plurals>
+    <plurals name="sel_removed_list">
+        <item quantity="one">%d item removed from the list</item>
+        <item quantity="other">%d items removed from the list</item>
+    </plurals>
+    <plurals name="sel_removed_fav">
+        <item quantity="one">%d item removed from favourites</item>
+        <item quantity="other">%d items removed from favourites</item>
+    </plurals>
+    <plurals name="sources_hidden_title">
+        <item quantity="one">%d file removed from Grappin</item>
+        <item quantity="other">%d files removed from Grappin</item>
+    </plurals>
 </resources>

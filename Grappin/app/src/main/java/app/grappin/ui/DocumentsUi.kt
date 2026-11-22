@@ -104,6 +104,7 @@ fun DocumentsContent(
     val g = grappin
     val shown = remember(docs, filter) { DocsLogic.apply(docs, filter) }
     val suggestion = remember(docs, pages) { BookSuggestion.first(docs) { pages[it]?.takeIf { n -> n > 0 } } }
+    RegisterSelectable { shown.map { it.location } }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, bottom = LocalBottomBarInset.current + 24.dp),
@@ -193,14 +194,16 @@ fun formatBadgeColor(fileName: String): Color = when (FileClassifier.extensionOf
 @Composable
 fun FileRow(e: LibraryEntry, subtitle: String, actions: ShelfActions, modifier: Modifier = Modifier) {
     val g = grappin
+    val ids = remember(e.location) { listOf(e.location) }
+    val badge = RoundedCornerShape(8.dp)
     Row(
-        modifier.combinedClickable(
-            role = Role.Button, onClickLabel = stringResource(R.string.action_open), onLongClickLabel = stringResource(R.string.entry_more), onLongClick = { actions.more(e) }, onClick = { actions.open(e) },
+        modifier.background(rowTint(ids)).pickable(
+            ids, onClickLabel = stringResource(R.string.action_open), onLongClickLabel = stringResource(R.string.entry_more), onLongClick = { actions.more(e) }, onClick = { actions.open(e) },
         ).semantics(mergeDescendants = true) { contentDescription = e.fileName + ", " + subtitle }.padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(
-            Modifier.size(width = 44.dp, height = 54.dp).clip(RoundedCornerShape(8.dp)).background(formatBadgeColor(e.fileName)).padding(bottom = 6.dp),
+            Modifier.size(width = 44.dp, height = 54.dp).clip(badge).background(formatBadgeColor(e.fileName)).selectMark(ids, badge, disc = 18.dp, inset = 2.dp).padding(bottom = 6.dp),
             contentAlignment = Alignment.BottomCenter,
         ) { Text(e.format, color = Color(0xFF12141F), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

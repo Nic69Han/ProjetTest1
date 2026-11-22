@@ -78,6 +78,7 @@ fun FilesScreen(vm: MainViewModel, type: LibraryType, modifier: Modifier = Modif
 @Composable
 fun FilesContent(type: LibraryType, files: List<LibraryEntry>, actions: ShelfActions, modifier: Modifier = Modifier) {
     val g = grappin
+    RegisterSelectable { files.map { it.location } }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, bottom = LocalBottomBarInset.current + 24.dp),
@@ -130,6 +131,7 @@ fun PodcastsContent(
     episodes: List<LibraryEntry>, positions: Map<String, PlaybackStateEntity>, currentId: Long?, playing: Boolean, actions: ShelfActions, modifier: Modifier = Modifier,
 ) {
     val g = grappin
+    RegisterSelectable { episodes.map { it.location } }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, bottom = LocalBottomBarInset.current + 24.dp),
@@ -143,15 +145,17 @@ fun PodcastsContent(
             val dur = s?.durationMs?.takeIf { it > 0 } ?: e.durationMs
             val frac = if (s != null && dur > 0 && ResumeRules.isResumable(s.positionMs, dur)) (s.positionMs.toFloat() / dur).coerceIn(0f, 1f) else 0f
             val now = currentId == e.mediaId
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val ids = remember(e.location) { listOf(e.location) }
+            val artShape = RoundedCornerShape(12.dp)
+            Row(Modifier.fillMaxWidth().background(rowTint(ids)), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f).combinedClickable(
-                    role = Role.Button, onClickLabel = stringResource(R.string.menu_play), onClick = { actions.open(e) },
+                Modifier.weight(1f).pickable(
+                    ids, onClickLabel = stringResource(R.string.menu_play), onClick = { actions.open(e) },
                     onLongClickLabel = stringResource(R.string.entry_more), onLongClick = { actions.more(e) },
                 ).semantics(mergeDescendants = true) { contentDescription = e.title }.padding(start = 20.dp, top = 8.dp, bottom = 8.dp).heightIn(min = 56.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                EntryArt(e, Modifier.size(56.dp), RoundedCornerShape(12.dp))
+                EntryArt(e, Modifier.size(56.dp).selectMark(ids, artShape, disc = 22.dp, inset = 3.dp), artShape)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(e.title, color = if (now) g.accent else g.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val parts = listOfNotNull(

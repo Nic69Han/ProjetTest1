@@ -95,6 +95,7 @@ fun SourcesPage(vm: MainViewModel, onBack: () -> Unit) {
         onAppSettings = { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
         onAdvanced = { vm.openSettings(SettingsPage.SOURCES_ADVANCED) },
         onBack = onBack,
+        onRestoreHidden = { vm.updateSettings { st -> st.copy(phoneSources = st.phoneSources.withoutHidden()) } },
     )
 }
 
@@ -111,6 +112,7 @@ object PartialPhotos {
 fun SourcesContent(
     sources: PhoneSources, result: PhoneScanResult, missing: List<PhoneKind>, denied: Boolean, photosPartial: Boolean,
     onToggle: (PhoneKind, Boolean) -> Unit, onFolder: (String, Boolean) -> Unit, onAllow: () -> Unit, onAppSettings: () -> Unit, onAdvanced: () -> Unit, onBack: () -> Unit,
+    onRestoreHidden: () -> Unit = {},
 ) {
     val g = grappin
     val crumb = stringResource(R.string.tab_settings) + " › " + stringResource(R.string.tab_library)
@@ -127,6 +129,15 @@ fun SourcesContent(
         SettingsGroup(header = stringResource(R.string.sources_folders), footer = if (result.folders.isEmpty()) null else stringResource(R.string.sources_folders_hint)) {
             if (result.folders.isEmpty()) row { NoteRow(stringResource(R.string.sources_folders_empty)) }
             else for (f in result.folders) row { FolderRow(f, onFolder) }
+        }
+        // The files the person took out of Grappin one by one ("Retirer de Grappin seulement"): they are still on the phone, and one tap puts them back.
+        if (sources.hidden.isNotEmpty()) SettingsGroup(header = pluralStringResource(R.plurals.sources_hidden_title, sources.hidden.size, sources.hidden.size), footer = stringResource(R.string.sources_hidden_hint)) {
+            row {
+                Text(
+                    stringResource(R.string.sources_hidden_restore), color = g.accentText(), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onRestoreHidden).padding(horizontal = 14.dp, vertical = 14.dp),
+                )
+            }
         }
         Text(
             stringResource(R.string.sources_advanced_link), color = g.accentText(), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,

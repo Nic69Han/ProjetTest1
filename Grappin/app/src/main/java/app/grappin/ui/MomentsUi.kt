@@ -136,6 +136,7 @@ fun MomentsContent(data: MomentsData, render: RenderState, actions: MomentsActio
     val slots = remember(data) { data.suggestions.map { Slot.Suggestion(it) } + data.films.map { Slot.Film(it) } }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val hero = slots.firstOrNull { it.key == selected } ?: slots.firstOrNull()
+    RegisterSelectable { data.films.map { it.location } }
     Column(modifier.fillMaxSize().background(g.ground).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundGlyphButton(LibGlyphs.ChevronLeft, stringResource(R.string.rule_back), actions::back)
@@ -308,7 +309,9 @@ private fun Tile(slot: Slot, onClick: () -> Unit) {
         is Slot.Film -> slot.entry to slot.entry.title.substringBefore(" (")
     }
     val desc = stringResource(R.string.moments_tile_desc, label)
-    Box(Modifier.size(width = 110.dp, height = 140.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = desc }) {
+    // A film made by Moments is a file: a long press ticks it. A suggestion is not a file, nothing to delete.
+    val ids = remember(slot.key) { if (slot is Slot.Film) listOf(slot.entry.location) else emptyList() }
+    Box(Modifier.size(width = 110.dp, height = 140.dp).clip(RoundedCornerShape(14.dp)).pickable(ids, onClick = onClick).semantics { contentDescription = desc }.selectMark(ids, RoundedCornerShape(14.dp))) {
         if (cover != null) EntryArt(cover, Modifier.fillMaxSize(), RoundedCornerShape(14.dp))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
         if (slot is Slot.Film) Box(Modifier.align(Alignment.TopStart).padding(7.dp).size(24.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) { GlyphIcon(LibGlyphs.Play, Color.White, 12.dp) }

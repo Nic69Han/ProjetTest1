@@ -96,6 +96,7 @@ fun BooksContent(books: List<LibraryEntry>, filter: BookFilter, onFilter: (BookF
     val g = grappin
     val shown = remember(books, filter) { BooksLogic.apply(books, filter) }
     val reading = remember(books) { BooksLogic.continueReading(books) }
+    RegisterSelectable { shown.map { it.location } }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp, bottom = LocalBottomBarInset.current + 24.dp),
@@ -161,12 +162,13 @@ private fun bookCaption(b: LibraryEntry): String = when {
 @Composable
 fun BookCover(b: LibraryEntry, actions: ShelfActions, modifier: Modifier = Modifier) {
     val desc = b.title + ", " + b.format
+    val ids = remember(b.location) { listOf(b.location) }
     EntryArt(
         b,
-        modifier.shadow(6.dp, BookShape).combinedClickable(
-            role = Role.Button, onClickLabel = stringResource(if (BooksLogic.opensInReader(b)) R.string.books_read else R.string.action_open),
+        modifier.shadow(6.dp, BookShape).pickable(
+            ids, onClickLabel = stringResource(if (BooksLogic.opensInReader(b)) R.string.books_read else R.string.action_open),
             onLongClickLabel = stringResource(R.string.entry_more), onLongClick = { actions.more(b) }, onClick = { actions.open(b) },
-        ).semantics(mergeDescendants = true) { contentDescription = desc },
+        ).semantics(mergeDescendants = true) { contentDescription = desc }.selectMark(ids, BookShape),
         BookShape, book = true,
     ) {
         // The spine: a soft shadow along the left edge.

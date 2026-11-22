@@ -37,6 +37,8 @@ data class PhoneSources(
     val screenshots: Boolean = false,
     /** Folder key (see [PhoneRules.folderKey]) -> true: included by hand, false: excluded by hand. A folder that is not here follows the default rules. */
     val folders: Map<String, Boolean> = emptyMap(),
+    /** Files of the phone the person took out of Grappin by hand ("Retirer de Grappin seulement"): their MediaStore addresses. The files themselves are untouched. */
+    val hidden: Set<String> = emptySet(),
 ) {
     val any: Boolean get() = music || videos || photos
 
@@ -57,11 +59,30 @@ data class PhoneSources(
         minVideoSeconds = minVideoSeconds.coerceIn(0, 3600), minPhotoKb = minPhotoKb.coerceIn(0, 100_000), minPhotoPx = minPhotoPx.coerceIn(0, 10_000),
     )
 
+    /**
+     * These files of the phone leave the library (the files stay where they are). The list never drops a file hidden earlier (it would
+     * come back without a word): once [MAX_HIDDEN] is reached, the new ones are not added (see [hiddenFits]).
+     */
+    fun withHidden(locations: Collection<String>): PhoneSources = copy(hidden = hidden + hiddenFits(locations))
+
+    /** Of [locations], the ones [withHidden] takes: already hidden, or new ones while there is room in the list. */
+    fun hiddenFits(locations: Collection<String>): List<String> {
+        val clean = locations.filter { it.isNotBlank() }.distinct()
+        val room = (MAX_HIDDEN - hidden.size).coerceAtLeast(0)
+        val (already, fresh) = clean.partition { it in hidden }
+        return already + fresh.take(room)
+    }
+
+    /** Every hidden file is back in the library (when it still passes the filters). */
+    fun withoutHidden(): PhoneSources = copy(hidden = emptySet())
+
     /** The folder with its choice set; [included] null puts it back on the default rules. */
     fun withFolder(key: String, included: Boolean?): PhoneSources =
         copy(folders = if (included == null) folders - key else folders + (key to included))
 
     companion object {
+        /** The list of hidden files is bounded so that a settings file never grows for ever. */
+        const val MAX_HIDDEN = 5000
         val MUSIC_SECONDS = listOf(0, 30, 60, 120, 180)
         val MUSIC_KB = listOf(0, 200, 500, 1000, 2000)
         val VIDEO_SECONDS = listOf(0, 5, 10, 30, 60)

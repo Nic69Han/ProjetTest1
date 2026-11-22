@@ -99,9 +99,25 @@ fun MainScreen(vm: MainViewModel) {
     val selecting = dlUi.selecting && tab == Tab.DOWNLOADS && screens.isEmpty()
     // Selected downloads: the action bar takes the place of the navigation bar (and the mini-player), back leaves the selection.
     if (selecting) BackHandler { vm.downloadsUi.clearSelection() }
+    // The selection mode of the library (long press on a cover): one for the whole app, kept across rotations, ended when the page changes.
+    val libSel = rememberSelectionController()
+    val libSelecting = libSel.active
+    val navKey = listOf(tab, libraryStack.lastOrNull(), screens.lastOrNull(), expanded)
+    var firstNav by remember { androidx.compose.runtime.mutableStateOf(true) }
+    LaunchedEffect(navKey) { if (firstNav) firstNav = false else libSel.clear() }
+    // What was deleted or hidden leaves the selection (the index is the truth); nothing is dropped while the index is still empty after a restart.
+    val indexNow by vm.index.collectAsStateWithLifecycle()
+    LaunchedEffect(indexNow, libSelecting) {
+        if (!libSelecting || indexNow.isEmpty()) return@LaunchedEffect
+        // The entries of a list of links (a playlist, the favourites) may be streamed titles or files that are gone: not in the index, still
+        // there to be taken off the list. What the page on screen lists counts as existing too.
+        val listed = libSel.top?.ids?.invoke().orEmpty()
+        val existing = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { indexNow.mapTo(HashSet(indexNow.size * 2)) { it.location }.apply { addAll(listed) } }
+        libSel.prune(existing)
+    }
     val feedback by PlayFeedback.status.collectAsStateWithLifecycle()
     // The mini-player shows at once when something is about to play (see PlayFeedback), before the player has loaded it.
-    val miniVisible = (player.loaded || feedback.pending != null) && !expanded && !selecting
+    val miniVisible = (player.loaded || feedback.pending != null) && !expanded && !selecting && !libSelecting
     val miniExtra by animateDpAsState(if (miniVisible) MiniPlayerHeight + 8.dp else 0.dp, label = "miniInset")
     // "Resume reading": a slim pill above the mini-player (or the navigation bar). Not on the home page when its poster is shown there.
     val pillBook by vm.resumeBook.pill.collectAsStateWithLifecycle()
@@ -123,7 +139,7 @@ fun MainScreen(vm: MainViewModel) {
     }
 
     // Landscape: the navigation bar (three buttons) or a display cutout can sit at a side; everything keeps clear of it.
-    androidx.compose.runtime.CompositionLocalProvider(LocalCovers provides covers) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalCovers provides covers, LocalSelection provides libSel) {
     Box(Modifier.fillMaxSize().background(grappin.ground).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         ProvideBottomInset(navInset + miniExtra + pillExtra) {
             Box(Modifier.fillMaxSize().haze(hazeState)) {
@@ -154,7 +170,7 @@ fun MainScreen(vm: MainViewModel) {
                 modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = navInset + miniExtra + pillExtra + 8.dp),
             )
         }
-        if (!selecting) FloatingNavBar(
+        if (!selecting && !libSelecting) FloatingNavBar(
             selected = tab, downloadsBadge = active,
             onSelect = { vm.selectTab(it) }, onAdd = { vm.openAddSheet() },
             hazeState = hazeState,
@@ -214,6 +230,8 @@ fun MainScreen(vm: MainViewModel) {
             }
             if (discoverPage && miniVisible) MiniPlayer(vm, pageHaze, Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom + 8.dp))
         }
+        // The selection mode's bars (✕ · N sélectionnés · Tout, and Partager · Playlist · Supprimer) over the page and the navigation bar.
+        SelectionOverlay(vm, libSel)
         // The full player slides over everything, including the navigation bar.
         AnimatedVisibility(
             expanded && player.loaded, Modifier.fillMaxSize(),

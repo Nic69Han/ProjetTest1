@@ -33,8 +33,8 @@ class LibraryDeleteTest {
     }
 
     @Test fun a_file_of_the_phone_only_goes_to_the_system_trash() {
-        assertEquals(DeleteMethod.SYSTEM_TRASH, LibraryDelete.plan(Origin.PHONE, ms, null, false))
-        assertEquals(DeleteMethod.SYSTEM_TRASH, LibraryDelete.plan(Origin.PHONE, ms, downloadId = 9, isTreeDocument = false))
+        assertEquals(DeleteMethod.SYSTEM_DELETE, LibraryDelete.plan(Origin.PHONE, ms, null, false))
+        assertEquals(DeleteMethod.SYSTEM_DELETE, LibraryDelete.plan(Origin.PHONE, ms, downloadId = 9, isTreeDocument = false))
         assertEquals(DeleteMethod.UNSUPPORTED, LibraryDelete.plan(Origin.PHONE, "/sdcard/Music/a.mp3", null, false))
     }
 
@@ -44,11 +44,11 @@ class LibraryDeleteTest {
 
     @Test fun consent_follows_ownership() {
         // The phone's own files always ask, owned or not.
-        assertEquals(ConsentKind.TRASH, LibraryDelete.consent(DeleteMethod.SYSTEM_TRASH, foreign = false))
-        assertEquals(ConsentKind.TRASH, LibraryDelete.consent(DeleteMethod.SYSTEM_TRASH, foreign = true))
+        assertEquals(ConsentKind.DELETE, LibraryDelete.consent(DeleteMethod.SYSTEM_DELETE, foreign = false))
+        assertEquals(ConsentKind.DELETE, LibraryDelete.consent(DeleteMethod.SYSTEM_DELETE, foreign = true))
         // Grappin's own files never do; the ones of an earlier install do.
         assertEquals(ConsentKind.NONE, LibraryDelete.consent(DeleteMethod.DISK_FILE, foreign = false))
-        assertEquals(ConsentKind.TRASH, LibraryDelete.consent(DeleteMethod.DISK_FILE, foreign = true))
+        assertEquals(ConsentKind.DELETE, LibraryDelete.consent(DeleteMethod.DISK_FILE, foreign = true))
         assertEquals(ConsentKind.NONE, LibraryDelete.consent(DeleteMethod.DOWNLOAD, foreign = false))
         assertEquals(ConsentKind.DELETE, LibraryDelete.consent(DeleteMethod.DOWNLOAD, foreign = true))
         assertEquals(ConsentKind.NONE, LibraryDelete.consent(DeleteMethod.TREE_DOCUMENT, foreign = true))

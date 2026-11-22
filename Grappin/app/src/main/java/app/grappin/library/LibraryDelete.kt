@@ -10,8 +10,8 @@ enum class DeleteMethod {
     TREE_DOCUMENT,
     /** A file of Download/Grappin without a download row (found on the disk, or left by an earlier install). */
     DISK_FILE,
-    /** A file of the phone (beta 7 scan): only through Android's own trash dialog, never silently. */
-    SYSTEM_TRASH,
+    /** A file of the phone (beta 7 scan): only through Android's own delete dialog (for good, never the trash), never silently. */
+    SYSTEM_DELETE,
     /** Nothing can be done from here. */
     UNSUPPORTED,
 }
@@ -19,9 +19,7 @@ enum class DeleteMethod {
 /** The system dialog a deletion needs before it may go on. */
 enum class ConsentKind {
     NONE,
-    /** MediaStore.createTrashRequest: the file goes to Android's trash (reversible). */
-    TRASH,
-    /** MediaStore.createDeleteRequest: the file is deleted for good (what the Downloads page asks for files this install does not own). */
+    /** MediaStore.createDeleteRequest: the file is deleted for good (the library never uses the system trash). */
     DELETE,
 }
 
@@ -44,12 +42,12 @@ data class DeleteTarget(
 object LibraryDelete {
     /**
      * The way to delete a file, by what is known about it. The folder access comes first (its files have no MediaStore row), a file of
-     * the phone goes to the system trash, a file with a download row goes through the engine, the rest is a plain file of the folder.
+     * the phone goes through Android's delete dialog, a file with a download row goes through the engine, the rest is a plain file of the folder.
      */
     fun plan(origin: Origin, location: String, downloadId: Long?, isTreeDocument: Boolean): DeleteMethod = when {
         location.isBlank() -> DeleteMethod.UNSUPPORTED
         isTreeDocument -> DeleteMethod.TREE_DOCUMENT
-        origin == Origin.PHONE -> if (location.startsWith("content://")) DeleteMethod.SYSTEM_TRASH else DeleteMethod.UNSUPPORTED
+        origin == Origin.PHONE -> if (location.startsWith("content://")) DeleteMethod.SYSTEM_DELETE else DeleteMethod.UNSUPPORTED
         downloadId != null -> DeleteMethod.DOWNLOAD
         else -> DeleteMethod.DISK_FILE
     }
@@ -59,9 +57,9 @@ object LibraryDelete {
      * it cannot change it without asking. A file of the phone always asks. A file Grappin owns never does.
      */
     fun consent(method: DeleteMethod, foreign: Boolean): ConsentKind = when (method) {
-        DeleteMethod.SYSTEM_TRASH -> ConsentKind.TRASH
+        DeleteMethod.SYSTEM_DELETE -> ConsentKind.DELETE
         DeleteMethod.DOWNLOAD -> if (foreign) ConsentKind.DELETE else ConsentKind.NONE
-        DeleteMethod.DISK_FILE -> if (foreign) ConsentKind.TRASH else ConsentKind.NONE
+        DeleteMethod.DISK_FILE -> if (foreign) ConsentKind.DELETE else ConsentKind.NONE
         DeleteMethod.TREE_DOCUMENT, DeleteMethod.UNSUPPORTED -> ConsentKind.NONE
     }
 
