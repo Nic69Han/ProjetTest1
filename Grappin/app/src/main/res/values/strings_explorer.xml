@@ -21,6 +21,7 @@
     <string name="ex_see_all">See all</string>
     <string name="ex_play">Play</string>
     <string name="ex_play_cd">Play %1$s</string>
+    <string name="ex_open_card">Open details (preview and format)</string>
     <string name="ex_keep_cd">Keep %1$s</string>
     <string name="ex_see_tracks">Tracks</string>
     <string name="ex_see_tracks_cd">See the tracks of %1$s</string>

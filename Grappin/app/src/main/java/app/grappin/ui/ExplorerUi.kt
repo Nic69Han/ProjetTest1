@@ -1,9 +1,12 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package app.grappin.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +56,11 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -79,6 +86,8 @@ import app.grappin.explorer.ExplorerMixer
 import app.grappin.explorer.ExplorerNowPlaying
 import app.grappin.explorer.ExplorerPlayback
 import app.grappin.explorer.ExplorerResult
+import app.grappin.explorer.ExplorerTap
+import app.grappin.explorer.TapAction
 import app.grappin.explorer.Genre
 import app.grappin.explorer.GenreFilter
 import app.grappin.explorer.ResultType
@@ -95,7 +104,11 @@ interface ExplorerActions {
     fun filter(f: ExplorerFilter) {}
     fun openGenre(g: Genre) {}
     fun genreFilter(f: GenreFilter) {}
-    /** A tap on a row: the same as pasting the result's link. */
+    /** A tap on a row, its cover or its title: streams it at once (see [ExplorerTap]); an album or a playlist opens its tracks. */
+    fun tap(r: ExplorerResult) {}
+    /** "Ouvrir la fiche (aperçu et format)": the pasted-link flow, as a tap on the row did before. */
+    fun openCard(r: ExplorerResult) {}
+    /** The pasted-link flow of a result (and the page of an artist, the reader of a book). */
     fun open(r: ExplorerResult) {}
     fun play(r: ExplorerResult) {}
     fun keep(r: ExplorerResult) {}
@@ -186,6 +199,18 @@ fun ExplorerScreen(vm: MainViewModel) {
             // An artist has no page to paste: its works (all its albums, its best titles, all its tracks on demand) open instead.
             // A book has its own flow: the download of its EPUB, then the reader.
             override fun open(r: ExplorerResult) { when (r.type) { ResultType.ARTIST -> vm.explorerOpenArtist(r); ResultType.BOOK -> openBook(r); else -> vm.explorerOpen(r) } }
+            override fun tap(r: ExplorerResult) {
+                // The spinner is read from the state itself, not from the last frame: a quick second tap does not start the search twice.
+                when (ExplorerTap.of(r, ExplorerNowPlaying.markOf(r, playbackNow.value, vm.explorer.value.finding))) {
+                    TapAction.PLAY -> vm.explorerPlay(r)
+                    TapAction.TOGGLE -> vm.explorerToggle()
+                    TapAction.OPEN_READER -> openBook(r)
+                    TapAction.OPEN_ARTIST -> vm.explorerOpenArtist(r)
+                    TapAction.OPEN_PAGE, TapAction.OPEN_LINK -> vm.explorerOpen(r)
+                    TapAction.OPEN_SHOW, TapAction.WAIT -> Unit
+                }
+            }
+            override fun openCard(r: ExplorerResult) { vm.explorerOpen(r) }
             override fun play(r: ExplorerResult) { when (r.type) { ResultType.ARTIST -> vm.explorerOpenArtist(r); ResultType.BOOK -> openBook(r); else -> playOrToggle(r) } }
             override fun loadMore() = vm.explorerLoadMore()
             override fun artistTab(t: ArtistTab) = vm.explorerArtistTab(t)
@@ -217,14 +242,14 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun podcastEpisodeQuery(q: String) = vm.explorerPodcastEpisodeQuery(q)
             override fun podcastMoreEpisodes() = vm.explorerMorePodcastEpisodes()
             override fun playEpisode(e: app.grappin.streaming.PodcastEpisode) {
-                if (ExplorerNowPlaying.episodeMarkOf(e.audioUrl, playbackNow.value) != ExplorerMark.IDLE) vm.explorerToggle() else vm.explorerPlayEpisode(e)
+                if (ExplorerTap.episode(ExplorerNowPlaying.episodeMarkOf(e.audioUrl, playbackNow.value)) == TapAction.TOGGLE) vm.explorerToggle() else vm.explorerPlayEpisode(e)
             }
             override fun keepEpisode(e: app.grappin.streaming.PodcastEpisode) = vm.explorerKeepEpisodes(listOf(e))
             override fun podcastListen() = vm.explorerPodcastListen()
             override fun podcastKeepLatest() = vm.explorerPodcastKeepLatest()
             override fun openLibrary(e: LibraryEntry) = vm.openEntry(ctx, e)
             override fun seeAllLibrary() = vm.open(Screen.LibrarySearch)
-            override fun playStation(s: RadioStation) { if (ExplorerNowPlaying.tapToggles(ExplorerNowPlaying.radioMarkOf(s, playbackNow.value))) vm.explorerToggle() else vm.playStation(s) }
+            override fun playStation(s: RadioStation) { if (ExplorerTap.station(ExplorerNowPlaying.radioMarkOf(s, playbackNow.value)) == TapAction.TOGGLE) vm.explorerToggle() else vm.playStation(s) }
         }
     }
     ExplorerContent(state, entries, actions, playback = playback, bookState = { r -> vm.explorerBookState(r, downloads, live) })
@@ -674,7 +699,7 @@ private fun BestCard(r: ExplorerResult, actions: ExplorerActions, modifier: Modi
     val pauseText = stringResource(R.string.player_pause)
     val playCd = if (mark == ExplorerMark.PLAYING) stringResource(R.string.play_pause_cd, r.title) else playCd0
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(g.card).clickable(role = Role.Button, onClickLabel = r.title) { actions.open(r) }.padding(14.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(g.card).resultTap(r, actions, tapLabel(r, mark), stateText).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Cover(r.coverUrl, r.title, Modifier.size(72.dp), if (r.type == ResultType.ARTIST) CircleShape else RoundedCornerShape(14.dp))
@@ -685,7 +710,8 @@ private fun BestCard(r: ExplorerResult, actions: ExplorerActions, modifier: Modi
         }
         Row(
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(g.amber).clickable(role = Role.Button, onClickLabel = playCd) { actions.play(r) }
-                .padding(horizontal = 14.dp).semantics { contentDescription = playCd; if (stateText != null) stateDescription = stateText },
+                // A title or a video: the card itself says "Lire" and its state, so a screen reader does not get the same action twice.
+                .padding(horizontal = 14.dp).semantics { if (ExplorerTap.hasCard(r)) invisibleToUser() else { contentDescription = playCd; if (stateText != null) stateDescription = stateText } },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (finding) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = g.onAmber, strokeWidth = 2.dp)
@@ -728,10 +754,11 @@ private fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
     val active = mark == ExplorerMark.PLAYING || mark == ExplorerMark.PAUSED
     val meta = metaOf(r)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClickLabel = r.title) { actions.open(r) }.padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).resultTap(r, actions, tapLabel(r, mark), if (ExplorerTap.hasCard(r)) markText(mark) else null).padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = r.title + ", " + meta }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The title and its details are read with the row (one stop for a screen reader: the title, then what a tap does).
+        Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = r.title + ", " + meta }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Cover(r.coverUrl, r.title, Modifier.size(52.dp), if (isArtist) CircleShape else RoundedCornerShape(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -742,8 +769,31 @@ private fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
                 if (meta.isNotEmpty()) Text(meta, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        RowButton(LibGlyphs.Play, if (mark == ExplorerMark.PLAYING) stringResource(R.string.play_pause_cd, r.title) else play, mark = mark) { actions.play(r) }
+        // A title or a video: the row's tap is the ▶, so the ▶ is not read a second time.
+        RowButton(LibGlyphs.Play, if (mark == ExplorerMark.PLAYING) stringResource(R.string.play_pause_cd, r.title) else play, mark = mark, readAloud = !ExplorerTap.hasCard(r)) { actions.play(r) }
         if (!isArtist) RowButton(LibGlyphs.Download, keep) { actions.keep(r) }
+    }
+}
+
+/** What a screen reader says a tap on the row does: "Lire <title>" for what plays ("Pause <title>" while it plays), "Ouvrir <title>" for a page. */
+@Composable
+private fun tapLabel(r: ExplorerResult, mark: ExplorerMark = ExplorerMark.IDLE): String = when (r.type) {
+    ResultType.TRACK, ResultType.VIDEO -> stringResource(if (mark == ExplorerMark.PLAYING) R.string.play_pause_cd else R.string.ex_play_cd, r.title)
+    else -> stringResource(R.string.dl_cd_open, r.title)
+}
+
+/**
+ * The tap of a result (see [ExplorerTap]); a long press, or the "Ouvrir la fiche" action of a screen reader, opens the pasted-link flow
+ * (preview and format choice) of what plays on a tap.
+ */
+@Composable
+private fun Modifier.resultTap(r: ExplorerResult, actions: ExplorerActions, label: String, state: String? = null): Modifier {
+    val card = if (ExplorerTap.hasCard(r)) stringResource(R.string.ex_open_card) else null
+    val base = if (card == null) clickable(role = Role.Button, onClickLabel = label) { actions.tap(r) }
+    else combinedClickable(role = Role.Button, onClickLabel = label, onLongClickLabel = card, onLongClick = { actions.openCard(r) }, onClick = { actions.tap(r) })
+    return if (card == null) base else base.semantics {
+        customActions = listOf(CustomAccessibilityAction(card) { actions.openCard(r); true })
+        if (state != null) stateDescription = state
     }
 }
 
@@ -761,10 +811,11 @@ internal fun markText(mark: ExplorerMark): String? = when (mark) {
  * ring around play; getting its sound: a spinner; otherwise the plain glyph.
  */
 @Composable
-internal fun RowButton(glyph: app.grappin.ui.settings.Glyph, description: String, mark: ExplorerMark = ExplorerMark.IDLE, onClick: () -> Unit) {
+internal fun RowButton(glyph: app.grappin.ui.settings.Glyph, description: String, mark: ExplorerMark = ExplorerMark.IDLE, readAloud: Boolean = true, onClick: () -> Unit) {
     val g = grappin
     val state = markText(mark)
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = description, onClick = onClick).semantics { contentDescription = description; if (state != null) stateDescription = state }, contentAlignment = Alignment.Center) {
+    // [readAloud] false: the row already carries this action and its state (a screen reader skips the button, a finger still uses it).
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = description, onClick = onClick).semantics { if (!readAloud) invisibleToUser() else { contentDescription = description; if (state != null) stateDescription = state } }, contentAlignment = Alignment.Center) {
         val ring = if (mark == ExplorerMark.PAUSED) Modifier.border(2.dp, g.accent, CircleShape) else Modifier
         Box(Modifier.size(36.dp).clip(CircleShape).background(if (mark == ExplorerMark.PLAYING) g.amber else g.card).then(ring), contentAlignment = Alignment.Center) {
             when (mark) {
@@ -851,7 +902,7 @@ private fun PlaylistCard(r: ExplorerResult, actions: ExplorerActions) {
     val mark = ExplorerNowPlaying.markOf(r, LocalExplorerPlayback.current, LocalExplorerFinding.current)
     val state = markText(mark)
     Column(
-        Modifier.width(128.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = r.title) { actions.open(r) }
+        Modifier.width(128.dp).clip(RoundedCornerShape(14.dp)).resultTap(r, actions, tapLabel(r))
             .semantics(mergeDescendants = true) { contentDescription = r.title + ", " + meta; if (state != null) stateDescription = state },
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -1073,7 +1124,7 @@ private fun AlbumTile(a: ExplorerResult, actions: ExplorerActions, modifier: Mod
     val g = grappin
     val cd = listOfNotNull(a.title, a.year?.toString()).joinToString(", ")
     Column(
-        modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = a.title) { actions.open(a) }.semantics(mergeDescendants = true) { contentDescription = cd },
+        modifier.clip(RoundedCornerShape(12.dp)).resultTap(a, actions, tapLabel(a)).semantics(mergeDescendants = true) { contentDescription = cd },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Cover(a.coverUrl, a.title, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp))

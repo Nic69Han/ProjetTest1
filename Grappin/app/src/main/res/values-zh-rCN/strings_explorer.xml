@@ -21,6 +21,7 @@
     <string name="ex_see_all">查看全部</string>
     <string name="ex_play">播放</string>
     <string name="ex_play_cd">播放 %1$s</string>
+    <string name="ex_open_card">打开详情（预览和格式）</string>
     <string name="ex_keep_cd">保存 %1$s</string>
     <string name="ex_see_tracks">歌曲</string>
     <string name="ex_see_tracks_cd">查看 %1$s 的歌曲</string>

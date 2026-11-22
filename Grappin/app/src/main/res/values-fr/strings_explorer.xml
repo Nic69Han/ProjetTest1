@@ -21,6 +21,7 @@
     <string name="ex_see_all">Tout voir</string>
     <string name="ex_play">Lire</string>
     <string name="ex_play_cd">Lire %1$s</string>
+    <string name="ex_open_card">Ouvrir la fiche (aperçu et format)</string>
     <string name="ex_keep_cd">Garder %1$s</string>
     <string name="ex_see_tracks">Titres</string>
     <string name="ex_see_tracks_cd">Voir les titres de %1$s</string>

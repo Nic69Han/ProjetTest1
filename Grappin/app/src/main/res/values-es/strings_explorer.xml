@@ -21,6 +21,7 @@
     <string name="ex_see_all">Ver todo</string>
     <string name="ex_play">Reproducir</string>
     <string name="ex_play_cd">Reproducir %1$s</string>
+    <string name="ex_open_card">Abrir la ficha (vista previa y formato)</string>
     <string name="ex_keep_cd">Guardar %1$s</string>
     <string name="ex_see_tracks">Temas</string>
     <string name="ex_see_tracks_cd">Ver los temas de %1$s</string>
