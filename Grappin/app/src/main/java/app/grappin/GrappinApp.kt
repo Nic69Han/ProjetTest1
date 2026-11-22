@@ -1,6 +1,8 @@
 package app.grappin
 
 import app.grappin.explorer.BookRedirectGuard
+import app.grappin.explorer.PodcastEnclosures
+import app.grappin.explorer.PodcastGuard
 import android.app.Application
 import androidx.room.Room
 import app.grappin.accounts.AesGcmCipher
@@ -94,6 +96,8 @@ class AppContainer(app: Application) {
         .addNetworkInterceptor(CookieInterceptor(cookies::headerFor))
         // A free book's file is only ever fetched from its own service, whatever its redirects say.
         .addNetworkInterceptor(BookRedirectGuard())
+        // A podcast episode's file comes from the publisher's own server: any https host, but never an address inside the phone's network, and at most three redirects.
+        .addNetworkInterceptor(PodcastGuard { PodcastEnclosures.isRegistered(it) })
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)

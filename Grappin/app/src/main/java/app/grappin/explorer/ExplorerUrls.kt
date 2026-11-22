@@ -31,11 +31,11 @@ object ExplorerUrls {
         return host in HOSTS.getValue(source)
     }
 
-    /** True when [host] is one of the hosts of a covers server (Deezer's image CDN, YouTube's and SoundCloud's thumbnails); anything else is not loaded as a cover. */
+    /** True when [host] is one of the hosts of a covers server (Deezer's image CDN, YouTube's and SoundCloud's thumbnails, the podcast directory's pictures); anything else is not loaded as a cover. */
     fun isCoverHost(host: String): Boolean {
         val h = host.lowercase()
         return h.endsWith(".dzcdn.net") || h == "api.deezer.com" || h.endsWith(".ytimg.com") || h.endsWith(".ggpht.com") || h.endsWith(".googleusercontent.com") ||
-            h.endsWith(".sndcdn.com")
+            h.endsWith(".sndcdn.com") || h.endsWith(".mzstatic.com")
     }
 
     /** A cover address kept only when it is https on a known covers host. */

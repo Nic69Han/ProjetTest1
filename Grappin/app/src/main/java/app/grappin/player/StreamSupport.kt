@@ -41,6 +41,8 @@ data class KeepTemplate(
     val headers: String? = null,
     val mimeType: String? = null,
     val thumbnailUrl: String? = null,
+    /** A podcast episode kept as a plain file: its "podcast:" key, so that the file is filed in Podcasts/<Show> (see [app.grappin.library.PodcastKeys]). */
+    val podcastKey: String? = null,
 )
 
 /** Where a stream item plays from. [direct] = the address is the media itself; else the engine finds the address. */
@@ -115,7 +117,7 @@ class StreamKeeper(
         val k = spec.keep ?: KeepTemplate(DownloadKind.FILE, item.subtitle.ifBlank { "Streaming" }, item.title, headers = headerLines(spec.headers), thumbnailUrl = item.thumbnailUrl)
         plays.upsert(
             spec.url, item.title, item.subtitle, if (item.kind == MediaKind.VIDEO) "VIDEO" else "AUDIO", item.thumbnailUrl, now(),
-            k.dlKind.name, k.packageName, k.fileName, k.ytdlpOptions, k.headers, k.mimeType,
+            k.dlKind.name, k.packageName, k.fileName, k.ytdlpOptions ?: k.podcastKey, k.headers, k.mimeType,
         )
         plays.purge(now() - PURGE_AFTER_MS)
     }
@@ -152,10 +154,15 @@ class StreamKeeper(
 
         fun headerLines(h: Map<String, String>): String? = h.entries.joinToString("\n") { "${it.key}: ${it.value}" }.ifEmpty { null }
 
-        fun entityOf(r: StreamPlayEntity) = DownloadEntity(
-            packageName = r.packageName, url = r.url, fileName = r.fileName, mimeType = r.mimeType,
-            kind = DownloadKind.valueOf(r.dlKind), ytdlpOptions = r.ytdlpOptions, thumbnailUrl = r.thumbnailUrl, headers = r.headers,
-        )
+        /** A plain file whose saved "options" are a podcast key is an episode: the key goes where the library looks for it (nothing else is ever stored there for a file). */
+        fun entityOf(r: StreamPlayEntity): DownloadEntity {
+            val podcast = r.dlKind == DownloadKind.FILE.name && app.grappin.library.PodcastKeys.isPodcast(r.ytdlpOptions)
+            return DownloadEntity(
+                packageName = r.packageName, url = r.url, fileName = r.fileName, mimeType = r.mimeType,
+                kind = DownloadKind.valueOf(r.dlKind), ytdlpOptions = if (podcast) null else r.ytdlpOptions, thumbnailUrl = r.thumbnailUrl, headers = r.headers,
+                mediaKey = if (podcast) r.ytdlpOptions else null,
+            )
+        }
     }
 }
 

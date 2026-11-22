@@ -11,6 +11,12 @@ import app.grappin.explorer.ExplorerPlayback
 import app.grappin.explorer.ExplorerPlay
 import app.grappin.explorer.ExplorerResult
 import app.grappin.explorer.ExplorerSource
+import app.grappin.explorer.ApplePodcastParser
+import app.grappin.explorer.PodcastCategory
+import app.grappin.explorer.PodcastShow
+import app.grappin.explorer.PodcastShowState
+import app.grappin.explorer.PodcastUi
+import app.grappin.streaming.PodcastEpisode
 import app.grappin.explorer.Genre
 import app.grappin.explorer.GenreCatalog
 import app.grappin.explorer.GenrePage
@@ -171,5 +177,99 @@ class ExplorerShots {
     @Test fun explorer_artist_hub_playing_dark() = frame(
         true, artistState(works),
         playback = ExplorerPlayback(loaded = true, playing = true, sourceUrl = "https://x/none", chartUrl = ExplorerPlay.chartUrlOf(works.top[1])),
+    )
+
+    // ---- 7. podcasts (mockups B8xPodSearch / B8xPodShow / B8xPodCats)
+    private fun pod(i: Int, title: String, producer: String, n: Int?, feed: Boolean = true) =
+        PodcastShow("a${1000 + i}", title, producer, n, arts[i % arts.size], if (feed) "https://f.example.com/$i.xml" else null, "Histoire", appleId = 1000L + i)
+
+    private val histoire = listOf(
+        pod(0, "Au Cœur de l\u2019Histoire", "Europe 1", 1496), pod(1, "Secrets d\u2019Histoire", "France Télévisions", 468), pod(2, "Entrez dans l\u2019Histoire", "RTL", 101),
+        pod(3, "Le Cours de l\u2019histoire", "France Culture", 94), pod(4, "Les Grands Dossiers de l\u2019Histoire", "Franck Ferrand", 312), pod(5, "Histoires de Doudou", "Jeunesse", 180),
+    )
+
+    private fun podcasts(ui: PodcastUi, query: String = "") = ExplorerUiState(query = query, filter = ExplorerFilter.PODCASTS, genres = genres, podcast = ui)
+
+    private val listUi = PodcastUi(language = "fr", defaultLanguage = "fr", shows = histoire, started = true, hasMore = true, loadingMore = true)
+
+    @Test fun explorer_podcasts_list_dark() = frame(true, podcasts(listUi, "histoire"))
+    @Test fun explorer_podcasts_list_light() = frame(false, podcasts(listUi, "histoire"))
+    /** The end of the list, and a show only the second catalogue knows (its feed was not found): greyed out. */
+    @Test fun explorer_podcasts_list_end_dark() = frame(
+        true, podcasts(listUi.copy(shows = histoire + PodcastShow("d77", "Petite Licorne", null, null, arts[3], deezerId = 77), unresolved = setOf("d77"), hasMore = false, loadingMore = false), "histoire"),
+    )
+    @Test fun explorer_podcasts_list_loading_dark() = frame(true, podcasts(PodcastUi(language = "fr", defaultLanguage = "fr", shows = emptyList()), "histoire"))
+    @Test fun explorer_podcasts_list_none_dark() = frame(true, podcasts(PodcastUi(language = "ja", defaultLanguage = "fr", shows = emptyList(), started = true), "zzzzqq"))
+    @Test fun explorer_podcasts_list_offline_dark() = frame(true, podcasts(PodcastUi(language = "fr", defaultLanguage = "fr", shows = emptyList(), loadFailed = true), "histoire"))
+
+    // The categories: the bundled tree; some tiles have their cover, the others are colour tiles with the name.
+    private val tree = ApplePodcastParser.categories(java.io.File("src/main/assets/podcast_genres.json").readText())
+        .renamed(mapOf(1301 to "Arts", 1321 to "Affaires", 1303 to "Humour", 1304 to "Éducation", 1483 to "Romans et nouvelles", 1511 to "Gouvernement", 1512 to "Forme et santé", 1487 to "Histoire", 1305 to "Enfants et parents", 1502 to "Loisirs", 1310 to "Musique", 1489 to "Actualités", 1314 to "Religion et spiritualité", 1533 to "Sciences", 1324 to "Culture et société", 1545 to "Sports", 1309 to "Télévision et cinéma", 1318 to "Technologies", 1488 to "Criminologie"))
+    private val covers = tree.tops.mapIndexed { i, c -> c.id to arts[i % arts.size] }.filter { (id, _) -> id !in setOf(1488, 1502, 1311) }.toMap()
+    private val catUi = PodcastUi(language = "fr", defaultLanguage = "fr", tree = tree, covers = covers)
+
+    @Test fun explorer_podcasts_categories_dark() = frame(true, podcasts(catUi))
+    @Test fun explorer_podcasts_categories_light() = frame(false, podcasts(catUi))
+    /** Offline, first launch: no cover at all, every tile is a colour tile with its name. */
+    @Test fun explorer_podcasts_categories_no_covers_dark() = frame(true, podcasts(catUi.copy(covers = emptyMap())))
+
+    private val culture: PodcastCategory = tree[1324]!!
+    @Test fun explorer_podcasts_category_dark() = frame(true, podcasts(catUi.copy(category = culture, shows = histoire, started = true, hasMore = true)))
+    @Test fun explorer_podcasts_category_sub_light() = frame(false, podcasts(catUi.copy(category = culture, sub = tree.subs(1324).firstOrNull(), shows = histoire.take(3), started = true)))
+
+    // The "All" page: the row of covers, "See all ›" opens the Podcasts filter.
+    @Test fun explorer_all_podcasts_row_dark() = frame(true, results().copy(query = "histoire", podcast = PodcastUi(language = "fr", defaultLanguage = "fr", row = histoire.take(4))))
+    @Test fun explorer_all_podcasts_row_light() = frame(false, results().copy(query = "histoire", podcast = PodcastUi(language = "fr", defaultLanguage = "fr", row = histoire.take(4))), library)
+
+    // The page of a show.
+    private val now = System.currentTimeMillis()
+    private fun episode(i: Int, title: String, daysAgo: Int, min: Int) = PodcastEpisode(title, "https://cdn.example.com/ep$i.mp3", now - daysAgo * 86_400_000L - 3_600_000L * 3, min * 60L, -1, "audio/mpeg", null, "g$i")
+    private val episodes = listOf(
+        episode(1, "Napoléon : la chute", 1, 52), episode(2, "Les secrets de Versailles", 3, 48), episode(3, "Jeanne d\u2019Arc, vraie histoire d\u2019une légende", 8, 55),
+        episode(4, "La peste noire", 15, 46), episode(5, "Cléopâtre, reine d\u2019Égypte", 22, 51), episode(6, "Les Templiers", 60, 83),
+    )
+    private val showState = PodcastShowState(histoire[0].copy(genre = "Histoire"), episodes = episodes, matching = 1496, loading = false)
+    private fun showUi(st: PodcastShowState) = PodcastUi(language = "fr", defaultLanguage = "fr", show = st)
+
+    @Test fun explorer_podcast_show_dark() = frame(true, ExplorerUiState(genres = genres, podcast = showUi(showState)))
+    @Test fun explorer_podcast_show_light() = frame(false, ExplorerUiState(genres = genres, podcast = showUi(showState)))
+    @Test fun explorer_podcast_show_playing_dark() = frame(
+        true, ExplorerUiState(genres = genres, podcast = showUi(showState)), playback = ExplorerPlayback(loaded = true, playing = true, sourceUrl = episodes[1].audioUrl),
+    )
+    @Test fun explorer_podcast_show_paused_light() = frame(
+        false, ExplorerUiState(genres = genres, podcast = showUi(showState)), playback = ExplorerPlayback(loaded = true, playing = false, sourceUrl = episodes[1].audioUrl),
+    )
+    @Test fun explorer_podcast_show_oldest_dark() = frame(true, ExplorerUiState(genres = genres, podcast = showUi(showState.copy(order = app.grappin.explorer.EpisodeOrder.OLDEST, episodes = episodes.reversed(), matching = 1496))))
+    @Test fun explorer_podcast_show_search_dark() = frame(true, ExplorerUiState(genres = genres, podcast = showUi(showState.copy(searching = true, query = "napoleon", episodes = episodes.take(1), matching = 1))))
+    @Test fun explorer_podcast_show_search_none_dark() = frame(true, ExplorerUiState(genres = genres, podcast = showUi(showState.copy(searching = true, query = "zzzz", episodes = emptyList(), matching = 0))))
+    @Test fun explorer_podcast_show_loading_dark() = frame(true, ExplorerUiState(genres = genres, podcast = showUi(PodcastShowState(histoire[0], loading = true))))
+    @Test fun explorer_podcast_show_failed_dark() = frame(true, ExplorerUiState(genres = genres, podcast = showUi(PodcastShowState(histoire[0], loading = false, failed = true))))
+    @Test fun explorer_podcast_show_more_dark() = frame(true, ExplorerUiState(genres = genres, podcast = showUi(showState.copy(matching = 1496, loading = true))))
+}
+
+/** The same lists in a right-to-left language (Arabic): the chevrons turn round, the covers and texts are on the right. */
+class ExplorerRtlShots {
+    private val config = DeviceConfig.PIXEL_5.copy(
+        screenWidth = 1080, screenHeight = 2400, xdpi = 420, ydpi = 420, density = Density.create(420), locale = "ar", nightMode = NightMode.NIGHT, layoutDirection = com.android.resources.LayoutDirection.RTL,
+    )
+
+    @get:Rule val rule = Paparazzi(deviceConfig = config, renderingMode = RenderingMode.NORMAL, useDeviceResolution = true)
+
+    private val arts = listOf("art:grid", "art:mix", "art:ocean", "art:dunes", "art:aurora", "art:peaks")
+
+    private fun frame(state: ExplorerUiState) = rule.snapshot {
+        ShotFrame(true, null) {
+            // The harness does not hand the layout direction to Compose: it is given here, as the system does for an Arabic phone.
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
+                ExplorerContent(state, emptyList(), object : ExplorerActions {})
+            }
+        }
+    }
+
+    private val shows = ApplePodcastParser.shows(object {}.javaClass.classLoader!!.getResourceAsStream("explorer/apple_podcast_search_ar.json")!!.bufferedReader().use { it.readText() })
+        .mapIndexed { i, s -> s.copy(coverUrl = arts[i % arts.size]) }
+
+    @Test fun explorer_podcasts_list_rtl_dark() = frame(
+        ExplorerUiState(query = "تاريخ", filter = ExplorerFilter.PODCASTS, podcast = PodcastUi(language = "ar", defaultLanguage = "ar", shows = shows, started = true, hasMore = true, loadingMore = true)),
     )
 }

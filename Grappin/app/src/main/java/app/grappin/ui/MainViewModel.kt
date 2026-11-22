@@ -231,6 +231,61 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         val urls = w.top.mapNotNull { app.grappin.explorer.ExplorerUrls.pasteUrl(it) }
         if (urls.isNotEmpty()) addText(urls.joinToString("\n"), null, MediaMode.AUDIO)
     }
+    // ---- podcasts of the Explorer
+
+    fun explorerPodcastLanguage(code: String) = explorerCtl.setPodcastLanguage(code)
+    fun explorerOpenPodcastCategory(c: app.grappin.explorer.PodcastCategory) = explorerCtl.openPodcastCategory(c)
+    fun explorerPodcastSub(c: app.grappin.explorer.PodcastCategory?) = explorerCtl.setPodcastSub(c)
+    fun explorerLoadMorePodcasts() = explorerCtl.loadMorePodcasts()
+    fun explorerOpenPodcast(show: app.grappin.explorer.PodcastShow) = explorerCtl.openPodcast(show)
+    fun explorerClosePodcast(): Boolean = explorerCtl.closePodcast()
+    fun explorerRetryPodcast() = explorerCtl.retryPodcastShow()
+    fun explorerPodcastOrder(o: app.grappin.explorer.EpisodeOrder) = explorerCtl.setPodcastOrder(o)
+    fun explorerPodcastSearching(on: Boolean) = explorerCtl.setPodcastSearching(on)
+    fun explorerPodcastEpisodeQuery(q: String) = explorerCtl.setPodcastEpisodeQuery(q)
+    fun explorerMorePodcastEpisodes() = explorerCtl.morePodcastEpisodes()
+
+    /**
+     * The ▶ of an episode: its audio file streams from the publisher's server (the "streaming over Wi-Fi only" setting is the player's). The address and
+     * every redirect on its way are checked first (https, a public host, at most three redirects): the player follows redirects on its own.
+     */
+    fun explorerPlayEpisode(e: app.grappin.streaming.PodcastEpisode) {
+        val (show, _) = explorerCtl.podcastLatest(0) ?: return
+        val item = app.grappin.explorer.PodcastPlay.item(show, e, explorer.value.podcast.show?.cover) ?: run { env.messages.tryEmit(env.str(R.string.ex_play_failed, e.title)); return }
+        playEpisodes(show, listOf(item))
+    }
+
+    /** "Écouter": the latest episode plays, then the next newest ones. */
+    fun explorerPodcastListen() {
+        val (show, latest) = explorerCtl.podcastLatest(app.grappin.explorer.PodcastPlay.LISTEN_COUNT) ?: return
+        val items = app.grappin.explorer.PodcastPlay.queue(show, latest, explorer.value.podcast.show?.cover)
+        if (items.isEmpty()) { env.messages.tryEmit(env.str(R.string.ex_play_failed, show.title)); return }
+        playEpisodes(show, items)
+    }
+
+    private fun playEpisodes(show: app.grappin.explorer.PodcastShow, items: List<app.grappin.player.QueueItem>) {
+        explorerPlayJob?.cancel()
+        explorerPlayJob = viewModelScope.launch {
+            val first = items.first().stream?.url ?: return@launch
+            if (!explorerCtl.vetPodcastAudio(first)) { env.messages.tryEmit(env.str(R.string.ex_play_failed, items.first().title)); return@launch }
+            items.forEach { it.stream?.url?.let(app.grappin.explorer.PodcastEnclosures::register) }
+            explorerStarted.value = null
+            playNow.play(items, 0, show.title)
+        }
+    }
+
+    /** The ↓ of an episode: the file is downloaded into Podcasts/<Show> (the same path as the page of a pasted podcast). */
+    fun explorerKeepEpisodes(episodes: List<app.grappin.streaming.PodcastEpisode>) {
+        val (show, _) = explorerCtl.podcastLatest(0) ?: return
+        streaming.keepEpisodes(show.title, explorer.value.podcast.show?.cover, episodes)
+    }
+
+    /** "Garder les 10": the ten latest episodes are kept. */
+    fun explorerPodcastKeepLatest() {
+        val (_, latest) = explorerCtl.podcastLatest(app.grappin.explorer.PodcastPlay.KEEP_COUNT) ?: return
+        explorerKeepEpisodes(latest)
+    }
+
     /** A tap on a free book: its EPUB is downloaded and opens in the reader (see [DiscoverController.getExplorerBook]); never the paste flow. */
     fun explorerOpenBook(ctx: android.content.Context, r: app.grappin.explorer.ExplorerResult) = discover.getExplorerBook(ctx, r)
     fun explorerBookState(r: app.grappin.explorer.ExplorerResult, rows: List<app.grappin.data.DownloadEntity>, live: Map<Long, app.grappin.engine.LiveProgress>) = discover.explorerBookState(r, rows, live)

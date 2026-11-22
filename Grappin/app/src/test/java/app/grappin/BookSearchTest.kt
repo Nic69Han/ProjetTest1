@@ -446,7 +446,7 @@ class BookSearchTest {
         assertTrue(ExplorerFilter.BOOKS.accepts(ResultType.BOOK))
         assertFalse(ExplorerFilter.TRACKS.accepts(ResultType.BOOK))
         assertEquals(setOf(ResultType.BOOK), ExplorerFilter.BOOKS.types)
-        assertEquals(listOf("ALL", "TRACKS", "BOOKS", "ARTISTS", "ALBUMS", "PLAYLISTS", "VIDEOS"), ExplorerFilter.entries.map { it.name })
+        assertEquals(listOf("ALL", "TRACKS", "BOOKS", "PODCASTS", "ARTISTS", "ALBUMS", "PLAYLISTS", "VIDEOS"), ExplorerFilter.entries.map { it.name })
         assertTrue(ExplorerMixer.library(emptyList(), "hugo", ExplorerFilter.BOOKS).isEmpty())
     }
 

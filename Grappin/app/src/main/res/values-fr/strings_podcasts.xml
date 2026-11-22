@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the podcasts (shows, categories, the page of a show). -->
+<resources>
+    <string name="ex_filter_podcasts">Podcasts</string>
+    <string name="pod_all_languages">Toutes les langues</string>
+    <string name="pod_shows">Émissions</string>
+    <string name="pod_categories">Catégories de podcasts</string>
+    <string name="pod_category_cd">%1$s, catégorie de podcasts</string>
+    <string name="pod_sub_all">Tout</string>
+    <string name="pod_open_cd">Ouvrir l’émission %1$s</string>
+    <string name="pod_none">Aucun podcast trouvé pour « %1$s » dans cette langue.</string>
+    <string name="pod_category_none">Aucune émission à afficher pour cette catégorie pour l’instant.</string>
+    <string name="pod_unavailable_cd">%1$s, impossible à ouvrir</string>
+    <string name="pod_no_feed">« %1$s » ne peut pas s’ouvrir : ses épisodes ne sont pas disponibles.</string>
+    <string name="pod_listen">Écouter</string>
+    <string name="pod_listen_cd">Écouter les derniers épisodes de %1$s</string>
+    <string name="pod_keep_latest">Garder les 10</string>
+    <string name="pod_keep_latest_cd">Garder les 10 derniers épisodes de %1$s</string>
+    <string name="pod_order_recent">Récents</string>
+    <string name="pod_order_older">Plus anciens</string>
+    <string name="pod_search">Rechercher</string>
+    <string name="pod_search_hint">Rechercher dans l’émission</string>
+    <string name="pod_episodes">Épisodes</string>
+    <string name="pod_episodes_none">Cette émission n’a aucun épisode à écouter.</string>
+    <string name="pod_episodes_search_none">Aucun épisode ne correspond à « %1$s ».</string>
+    <string name="pod_feed_failed">Impossible de lire les épisodes de cette émission. Touche pour réessayer.</string>
+    <string name="pod_truncated">Seuls les épisodes les plus récents sont listés.</string>
+    <string name="pod_already_kept">Déjà gardé, ou en route.</string>
+    <string name="pod_today">Aujourd’hui</string>
+    <string name="pod_yesterday">Hier</string>
+    <string name="pod_minutes">%d min</string>
+    <string name="pod_hours_minutes">%1$d h %2$02d</string>
+    <plurals name="pod_n_episodes">
+        <item quantity="one">%,d épisode</item>
+        <item quantity="many">%,d d’épisodes</item>
+        <item quantity="other">%,d épisodes</item>
+    </plurals>
+    <plurals name="pod_days_ago">
+        <item quantity="one">Il y a %d jour</item>
+        <item quantity="many">Il y a %d de jours</item>
+        <item quantity="other">Il y a %d jours</item>
+    </plurals>
+    <plurals name="pod_weeks_ago">
+        <item quantity="one">Il y a %d semaine</item>
+        <item quantity="many">Il y a %d de semaines</item>
+        <item quantity="other">Il y a %d semaines</item>
+    </plurals>
+    <string name="pod_cat_1301">Arts</string>
+    <string name="pod_cat_1321">Affaires</string>
+    <string name="pod_cat_1303">Humour</string>
+    <string name="pod_cat_1304">Éducation</string>
+    <string name="pod_cat_1483">Romans et nouvelles</string>
+    <string name="pod_cat_1511">Gouvernement</string>
+    <string name="pod_cat_1512">Forme et santé</string>
+    <string name="pod_cat_1487">Histoire</string>
+    <string name="pod_cat_1305">Enfants et parents</string>
+    <string name="pod_cat_1502">Loisirs</string>
+    <string name="pod_cat_1310">Musique</string>
+    <string name="pod_cat_1489">Actualités</string>
+    <string name="pod_cat_1314">Religion et spiritualité</string>
+    <string name="pod_cat_1533">Sciences</string>
+    <string name="pod_cat_1324">Culture et société</string>
+    <string name="pod_cat_1545">Sports</string>
+    <string name="pod_cat_1309">Télévision et cinéma</string>
+    <string name="pod_cat_1318">Technologies</string>
+    <string name="pod_cat_1488">Criminologie</string>
+</resources>

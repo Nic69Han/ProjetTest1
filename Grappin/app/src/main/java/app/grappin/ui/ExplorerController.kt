@@ -6,6 +6,20 @@ import app.grappin.engine.newpipe.NewPipeHolder
 import app.grappin.discover.FreeBook
 import app.grappin.discover.FreeBookSeed
 import app.grappin.explorer.ArtistTab
+import app.grappin.explorer.ApplePodcastParser
+import app.grappin.explorer.EpisodeOrder
+import app.grappin.explorer.FilePodcastCoverStore
+import app.grappin.explorer.FilePodcastTreeStore
+import app.grappin.explorer.OkHttpPodcastFeedHttp
+import app.grappin.explorer.PodcastApiHosts
+import app.grappin.explorer.PodcastCategory
+import app.grappin.explorer.PodcastCategoryCovers
+import app.grappin.explorer.PodcastCategoryRepository
+import app.grappin.explorer.PodcastDirectory
+import app.grappin.explorer.PodcastLanguages
+import app.grappin.explorer.PodcastShow
+import app.grappin.explorer.PodcastTree
+import app.grappin.explorer.PodcastUi
 import app.grappin.explorer.ArtistWorks
 import app.grappin.explorer.ArtistWorksSession
 import app.grappin.explorer.BookLanguages
@@ -75,6 +89,8 @@ data class ExplorerUiState(
     val lookahead: Int = ExplorerPager.LOOKAHEAD,
     /** The works of an artist, when its page is open. */
     val artist: ArtistWorks? = null,
+    /** The podcasts: language chips, categories, shows, the "All" row and the page of a show. */
+    val podcast: PodcastUi = PodcastUi(),
 ) {
     /** The rows of the list under the current filter: the paged ones when they are ready, else the mix of the first answers. */
     fun rows(): List<ExplorerResult> = if (paged != null && pagedFilter == filter) paged else progress.mixed(filter)
@@ -110,8 +126,35 @@ internal class ExplorerController(
     private val genreRepo = GenreRepository(deezer, FileGenreStore(File(env.app.filesDir, "explorer/genres.json")))
     private val genreLoader = GenreLoader(deezer, extractors, radioStations)
 
-    private val _state = MutableStateFlow(ExplorerUiState(lookahead = profile.lookahead, bookLanguage = BookLanguages.default(env.app.resources.configuration.locales[0]?.language ?: java.util.Locale.getDefault().language)))
+    private val deviceLocale: java.util.Locale = env.app.resources.configuration.locales[0] ?: java.util.Locale.getDefault()
+    private val podcastLanguage = PodcastLanguages.default(deviceLocale.language)
+    private val _state = MutableStateFlow(
+        ExplorerUiState(
+            lookahead = profile.lookahead, bookLanguage = BookLanguages.default(deviceLocale.language),
+            podcast = PodcastUi(language = podcastLanguage, defaultLanguage = podcastLanguage),
+        ),
+    )
     val state: StateFlow<ExplorerUiState> = _state.asStateFlow()
+
+    // The podcasts: the directories' shows (with Deezer's as a complement), the categories, and the feeds of the shows. Their own throttles and breakers.
+    private val podcasts = run {
+        val podcastHttp = app.grappin.explorer.CoolingExplorerHttp(OkHttpExplorerHttp(c.plainClient, userAgent, PodcastApiHosts.ALL, PodcastApiHosts.MAX_BYTES))
+        val apple = RequestThrottle(profile.concurrent, PodcastDirectory.APPLE_PER_WINDOW, PodcastDirectory.APPLE_WINDOW_MS)
+        val dir = PodcastDirectory(podcastHttp, apple, RequestThrottle(profile.concurrent, DeezerExplorerSource.MAX_PER_WINDOW, DeezerExplorerSource.WINDOW_MS))
+        val folder = File(env.app.filesDir, "explorer")
+        ExplorerPodcasts(
+            env, profile, dir, OkHttpPodcastFeedHttp(c.plainClient, userAgent),
+            PodcastCategoryRepository(podcastHttp, FilePodcastTreeStore(folder), ::loadPodcastTree),
+            PodcastCategoryCovers(podcastHttp, apple, FilePodcastCoverStore(File(folder, "podcast_covers.json"))),
+            PodcastLanguages.namesStorefront(deviceLocale.language, deviceLocale.country),
+            { _state.value.podcast }, { f -> _state.update { it.copy(podcast = f(it.podcast)) } },
+        )
+    }
+
+    /** The categories of the directory bundled with the app (ids and English names): the grid is there offline and at the first launch. */
+    private suspend fun loadPodcastTree(): PodcastTree = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching { env.app.assets.open("podcast_genres.json").bufferedReader().use { ApplePodcastParser.categories(it.readText()) } }.getOrDefault(PodcastTree.EMPTY)
+    }
 
     private var searchJob: Job? = null
     // The paging of the list on screen (one filter of one search); replaced at every new search and every change of filter.
@@ -140,6 +183,7 @@ internal class ExplorerController(
         val keep = (profile.windowRows.coerceAtMost(TRIM_KEEP_MAX) / 2).coerceAtLeast(TRIM_KEEP_MIN)
         pager?.trim(keep)
         artistSession?.trim(keep)
+        podcasts.trim(keep)
         publishPager()
     }
     // The books are asked in two parts: the quick sources for the row of the "All" page, the others only once the "Books" page is shown.
@@ -165,27 +209,39 @@ internal class ExplorerController(
         if (raw == _state.value.query) return
         _state.update { it.copy(query = raw, progress = SearchProgress(), books = SearchProgress(), artist = null) }
         closeArtistWork()
-        startSearch(raw, immediate = false)
-        startBooks(raw, immediate = false)
+        // The Podcasts page asks the podcast catalogues only: the music and the books are asked when another filter is chosen (see [setFilter]).
+        if (_state.value.filter != ExplorerFilter.PODCASTS) { startSearch(raw, immediate = false); startBooks(raw, immediate = false) }
+        podcasts.onQuery(raw, _state.value.filter == ExplorerFilter.PODCASTS, _state.value.filter == ExplorerFilter.ALL, immediate = false)
     }
 
     /** The keyboard's search key: no waiting (and no new request when every source has already answered this very text). */
     fun submit() {
         val q = _state.value.query
+        if (_state.value.filter == ExplorerFilter.PODCASTS) {
+            podcasts.onQuery(q, onPodcasts = true, onAll = false, immediate = true)
+            return
+        }
         val k = booksKey(q)
         val booksAnswered = answeredBooks == "$k|true" || (!wantsAllBooks() && answeredBooks == "$k|false")
         if (answeredQuery == q && searchJob?.isActive != true && booksAnswered) return
         startSearch(q, immediate = true)
         startBooks(q, immediate = true)
+        podcasts.onQuery(q, _state.value.filter == ExplorerFilter.PODCASTS, _state.value.filter == ExplorerFilter.ALL, immediate = true)
     }
 
     fun setFinding(key: String?) = _state.update { it.copy(finding = key) }
 
     fun setFilter(f: ExplorerFilter) {
+        val was = _state.value.filter
         _state.update { it.copy(filter = f) }
-        rebuildPager()
+        // Leaving the Podcasts page: the music and the books of a text typed there were not asked yet.
+        val q = _state.value.query
+        if (was == ExplorerFilter.PODCASTS && f != ExplorerFilter.PODCASTS && ExplorerQuery.searchable(q) && answeredQuery != q && searchJob?.isActive != true) {
+            startSearch(q, immediate = true); startBooks(q, immediate = true)
+        } else rebuildPager()
         // The "Books" page: the sources the row of the "All" page did not ask are asked now (once per text and language).
         if (f == ExplorerFilter.BOOKS) startMoreBooks(_state.value.query, immediate = true)
+        podcasts.onFilter(_state.value.query, f == ExplorerFilter.PODCASTS, f == ExplorerFilter.ALL)
     }
 
     private fun wantsAllBooks() = _state.value.filter == ExplorerFilter.BOOKS
@@ -262,7 +318,7 @@ internal class ExplorerController(
     private fun rebuildPager() {
         moreJob?.cancel()
         val s = _state.value
-        if (!s.progress.done || !s.searching || s.filter == ExplorerFilter.BOOKS) { pager = null; publishPager(); return }
+        if (!s.progress.done || !s.searching || s.filter == ExplorerFilter.BOOKS || s.filter == ExplorerFilter.PODCASTS) { pager = null; publishPager(); return }
         pager = ExplorerPager(s.filter, searchGen, profile.windowRows, profile.indexMax).also { it.start(s.progress.answers, s.progress.cursors) }
         publishPager()
     }
@@ -393,13 +449,37 @@ internal class ExplorerController(
 
     fun setGenreFilter(f: GenreFilter) = _state.update { it.copy(genreFilter = f) }
 
+    // ---- the podcasts
+
+    /** The language chips: the shows of another language's catalogue (a search or the open category is asked again). */
+    fun setPodcastLanguage(code: String) = podcasts.setLanguage(code, _state.value.query)
+    fun openPodcastCategory(c: PodcastCategory) = podcasts.openCategory(c)
+    fun setPodcastSub(sub: PodcastCategory?) = podcasts.setSub(sub)
+    fun loadMorePodcasts() = podcasts.loadMore()
+    fun openPodcast(show: PodcastShow) = podcasts.openShow(show)
+    fun retryPodcastShow() = podcasts.retryShow()
+    fun setPodcastOrder(o: EpisodeOrder) = podcasts.setOrder(o)
+    fun setPodcastSearching(on: Boolean) = podcasts.setSearching(on)
+    fun setPodcastEpisodeQuery(q: String) = podcasts.setEpisodeQuery(q)
+    fun morePodcastEpisodes() = podcasts.moreEpisodes()
+    fun podcastLatest(n: Int) = podcasts.latest(n)
+    suspend fun vetPodcastAudio(url: String): Boolean = podcasts.vet(url)
+
+    /** True when a page of a show, or an open category, was shown (and is now closed): the caller keeps its own back for the next press. */
+    fun closePodcast(): Boolean = podcasts.closeShow() || podcasts.closeCategory()
+
     /** Leaving the Explorer for good: what is in flight stops and the next visit starts from the genres. */
     fun reset() {
         searchJob?.cancel(); genreJob?.cancel(); booksJob?.cancel(); moreBooksJob?.cancel()
-        closeArtistWork(); moreJob?.cancel(); pager = null
+        closeArtistWork(); moreJob?.cancel(); pager = null; podcasts.reset()
         searchGen++; genreGen++; booksGen++; answeredQuery = null; answeredBooks = null; moreBooksKey = null
         quickBooks = SearchProgress(); moreBooks = SearchProgress()
-        _state.update { ExplorerUiState(genres = it.genres, bookLanguage = it.bookLanguage, lookahead = it.lookahead) }
+        _state.update {
+            ExplorerUiState(
+                genres = it.genres, bookLanguage = it.bookLanguage, lookahead = it.lookahead,
+                podcast = PodcastUi(language = it.podcast.defaultLanguage, defaultLanguage = it.podcast.defaultLanguage, tree = it.podcast.tree, covers = it.podcast.covers),
+            )
+        }
     }
 
     private companion object {

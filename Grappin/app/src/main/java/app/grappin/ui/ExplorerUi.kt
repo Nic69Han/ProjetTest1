@@ -115,6 +115,28 @@ interface ExplorerActions {
     fun artistPlay() {}
     /** "Tout garder": the popular titles are kept. */
     fun artistKeepAll() {}
+    // ---- podcasts
+    /** A language chip of the podcasts. */
+    fun podcastLanguage(code: String) {}
+    /** A tile of the grid of categories. */
+    fun podcastCategory(c: app.grappin.explorer.PodcastCategory) {}
+    /** A sub-category chip (null: the whole category). */
+    fun podcastSub(c: app.grappin.explorer.PodcastCategory?) {}
+    /** The list of shows is near its end (or its retry was tapped). */
+    fun loadMorePodcasts() {}
+    fun openPodcast(s: app.grappin.explorer.PodcastShow) {}
+    fun podcastRetry() {}
+    fun podcastOrder(o: app.grappin.explorer.EpisodeOrder) {}
+    fun podcastSearching(on: Boolean) {}
+    fun podcastEpisodeQuery(q: String) {}
+    fun podcastMoreEpisodes() {}
+    /** The ▶ of an episode (pause / resume when it is the one that plays). */
+    fun playEpisode(e: app.grappin.streaming.PodcastEpisode) {}
+    fun keepEpisode(e: app.grappin.streaming.PodcastEpisode) {}
+    /** "Écouter": the latest episodes of the open show play. */
+    fun podcastListen() {}
+    /** "Garder les 10". */
+    fun podcastKeepLatest() {}
 }
 
 /** The key of the result whose ▶ is finding its sound (null: none); read by the rows so their button shows a spinner. */
@@ -145,10 +167,10 @@ fun ExplorerScreen(vm: MainViewModel) {
     val findingNow = androidx.compose.runtime.rememberUpdatedState(state.finding)
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { vm.explorerLoadGenres() }
-    BackHandler { if (!vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
+    BackHandler { if (!vm.explorerClosePodcast() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
     val actions = remember(vm, ctx) {
         object : ExplorerActions {
-            override fun back() { if (!vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
+            override fun back() { if (!vm.explorerClosePodcast() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
             override fun query(q: String) = vm.explorerQuery(q)
             override fun submit() = vm.explorerSubmit()
             override fun filter(f: ExplorerFilter) = vm.explorerFilter(f)
@@ -174,6 +196,22 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun keep(r: ExplorerResult) { if (r.type == ResultType.BOOK) openBook(r) else vm.explorerKeep(r) }
             override fun openBook(r: ExplorerResult) = vm.explorerOpenBook(ctx, r)
             override fun bookLanguage(code: String) = vm.explorerBookLanguage(code)
+            override fun podcastLanguage(code: String) = vm.explorerPodcastLanguage(code)
+            override fun podcastCategory(c: app.grappin.explorer.PodcastCategory) = vm.explorerOpenPodcastCategory(c)
+            override fun podcastSub(c: app.grappin.explorer.PodcastCategory?) = vm.explorerPodcastSub(c)
+            override fun loadMorePodcasts() = vm.explorerLoadMorePodcasts()
+            override fun openPodcast(s: app.grappin.explorer.PodcastShow) = vm.explorerOpenPodcast(s)
+            override fun podcastRetry() = vm.explorerRetryPodcast()
+            override fun podcastOrder(o: app.grappin.explorer.EpisodeOrder) = vm.explorerPodcastOrder(o)
+            override fun podcastSearching(on: Boolean) = vm.explorerPodcastSearching(on)
+            override fun podcastEpisodeQuery(q: String) = vm.explorerPodcastEpisodeQuery(q)
+            override fun podcastMoreEpisodes() = vm.explorerMorePodcastEpisodes()
+            override fun playEpisode(e: app.grappin.streaming.PodcastEpisode) {
+                if (ExplorerNowPlaying.episodeMarkOf(e.audioUrl, playbackNow.value) != ExplorerMark.IDLE) vm.explorerToggle() else vm.explorerPlayEpisode(e)
+            }
+            override fun keepEpisode(e: app.grappin.streaming.PodcastEpisode) = vm.explorerKeepEpisodes(listOf(e))
+            override fun podcastListen() = vm.explorerPodcastListen()
+            override fun podcastKeepLatest() = vm.explorerPodcastKeepLatest()
             override fun openLibrary(e: LibraryEntry) = vm.openEntry(ctx, e)
             override fun seeAllLibrary() = vm.open(Screen.LibrarySearch)
             override fun playStation(s: RadioStation) { if (ExplorerNowPlaying.tapToggles(ExplorerNowPlaying.radioMarkOf(s, playbackNow.value))) vm.explorerToggle() else vm.playStation(s) }
@@ -197,14 +235,18 @@ fun ExplorerContent(
     ) {
     // Held here, not in the list: the results keep their place while an artist or a genre page is open over them.
     val resultsList = androidx.compose.runtime.key(state.searching) { rememberLazyListState() }
+    // The same for the home (the open podcast category keeps its place while the page of one of its shows is open); a new one per filter and category.
+    val homeList = androidx.compose.runtime.key(state.filter, state.podcast.category?.id) { rememberLazyListState() }
     Column(modifier.fillMaxSize().background(g.ground)) {
         val genre = state.genre
         val artist = state.artist
-        if (artist != null) ArtistWorksContent(artist, state.query, state.lookahead, actions)
+        val podcastShow = state.podcast.show
+        if (podcastShow != null) PodcastShowContent(podcastShow, state.lookahead, actions)
+        else if (artist != null) ArtistWorksContent(artist, state.query, state.lookahead, actions)
         else if (genre != null) GenrePageContent(genre, state, actions)
         else Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
             SearchBar(state.query, actions, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            if (state.searching) ResultsContent(state, library, actions, resultsList) else GenreGrid(state.genres, actions)
+            if (state.searching) ResultsContent(state, library, actions, resultsList) else ExplorerHome(state, actions, homeList)
         }
     }
     }
@@ -213,7 +255,7 @@ fun ExplorerContent(
 // ------------------------------------------------------------------------------------------------------------------------------ the search field
 
 @Composable
-private fun SearchBar(query: String, actions: ExplorerActions, modifier: Modifier = Modifier) {
+internal fun SearchBar(query: String, actions: ExplorerActions, modifier: Modifier = Modifier) {
     val g = grappin
     val keyboard = LocalSoftwareKeyboardController.current
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -245,16 +287,29 @@ private fun SearchBar(query: String, actions: ExplorerActions, modifier: Modifie
 
 // ------------------------------------------------------------------------------------------------------------------------------ 1. genres
 
+/** The home of the search (no text typed): the chips, then the grid of genres, or the categories of the podcasts when that chip is on. */
 @Composable
-private fun GenreGrid(genres: List<Genre>, actions: ExplorerActions) {
-    val grid = remember(genres) { genres.chunked(3) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
-        item(key = "title", contentType = "title") { SectionTitle(stringResource(R.string.ex_all_genres), Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)) }
-        items(grid, key = { row -> row.first().key }, contentType = { "genres" }) { row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { gn -> GenreTile(gn, { actions.openGenre(gn) }, Modifier.weight(1f)) }
-                repeat(3 - row.size) { Box(Modifier.weight(1f)) }
-            }
+private fun ExplorerHome(state: ExplorerUiState, actions: ExplorerActions, list: androidx.compose.foundation.lazy.LazyListState) {
+    val ui = state.podcast
+    ScrollEndEffect(list, state.lookahead, ui.loadingMore, ui.shows) { if (state.filter == ExplorerFilter.PODCASTS && ui.category != null && !ui.loadFailed) actions.loadMorePodcasts() }
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
+        item(key = "chips", contentType = "chips") { FilterChips(state, actions, Modifier.padding(top = 4.dp)) }
+        if (state.filter == ExplorerFilter.PODCASTS) podcastHomeItems(ui, actions) else genreItems(state.genres, actions)
+    }
+}
+
+@Composable
+private fun FilterChips(state: ExplorerUiState, actions: ExplorerActions, modifier: Modifier = Modifier) {
+    DiscoverChips(modifier) { ExplorerFilter.entries.forEach { f -> DiscoverChip(stringResource(f.labelRes()), f == state.filter, { actions.filter(f) }) } }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.genreItems(genres: List<Genre>, actions: ExplorerActions) {
+    val grid = genres.chunked(3)
+    item(key = "title", contentType = "title") { SectionTitle(stringResource(R.string.ex_all_genres), Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)) }
+    items(grid, key = { row -> row.first().key }, contentType = { "genres" }) { row ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { gn -> GenreTile(gn, { actions.openGenre(gn) }, Modifier.weight(1f)) }
+            repeat(3 - row.size) { Box(Modifier.weight(1f)) }
         }
     }
 }
@@ -283,6 +338,7 @@ private fun ExplorerFilter.labelRes(): Int = when (this) {
     ExplorerFilter.ALL -> R.string.ex_filter_all
     ExplorerFilter.TRACKS -> R.string.ex_filter_tracks
     ExplorerFilter.BOOKS -> R.string.ex_filter_books
+    ExplorerFilter.PODCASTS -> R.string.ex_filter_podcasts
     ExplorerFilter.ARTISTS -> R.string.ex_filter_artists
     ExplorerFilter.ALBUMS -> R.string.ex_filter_albums
     ExplorerFilter.PLAYLISTS -> R.string.ex_filter_playlists
@@ -312,11 +368,13 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
     // Not after a load that failed everywhere: the footer's retry asks again (no request after request while offline).
     val loadFailed = state.loadFailed
     ScrollEndEffect(listState, state.lookahead, state.loadingMore, state.paged) { if (!loadFailed) actions.loadMore() }
+    val podcasts = state.podcast
+    ScrollEndEffect(listState, state.lookahead, podcasts.loadingMore, podcasts.shows) { if (state.filter == ExplorerFilter.PODCASTS && !podcasts.loadFailed) actions.loadMorePodcasts() }
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
-        item(key = "chips", contentType = "chips") {
-            DiscoverChips(Modifier.padding(top = 4.dp)) {
-                ExplorerFilter.entries.forEach { f -> DiscoverChip(stringResource(f.labelRes()), f == state.filter, { actions.filter(f) }) }
-            }
+        item(key = "chips", contentType = "chips") { FilterChips(state, actions, Modifier.padding(top = 4.dp)) }
+        if (state.filter == ExplorerFilter.PODCASTS) {
+            podcastSearchItems(state.podcast, state.query, actions)
+            return@LazyColumn
         }
         if (state.filter == ExplorerFilter.BOOKS) {
             bookItems(state, books, actions)
@@ -332,6 +390,7 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
                 }
             }
         }
+        if (state.filter == ExplorerFilter.ALL && state.podcast.row.isNotEmpty()) podcastRowItems(state.podcast.row, actions)
         if (onPhone.isNotEmpty()) {
             item(key = "phone-title") {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -346,7 +405,7 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
             items(rows, key = { it.key }, contentType = { "row" }) { r -> ResultRow(r, actions) }
             if (state.paged != null && state.pagedFilter == state.filter) listFooter(state.hasMore || state.loadingMore, state.loadFailed && !state.loadingMore, actions::loadMore)
         }
-        val nothingElse = rows.isEmpty() && best == null && books.isEmpty() && author == null
+        val nothingElse = rows.isEmpty() && best == null && books.isEmpty() && author == null && state.podcast.row.isEmpty()
         when {
             !p.done && nothingElse -> item(key = "loading") { DiscoverSpinner() }
             p.allFailed && onPhone.isEmpty() && books.isEmpty() -> item(key = "offline") { DiscoverProblem(stringResource(R.string.ex_offline), actions::submit) }
@@ -357,7 +416,7 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
 }
 
 /** The name of a language in that language ("Français", "English", "Español"): the chips are the same whatever the language of the app. */
-private fun nativeLanguageName(code: String): String = java.util.Locale(code).getDisplayLanguage(java.util.Locale(code)).replaceFirstChar { it.uppercase() }
+internal fun nativeLanguageName(code: String): String = java.util.Locale(code).getDisplayLanguage(java.util.Locale(code)).replaceFirstChar { it.uppercase() }
 
 /** The "Livres" page of the results: the language chips, the free books, and the one-line note. */
 private fun androidx.compose.foundation.lazy.LazyListScope.bookItems(state: ExplorerUiState, books: List<ExplorerResult>, actions: ExplorerActions) {
@@ -477,12 +536,12 @@ private fun AuthorCard(name: String, count: Int, actions: ExplorerActions, modif
 private const val SHOWN_ON_PHONE = 5
 
 @Composable
-private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, color = grappin.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = modifier.semantics { heading() })
 }
 
 @Composable
-private fun SeeAll(text: String, onClick: () -> Unit) {
+internal fun SeeAll(text: String, onClick: () -> Unit) {
     val g = grappin
     Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
         Text("$text ›", color = if (g.dark) g.amber else g.navy, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
@@ -520,7 +579,7 @@ private fun bookMeta(r: ExplorerResult): String =
     listOfNotNull("EPUB", r.book?.pages?.let { pluralStringResource(R.plurals.ex_n_pages, it, it) }).joinToString(" · ")
 
 @Composable
-private fun Cover(url: String?, seed: String, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
+internal fun Cover(url: String?, seed: String, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
     GeneratedCover(seed, modifier.clip(shape)) { if (url != null) ArtImage(url, null, Modifier.matchParentSize(), ContentScale.Crop) }
 }
 
@@ -611,7 +670,7 @@ private fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
 
 /** The words a screen reader gets for a playing or paused row (null: nothing to add). */
 @Composable
-private fun markText(mark: ExplorerMark): String? = when (mark) {
+internal fun markText(mark: ExplorerMark): String? = when (mark) {
     ExplorerMark.PLAYING -> stringResource(R.string.disc_chart_row_playing)
     ExplorerMark.PAUSED -> stringResource(R.string.lib_paused)
     ExplorerMark.FINDING -> stringResource(R.string.disc_chart_row_finding)
@@ -623,7 +682,7 @@ private fun markText(mark: ExplorerMark): String? = when (mark) {
  * ring around play; getting its sound: a spinner; otherwise the plain glyph.
  */
 @Composable
-private fun RowButton(glyph: app.grappin.ui.settings.Glyph, description: String, mark: ExplorerMark = ExplorerMark.IDLE, onClick: () -> Unit) {
+internal fun RowButton(glyph: app.grappin.ui.settings.Glyph, description: String, mark: ExplorerMark = ExplorerMark.IDLE, onClick: () -> Unit) {
     val g = grappin
     val state = markText(mark)
     Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = description, onClick = onClick).semantics { contentDescription = description; if (state != null) stateDescription = state }, contentAlignment = Alignment.Center) {
@@ -699,7 +758,7 @@ private fun GenrePageContent(genre: Genre, state: ExplorerUiState, actions: Expl
 private const val PREVIEW_ROWS = 4
 
 @Composable
-private fun PartTitle(title: String, seeAll: Boolean, onSeeAll: () -> Unit) {
+internal fun PartTitle(title: String, seeAll: Boolean, onSeeAll: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         SectionTitle(title, Modifier.weight(1f))
         if (seeAll) SeeAll(stringResource(R.string.ex_see_all), onSeeAll)
@@ -792,7 +851,7 @@ private fun MoreRow(failed: Boolean, retry: () -> Unit) {
 }
 
 @Composable
-private fun EndRow() {
+internal fun EndRow() {
     Text(
         stringResource(R.string.ex_end), color = grappin.muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),

@@ -64,28 +64,45 @@ object Podcasts {
         val title = channel.children().firstOrNull { it.normalName() == "title" }?.text()?.trim().orEmpty()
         val image = channel.children().firstOrNull { it.normalName() == "itunes:image" }?.attr("href")?.ifBlank { null }
             ?: channel.children().firstOrNull { it.normalName() == "image" }?.selectFirst("url")?.text()?.trim()?.ifBlank { null }
-        val episodes = channel.select("item").mapNotNull { item ->
-            val enclosure = item.selectFirst("enclosure") ?: return@mapNotNull null
-            val url = enclosure.attr("url").trim()
-            if (!url.startsWith("http")) return@mapNotNull null
-            val t = item.children().firstOrNull { it.normalName() == "title" }?.text()?.trim().orEmpty()
-            val mime = enclosure.attr("type").trim().ifEmpty { null }
-            // Only audio is wanted: a video enclosure is skipped.
-            if (mime != null && mime.startsWith("video/")) return@mapNotNull null
-            PodcastEpisode(
-                title = t.ifEmpty { url.substringAfterLast('/').substringBefore('?') },
-                audioUrl = url,
-                publishedMs = parseDate(item.children().firstOrNull { it.normalName() == "pubdate" }?.text()),
-                durationSec = parseDuration(item.children().firstOrNull { it.normalName() == "itunes:duration" }?.text()),
-                sizeBytes = enclosure.attr("length").trim().toLongOrNull()?.takeIf { it > 0 } ?: -1L,
-                mimeType = mime,
-                number = item.children().firstOrNull { it.normalName() == "itunes:episode" }?.text()?.trim()?.toIntOrNull(),
-                guid = item.children().firstOrNull { it.normalName() == "guid" }?.text()?.trim()?.ifEmpty { null },
-            )
-        }
+        val episodes = channel.select("item").mapNotNull(::episodeOf)
         if (episodes.isEmpty() && title.isEmpty()) throw StreamReadException(StreamReadException.Reason.UNREADABLE, "not a podcast feed")
         return PodcastFeed(title, image, episodes, feedUrl)
     }
+
+    private val NOT_AUDIO_EXT = setOf("pdf", "epub", "jpg", "jpeg", "png", "gif", "webp", "mp4", "m4v", "mov", "webm", "mkv", "avi", "zip", "txt", "html", "htm", "srt", "vtt")
+
+    /** True when an enclosure of type [mime] (may be absent) at [url] can be audio: an audio type, a generic binary type, or no type and no extension of another kind. */
+    internal fun audioEnclosure(mime: String?, url: String): Boolean {
+        val m = mime?.lowercase()?.substringBefore(';')?.trim()
+        if (m != null && m.isNotEmpty()) return m.startsWith("audio/") || m == "application/octet-stream" || m == "binary/octet-stream" || m == "application/ogg"
+        val ext = url.substringBefore('?').substringBefore('#').substringAfterLast('/').substringAfterLast('.', "").lowercase()
+        return ext !in NOT_AUDIO_EXT
+    }
+
+    /** One `<item>` as an episode; null when it has no audio (no enclosure, only a video, a picture or a document, or an address that is not http). */
+    fun episodeOf(item: org.jsoup.nodes.Element): PodcastEpisode? {
+        // The first enclosure that is audio: an episode may also attach its transcript, a PDF or a video version.
+        val enclosure = item.select("enclosure").firstOrNull { e ->
+            val u = e.attr("url").trim()
+            u.startsWith("http") && audioEnclosure(e.attr("type").trim().ifEmpty { null }, u)
+        } ?: return null
+        val url = enclosure.attr("url").trim()
+        val t = item.children().firstOrNull { it.normalName() == "title" }?.text()?.trim().orEmpty()
+        val mime = enclosure.attr("type").trim().ifEmpty { null }
+        return PodcastEpisode(
+            title = t.ifEmpty { url.substringAfterLast('/').substringBefore('?') },
+            audioUrl = url,
+            publishedMs = parseDate(item.children().firstOrNull { it.normalName() == "pubdate" }?.text()),
+            durationSec = parseDuration(item.children().firstOrNull { it.normalName() == "itunes:duration" }?.text()),
+            sizeBytes = enclosure.attr("length").trim().toLongOrNull()?.takeIf { it > 0 } ?: -1L,
+            mimeType = mime,
+            number = item.children().firstOrNull { it.normalName() == "itunes:episode" }?.text()?.trim()?.toIntOrNull(),
+            guid = item.children().firstOrNull { it.normalName() == "guid" }?.text()?.trim()?.ifEmpty { null },
+        )
+    }
+
+    /** One `<item>` document on its own (the feed read piece by piece never holds the whole XML), as an episode; null when it is not one. */
+    fun parseItem(xml: String): PodcastEpisode? = Jsoup.parse(xml, "", Parser.xmlParser()).selectFirst("item")?.let(::episodeOf)
 
     /** "1:02:03", "54:10", "3254" or "3254.5" to seconds. */
     fun parseDuration(raw: String?): Long? {
@@ -102,6 +119,8 @@ object Podcasts {
         } catch (e: NumberFormatException) { null }
     }
 
+    private val LENIENT = listOf("d MMM yyyy H:mm[:ss] Z", "d MMM yyyy H:mm[:ss] z", "d MMM yyyy H:mm[:ss] O").map { DateTimeFormatter.ofPattern(it, java.util.Locale.ENGLISH) }
+
     /** RFC 822 dates ("Wed, 12 Nov 2025 06:00:00 +0000", with or without weekday / seconds) and ISO 8601, to epoch milliseconds. */
     fun parseDate(raw: String?): Long? {
         val t = raw?.trim().orEmpty().replace(Regex("""\s+"""), " ")
@@ -113,7 +132,11 @@ object Podcasts {
             DateTimeFormatter.ofPattern("EEE, d MMM yyyy HH:mm Z", java.util.Locale.ENGLISH),
         )
         for (f in rfc) runCatching { return ZonedDateTime.parse(t, f).toInstant().toEpochMilli() }
-        return runCatching { OffsetDateTime.parse(t).toInstant().toEpochMilli() }.getOrNull()
+        runCatching { return OffsetDateTime.parse(t).toInstant().toEpochMilli() }
+        // Many feeds name the wrong day of the week ("Tue, 12 Nov 2025" for a Wednesday), or write the hour with one digit: the date alone is read.
+        val noWeekday = t.replace(Regex("""^[A-Za-z]{2,9}\.?,?\s+"""), "")
+        for (f in LENIENT) runCatching { return ZonedDateTime.parse(noWeekday, f).toInstant().toEpochMilli() }
+        return null
     }
 
     /** The episode a single-episode link points at, by title (accents, case and punctuation ignored); null when none is close enough. */
@@ -127,6 +150,18 @@ object Podcasts {
             e to wt.intersect(et).size.toDouble() / wt.union(et).size
         }.maxByOrNull { it.second }
         return best?.takeIf { it.second >= 0.6 }?.first
+    }
+
+    /**
+     * The plain file downloads of [episodes] of the show [show]: the package is the show (so the files land in Podcasts/<Show>), the "podcast:" key tells the
+     * library an episode from a song, and the show's [cover] is the picture the download list and the library show. One path for the page of a pasted show
+     * and for the Explorer's show page.
+     */
+    fun downloadsOf(show: String, cover: String?, episodes: List<PodcastEpisode>): List<app.grappin.data.DownloadEntity> = episodes.map { e ->
+        app.grappin.data.DownloadEntity(
+            packageName = show, url = e.audioUrl, fileName = fileName(e), mimeType = e.mimeType, thumbnailUrl = cover,
+            mediaKey = app.grappin.library.PodcastKeys.keyOf(e.guid, e.audioUrl),
+        )
     }
 
     /** A file name for an episode: its title, with the extension its address (or type) tells. */

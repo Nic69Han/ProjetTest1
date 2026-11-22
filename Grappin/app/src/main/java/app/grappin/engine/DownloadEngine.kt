@@ -649,6 +649,10 @@ class DownloadEngine(
     private suspend fun download(id: Long) {
         try {
             val entity = dao.get(id) ?: return
+            // A podcast episode (an https address): its file and every redirect are checked by the podcast guard, also for a download resumed after a restart.
+            if (!entity.isMedia && app.grappin.library.PodcastKeys.isPodcast(entity.mediaKey) && app.grappin.explorer.PodcastHosts.audioUrl(entity.url) == entity.url) {
+                app.grappin.explorer.PodcastEnclosures.register(entity.url)
+            }
             if (!entity.isMedia && skippedAtStart(entity)) return
             when (guardFor(entity)) {
                 GuardDecision.Go -> {}

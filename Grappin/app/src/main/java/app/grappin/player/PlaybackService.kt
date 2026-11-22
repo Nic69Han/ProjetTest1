@@ -62,12 +62,17 @@ class PlaybackService : MediaSessionService() {
                 return if (h.isEmpty()) dataSpec else dataSpec.withAdditionalHeaders(h)
             }
         })
+        // A podcast episode's file is read through the guarded client instead: every redirect and the address connected to are checked (see PodcastGuard).
+        val podcastClient = container.plainClient.newBuilder()
+            .addNetworkInterceptor(app.grappin.explorer.PodcastGuard { true }).followRedirects(true).followSslRedirects(false)
+            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS).readTimeout(20, java.util.concurrent.TimeUnit.SECONDS).build()
+        val network = PodcastAwareDataSourceFactory(withHeaders, OkHttpPodcastDataSource.Factory(podcastClient))
         val mediaSources = LiveAwareMediaSourceFactory(
             androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
-                androidx.media3.datasource.DefaultDataSource.Factory(this, container.streamCache.dataSourceFactory(withHeaders)),
+                androidx.media3.datasource.DefaultDataSource.Factory(this, container.streamCache.dataSourceFactory(network)),
             ),
             // A live stream (a radio) is read as it comes, outside the stream cache.
-            androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(this, withHeaders)),
+            androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(this, network)),
         )
         val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(mediaSources)

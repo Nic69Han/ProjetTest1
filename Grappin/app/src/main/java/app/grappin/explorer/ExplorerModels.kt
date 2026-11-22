@@ -22,12 +22,14 @@ enum class ResultType { TRACK, ARTIST, ALBUM, PLAYLIST, VIDEO, BOOK }
 
 /** The chips of the results page. */
 enum class ExplorerFilter {
-    ALL, TRACKS, BOOKS, ARTISTS, ALBUMS, PLAYLISTS, VIDEOS;
+    /** [PODCASTS] has its own search and its own list of shows (see [PodcastUi]): it accepts no [ResultType] and asks no source of [ExplorerSearcher]. */
+    ALL, TRACKS, BOOKS, PODCASTS, ARTISTS, ALBUMS, PLAYLISTS, VIDEOS;
 
     fun accepts(t: ResultType): Boolean = when (this) {
         ALL -> true
         TRACKS -> t == ResultType.TRACK
         BOOKS -> t == ResultType.BOOK
+        PODCASTS -> false
         ARTISTS -> t == ResultType.ARTIST
         ALBUMS -> t == ResultType.ALBUM
         PLAYLISTS -> t == ResultType.PLAYLIST
@@ -40,6 +42,7 @@ enum class ExplorerFilter {
             ALL -> ResultType.entries.toSet()
             TRACKS -> setOf(ResultType.TRACK)
             BOOKS -> setOf(ResultType.BOOK)
+            PODCASTS -> emptySet()
             ARTISTS -> setOf(ResultType.ARTIST)
             ALBUMS -> setOf(ResultType.ALBUM)
             PLAYLISTS -> setOf(ResultType.PLAYLIST)

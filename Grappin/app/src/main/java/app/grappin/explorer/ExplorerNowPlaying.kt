@@ -60,6 +60,12 @@ object ExplorerNowPlaying {
         return if (!here) ExplorerMark.IDLE else if (pb.playing) ExplorerMark.PLAYING else ExplorerMark.PAUSED
     }
 
+    /** The ▶ of an episode of a show page: playing / paused when the player has its audio file loaded, else a plain ▶. */
+    fun episodeMarkOf(audioUrl: String, pb: ExplorerPlayback): ExplorerMark {
+        if (!pb.loaded || !sameAddress(pb.sourceUrl, PodcastHosts.audioUrl(audioUrl) ?: audioUrl)) return ExplorerMark.IDLE
+        return if (pb.playing) ExplorerMark.PLAYING else ExplorerMark.PAUSED
+    }
+
     /** A tap on the ▶ of [r]: pause or resume what plays when it is [r] (never a restart), else start it. */
     fun tapToggles(mark: ExplorerMark): Boolean = mark == ExplorerMark.PLAYING || mark == ExplorerMark.PAUSED
 

@@ -1,6 +1,7 @@
 package app.grappin.ui
 
 import app.grappin.R
+import app.grappin.data.DownloadEntity
 import app.grappin.data.PackageEntity
 import app.grappin.player.StreamingPlaylists
 import app.grappin.streaming.EpisodeRow
@@ -274,6 +275,10 @@ internal class StreamingController(
             if (s.createList) StreamingPlaylists.planOf(s, s.selectedRows)?.let { playlistStore.save(it, str(R.string.st_list_default)) }
             s.trackDownloads(null)
         }
+        enqueueEntities(entities, announce)
+    }
+
+    private suspend fun enqueueEntities(entities: List<DownloadEntity>, announce: Boolean) {
         val dao = c.db.downloadDao()
         val base = dao.maxPosition()
         val pbase = dao.maxPackagePosition()
@@ -281,6 +286,24 @@ internal class StreamingController(
         dao.insertAll(entities.mapIndexed { i, e -> e.copy(position = base + 1 + i) })
         c.engine.kick()
         if (announce) env.messages.tryEmit(str(R.string.grabber_auto_started, entities.size))
+    }
+
+    /**
+     * Keeps [episodes] of the show [show] (the Explorer's show page: one episode, or the latest ten): the same plain file downloads as the page of a
+     * pasted show (see [Podcasts.downloadsOf]), so that the files land in Podcasts/<Show> with the show's cover. An episode already queued or kept is left alone.
+     * Only https addresses on a public host are ever queued. The person stays where they are: a message says how many were started.
+     */
+    fun keepEpisodes(show: String, cover: String?, episodes: List<app.grappin.streaming.PodcastEpisode>) {
+        val safe = episodes.mapNotNull { e -> app.grappin.explorer.PodcastHosts.audioUrl(e.audioUrl)?.let { e.copy(audioUrl = it) } }
+        if (safe.isEmpty()) return
+        scope.launch(Dispatchers.IO) {
+            val known = c.db.downloadDao().getAll().filter { it.status != app.grappin.data.DownloadStatus.CANCELED && it.status != app.grappin.data.DownloadStatus.FAILED && it.removedAt == null }.map { it.url }.toSet()
+            val fresh = safe.filter { it.audioUrl !in known }
+            if (fresh.isEmpty()) { env.messages.tryEmit(str(R.string.pod_already_kept)); return@launch }
+            fresh.forEach { app.grappin.explorer.PodcastEnclosures.register(it.audioUrl) }
+            enqueueLock.withLock { enqueueEntities(Podcasts.downloadsOf(show, cover, fresh), announce = true) }
+            env.haptics.tryEmit(Haptic.START)
+        }
     }
 
     // ---------------------------------------------------------------- charts ("Découvrir")

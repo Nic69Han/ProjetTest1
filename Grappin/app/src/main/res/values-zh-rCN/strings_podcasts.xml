@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the podcasts (shows, categories, the page of a show). -->
+<resources>
+    <string name="ex_filter_podcasts">播客</string>
+    <string name="pod_all_languages">所有语言</string>
+    <string name="pod_shows">节目</string>
+    <string name="pod_categories">播客分类</string>
+    <string name="pod_category_cd">%1$s，播客分类</string>
+    <string name="pod_sub_all">全部</string>
+    <string name="pod_open_cd">打开节目 %1$s</string>
+    <string name="pod_none">未找到此语言中与“%1$s”相关的播客。</string>
+    <string name="pod_category_none">此分类暂时没有可显示的节目。</string>
+    <string name="pod_unavailable_cd">%1$s，无法打开</string>
+    <string name="pod_no_feed">“%1$s”无法打开：没有可用的剧集。</string>
+    <string name="pod_listen">播放</string>
+    <string name="pod_listen_cd">播放 %1$s 的最新剧集</string>
+    <string name="pod_keep_latest">保存最新 10 集</string>
+    <string name="pod_keep_latest_cd">保存 %1$s 的最新 10 集</string>
+    <string name="pod_order_recent">最新</string>
+    <string name="pod_order_older">最早</string>
+    <string name="pod_search">搜索</string>
+    <string name="pod_search_hint">搜索此节目</string>
+    <string name="pod_episodes">剧集</string>
+    <string name="pod_episodes_none">此节目没有可收听的剧集。</string>
+    <string name="pod_episodes_search_none">没有与“%1$s”匹配的剧集。</string>
+    <string name="pod_feed_failed">无法读取此节目的剧集。点按重试。</string>
+    <string name="pod_truncated">仅列出最新的剧集。</string>
+    <string name="pod_already_kept">已保存，或正在下载。</string>
+    <string name="pod_today">今天</string>
+    <string name="pod_yesterday">昨天</string>
+    <string name="pod_minutes">%d 分钟</string>
+    <string name="pod_hours_minutes">%1$d 小时 %2$02d 分</string>
+    <plurals name="pod_n_episodes">
+        <item quantity="other">%,d 集</item>
+    </plurals>
+    <plurals name="pod_days_ago">
+        <item quantity="other">%d 天前</item>
+    </plurals>
+    <plurals name="pod_weeks_ago">
+        <item quantity="other">%d 周前</item>
+    </plurals>
+    <string name="pod_cat_1301">艺术</string>
+    <string name="pod_cat_1321">商务</string>
+    <string name="pod_cat_1303">喜剧</string>
+    <string name="pod_cat_1304">教育</string>
+    <string name="pod_cat_1483">小说</string>
+    <string name="pod_cat_1511">政府</string>
+    <string name="pod_cat_1512">健康与健身</string>
+    <string name="pod_cat_1487">历史</string>
+    <string name="pod_cat_1305">儿童与家庭</string>
+    <string name="pod_cat_1502">休闲</string>
+    <string name="pod_cat_1310">音乐</string>
+    <string name="pod_cat_1489">新闻</string>
+    <string name="pod_cat_1314">宗教与心灵</string>
+    <string name="pod_cat_1533">科学</string>
+    <string name="pod_cat_1324">社会与文化</string>
+    <string name="pod_cat_1545">体育</string>
+    <string name="pod_cat_1309">电视与电影</string>
+    <string name="pod_cat_1318">科技</string>
+    <string name="pod_cat_1488">犯罪纪实</string>
+</resources>

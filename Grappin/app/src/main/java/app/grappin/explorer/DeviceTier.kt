@@ -48,12 +48,14 @@ data class ExplorerProfile(
     val crossfade: Boolean,
     /** Equalizer bars and other motion; also off when the system's "remove animations" is on. */
     val animations: Boolean,
+    /** Most episodes of one podcast feed kept in memory (a daily show has thousands; the newest are kept). */
+    val feedEpisodes: Int,
 ) {
     companion object {
         fun of(tier: DeviceTier): ExplorerProfile = when (tier) {
-            DeviceTier.LOW -> ExplorerProfile(tier, 25, 4, 2, 600, 8_000, 500, 0.08, 32, 2, rgb565 = true, crossfade = false, animations = false)
-            DeviceTier.MID -> ExplorerProfile(tier, 50, 5, 3, 2_400, 40_000, 350, 0.12, 64, 4, rgb565 = false, crossfade = false, animations = true)
-            DeviceTier.HIGH -> ExplorerProfile(tier, 100, 8, 4, Int.MAX_VALUE, Int.MAX_VALUE, 300, 0.18, 128, 6, rgb565 = false, crossfade = true, animations = true)
+            DeviceTier.LOW -> ExplorerProfile(tier, 25, 4, 2, 600, 8_000, 500, 0.08, 32, 2, rgb565 = true, crossfade = false, animations = false, feedEpisodes = 1_500)
+            DeviceTier.MID -> ExplorerProfile(tier, 50, 5, 3, 2_400, 40_000, 350, 0.12, 64, 4, rgb565 = false, crossfade = false, animations = true, feedEpisodes = 5_000)
+            DeviceTier.HIGH -> ExplorerProfile(tier, 100, 8, 4, Int.MAX_VALUE, Int.MAX_VALUE, 300, 0.18, 128, 6, rgb565 = false, crossfade = true, animations = true, feedEpisodes = 20_000)
         }
     }
 }

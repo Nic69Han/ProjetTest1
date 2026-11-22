@@ -51,7 +51,9 @@ object Licenses {
         LicenseEntry("Open Library (book catalogue: search data)", "Open data, public API", "https://openlibrary.org"),
         LicenseEntry("Apple Music RSS feeds (chart data)", "Public feed", "https://rss.marketingtools.apple.com"),
         LicenseEntry("LRCLIB (song lyrics: data)", "Public API, open data", "https://lrclib.net"),
-        LicenseEntry("Deezer public API (chart, search and genre data)", "Public API", "https://developers.deezer.com"),
+        LicenseEntry("Deezer public API (chart, search, genre and podcast data)", "Public API", "https://developers.deezer.com"),
+        LicenseEntry("Apple Podcasts directory (iTunes Search API and top-podcasts feeds: show data, categories and covers)", "Public API and feeds", "https://performance-partners.apple.com/search-api"),
+        LicenseEntry("Podcast feeds (each show's own public RSS feed: episodes and audio files)", "Public feeds, published by the shows", "https://www.rssboard.org/rss-specification"),
     )
 }
 
