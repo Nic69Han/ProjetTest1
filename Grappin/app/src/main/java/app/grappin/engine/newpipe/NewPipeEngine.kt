@@ -70,6 +70,35 @@ class NewPipeEngine(private val client: OkHttpClient, private val locale: () -> 
         }
     }
 
+    private fun playableStream(i: StreamInfoItem) = i.streamType == StreamType.VIDEO_STREAM || i.streamType == StreamType.AUDIO_STREAM
+
+    private fun npPlaylist(p: PlaylistInfoItem): NpPlaylist? {
+        val url = p.url?.takeIf { it.startsWith("http") } ?: return null
+        val name = p.name?.trim().orEmpty().ifEmpty { return null }
+        return NpPlaylist(url, name, p.uploaderName?.trim()?.ifEmpty { null }, p.streamCount, p.thumbnails.maxByOrNull { it.height.coerceAtLeast(0) }?.url)
+    }
+
+    /** The first page of a search, or the page [after] (an extractor [Page]); the extractor is built again for the next ones, as the extractor's own search helper does. */
+    private fun searchPage(source: SearchSource, query: String, filter: String, after: Any?): org.schabi.newpipe.extractor.ListExtractor.InfoItemsPage<org.schabi.newpipe.extractor.InfoItem> {
+        ensureInit()
+        val ex = service(source).getSearchExtractor(query, listOf(filter), "")
+        return if (after is org.schabi.newpipe.extractor.Page) ex.getPage(after) else { ex.fetchPage(); ex.initialPage }
+    }
+
+    override suspend fun searchStreamsPage(source: SearchSource, query: String, after: Any?): NpPage<StreamInfoItem> = withContext(Dispatchers.IO) {
+        timed("search page ${source.name}") {
+            val p = searchPage(source, query, if (source == SearchSource.YOUTUBE) "videos" else "tracks", after)
+            NpPage(p.items.filterIsInstance<StreamInfoItem>().filter(::playableStream), p.nextPage?.takeIf { p.hasNextPage() })
+        }
+    }
+
+    override suspend fun searchPlaylistsPage(source: SearchSource, query: String, after: Any?): NpPage<NpPlaylist> = withContext(Dispatchers.IO) {
+        timed("search playlists page ${source.name}") {
+            val p = searchPage(source, query, "playlists", after)
+            NpPage(p.items.filterIsInstance<PlaylistInfoItem>().mapNotNull(::npPlaylist), p.nextPage?.takeIf { p.hasNextPage() })
+        }
+    }
+
     override suspend fun streams(url: String): NpStreams = withContext(Dispatchers.IO) {
         timed("streams") {
             ensureInit()

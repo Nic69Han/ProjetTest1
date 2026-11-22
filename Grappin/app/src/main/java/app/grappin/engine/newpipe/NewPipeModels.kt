@@ -20,6 +20,9 @@ data class NpStreams(
 /** A playlist found by a search, reduced to what a result row shows. */
 data class NpPlaylist(val url: String, val name: String, val uploader: String?, val streamCount: Long, val thumbnail: String?)
 
+/** One page of a search: its [items] and [next], the extractor's own handle of the following page (null: it was the last one). */
+class NpPage<T>(val items: List<T>, val next: Any? = null)
+
 /**
  * The extractor, reduced to the two things Grappin asks of it (an interface so that the choice and fallback logic is tested with fakes,
  * without network). Blocking work is the implementation's business: it moves to the IO dispatcher itself. Any exception means "this
@@ -31,4 +34,14 @@ interface NewPipeGateway {
     /** The playlists (YouTube) / sets (SoundCloud) a search finds; empty by default (a gateway that does not search lists). */
     suspend fun searchPlaylists(source: SearchSource, query: String, limit: Int): List<NpPlaylist> = emptyList()
     suspend fun streams(url: String): NpStreams
+
+    /**
+     * A whole page of streams, the first one when [after] is null, else the one [after] (a handle given by the page before) points to. By default
+     * the gateway has one page only.
+     */
+    suspend fun searchStreamsPage(source: SearchSource, query: String, after: Any?): NpPage<StreamInfoItem> =
+        if (after == null) NpPage(search(source, query, Int.MAX_VALUE)) else NpPage(emptyList())
+
+    suspend fun searchPlaylistsPage(source: SearchSource, query: String, after: Any?): NpPage<NpPlaylist> =
+        if (after == null) NpPage(searchPlaylists(source, query, Int.MAX_VALUE)) else NpPage(emptyList())
 }

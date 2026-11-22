@@ -609,10 +609,8 @@ internal fun NowPlayingBars(playing: Boolean, modifier: Modifier = Modifier, col
     // Re-read on resume so a change of the "remove animations" setting is picked up without recreating the screen.
     var resumes by remember { mutableStateOf(0) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumes++ }
-    val animationsOn = remember(resumes) {
-        try { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f }
-        catch (e: Exception) { true }
-    }
+    // Off on a weak phone (see the device profile) and when the system's "remove animations" is on.
+    val animationsOn = remember(resumes) { app.grappin.DeviceProfile.current.animations && systemAnimationsOn(context) }
     if (playing && animationsOn) {
         val t = rememberInfiniteTransition(label = "eq")
         val a by t.animateFloat(0.9f, 0.3f, infiniteRepeatable(tween(480, easing = LinearEasing), RepeatMode.Reverse), label = "bar1")

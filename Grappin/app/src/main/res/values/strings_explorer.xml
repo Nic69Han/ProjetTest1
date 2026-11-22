@@ -53,4 +53,25 @@
         <item quantity="one">Author · %d free book</item>
         <item quantity="other">Author · %d free books</item>
     </plurals>
+    <string name="ex_see_works">Discography</string>
+    <string name="ex_see_works_cd">See all the works of %1$s</string>
+    <string name="ex_artist_tab_albums">Albums</string>
+    <string name="ex_artist_tab_top">Popular tracks</string>
+    <string name="ex_artist_tab_all">All tracks</string>
+    <plurals name="ex_n_albums">
+        <item quantity="one">%d album</item>
+        <item quantity="other">%d albums</item>
+    </plurals>
+    <string name="ex_end">That\'s everything we found</string>
+    <string name="ex_loading_more_cd">Loading more results</string>
+    <string name="ex_retry_more_cd">Couldn\'t load more. Tap to try again.</string>
+    <string name="ex_artist_none">Nothing to show for this artist right now.</string>
+    <string name="ex_artist_tab_singles">Singles</string>
+    <string name="ex_artist_listen">Listen</string>
+    <string name="ex_artist_listen_cd">Play the popular tracks of %1$s</string>
+    <string name="ex_artist_keep_all_cd">Keep the popular tracks of %1$s</string>
+    <string name="ex_artist_see_top">See all %1$d tracks</string>
+    <string name="ex_artist_fans">%1$s fans</string>
+    <string name="ex_artist_fans_m">%1$s fans</string>
+    <string name="ex_loading_next">Loading more…</string>
 </resources>

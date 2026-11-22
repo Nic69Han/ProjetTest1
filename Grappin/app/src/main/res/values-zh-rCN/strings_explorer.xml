@@ -50,4 +50,24 @@
     <plurals name="ex_author_books">
         <item quantity="other">作者 · %d 本免费图书</item>
     </plurals>
+    <string name="ex_see_works">作品</string>
+    <string name="ex_see_works_cd">查看 %1$s 的全部作品</string>
+    <string name="ex_artist_tab_albums">专辑</string>
+    <string name="ex_artist_tab_top">热门歌曲</string>
+    <string name="ex_artist_tab_all">全部歌曲</string>
+    <plurals name="ex_n_albums">
+        <item quantity="other">%d 张专辑</item>
+    </plurals>
+    <string name="ex_end">已经到底了</string>
+    <string name="ex_loading_more_cd">正在加载更多结果</string>
+    <string name="ex_retry_more_cd">无法加载更多，点按重试。</string>
+    <string name="ex_artist_none">暂时没有这位艺人的内容。</string>
+    <string name="ex_artist_tab_singles">单曲</string>
+    <string name="ex_artist_listen">播放</string>
+    <string name="ex_artist_listen_cd">播放 %1$s 的热门歌曲</string>
+    <string name="ex_artist_keep_all_cd">保存 %1$s 的热门歌曲</string>
+    <string name="ex_artist_see_top">查看全部 %1$d 首</string>
+    <string name="ex_artist_fans">%1$s 粉丝</string>
+    <string name="ex_artist_fans_m">%1$s 粉丝</string>
+    <string name="ex_loading_next">正在加载更多…</string>
 </resources>

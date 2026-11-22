@@ -23,6 +23,13 @@ interface ExplorerSourceClient {
 
     /** At most [limit] results per type, only of the [types] asked for. Only [query] is sent. */
     suspend fun search(query: String, types: Set<ResultType>, limit: Int = ExplorerMixer.PER_SOURCE_LIMIT): List<ExplorerResult>
+
+    /**
+     * One page of the answer. [cursor] null: the first page (like [search], with the places where each type continues); otherwise the places
+     * returned by the page before, and only those types are asked. A source that cannot page answers once and says nothing is left.
+     */
+    suspend fun page(query: String, types: Set<ResultType>, cursor: Map<ResultType, PageToken>?, limit: Int): SourcePage =
+        if (cursor == null) SourcePage(search(query, types, limit)) else SourcePage(emptyList())
 }
 
 /**
@@ -34,11 +41,32 @@ class DeezerExplorerSource(
     private val http: ExplorerHttp,
     private val throttle: RequestThrottle = RequestThrottle(MAX_CONCURRENT, MAX_PER_WINDOW, WINDOW_MS),
     private val quotaBackoffMs: Long = QUOTA_BACKOFF_MS,
-) : ExplorerSourceClient {
+) : ExplorerSourceClient, ArtistApi {
     override val source = ExplorerSource.DEEZER
 
-    private fun url(path: String, q: String, limit: Int): String =
-        HttpUrl.Builder().scheme("https").host("api.deezer.com").addPathSegments(path).addQueryParameter("q", ExplorerQuery.clean(q)).addQueryParameter("limit", limit.toString()).build().toString()
+    private fun url(path: String, q: String, limit: Int, index: Int = 0): String =
+        HttpUrl.Builder().scheme("https").host("api.deezer.com").addPathSegments(path).addQueryParameter("q", ExplorerQuery.clean(q)).addQueryParameter("limit", limit.toString())
+            .also { if (index > 0) it.addQueryParameter("index", index.toString()) }.build().toString()
+
+    private fun listUrl(path: String, limit: Int, index: Int = 0): String =
+        HttpUrl.Builder().scheme("https").host("api.deezer.com").addPathSegments(path).addQueryParameter("limit", limit.toString())
+            .also { if (index > 0) it.addQueryParameter("index", index.toString()) }.build().toString()
+
+    private fun parserOf(type: ResultType): (String) -> DeezerExplorerParser.Paged = when (type) {
+        ResultType.TRACK -> DeezerExplorerParser::pagedTracks
+        ResultType.ARTIST -> DeezerExplorerParser::pagedArtists
+        ResultType.ALBUM -> DeezerExplorerParser::pagedAlbums
+        else -> DeezerExplorerParser::pagedPlaylists
+    }
+
+    private fun pathOf(type: ResultType) = when (type) {
+        ResultType.TRACK -> "search/track"
+        ResultType.ARTIST -> "search/artist"
+        ResultType.ALBUM -> "search/album"
+        else -> "search/playlist"
+    }
+
+    private val deezerTypes = listOf(ResultType.TRACK, ResultType.ARTIST, ResultType.ALBUM, ResultType.PLAYLIST)
 
     /** [parse] of the answer at [url], read on a background thread; asked again once after [quotaBackoffMs] when Deezer says its quota is exceeded. */
     private suspend fun <T> get(url: String, parse: (String) -> T): T {
@@ -57,6 +85,53 @@ class DeezerExplorerSource(
         jobs.flatMap { it.await() }
     }
 
+    /**
+     * One page. The first one asks the types together, as [search] does; the next ones ask one type after the other (one request of this source
+     * in flight), each from where the page before stopped. A type whose request fails keeps its place (it is asked again at the next load);
+     * when every type failed the source failed. A page that is empty or has no `next` ends that type, silently.
+     */
+    override suspend fun page(query: String, types: Set<ResultType>, cursor: Map<ResultType, PageToken>?, limit: Int): SourcePage {
+        val asked = deezerTypes.filter { it in types && (cursor == null || it in cursor) }
+        suspend fun ask(t: ResultType): DeezerExplorerParser.Paged {
+            val size = if (cursor == null && t == ResultType.ARTIST) limit.coerceAtMost(3) else limit
+            return get(url(pathOf(t), query, size, cursor?.get(t)?.index ?: 0), parserOf(t))
+        }
+        val answers: List<Pair<ResultType, Result<DeezerExplorerParser.Paged>>> =
+            if (cursor == null) coroutineScope { asked.map { t -> t to async { runCatchingIo { ask(t) } } }.map { (t, d) -> t to d.await() } }
+            else asked.map { t -> t to runCatchingIo { ask(t) } }
+        if (answers.isNotEmpty() && answers.all { it.second.isFailure }) throw (answers.first().second.exceptionOrNull() as? IOException ?: IOException("source failed"))
+        // A first page with a failing type fails the source (a half answer would look like "nothing found"), as [search] does.
+        if (cursor == null) answers.firstOrNull { it.second.isFailure }?.let { throw it.second.exceptionOrNull()!! }
+        val results = ArrayList<ExplorerResult>()
+        val next = LinkedHashMap<ResultType, PageToken>()
+        val retry = HashSet<ResultType>()
+        for ((t, r) in answers) {
+            val p = r.getOrNull()
+            if (p == null) { cursor?.get(t)?.let { next[t] = it; retry += t }; continue }
+            results += p.results
+            p.nextIndex?.let { next[t] = PageToken(index = it) }
+        }
+        return SourcePage(results, next, retry)
+    }
+
+    private inline fun <T> runCatchingIo(block: () -> T): Result<T> = try { Result.success(block()) } catch (e: IOException) { Result.failure(e) }
+
+    /** The albums of an artist, from [index] ([limit] at most per request); [artist] is the name that goes with them. */
+    suspend fun artistAlbums(artistId: Long, artist: String, index: Int, limit: Int = ARTIST_PAGE): DeezerExplorerParser.Paged =
+        get(listUrl("artist/$artistId/albums", limit, index)) { DeezerExplorerParser.artistAlbums(it, artist) }
+
+    override suspend fun albums(artistId: Long, artist: String, index: Int) = artistAlbums(artistId, artist, index)
+    override suspend fun top(artistId: Long) = artistTop(artistId)
+    override suspend fun fans(artistId: Long): Long? = get("https://api.deezer.com/artist/$artistId", DeezerExplorerParser::artistFans)
+    override suspend fun albumTracks(albumId: Long, cover: String?, artist: String?) = albumTracksOf(albumId, cover, artist)
+
+    /** The best-known titles of an artist (Deezer gives at most 100). */
+    suspend fun artistTop(artistId: Long, limit: Int = ARTIST_PAGE): List<ExplorerResult> = get(listUrl("artist/$artistId/top", limit), DeezerExplorerParser::tracks)
+
+    // The tracks of an album (one request: an album has far fewer than [ARTIST_PAGE]); they take the album's [cover]. */
+    private suspend fun albumTracksOf(albumId: Long, cover: String?, artist: String?): List<ExplorerResult> =
+        get(listUrl("album/$albumId/tracks", ARTIST_PAGE)) { DeezerExplorerParser.albumTracks(it, cover, artist).results }
+
     /** The playlists Deezer finds for [name] (a genre page). */
     suspend fun playlists(name: String, limit: Int): List<ExplorerResult> = get(url("search/playlist", name, limit), DeezerExplorerParser::playlists)
 
@@ -71,6 +146,9 @@ class DeezerExplorerSource(
         const val MAX_PER_WINDOW = 25
         const val WINDOW_MS = 5_000L
         const val QUOTA_BACKOFF_MS = 2_000L
+
+        /** Rows per request for the lists of an artist (Deezer answers up to 100). */
+        const val ARTIST_PAGE = 100
     }
 }
 
@@ -127,6 +205,34 @@ class NewPipeExplorerSource(
                 val s = if (streams) async { g.search(searchSource, query, limit).mapNotNull { NewPipeExplorerMapping.stream(it, source) } } else null
                 val l = if (wantsLists) async { g.searchPlaylists(searchSource, query, limit).mapNotNull { NewPipeExplorerMapping.playlist(it, source) } } else null
                 (s?.await().orEmpty()) + (l?.await().orEmpty())
+            }
+        }
+        return answer ?: throw IOException("source unavailable")
+    }
+
+    /**
+     * The first page is the extractor's whole first page (the mixer cuts it for the "All" layout; the rest waits in the backlog); the next ones
+     * follow its page objects. Streams and lists are two searches, each with its own place.
+     */
+    override suspend fun page(query: String, types: Set<ResultType>, cursor: Map<ResultType, PageToken>?, limit: Int): SourcePage {
+        val g = gateway() ?: throw IOException("engine not ready")
+        val streamType = if (source == ExplorerSource.YOUTUBE) ResultType.VIDEO else ResultType.TRACK
+        val wantsStreams = streamType in types && (cursor == null || streamType in cursor)
+        val wantsLists = ResultType.PLAYLIST in types && (cursor == null || ResultType.PLAYLIST in cursor)
+        if (!wantsStreams && !wantsLists) return SourcePage(emptyList())
+        val answer = breaker.tryFast<SourcePage>("explorer ${source.name}", log) {
+            coroutineScope {
+                val s = if (wantsStreams) async { g.searchStreamsPage(searchSource, query, cursor?.get(streamType)?.handle) } else null
+                val l = if (wantsLists) async { g.searchPlaylistsPage(searchSource, query, cursor?.get(ResultType.PLAYLIST)?.handle) } else null
+                val sp = s?.await()
+                val lp = l?.await()
+                val next = LinkedHashMap<ResultType, PageToken>()
+                sp?.next?.let { next[streamType] = PageToken(handle = it) }
+                lp?.next?.let { next[ResultType.PLAYLIST] = PageToken(handle = it) }
+                SourcePage(
+                    sp?.items.orEmpty().mapNotNull { NewPipeExplorerMapping.stream(it, source) } + lp?.items.orEmpty().mapNotNull { NewPipeExplorerMapping.playlist(it, source) },
+                    next,
+                )
             }
         }
         return answer ?: throw IOException("source unavailable")

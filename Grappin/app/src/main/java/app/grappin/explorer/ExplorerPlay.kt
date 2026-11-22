@@ -63,6 +63,15 @@ object ExplorerPlay {
         now, r.coverUrl, kind = app.grappin.streaming.StreamKind.TRACK,
     )
 
+    /** The popular titles of an artist as a chart that plays from the first ("Écouter" on the page of an artist); the same matching as a one-title chart. */
+    fun artistTopChart(artist: ExplorerResult, tracks: List<ExplorerResult>, now: Long = 0): Chart = Chart(
+        key(artist), artist.title,
+        tracks.mapIndexed { i, r ->
+            StreamTrack(title = r.title, artists = listOfNotNull(r.subtitle?.trim()?.ifEmpty { null }), durationMs = (r.durationSec ?: 0) * 1000, coverUrl = r.coverUrl, position = i + 1)
+        },
+        now, artist.coverUrl, kind = app.grappin.streaming.StreamKind.PLAYLIST, owner = artist.title,
+    )
+
     /** The tracks read from a Deezer album / playlist as a chart that plays like "Tout lire". */
     fun listChart(r: ExplorerResult, col: StreamCollection, now: Long = 0): Chart =
         Chart(key(r), col.title.ifBlank { r.title }, col.tracks, now, col.coverUrl ?: r.coverUrl, kind = col.kind, owner = col.owner)

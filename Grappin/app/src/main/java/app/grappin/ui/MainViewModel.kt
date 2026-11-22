@@ -199,6 +199,38 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun explorerSubmit() = explorerCtl.submit()
     fun explorerFilter(f: app.grappin.explorer.ExplorerFilter) = explorerCtl.setFilter(f)
     fun explorerBookLanguage(l: String) = explorerCtl.setBookLanguage(l)
+    fun explorerLoadMore() = explorerCtl.loadMore()
+    fun explorerOpenArtist(r: app.grappin.explorer.ExplorerResult) = explorerCtl.openArtist(r)
+    fun explorerCloseArtist(): Boolean = explorerCtl.closeArtist()
+    fun explorerArtistTab(t: app.grappin.explorer.ArtistTab) = explorerCtl.setArtistTab(t)
+    fun explorerArtistMore() = explorerCtl.artistMore()
+    fun explorerArtistExpandTop() = explorerCtl.expandArtistTop()
+
+    /** "Écouter" on the page of an artist: its popular titles play from the first, like a list. */
+    fun explorerArtistPlay() {
+        val w = explorer.value.artist ?: return
+        val tracks = w.top.filter { app.grappin.explorer.ExplorerUrls.pasteUrl(it) != null }
+        if (tracks.isEmpty()) { env.messages.tryEmit(env.str(R.string.ex_play_failed, w.artist.title)); return }
+        explorerStopFinding()
+        explorerStarted.value = null
+        explorerCtl.setFinding(w.artist.key)
+        val gen = ++explorerPlayGen
+        explorerPlayJob = viewModelScope.launch {
+            try {
+                streaming.playChart(app.grappin.explorer.ExplorerPlay.artistTopChart(w.artist, tracks, System.currentTimeMillis()), 0, fromRow = true)
+                explorerAwaitChart()
+            } finally {
+                if (gen == explorerPlayGen) explorerCtl.setFinding(null)
+            }
+        }
+    }
+
+    /** "Tout garder" on the page of an artist: its popular titles go through the pasted-link flow as music. */
+    fun explorerArtistKeepAll() {
+        val w = explorer.value.artist ?: return
+        val urls = w.top.mapNotNull { app.grappin.explorer.ExplorerUrls.pasteUrl(it) }
+        if (urls.isNotEmpty()) addText(urls.joinToString("\n"), null, MediaMode.AUDIO)
+    }
     /** A tap on a free book: its EPUB is downloaded and opens in the reader (see [DiscoverController.getExplorerBook]); never the paste flow. */
     fun explorerOpenBook(ctx: android.content.Context, r: app.grappin.explorer.ExplorerResult) = discover.getExplorerBook(ctx, r)
     fun explorerBookState(r: app.grappin.explorer.ExplorerResult, rows: List<app.grappin.data.DownloadEntity>, live: Map<Long, app.grappin.engine.LiveProgress>) = discover.explorerBookState(r, rows, live)
@@ -602,6 +634,8 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         // Closing the Explorer ends its searches; the next visit starts from the genres.
         if (top == Screen.Search) explorerReset()
     }
+    override fun onCleared() { explorerCtl.close(); super.onCleared() }
+
     private fun explorerReset() { explorerStopFinding(); explorerPlayGen++; explorerCtl.reset() }
     /** Opens the Space page once (from Settings, the Downloads menu, the "not enough space" card or the auto-free notification). */
     fun openSpace() { app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.SPACE_PAGE); _screens.update { l -> if (Screen.Space in l) l else l + Screen.Space } }

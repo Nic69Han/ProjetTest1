@@ -52,6 +52,10 @@ object ExplorerUrls {
         ResultType.ARTIST -> "artist"
     } + "/$id"
 
+    /** The id in a Deezer address of [type] ("https://www.deezer.com/artist/27" -> 27); null for any other address. */
+    fun deezerId(type: ResultType, url: String): Long? =
+        Regex("^https://(?:www\\.)?deezer\\.com/" + deezer(type, 0).substringAfter("deezer.com/").substringBefore("/0") + "/(\\d+)/?$").find(url.trim())?.groupValues?.get(1)?.toLongOrNull()
+
     /** The watch address of a YouTube video id, the list address of a YouTube playlist id. */
     fun youtubeVideo(id: String) = "https://www.youtube.com/watch?v=$id"
     fun youtubePlaylist(id: String) = "https://www.youtube.com/playlist?list=$id"

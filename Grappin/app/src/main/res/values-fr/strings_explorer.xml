@@ -53,4 +53,25 @@
         <item quantity="one">Auteur · %d livre gratuit</item>
         <item quantity="other">Auteur · %d livres gratuits</item>
     </plurals>
+    <string name="ex_see_works">Discographie</string>
+    <string name="ex_see_works_cd">Voir toute l\'œuvre de %1$s</string>
+    <string name="ex_artist_tab_albums">Albums</string>
+    <string name="ex_artist_tab_top">Titres populaires</string>
+    <string name="ex_artist_tab_all">Tous les titres</string>
+    <plurals name="ex_n_albums">
+        <item quantity="one">%d album</item>
+        <item quantity="other">%d albums</item>
+    </plurals>
+    <string name="ex_end">C\'est tout ce qu\'on a trouvé</string>
+    <string name="ex_loading_more_cd">Chargement de plus de résultats</string>
+    <string name="ex_retry_more_cd">Impossible de charger la suite. Touche pour réessayer.</string>
+    <string name="ex_artist_none">Rien à afficher pour cet artiste pour l\'instant.</string>
+    <string name="ex_artist_tab_singles">Singles</string>
+    <string name="ex_artist_listen">Écouter</string>
+    <string name="ex_artist_listen_cd">Écouter les titres populaires de %1$s</string>
+    <string name="ex_artist_keep_all_cd">Garder les titres populaires de %1$s</string>
+    <string name="ex_artist_see_top">Voir les %1$d titres</string>
+    <string name="ex_artist_fans">%1$s fans</string>
+    <string name="ex_artist_fans_m">%1$s de fans</string>
+    <string name="ex_loading_next">Chargement de la suite…</string>
 </resources>

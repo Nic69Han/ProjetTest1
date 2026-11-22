@@ -173,6 +173,10 @@ fun MainScreen(vm: MainViewModel) {
         }
         // Full-screen pages (rule lists and editors, statistics) above the tabs and the navigation bar.
         val top = screens.lastOrNull()
+        // The Explorer keeps its places (results, artist page, albums) while a page opened from it (the review of a tapped album) is on top.
+        val searchState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+        val searchOpen = Screen.Search in screens
+        LaunchedEffect(searchOpen) { if (!searchOpen) searchState.removeState(SEARCH_STATE_KEY) }
         if (top != null) {
             BackHandler { vm.back() }
             // The Découvrir pages keep the mini-player: what is started there (a chart, a radio) is seen and controlled at once.
@@ -197,7 +201,7 @@ fun MainScreen(vm: MainViewModel) {
                     is Screen.SignIn -> SignInScreen(vm, top.startUrl, top.label)
                     Screen.Settings -> ProvideBottomInset(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) { SettingsScreen(vm, Modifier.fillMaxSize(), onClose = { vm.back() }) }
                     is Screen.PhotoViewer -> PhotoViewerScreen(vm, top.keys, top.start)
-                    Screen.Search -> ExplorerScreen(vm)
+                    Screen.Search -> searchState.SaveableStateProvider(SEARCH_STATE_KEY) { ExplorerScreen(vm) }
                     // Opened from the Explorer's "see all", it starts from the text typed there.
                     Screen.LibrarySearch -> LibrarySearchScreen(vm, if (Screen.Search in screens) vm.explorer.value.query else "")
                     Screen.Charts -> ChartsScreen(vm)
@@ -322,3 +326,5 @@ private fun DuplicateDialog(q: DupPrompt, vm: MainViewModel) {
         },
     )
 }
+
+private const val SEARCH_STATE_KEY = "explorer"

@@ -8,10 +8,13 @@ import kotlinx.coroutines.coroutineScope
 import java.io.IOException
 
 /** What a search has so far: each source's answer as it arrives, the sources that failed, the ones still working. */
+@androidx.compose.runtime.Immutable
 data class SearchProgress(
     val answers: Map<ExplorerSource, List<ExplorerResult>> = emptyMap(),
     val failed: Set<ExplorerSource> = emptySet(),
     val pending: Set<ExplorerSource> = emptySet(),
+    /** Where each source continues, per type, after its first page (see [ExplorerPager]). */
+    val cursors: Map<ExplorerSource, Map<ResultType, PageToken>> = emptyMap(),
 ) {
     val done: Boolean get() = pending.isEmpty()
 
@@ -22,8 +25,11 @@ data class SearchProgress(
      * The mixed list under [filter]: each source's answer is filtered first, then mixed and cut, so that a filter (albums, lists) is never left
      * with the few that survived the cut of the "all" list.
      */
-    fun mixed(filter: ExplorerFilter = ExplorerFilter.ALL, limit: Int = ExplorerMixer.TOTAL_LIMIT): List<ExplorerResult> =
-        ExplorerMixer.mix(answers.mapValues { (_, l) -> ExplorerMixer.filtered(l, filter) }, limit)
+    fun mixed(
+        filter: ExplorerFilter = ExplorerFilter.ALL,
+        limit: Int = if (filter == ExplorerFilter.ALL) ExplorerMixer.TOTAL_LIMIT else Int.MAX_VALUE,
+        perType: Int = if (filter == ExplorerFilter.ALL) ExplorerMixer.PER_SOURCE_LIMIT else Int.MAX_VALUE,
+    ): List<ExplorerResult> = ExplorerMixer.mix(answers.mapValues { (_, l) -> ExplorerMixer.filtered(l, filter) }, limit, perType)
 }
 
 /**
@@ -43,7 +49,7 @@ class ExplorerSearcher(private val sources: List<ExplorerSourceClient>, private 
                 launch {
                     if (!immediate) delay(debounceMs)
                     val answer = try {
-                        s.search(q, types)
+                        s.page(q, types, null, ExplorerMixer.PER_SOURCE_LIMIT)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: IOException) {
@@ -53,7 +59,10 @@ class ExplorerSearcher(private val sources: List<ExplorerSourceClient>, private 
                     }
                     val snapshot = synchronized(lock) {
                         state = if (answer == null) state.copy(failed = state.failed + s.source, pending = state.pending - s.source)
-                        else state.copy(answers = state.answers + (s.source to answer), pending = state.pending - s.source)
+                        else state.copy(
+                            answers = state.answers + (s.source to answer.results), pending = state.pending - s.source,
+                            cursors = if (answer.next.isEmpty()) state.cursors else state.cursors + (s.source to answer.next),
+                        )
                         state
                     }
                     onProgress(snapshot)

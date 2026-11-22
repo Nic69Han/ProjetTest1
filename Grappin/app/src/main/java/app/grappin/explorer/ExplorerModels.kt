@@ -51,6 +51,7 @@ enum class ExplorerFilter {
  * One online result. [url] is the address the paste flow is fed with (see [ExplorerUrls.pasteUrl]); [subtitle] is the artist, the channel or
  * the owner when known.
  */
+@androidx.compose.runtime.Immutable
 data class ExplorerResult(
     val type: ResultType,
     val title: String,
@@ -62,6 +63,11 @@ data class ExplorerResult(
     val coverUrl: String? = null,
     /** What only a book has (its language, its EPUB, where to resolve it); null for every other type. */
     val book: BookInfo? = null,
+    /** The year of an album, and whether it is a single / EP (the artist's page lists them apart); only the albums of an artist carry them. */
+    val year: Int? = null,
+    val single: Boolean = false,
+    /** The fans Deezer counts for an artist found by a search (several artists can share a name: the best result is the best-known one). */
+    val fans: Long? = null,
 ) {
     /** A stable key for lists. */
     val key: String get() = "${source.name}|${type.name}|$url"
@@ -69,6 +75,17 @@ data class ExplorerResult(
 
 /** "6:09", "1:02:14"; null when the duration is unknown or zero. */
 object ExplorerFormat {
+    /** A number of fans as the page of an artist says it: "950", "12 k", "1,2 M" (the decimal sign is the locale's). */
+    fun fans(n: Long, locale: java.util.Locale = java.util.Locale.getDefault()): String = when {
+        n < 1_000 -> n.toString()
+        n < 1_000_000 -> "${n / 1_000} k"
+        n < 10_000_000 -> String.format(locale, "%.1f M", n / 1_000_000.0).replace(Regex("[.,]0 M$"), " M")
+        else -> "${n / 1_000_000} M"
+    }
+
+    /** True when [n] fans are said in millions ("1,2 M de fans" needs its own wording in some languages). */
+    fun fansInMillions(n: Long): Boolean = n >= 1_000_000
+
     fun duration(sec: Long?): String? {
         if (sec == null || sec <= 0) return null
         val h = sec / 3600
@@ -83,6 +100,7 @@ object ExplorerFormat {
  * found when the person taps, from [ref]). [ref] says where the book comes from: "gutenberg:2650", "ia:<identifier>", "se:<path>",
  * "ws:<language>:<title>". [authors] are the cleaned names ("Victor Hugo"), used to find an author's books.
  */
+@androidx.compose.runtime.Immutable
 data class BookInfo(
     val ref: String,
     val language: String? = null,

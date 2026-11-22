@@ -197,6 +197,8 @@ class GrappinApp : Application(), ImageLoaderFactory {
         app.grappin.comfort.ComfortCoordinator.start(this, container, appScope)
         // The player widget follows the playback service (cover, progress, favourite) for as long as the process lives.
         app.grappin.player.widget.PlayerWidgetCoordinator.start(this, container, appScope)
+        // The class of this phone (RAM, cores) is read once, off the main thread, before the first picture or list needs it.
+        appScope.launch(Dispatchers.Default) { DeviceProfile.get(this@GrappinApp) }
         // Decrypts the stored accounts off the main thread so that the first request and the Accounts page do not wait for it.
         appScope.launch(Dispatchers.IO) { runCatching { container.cookies.load() }; runCatching { container.serverStore.load() } }
         // Extracts python / yt-dlp / ffmpeg on first run: off the main thread; failures are reported to the UI.
@@ -206,17 +208,21 @@ class GrappinApp : Application(), ImageLoaderFactory {
     }
 
     /** Thumbnails: an explicit memory budget and a disk cache of bounded size (Coil's defaults depend on free space). */
-    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
-        .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.12).build() }
-        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(IMAGE_DISK_BYTES).build() }
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    override fun newImageLoader(): ImageLoader = DeviceProfile.get(this).let { prof ->
+        // The budget follows the phone (see ExplorerProfile): small and compact pictures on a weak one, more cache and a crossfade on a strong one.
+        val fetchers = Dispatchers.IO.limitedParallelism(prof.imageFetchers)
+        ImageLoader.Builder(this)
+        .memoryCache { MemoryCache.Builder(this).maxSizePercent(prof.imageMemoryPercent).build() }
+        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(prof.imageDiskMb * 1024L * 1024L).build() }
+        .allowRgb565(prof.rgb565)
+        .crossfade(prof.crossfade)
+        .fetcherDispatcher(fetchers)
         .components {
             // Artwork of the files on the phone (video frames, embedded pictures, system thumbnails).
             add(app.grappin.art.LocalThumbKeyer())
             add(app.grappin.art.LocalThumbFetcher.Factory(this@GrappinApp))
         }
         .build()
-
-    private companion object {
-        const val IMAGE_DISK_BYTES = 64L * 1024 * 1024
     }
 }

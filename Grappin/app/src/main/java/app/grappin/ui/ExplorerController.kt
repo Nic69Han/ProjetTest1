@@ -5,7 +5,19 @@ import app.grappin.engine.newpipe.NewPipeBreaker
 import app.grappin.engine.newpipe.NewPipeHolder
 import app.grappin.discover.FreeBook
 import app.grappin.discover.FreeBookSeed
+import app.grappin.explorer.ArtistTab
+import app.grappin.explorer.ArtistWorks
+import app.grappin.explorer.ArtistWorksSession
 import app.grappin.explorer.BookLanguages
+import app.grappin.explorer.ExplorerPager
+import app.grappin.explorer.ExplorerProfile
+import app.grappin.explorer.ExplorerResult
+import app.grappin.explorer.ExplorerSourceClient
+import app.grappin.explorer.RequestThrottle
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import app.grappin.explorer.BookSources
 import app.grappin.explorer.BoundBookSource
 import app.grappin.explorer.DeezerExplorerSource
@@ -30,9 +42,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import coil.imageLoader
 import java.io.File
 
 /** Everything the Explorer pages show. The online parts load on their own; the library part is computed by the screen from the library index. */
+@androidx.compose.runtime.Immutable
 data class ExplorerUiState(
     val query: String = "",
     val filter: ExplorerFilter = ExplorerFilter.ALL,
@@ -48,7 +62,23 @@ data class ExplorerUiState(
     val genreLoading: Boolean = false,
     /** The [app.grappin.explorer.ExplorerResult.key] of the result whose ▶ is still finding its sound (a spinner on its row); null when none. */
     val finding: String? = null,
+    /** The rows of the list under [pagedFilter] once the first page of every source is in (more are appended as the list is scrolled); null before. */
+    val paged: List<ExplorerResult>? = null,
+    val pagedFilter: ExplorerFilter? = null,
+    /** A page is being asked. */
+    val loadingMore: Boolean = false,
+    /** Some source still has pages: the footer shows a spinner, not the end of the list. */
+    val hasMore: Boolean = false,
+    /** The last page could not be read (the spinner row is a retry). */
+    val loadFailed: Boolean = false,
+    /** Rows left below the last visible one when the next page is asked (a knob of the phone's profile). */
+    val lookahead: Int = ExplorerPager.LOOKAHEAD,
+    /** The works of an artist, when its page is open. */
+    val artist: ArtistWorks? = null,
 ) {
+    /** The rows of the list under the current filter: the paged ones when they are ready, else the mix of the first answers. */
+    fun rows(): List<ExplorerResult> = if (paged != null && pagedFilter == filter) paged else progress.mixed(filter)
+
     /** A search is on screen (the text is long enough to have been asked). */
     val searching: Boolean get() = ExplorerQuery.searchable(query)
 }
@@ -64,23 +94,54 @@ internal class ExplorerController(
     private val c = env.c
     private val userAgent = "Grappin/${app.grappin.BuildConfig.VERSION_NAME}"
     private val http = OkHttpExplorerHttp(c.plainClient, userAgent)
-    private val deezer = DeezerExplorerSource(http)
+    private val profile: ExplorerProfile = app.grappin.DeviceProfile.get(env.app)
+    private val deezer = DeezerExplorerSource(http, RequestThrottle(profile.concurrent, DeezerExplorerSource.MAX_PER_WINDOW, DeezerExplorerSource.WINDOW_MS))
     // Each source has its own breaker, short: the Explorer asks far more often than a download does, and a search typed offline must neither
     // pause the extractor of the downloads for ten minutes nor hide one site because the other one changed.
     private val extractors = listOf(
         NewPipeExplorerSource(ExplorerSource.YOUTUBE, { NewPipeHolder.current }, NewPipeBreaker(maxFailures = 4, pauseMs = BREAKER_PAUSE_MS), NewPipeHolder::log),
         NewPipeExplorerSource(ExplorerSource.SOUNDCLOUD, { NewPipeHolder.current }, NewPipeBreaker(maxFailures = 4, pauseMs = BREAKER_PAUSE_MS), NewPipeHolder::log),
     )
-    private val searcher = ExplorerSearcher(listOf<app.grappin.explorer.ExplorerSourceClient>(deezer) + extractors)
+    private val allSources = listOf<ExplorerSourceClient>(deezer) + extractors
+    private val bySource = allSources.associateBy { it.source }
+    private val searcher = ExplorerSearcher(allSources, profile.debounceMs)
     // The free books: five sources, each behind its own breaker. A search of their own (a language chip asks only them again).
     private val bookSources = BookSources.default(OkHttpBookHttp(c.plainClient, userAgent), ::loadSeed)
     private val genreRepo = GenreRepository(deezer, FileGenreStore(File(env.app.filesDir, "explorer/genres.json")))
     private val genreLoader = GenreLoader(deezer, extractors, radioStations)
 
-    private val _state = MutableStateFlow(ExplorerUiState(bookLanguage = BookLanguages.default(env.app.resources.configuration.locales[0]?.language ?: java.util.Locale.getDefault().language)))
+    private val _state = MutableStateFlow(ExplorerUiState(lookahead = profile.lookahead, bookLanguage = BookLanguages.default(env.app.resources.configuration.locales[0]?.language ?: java.util.Locale.getDefault().language)))
     val state: StateFlow<ExplorerUiState> = _state.asStateFlow()
 
     private var searchJob: Job? = null
+    // The paging of the list on screen (one filter of one search); replaced at every new search and every change of filter.
+    private var pager: ExplorerPager? = null
+    private var moreJob: Job? = null
+    private var artistSession: ArtistWorksSession? = null
+    private var artistJob: Job? = null
+    private var artistMoreJob: Job? = null
+    private var artistGen = 0L
+    // One call at a time on the artist's catalogue (albums, top, tracks): one request of the source in flight.
+    private val artistLock = Mutex()
+
+    // Memory is short: the pictures in memory go, and the lists keep only their last rows.
+    private val memoryCallbacks = object : android.content.ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) { if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) trimMemory() }
+        override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
+        @Deprecated("Replaced by onTrimMemory") override fun onLowMemory() = trimMemory()
+    }
+    init { env.app.registerComponentCallbacks(memoryCallbacks) }
+
+    /** Stops listening to the system (the view model is gone). */
+    fun close() { env.app.unregisterComponentCallbacks(memoryCallbacks); reset() }
+
+    private fun trimMemory() {
+        runCatching { env.app.imageLoader.memoryCache?.clear() }
+        val keep = (profile.windowRows.coerceAtMost(TRIM_KEEP_MAX) / 2).coerceAtLeast(TRIM_KEEP_MIN)
+        pager?.trim(keep)
+        artistSession?.trim(keep)
+        publishPager()
+    }
     // The books are asked in two parts: the quick sources for the row of the "All" page, the others only once the "Books" page is shown.
     private var booksJob: Job? = null
     private var moreBooksJob: Job? = null
@@ -102,7 +163,8 @@ internal class ExplorerController(
     /** The text changed: the previous query is cancelled, the new one is asked after a short pause (each source on its own). */
     fun setQuery(raw: String) {
         if (raw == _state.value.query) return
-        _state.update { it.copy(query = raw, progress = SearchProgress(), books = SearchProgress()) }
+        _state.update { it.copy(query = raw, progress = SearchProgress(), books = SearchProgress(), artist = null) }
+        closeArtistWork()
         startSearch(raw, immediate = false)
         startBooks(raw, immediate = false)
     }
@@ -121,6 +183,7 @@ internal class ExplorerController(
 
     fun setFilter(f: ExplorerFilter) {
         _state.update { it.copy(filter = f) }
+        rebuildPager()
         // The "Books" page: the sources the row of the "All" page did not ask are asked now (once per text and language).
         if (f == ExplorerFilter.BOOKS) startMoreBooks(_state.value.query, immediate = true)
     }
@@ -182,6 +245,7 @@ internal class ExplorerController(
         searchJob?.cancel()
         answeredQuery = null
         val gen = ++searchGen
+        pager = null; moreJob?.cancel(); publishPager()
         if (!ExplorerQuery.searchable(raw)) { _state.update { it.copy(progress = SearchProgress()) }; return }
         searchJob = env.scope.launch {
             searcher.search(raw, ExplorerFilter.ALL.types - ResultType.BOOK, immediate) { p ->
@@ -189,8 +253,109 @@ internal class ExplorerController(
                 if (gen != searchGen) return@search
                 _state.update { s -> if (s.query == raw) s.copy(progress = p) else s }
                 if (p.done && p.failed.isEmpty()) answeredQuery = raw
+                if (p.done && _state.value.query == raw) rebuildPager()
             }
         }
+    }
+
+    /** The first layout of the list under the current filter, once every source answered its first page (the same rows as the mix shown until then). */
+    private fun rebuildPager() {
+        moreJob?.cancel()
+        val s = _state.value
+        if (!s.progress.done || !s.searching || s.filter == ExplorerFilter.BOOKS) { pager = null; publishPager(); return }
+        pager = ExplorerPager(s.filter, searchGen, profile.windowRows, profile.indexMax).also { it.start(s.progress.answers, s.progress.cursors) }
+        publishPager()
+    }
+
+    private fun publishPager() {
+        val p = pager
+        _state.update { s -> s.copy(paged = p?.rows, pagedFilter = p?.filter, loadingMore = p?.loading == true, hasMore = p?.hasMore == true, loadFailed = p?.lastLoadFailed == true) }
+    }
+
+    /**
+     * The list is near its end: the next page is asked from every source that has one (at most one request per source at a time), and appended
+     * below the rows shown. Nothing happens when a page is already being asked, when no source has more, or when the pager is of a replaced search.
+     */
+    fun loadMore() {
+        val p = pager ?: return
+        if (p.generation != searchGen || p.loading) return
+        val req = p.begin()
+        publishPager()
+        if (req == null) return
+        val query = _state.value.query
+        moreJob = env.scope.launch {
+            val failed = HashSet<ExplorerSource>()
+            val pages = coroutineScope {
+                req.map { (src, cursor) ->
+                    async {
+                        try { src to bySource.getValue(src).page(query, p.filter.types, cursor, profile.pageSize) }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) { failed += src; src to null }
+                    }
+                }.map { it.await() }
+            }.mapNotNull { (s, pg) -> pg?.let { s to it } }.toMap()
+            if (p.complete(p.generation, pages, failed) && p === pager) publishPager()
+        }
+    }
+
+    // ---- the works of an artist
+
+    /** The page of an artist: every album, the best-known titles, and on demand the tracks of all the albums. */
+    fun openArtist(r: ExplorerResult) {
+        if (r.type != ResultType.ARTIST) return
+        closeArtistWork()
+        val gen = ++artistGen
+        val session = ArtistWorksSession(r, deezer, profile.windowRows, profile.indexMax)
+        artistSession = session
+        _state.update { it.copy(artist = session.state) }
+        artistJob = env.scope.launch {
+            artistLock.withLock {
+                // The fans and the popular titles first (the page opens on them), then every album.
+                session.loadInfo { publishArtist(gen, it) }
+                session.loadTop { publishArtist(gen, it) }
+                session.loadAlbums { publishArtist(gen, it) }
+            }
+        }
+    }
+
+    private fun publishArtist(gen: Long, w: ArtistWorks) { if (gen == artistGen) _state.update { it.copy(artist = w) } }
+
+    fun setArtistTab(t: ArtistTab) {
+        val s = artistSession ?: return
+        val gen = artistGen
+        s.selectTab(t)
+        publishArtist(gen, s.state)
+        // The albums could not be read (the "retry" of the page): they are asked again first, then the titles follow.
+        if (s.state.failed && artistJob?.isActive != true) artistJob = env.scope.launch { artistLock.withLock { if (gen == artistGen) s.loadAlbums { publishArtist(gen, it) } } }
+        when (t) {
+            ArtistTab.ALL -> artistMore()
+            ArtistTab.TOP, ArtistTab.ALBUMS, ArtistTab.SINGLES -> {}
+        }
+    }
+
+    /** "See all 100 titles": the popular titles are all shown. */
+    fun expandArtistTop() { val s = artistSession ?: return; s.expandTop(); publishArtist(artistGen, s.state) }
+
+    /** The list of "all the titles" is near its end: the tracks of the next albums are asked. */
+    fun artistMore() {
+        val s = artistSession ?: return
+        if (artistMoreJob?.isActive == true) return
+        val gen = artistGen
+        artistMoreJob = env.scope.launch { artistLock.withLock { if (gen == artistGen) s.moreTracks { publishArtist(gen, it) } } }
+    }
+
+    private fun closeArtistWork() {
+        artistGen++
+        artistJob?.cancel(); artistMoreJob?.cancel()
+        artistSession = null
+    }
+
+    /** True when an artist page was open (and is now closed): the caller keeps its own back for the next press. */
+    fun closeArtist(): Boolean {
+        if (_state.value.artist == null) return false
+        closeArtistWork()
+        _state.update { it.copy(artist = null) }
+        return true
     }
 
     /** The grid of genres: what is kept on the phone first, then what the network adds (covers). Once per launch of the page. */
@@ -231,10 +396,15 @@ internal class ExplorerController(
     /** Leaving the Explorer for good: what is in flight stops and the next visit starts from the genres. */
     fun reset() {
         searchJob?.cancel(); genreJob?.cancel(); booksJob?.cancel(); moreBooksJob?.cancel()
+        closeArtistWork(); moreJob?.cancel(); pager = null
         searchGen++; genreGen++; booksGen++; answeredQuery = null; answeredBooks = null; moreBooksKey = null
         quickBooks = SearchProgress(); moreBooks = SearchProgress()
-        _state.update { ExplorerUiState(genres = it.genres, bookLanguage = it.bookLanguage) }
+        _state.update { ExplorerUiState(genres = it.genres, bookLanguage = it.bookLanguage, lookahead = it.lookahead) }
     }
 
-    private companion object { const val BREAKER_PAUSE_MS = 60_000L }
+    private companion object {
+        const val BREAKER_PAUSE_MS = 60_000L
+        const val TRIM_KEEP_MAX = 2_000
+        const val TRIM_KEEP_MIN = 100
+    }
 }

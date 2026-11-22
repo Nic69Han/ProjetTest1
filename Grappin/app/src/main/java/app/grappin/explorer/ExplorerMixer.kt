@@ -58,23 +58,29 @@ object ExplorerMixer {
         return kept
     }
 
+    /** [dedupe] for long lists: the same result, in a time that does not grow with the square of the length. */
+    fun dedupeFast(list: List<ExplorerResult>): List<ExplorerResult> {
+        val index = RowIndex()
+        return list.filter { index.addIfNew(it) }
+    }
+
     /**
      * The sources' answers as one list: each source's own order is kept, the sources take turns (so that none floods the list), duplicates
      * of the same title + artist + length (within 3 s) are dropped, and the list is cut at [limit].
      */
-    fun mix(perSource: Map<ExplorerSource, List<ExplorerResult>>, limit: Int = TOTAL_LIMIT): List<ExplorerResult> {
-        val queues = TURN.map { s -> ArrayDeque(byTypeInTurns(perSource[s].orEmpty())) }
+    fun mix(perSource: Map<ExplorerSource, List<ExplorerResult>>, limit: Int = TOTAL_LIMIT, perType: Int = PER_SOURCE_LIMIT): List<ExplorerResult> {
+        val queues = TURN.map { s -> ArrayDeque(byTypeInTurns(perSource[s].orEmpty(), perType)) }
         val out = ArrayList<ExplorerResult>()
         while (queues.any { it.isNotEmpty() }) for (q in queues) q.removeFirstOrNull()?.let { out += it }
-        return dedupe(out).take(limit)
+        return (if (limit == Int.MAX_VALUE) dedupeFast(out) else dedupe(out)).take(limit)
     }
 
     /**
      * One source's answer with at most [PER_SOURCE_LIMIT] results of each type, the types taking turns (a title, an album, a list, a title…):
      * a source answers several types in a row, and its titles alone must not push its albums and lists out of the list.
      */
-    private fun byTypeInTurns(list: List<ExplorerResult>): List<ExplorerResult> {
-        val queues = list.groupBy { it.type }.values.map { ArrayDeque(it.take(PER_SOURCE_LIMIT)) }
+    private fun byTypeInTurns(list: List<ExplorerResult>, perType: Int): List<ExplorerResult> {
+        val queues = list.groupBy { it.type }.values.map { ArrayDeque(it.take(perType)) }
         val out = ArrayList<ExplorerResult>()
         while (queues.any { it.isNotEmpty() }) for (q in queues) q.removeFirstOrNull()?.let { out += it }
         return out
@@ -92,7 +98,8 @@ object ExplorerMixer {
         val q = Library.normalize(ExplorerQuery.clean(query))
         if (q.isEmpty()) return null
         val words = q.split(' ').filter { it.isNotEmpty() }
-        list.firstOrNull { it.type == ResultType.ARTIST && Library.normalize(it.title) == q }?.let { return it }
+        // Several artists of that very name: the one with the most fans (the first one when nobody says).
+        list.filter { it.type == ResultType.ARTIST && Library.normalize(it.title) == q }.maxByOrNull { it.fans ?: -1 }?.let { return it }
         list.firstOrNull { it.type != ResultType.ARTIST && it.type != ResultType.VIDEO && titleKey(it.title) == q }?.let { return it }
         return list.firstOrNull { it.type == ResultType.ARTIST && Library.normalize(it.title).let { n -> words.all { w -> w in n } } }
     }

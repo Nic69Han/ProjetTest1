@@ -31,6 +31,57 @@ object DeezerExplorerParser {
         return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(f) }
     }
 
+    /**
+     * A page of results with what paging needs: [total] when Deezer says it, and [nextIndex], the offset of the following page (null: this is
+     * the last one). The offset is read from the `next` address Deezer gives; a page without rows has no next one, whatever `next` says.
+     */
+    data class Paged(val results: List<ExplorerResult>, val total: Int?, val nextIndex: Int?)
+
+    private fun paged(text: String, f: (String) -> List<ExplorerResult>): Paged {
+        val rows = f(text)
+        val o = try { JSONObject(text) } catch (e: JSONException) { throw IOException("malformed answer", e) }
+        val total = if (o.has("total")) o.optInt("total", -1).takeIf { it >= 0 } else null
+        val next = o.optString("next").takeIf { it.isNotBlank() }?.let { n -> Regex("[?&]index=(\\d+)").find(n)?.groupValues?.get(1)?.toIntOrNull() }
+        return Paged(rows, total, next?.takeIf { rows.isNotEmpty() })
+    }
+
+    fun pagedTracks(text: String) = paged(text, ::tracks)
+    fun pagedAlbums(text: String) = paged(text, ::albums)
+    fun pagedArtists(text: String) = paged(text, ::artists)
+    fun pagedPlaylists(text: String) = paged(text, ::playlists)
+
+    /** The albums of an artist (`/artist/{id}/albums`): the answer has no artist, so [artist] names them; it gives the year and the kind (album, single, EP). */
+    fun artistAlbums(text: String, artist: String): Paged = paged(text) { t ->
+        each(t) { o ->
+            val title = clean(o.optString("title")).ifEmpty { return@each null }
+            val kind = o.optString("record_type")
+            ExplorerResult(
+                ResultType.ALBUM, title, url(ResultType.ALBUM, o) ?: return@each null, ExplorerSource.DEEZER, subtitle = artist,
+                trackCount = o.optInt("nb_tracks").takeIf { it > 0 }, coverUrl = ExplorerUrls.safeCover(o.optString("cover_medium")),
+                year = o.optString("release_date").take(4).toIntOrNull()?.takeIf { it in 1000..3000 }, single = kind == "single" || kind == "ep",
+            )
+        }
+    }
+
+    /** The number of fans in `/artist/{id}`; null when Deezer does not say. */
+    fun artistFans(text: String): Long? {
+        val o = try { JSONObject(text) } catch (e: JSONException) { throw IOException("malformed answer", e) }
+        if (o.optJSONObject("error") != null) throw IOException("service error")
+        return o.optLong("nb_fan", -1).takeIf { it >= 0 }
+    }
+
+    /** The tracks of an album (`/album/{id}/tracks`): no picture of their own, so they take the album's [cover]. */
+    fun albumTracks(text: String, cover: String?, artist: String?): Paged = paged(text) { t ->
+        each(t) { o ->
+            val title = clean(o.optString("title")).ifEmpty { return@each null }
+            ExplorerResult(
+                ResultType.TRACK, title, url(ResultType.TRACK, o) ?: return@each null, ExplorerSource.DEEZER,
+                subtitle = clean(o.optJSONObject("artist")?.optString("name")).ifEmpty { null } ?: artist,
+                durationSec = o.optLong("duration").takeIf { it > 0 }, coverUrl = cover,
+            )
+        }
+    }
+
     private fun clean(s: String?): String = (s ?: "").replace(Regex("\\s+"), " ").trim()
 
     private fun url(type: ResultType, o: JSONObject): String? {
@@ -60,7 +111,10 @@ object DeezerExplorerParser {
 
     fun artists(text: String): List<ExplorerResult> = each(text) { o ->
         val name = clean(o.optString("name")).ifEmpty { return@each null }
-        ExplorerResult(ResultType.ARTIST, name, url(ResultType.ARTIST, o) ?: return@each null, ExplorerSource.DEEZER, coverUrl = ExplorerUrls.safeCover(o.optString("picture_medium")))
+        ExplorerResult(
+            ResultType.ARTIST, name, url(ResultType.ARTIST, o) ?: return@each null, ExplorerSource.DEEZER, coverUrl = ExplorerUrls.safeCover(o.optString("picture_medium")),
+            fans = o.optLong("nb_fan", -1).takeIf { it >= 0 },
+        )
     }
 
     fun playlists(text: String): List<ExplorerResult> = each(text) { o ->

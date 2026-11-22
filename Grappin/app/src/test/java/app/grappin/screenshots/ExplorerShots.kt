@@ -3,6 +3,8 @@ package app.grappin.screenshots
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import app.grappin.discover.RadioStation
+import app.grappin.explorer.ArtistTab
+import app.grappin.explorer.ArtistWorks
 import app.grappin.explorer.BookInfo
 import app.grappin.explorer.ExplorerFilter
 import app.grappin.explorer.ExplorerPlayback
@@ -140,4 +142,34 @@ class ExplorerShots {
     @Test fun explorer_all_books_light() = frame(false, books(ExplorerFilter.ALL), bookInLibrary)
     @Test fun explorer_books_loading_dark() = frame(true, ExplorerUiState(query = "victor hugo", filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", books = SearchProgress(pending = setOf(ExplorerSource.GUTENBERG))))
     @Test fun explorer_books_none_dark() = frame(true, ExplorerUiState(query = "zzzzqq", filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", books = SearchProgress(mapOf(ExplorerSource.ARCHIVE to emptyList()))))
+
+    // ---- 5. infinite scroll: the loading footer, the end of the list
+    private fun tracks(n: Int) = (0 until n).map { i -> r(ResultType.TRACK, "Around the World ${i + 1}", ExplorerSource.DEEZER, i, "Daft Punk", 180L + i) }
+
+    private fun paged(more: Boolean, loading: Boolean, failed: Boolean = false, filter: ExplorerFilter = ExplorerFilter.TRACKS) = ExplorerUiState(
+        query = "daft punk", filter = filter, genres = genres, paged = tracks(9), pagedFilter = filter, hasMore = more, loadingMore = loading, loadFailed = failed,
+        progress = SearchProgress(mapOf(ExplorerSource.DEEZER to tracks(9))),
+    )
+
+    @Test fun explorer_results_loading_more_dark() = frame(true, paged(more = true, loading = true))
+    @Test fun explorer_results_loading_more_light() = frame(false, paged(more = true, loading = true))
+    @Test fun explorer_results_end_dark() = frame(true, paged(more = false, loading = false))
+    @Test fun explorer_results_end_light() = frame(false, paged(more = false, loading = false))
+    @Test fun explorer_results_load_failed_dark() = frame(true, paged(more = true, loading = false, failed = true))
+
+    // ---- 6. the page of an artist (mockup B8xArtist / B8xArtistAlbums)
+    private val albumNames = listOf("Random Access Memories", "Discovery", "Homework", "Human After All", "Alive 2007", "TRON: Legacy", "Musique Vol. 1", "Daft Club", "Alive 1997")
+    private val albums = albumNames.mapIndexed { i, n -> ExplorerResult(ResultType.ALBUM, n, "https://www.deezer.com/album/${i + 1}", ExplorerSource.DEEZER, "Daft Punk", coverUrl = arts[(i + 1) % arts.size], year = 1997 + i * 2) }
+    private val works = ArtistWorks(daftPunk, albums = albums, albumsTotal = 38, albumsDone = true, fans = 1_234_567L, top = tracks(9).map { it.copy(title = it.title.replace("Around the World", "Get Lucky")) }, topDone = true)
+    private fun artistState(w: ArtistWorks) = ExplorerUiState(query = "daft punk", genres = genres, artist = w)
+
+    @Test fun explorer_artist_hub_dark() = frame(true, artistState(works))
+    @Test fun explorer_artist_hub_light() = frame(false, artistState(works))
+    @Test fun explorer_artist_albums_dark() = frame(true, artistState(works.copy(tab = ArtistTab.ALBUMS, albumsDone = false)))
+    @Test fun explorer_artist_albums_light() = frame(false, artistState(works.copy(tab = ArtistTab.ALBUMS)))
+    @Test fun explorer_artist_all_tracks_light() = frame(false, artistState(works.copy(tab = ArtistTab.ALL, tracks = tracks(9), albumsOpened = 2, tracksLoading = true)))
+    @Test fun explorer_artist_hub_playing_dark() = frame(
+        true, artistState(works),
+        playback = ExplorerPlayback(loaded = true, playing = true, sourceUrl = "https://x/none", chartUrl = ExplorerPlay.chartUrlOf(works.top[1])),
+    )
 }

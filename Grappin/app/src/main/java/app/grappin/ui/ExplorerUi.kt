@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -36,10 +38,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -60,9 +64,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
 import app.grappin.R
 import app.grappin.discover.FreeBookState
 import app.grappin.discover.RadioStation
+import app.grappin.explorer.ArtistTab
+import app.grappin.explorer.ArtistWorks
 import app.grappin.explorer.BookMixer
 import app.grappin.explorer.ExplorerFilter
 import app.grappin.explorer.ExplorerFormat
@@ -79,6 +86,7 @@ import app.grappin.library.LibraryType
 import app.grappin.ui.settings.GlyphIcon
 
 /** What the Explorer pages do; the screen wires them to the view model, the screenshot tests leave them empty. */
+@androidx.compose.runtime.Stable
 interface ExplorerActions {
     fun back() {}
     fun query(q: String) {}
@@ -96,13 +104,31 @@ interface ExplorerActions {
     /** A tap on a free book: its EPUB is downloaded and opens in the reader (never the paste flow). */
     fun openBook(r: ExplorerResult) {}
     fun bookLanguage(code: String) {}
+    /** The list is near its end: the next page of every source that has one. */
+    fun loadMore() {}
+    fun artistTab(t: ArtistTab) {}
+    /** The "all the titles" list of an artist is near its end. */
+    fun artistMore() {}
+    /** "See all 100 titles" of the popular titles. */
+    fun artistTopAll() {}
+    /** "Écouter": the popular titles of the artist play. */
+    fun artistPlay() {}
+    /** "Tout garder": the popular titles are kept. */
+    fun artistKeepAll() {}
 }
 
 /** The key of the result whose ▶ is finding its sound (null: none); read by the rows so their button shows a spinner. */
 internal val LocalExplorerFinding = androidx.compose.runtime.compositionLocalOf<String?> { null }
 
-/** What the player does (which result plays, paused or not); the rows read it so their ▶ shows play / pause. */
+/** What the player does (which result plays, paused or not); the cards read it so their ▶ shows play / pause. */
 internal val LocalExplorerPlayback = androidx.compose.runtime.compositionLocalOf { ExplorerPlayback.NONE }
+
+/**
+ * The same, as a State that is read inside each row's own derived mark: when the player changes, only the rows whose mark changes recompose
+ * (the two or three that start or stop playing), not every row on screen.
+ */
+internal val LocalExplorerPlaybackState = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.State<ExplorerPlayback>> { androidx.compose.runtime.mutableStateOf(ExplorerPlayback.NONE) }
+internal val LocalExplorerFindingState = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.State<String?>> { androidx.compose.runtime.mutableStateOf(null) }
 
 /** Where the book of a result is (not asked for, downloading, on the phone): the "Lire ›" pill shows it. */
 internal val LocalBookState = androidx.compose.runtime.compositionLocalOf<(ExplorerResult) -> FreeBookState> { { FreeBookState.Idle } }
@@ -119,19 +145,25 @@ fun ExplorerScreen(vm: MainViewModel) {
     val findingNow = androidx.compose.runtime.rememberUpdatedState(state.finding)
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { vm.explorerLoadGenres() }
-    BackHandler { if (!vm.explorerCloseGenre()) vm.back() }
+    BackHandler { if (!vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
     val actions = remember(vm, ctx) {
         object : ExplorerActions {
-            override fun back() { if (!vm.explorerCloseGenre()) vm.back() }
+            override fun back() { if (!vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
             override fun query(q: String) = vm.explorerQuery(q)
             override fun submit() = vm.explorerSubmit()
             override fun filter(f: ExplorerFilter) = vm.explorerFilter(f)
             override fun openGenre(g: Genre) = vm.explorerOpenGenre(g)
             override fun genreFilter(f: GenreFilter) = vm.explorerGenreFilter(f)
-            // An artist has no page of its own to paste: its name opens the titles found for it.
+            // An artist has no page to paste: its works (all its albums, its best titles, all its tracks on demand) open instead.
             // A book has its own flow: the download of its EPUB, then the reader.
-            override fun open(r: ExplorerResult) { when (r.type) { ResultType.ARTIST -> refine(r); ResultType.BOOK -> openBook(r); else -> vm.explorerOpen(r) } }
-            override fun play(r: ExplorerResult) { when (r.type) { ResultType.ARTIST -> refine(r); ResultType.BOOK -> openBook(r); else -> playOrToggle(r) } }
+            override fun open(r: ExplorerResult) { when (r.type) { ResultType.ARTIST -> vm.explorerOpenArtist(r); ResultType.BOOK -> openBook(r); else -> vm.explorerOpen(r) } }
+            override fun play(r: ExplorerResult) { when (r.type) { ResultType.ARTIST -> vm.explorerOpenArtist(r); ResultType.BOOK -> openBook(r); else -> playOrToggle(r) } }
+            override fun loadMore() = vm.explorerLoadMore()
+            override fun artistTab(t: ArtistTab) = vm.explorerArtistTab(t)
+            override fun artistMore() = vm.explorerArtistMore()
+            override fun artistTopAll() = vm.explorerArtistExpandTop()
+            override fun artistPlay() = vm.explorerArtistPlay()
+            override fun artistKeepAll() = vm.explorerArtistKeepAll()
             // The result that plays (or is paused) is paused / resumed by its ▶, never restarted; a spinner row is left alone.
             private fun playOrToggle(r: ExplorerResult) {
                 when (ExplorerNowPlaying.markOf(r, playbackNow.value, findingNow.value)) {
@@ -145,7 +177,6 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun openLibrary(e: LibraryEntry) = vm.openEntry(ctx, e)
             override fun seeAllLibrary() = vm.open(Screen.LibrarySearch)
             override fun playStation(s: RadioStation) { if (ExplorerNowPlaying.tapToggles(ExplorerNowPlaying.radioMarkOf(s, playbackNow.value))) vm.explorerToggle() else vm.playStation(s) }
-            private fun refine(r: ExplorerResult) { vm.explorerQuery(r.title); vm.explorerFilter(ExplorerFilter.TRACKS); vm.explorerSubmit() }
         }
     }
     ExplorerContent(state, entries, actions, playback = playback, bookState = { r -> vm.explorerBookState(r, downloads, live) })
@@ -158,13 +189,22 @@ fun ExplorerContent(
     playback: ExplorerPlayback = ExplorerPlayback.NONE,
 ) {
     val g = grappin
-    androidx.compose.runtime.CompositionLocalProvider(LocalExplorerFinding provides state.finding, LocalExplorerPlayback provides playback, LocalBookState provides bookState) {
+    val playbackState = androidx.compose.runtime.rememberUpdatedState(playback)
+    val findingState = androidx.compose.runtime.rememberUpdatedState(state.finding)
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalExplorerFinding provides state.finding, LocalExplorerPlayback provides playback, LocalBookState provides bookState,
+        LocalExplorerPlaybackState provides playbackState, LocalExplorerFindingState provides findingState,
+    ) {
+    // Held here, not in the list: the results keep their place while an artist or a genre page is open over them.
+    val resultsList = androidx.compose.runtime.key(state.searching) { rememberLazyListState() }
     Column(modifier.fillMaxSize().background(g.ground)) {
         val genre = state.genre
-        if (genre != null) GenrePageContent(genre, state, actions)
+        val artist = state.artist
+        if (artist != null) ArtistWorksContent(artist, state.query, state.lookahead, actions)
+        else if (genre != null) GenrePageContent(genre, state, actions)
         else Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
             SearchBar(state.query, actions, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            if (state.searching) ResultsContent(state, library, actions) else GenreGrid(state.genres, actions)
+            if (state.searching) ResultsContent(state, library, actions, resultsList) else GenreGrid(state.genres, actions)
         }
     }
     }
@@ -207,9 +247,10 @@ private fun SearchBar(query: String, actions: ExplorerActions, modifier: Modifie
 
 @Composable
 private fun GenreGrid(genres: List<Genre>, actions: ExplorerActions) {
+    val grid = remember(genres) { genres.chunked(3) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
-        item(key = "title") { SectionTitle(stringResource(R.string.ex_all_genres), Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)) }
-        items(genres.chunked(3), key = { row -> row.first().key }) { row ->
+        item(key = "title", contentType = "title") { SectionTitle(stringResource(R.string.ex_all_genres), Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)) }
+        items(grid, key = { row -> row.first().key }, contentType = { "genres" }) { row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { gn -> GenreTile(gn, { actions.openGenre(gn) }, Modifier.weight(1f)) }
                 repeat(3 - row.size) { Box(Modifier.weight(1f)) }
@@ -249,11 +290,11 @@ private fun ExplorerFilter.labelRes(): Int = when (this) {
 }
 
 @Composable
-private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, actions: ExplorerActions) {
+private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, actions: ExplorerActions, listState: androidx.compose.foundation.lazy.LazyListState) {
     val g = grappin
     // Every type of every source (the artists included) for the best result; each filter mixes its own type, so the cut never empties it.
     val mixed = remember(state.progress) { state.progress.mixed(ExplorerFilter.ALL, Int.MAX_VALUE) + state.progress.mixed(ExplorerFilter.ARTISTS, Int.MAX_VALUE) }
-    val shown = remember(state.progress, state.filter) { state.progress.mixed(state.filter) }
+    val shown = remember(state.progress, state.filter, state.paged, state.pagedFilter) { state.rows() }
     // The free books: their own search, merged (no source floods, a book found twice comes once).
     val books = remember(state.books, state.bookLanguage) { BookMixer.mix(state.books.answers, state.bookLanguage) }
     val best = remember(mixed, state.query, state.filter) {
@@ -265,10 +306,14 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
     val onPhone = onPhoneAll.take(SHOWN_ON_PHONE)
     val onPhoneTotal = onPhoneAll.size
     // The best result is shown in its card, not again in the list.
-    val rows = if (best != null) shown.filter { it.key != best.key } else shown
+    val rows = remember(shown, best) { if (best != null) shown.filter { it.key != best.key } else shown }
     val p = state.progress
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
-        item(key = "chips") {
+    // The next page is asked when the last rows are near (read from the layout, not from every frame); also again after a page came and the end is still near.
+    // Not after a load that failed everywhere: the footer's retry asks again (no request after request while offline).
+    val loadFailed = state.loadFailed
+    ScrollEndEffect(listState, state.lookahead, state.loadingMore, state.paged) { if (!loadFailed) actions.loadMore() }
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
+        item(key = "chips", contentType = "chips") {
             DiscoverChips(Modifier.padding(top = 4.dp)) {
                 ExplorerFilter.entries.forEach { f -> DiscoverChip(stringResource(f.labelRes()), f == state.filter, { actions.filter(f) }) }
             }
@@ -294,11 +339,12 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
                     if (onPhoneTotal > onPhone.size) SeeAll(stringResource(R.string.ex_see_all), actions::seeAllLibrary)
                 }
             }
-            items(onPhone, key = { "lib-" + it.location }) { e -> LibraryRow(e, actions) }
+            items(onPhone, key = { "lib-" + it.location }, contentType = { "lib" }) { e -> LibraryRow(e, actions) }
         }
         if (rows.isNotEmpty()) {
             item(key = "online-title") { SectionTitle(stringResource(R.string.ex_everywhere), Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) }
-            items(rows, key = { it.key }) { r -> ResultRow(r, actions) }
+            items(rows, key = { it.key }, contentType = { "row" }) { r -> ResultRow(r, actions) }
+            if (state.paged != null && state.pagedFilter == state.filter) listFooter(state.hasMore || state.loadingMore, state.loadFailed && !state.loadingMore, actions::loadMore)
         }
         val nothingElse = rows.isEmpty() && best == null && books.isEmpty() && author == null
         when {
@@ -481,8 +527,8 @@ private fun Cover(url: String?, seed: String, modifier: Modifier, shape: android
 @Composable
 private fun BestCard(r: ExplorerResult, actions: ExplorerActions, modifier: Modifier = Modifier) {
     val g = grappin
-    val play = stringResource(if (r.type == ResultType.ARTIST) R.string.ex_see_tracks else R.string.ex_play)
-    val playCd0 = stringResource(if (r.type == ResultType.ARTIST) R.string.ex_see_tracks_cd else R.string.ex_play_cd, r.title)
+    val play = stringResource(if (r.type == ResultType.ARTIST) R.string.ex_see_works else R.string.ex_play)
+    val playCd0 = stringResource(if (r.type == ResultType.ARTIST) R.string.ex_see_works_cd else R.string.ex_play_cd, r.title)
     val mark = ExplorerNowPlaying.markOf(r, LocalExplorerPlayback.current, LocalExplorerFinding.current)
     val finding = mark == ExplorerMark.FINDING
     val findingText = stringResource(R.string.disc_chart_row_finding)
@@ -535,9 +581,12 @@ private fun LibraryRow(e: LibraryEntry, actions: ExplorerActions) {
 private fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
     val g = grappin
     val isArtist = r.type == ResultType.ARTIST
-    val play = stringResource(if (isArtist) R.string.ex_see_tracks_cd else R.string.ex_play_cd, r.title)
+    val play = stringResource(if (isArtist) R.string.ex_see_works_cd else R.string.ex_play_cd, r.title)
     val keep = stringResource(R.string.ex_keep_cd, r.title)
-    val mark = ExplorerNowPlaying.markOf(r, LocalExplorerPlayback.current, LocalExplorerFinding.current)
+    // Only the mark of this row is read: a change of what plays recomposes the rows whose mark changes, not all of them.
+    val playback = LocalExplorerPlaybackState.current
+    val finding = LocalExplorerFindingState.current
+    val mark by remember(r.key) { derivedStateOf { ExplorerNowPlaying.markOf(r, playback.value, finding.value) } }
     val active = mark == ExplorerMark.PLAYING || mark == ExplorerMark.PAUSED
     val meta = metaOf(r)
     Row(
@@ -632,15 +681,15 @@ private fun GenrePageContent(genre: Genre, state: ExplorerUiState, actions: Expl
         }
         if (shows(GenreFilter.SETS) && page.sets.isNotEmpty()) {
             item(key = "sets-title") { PartTitle(stringResource(R.string.ex_g_sets), f == GenreFilter.ALL) { actions.genreFilter(GenreFilter.SETS) } }
-            items(if (f == GenreFilter.ALL) page.sets.take(PREVIEW_ROWS) else page.sets, key = { "set-" + it.key }) { r -> ResultRow(r, actions) }
+            items(if (f == GenreFilter.ALL) page.sets.take(PREVIEW_ROWS) else page.sets, key = { "set-" + it.key }, contentType = { "row" }) { r -> ResultRow(r, actions) }
         }
         if (shows(GenreFilter.TRACKS) && page.tracks.isNotEmpty()) {
             item(key = "tr-title") { PartTitle(stringResource(R.string.ex_g_tracks), f == GenreFilter.ALL) { actions.genreFilter(GenreFilter.TRACKS) } }
-            items(if (f == GenreFilter.ALL) page.tracks.take(PREVIEW_ROWS) else page.tracks, key = { "tr-" + it.key }) { r -> ResultRow(r, actions) }
+            items(if (f == GenreFilter.ALL) page.tracks.take(PREVIEW_ROWS) else page.tracks, key = { "tr-" + it.key }, contentType = { "row" }) { r -> ResultRow(r, actions) }
         }
         if (shows(GenreFilter.RADIOS) && page.radios.isNotEmpty()) {
             item(key = "ra-title") { PartTitle(stringResource(R.string.ex_live_radios), false) {} }
-            items(if (f == GenreFilter.ALL) page.radios.take(PREVIEW_ROWS) else page.radios, key = { "ra-" + it.id }) { s -> RadioRow(s, actions) }
+            items(if (f == GenreFilter.ALL) page.radios.take(PREVIEW_ROWS) else page.radios, key = { "ra-" + it.id }, contentType = { "radio" }) { s -> RadioRow(s, actions) }
         }
         if (state.genreLoading && allEmpty) item(key = "loading") { DiscoverSpinner() }
         else if (!state.genreLoading && allEmpty) item(key = "none") { Text(stringResource(R.string.ex_genre_none), color = g.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(20.dp)) }
@@ -701,4 +750,224 @@ private fun RadioRow(s: RadioStation, actions: ExplorerActions) {
         }
         RowButton(LibGlyphs.Play, play, mark = mark) { actions.playStation(s) }
     }
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ paging: the end of a list
+
+/**
+ * Calls [onEnd] when the last visible row is within [lookahead] rows of the end of the list. Read from the layout through a snapshot flow (no
+ * recomposition per frame); the collection restarts when [loading] or [rows] change, so that a page that came while the end is still near asks the next one.
+ */
+@Composable
+internal fun ScrollEndEffect(state: androidx.compose.foundation.lazy.LazyListState, lookahead: Int, loading: Boolean, rows: Any?, onEnd: () -> Unit) {
+    val end = androidx.compose.runtime.rememberUpdatedState(onEnd)
+    LaunchedEffect(state, lookahead, loading, rows) {
+        androidx.compose.runtime.snapshotFlow {
+            val info = state.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (last, total) -> if (total > 0 && last >= total - 1 - lookahead) end.value() }
+    }
+}
+
+/** The bottom of a list that pages: a spinner row while pages remain (a tap asks again when the last one failed), else the end of the list. */
+internal fun androidx.compose.foundation.lazy.LazyListScope.listFooter(more: Boolean, failed: Boolean, retry: () -> Unit) {
+    if (more) item(key = "more", contentType = "more") { MoreRow(failed, retry) } else item(key = "end", contentType = "end") { EndRow() }
+}
+
+@Composable
+private fun MoreRow(failed: Boolean, retry: () -> Unit) {
+    val g = grappin
+    val cd = stringResource(if (failed) R.string.ex_retry_more_cd else R.string.ex_loading_more_cd)
+    val animated = explorerAnimationsOn()
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).then(if (failed) Modifier.clickable(role = Role.Button, onClickLabel = cd, onClick = retry) else Modifier).semantics { contentDescription = cd },
+        contentAlignment = Alignment.Center,
+    ) {
+        // A weak phone gets a still mark: no animation to draw while the next page is being read.
+        // A load that failed says so (a tap asks again): it must not look like a load still running.
+        if (failed) Text("↻ " + stringResource(R.string.disc_retry), color = if (g.dark) g.amber else g.navy, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        else if (animated) androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), color = g.amber, strokeWidth = 2.dp)
+        else Text("···", color = g.amber, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+@Composable
+private fun EndRow() {
+    Text(
+        stringResource(R.string.ex_end), color = grappin.muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+    )
+}
+
+/** True when motion may be drawn: the phone's profile allows it and the system's "remove animations" is not on. */
+@Composable
+internal fun explorerAnimationsOn(): Boolean {
+    val context = LocalContext.current
+    return remember { app.grappin.DeviceProfile.current.animations && systemAnimationsOn(context) }
+}
+
+internal fun systemAnimationsOn(context: android.content.Context): Boolean =
+    try { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f } catch (e: Exception) { true }
+
+// ------------------------------------------------------------------------------------------------------------------------------ 4. the works of an artist
+
+private fun ArtistTab.labelRes(): Int = when (this) {
+    ArtistTab.TOP -> R.string.ex_artist_tab_top
+    ArtistTab.ALBUMS -> R.string.ex_artist_tab_albums
+    ArtistTab.SINGLES -> R.string.ex_artist_tab_singles
+    ArtistTab.ALL -> R.string.ex_artist_tab_all
+}
+
+/**
+ * The page of an artist: the popular titles with a row of albums, the albums and the singles as grids, and all the titles (the tracks of every
+ * album, opened as the list is scrolled). The rows are the same as the results' rows, with the same now-playing marks.
+ */
+@Composable
+internal fun ArtistWorksContent(w: ArtistWorks, query: String, lookahead: Int, actions: ExplorerActions) {
+    val fullAlbums = remember(w.albums) { w.albums.filter { !it.single } }
+    val singles = remember(w.albums) { w.albums.filter { it.single } }
+    // Held here: the hub keeps its place while the grid of albums is shown, and each artist has its own.
+    val hubList = androidx.compose.runtime.key(w.artist.key) { rememberLazyListState() }
+    when (w.tab) {
+        ArtistTab.ALBUMS -> ArtistGrid(w, query, fullAlbums, pluralStringResource(R.plurals.ex_n_albums, fullAlbums.size.coerceAtLeast(if (w.albumsDone) 0 else w.albumCount), fullAlbums.size.coerceAtLeast(if (w.albumsDone) 0 else w.albumCount)), actions)
+        ArtistTab.SINGLES -> ArtistGrid(w, query, singles, stringResource(R.string.ex_artist_tab_singles), actions)
+        else -> ArtistHub(w, fullAlbums, lookahead, actions, hubList)
+    }
+}
+
+@Composable
+private fun ArtistChips(w: ArtistWorks, actions: ExplorerActions) {
+    DiscoverChips(Modifier.padding(top = 8.dp)) { ArtistTab.entries.forEach { t -> DiscoverChip(stringResource(t.labelRes()), t == w.tab, { actions.artistTab(t) }) } }
+}
+
+/** The picture of the artist under a dark veil, the name, "38 albums · 1,2 M de fans", and the two pills: play the popular titles, keep them all. */
+@Composable
+private fun ArtistHeader(w: ArtistWorks, actions: ExplorerActions) {
+    val g = grappin
+    val albumsLine = if (w.albumsTotal != null || w.albums.isNotEmpty()) pluralStringResource(R.plurals.ex_n_albums, w.albumCount, w.albumCount) else null
+    val locale = LocalContext.current.resources.configuration.locales[0] ?: java.util.Locale.getDefault()
+    val fansLine = w.fans?.takeIf { it > 0 }?.let { n -> stringResource(if (ExplorerFormat.fansInMillions(n)) R.string.ex_artist_fans_m else R.string.ex_artist_fans, ExplorerFormat.fans(n, locale)) }
+    val meta = listOfNotNull(albumsLine, fansLine).joinToString(" · ")
+    val listen = stringResource(R.string.ex_artist_listen)
+    val listenCd = stringResource(R.string.ex_artist_listen_cd, w.artist.title)
+    val keepAll = stringResource(R.string.disc_keep_all)
+    val keepCd = stringResource(R.string.ex_artist_keep_all_cd, w.artist.title)
+    val mark = ExplorerNowPlaying.markOf(w.artist, LocalExplorerPlayback.current, LocalExplorerFinding.current)
+    val canPlay = w.top.isNotEmpty()
+    Box(Modifier.fillMaxWidth().background(g.ground)) {
+        if (w.artist.coverUrl != null) ArtImage(w.artist.coverUrl, null, Modifier.matchParentSize(), ContentScale.Crop)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(g.ground.copy(alpha = 0.78f), g.ground.copy(alpha = 0.94f), g.ground))))
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 6.dp)) {
+            RoundGlyphButton(LibGlyphs.ChevronLeft, stringResource(R.string.rule_back), { actions.back() })
+            Text(w.artist.title, color = g.ink, fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp, top = 56.dp).semantics { heading() })
+            if (meta.isNotEmpty()) Text(meta, color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 12.dp, top = 2.dp))
+            Row(Modifier.padding(start = 12.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(g.amber).clickable(enabled = canPlay, role = Role.Button, onClickLabel = listenCd) { actions.artistPlay() }
+                        .padding(horizontal = 18.dp).semantics { contentDescription = listenCd },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (mark == ExplorerMark.FINDING) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = g.onAmber, strokeWidth = 2.dp)
+                    else GlyphIcon(LibGlyphs.Play, g.onAmber, 16.dp)
+                    Text(listen, color = g.onAmber, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                }
+                Row(
+                    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(g.card).clickable(enabled = canPlay, role = Role.Button, onClickLabel = keepCd) { actions.artistKeepAll() }
+                        .padding(horizontal = 18.dp).semantics { contentDescription = keepCd },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    GlyphIcon(LibGlyphs.Download, g.ink, 16.dp)
+                    Text(keepAll, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** The hub (popular titles + a row of albums) and "all the titles". */
+@Composable
+private fun ArtistHub(w: ArtistWorks, albums: List<ExplorerResult>, lookahead: Int, actions: ExplorerActions, listState: androidx.compose.foundation.lazy.LazyListState) {
+    val g = grappin
+    // "All the titles" opens the next albums as the end of the list gets near; the hub is complete.
+    ScrollEndEffect(listState, lookahead, w.tracksLoading, w.tracks.size) { if (w.tab == ArtistTab.ALL) actions.artistMore() }
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
+        item(key = "header", contentType = "header") { ArtistHeader(w, actions) }
+        item(key = "chips", contentType = "chips") { ArtistChips(w, actions) }
+        if (w.tab == ArtistTab.TOP) {
+            item(key = "top-title", contentType = "title") { SectionTitle(stringResource(R.string.ex_artist_tab_top), Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp)) }
+            val shown = if (w.topExpanded) w.top else w.top.take(TOP_PREVIEW)
+            items(shown, key = { "top-" + it.key }, contentType = { "row" }) { r -> ResultRow(r, actions) }
+            if (!w.topDone) item(key = "top-loading", contentType = "loading") { DiscoverSpinner() }
+            else if (w.top.isEmpty()) item(key = "top-none") { Text(stringResource(R.string.ex_artist_none), color = g.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(20.dp)) }
+            if (!w.topExpanded && w.top.size > TOP_PREVIEW) item(key = "top-more", contentType = "link") {
+                val label = stringResource(R.string.ex_artist_see_top, w.top.size)
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = label) { actions.artistTopAll() }.padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {
+                    Text("$label ›", color = if (g.dark) g.amber else g.navy, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                }
+            }
+            if (albums.isNotEmpty()) {
+                item(key = "albums-title", contentType = "title") { PartTitle(stringResource(R.string.ex_artist_tab_albums), true) { actions.artistTab(ArtistTab.ALBUMS) } }
+                item(key = "albums-row", contentType = "albums") {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(albums.take(ALBUM_ROW), key = { it.key }, contentType = { "album" }) { a -> AlbumTile(a, actions, Modifier.width(128.dp)) }
+                    }
+                }
+            } else if (!w.albumsDone) item(key = "albums-loading", contentType = "loading") { DiscoverSpinner() }
+        } else {
+            items(w.tracks, key = { "all-" + it.key }, contentType = { "row" }) { r -> ResultRow(r, actions) }
+            when {
+                !w.albumsDone || (w.tracksLoading && w.tracks.isEmpty()) -> item(key = "all-loading", contentType = "loading") { DiscoverSpinner() }
+                w.failed -> item(key = "offline") { DiscoverProblem(stringResource(R.string.ex_offline), { actions.artistTab(ArtistTab.ALL) }) }
+                !w.tracksDone -> listFooter(true, false) { actions.artistMore() }
+                w.tracks.isEmpty() -> item(key = "none") { Text(stringResource(R.string.ex_artist_none), color = g.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(20.dp)) }
+                else -> listFooter(false, false) {}
+            }
+        }
+    }
+}
+
+private const val TOP_PREVIEW = 5
+private const val ALBUM_ROW = 30
+
+/** A cover with its name and year: a tile of the albums row and of the grids. A tap opens it like a pasted link. */
+@Composable
+private fun AlbumTile(a: ExplorerResult, actions: ExplorerActions, modifier: Modifier = Modifier) {
+    val g = grappin
+    val cd = listOfNotNull(a.title, a.year?.toString()).joinToString(", ")
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = a.title) { actions.open(a) }.semantics(mergeDescendants = true) { contentDescription = cd },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Cover(a.coverUrl, a.title, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp))
+        Text(a.title, color = g.ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+        if (a.year != null) Text(a.year.toString(), color = g.muted, fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+/** The albums (or the singles) as a grid of three columns; the albums come page after page, the end says "Chargement de la suite…" until the last one. */
+@Composable
+private fun ArtistGrid(w: ArtistWorks, query: String, list: List<ExplorerResult>, title: String, actions: ExplorerActions) {
+    val g = grappin
+    val span: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> androidx.compose.foundation.lazy.grid.GridItemSpan = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+        androidx.compose.foundation.lazy.grid.GridCells.Fixed(3), Modifier.fillMaxSize().statusBarsPadding().imePadding(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = LocalBottomBarInset.current + 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item(key = "search", span = span, contentType = "search") { SearchBar(query, actions, Modifier.bleed().padding(horizontal = 20.dp, vertical = 8.dp)) }
+        item(key = "chips", span = span, contentType = "chips") { Box(Modifier.bleed()) { ArtistChips(w, actions) } }
+        item(key = "title", span = span, contentType = "title") { SectionTitle(title, Modifier.padding(top = 4.dp)) }
+        gridItems(list, key = { it.key }, contentType = { "album" }) { a -> AlbumTile(a, actions) }
+        if (!w.albumsDone) item(key = "next", span = span, contentType = "more") {
+            Text(stringResource(R.string.ex_loading_next), color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
+        } else if (list.isEmpty()) item(key = "none", span = span) { Text(stringResource(R.string.ex_artist_none), color = g.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 20.dp)) }
+        else item(key = "end", span = span, contentType = "end") { EndRow() }
+    }
+}
+
+/** The content takes the whole width of a grid whose cells have a side margin of [by]: full-width rows (search field, chips) keep their own margins. */
+private fun Modifier.bleed(by: androidx.compose.ui.unit.Dp = 20.dp): Modifier = layout { measurable, constraints ->
+    val extra = (by * 2).roundToPx()
+    val p = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra))
+    layout(constraints.maxWidth, p.height) { p.place(-extra / 2, 0) }
 }
