@@ -44,4 +44,11 @@ interface NewPipeGateway {
 
     suspend fun searchPlaylistsPage(source: SearchSource, query: String, after: Any?): NpPage<NpPlaylist> =
         if (after == null) NpPage(searchPlaylists(source, query, Int.MAX_VALUE)) else NpPage(emptyList())
+
+    /**
+     * A kiosk of the service ("live", "trending_gaming", "trending_podcasts_episodes" for YouTube, "New & hot" for SoundCloud): the first page when
+     * [after] is null, else the one [after] points to. Unlike a search, live streams are kept (the Actus type lists them). A gateway that has no
+     * kiosks fails, and the caller asks its next source.
+     */
+    suspend fun kiosk(source: SearchSource, kioskId: String, after: Any?): NpPage<StreamInfoItem> = throw java.io.IOException("no kiosks")
 }

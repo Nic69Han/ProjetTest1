@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the Actus type (news and trends in video, by category) and the two cards of the home page that lead to it. -->
+<resources>
+    <string name="ex_kind_news">Atualidades</string>
+    <string name="ex_hint_news">Busque um vídeo, um canal…</string>
+    <string name="news_cat_news">Notícias</string>
+    <string name="news_cat_sport">Esportes</string>
+    <string name="news_cat_gaming">Games</string>
+    <string name="news_cat_live">Ao vivo</string>
+    <string name="news_cat_music">Música</string>
+    <string name="news_cat_podcasts">Podcasts</string>
+    <string name="news_cat_films">Curtas-metragens</string>
+    <string name="news_shelf_live_now">Ao vivo agora</string>
+    <string name="news_shelf_top">Em destaque</string>
+    <string name="news_shelf_most_viewed">Mais vistos hoje</string>
+    <string name="news_shelf_trending">Em alta</string>
+    <string name="news_shelf_new_hot">Novidades</string>
+    <string name="news_shelf_more">Mais vídeos</string>
+    <string name="news_live_badge">● AO VIVO</string>
+    <string name="news_views">%1$s visualizações</string>
+    <string name="news_watching">%1$s espectadores</string>
+    <string name="news_see_all_cd">Ver tudo: %1$s</string>
+    <string name="news_card_cd">%1$s, %2$s</string>
+    <string name="news_offline">Não é possível carregar as atualidades agora. Verifique sua conexão.</string>
+    <string name="news_categories_cd">Categorias de atualidades e tendências</string>
+    <string name="home_news_sub">Notícias, esportes, games, ao vivo</string>
+    <string name="home_videos_sub">As mais assistidas</string>
+</resources>

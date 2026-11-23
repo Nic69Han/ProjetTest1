@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the Actus type (news and trends in video, by category) and the two cards of the home page that lead to it. -->
+<resources>
+    <string name="ex_kind_news">资讯</string>
+    <string name="ex_hint_news">搜索视频、频道…</string>
+    <string name="news_cat_news">新闻</string>
+    <string name="news_cat_sport">体育</string>
+    <string name="news_cat_gaming">游戏</string>
+    <string name="news_cat_live">直播</string>
+    <string name="news_cat_music">音乐</string>
+    <string name="news_cat_podcasts">播客</string>
+    <string name="news_cat_films">短片</string>
+    <string name="news_shelf_live_now">正在直播</string>
+    <string name="news_shelf_top">头条</string>
+    <string name="news_shelf_most_viewed">今日最多观看</string>
+    <string name="news_shelf_trending">热门</string>
+    <string name="news_shelf_new_hot">最新热门</string>
+    <string name="news_shelf_more">更多视频</string>
+    <string name="news_live_badge">● 直播</string>
+    <string name="news_views">%1$s 次观看</string>
+    <string name="news_watching">%1$s 人正在观看</string>
+    <string name="news_see_all_cd">查看全部：%1$s</string>
+    <string name="news_card_cd">%1$s，%2$s</string>
+    <string name="news_offline">暂时无法加载资讯，请检查网络连接。</string>
+    <string name="news_categories_cd">资讯与热门分类</string>
+    <string name="home_news_sub">新闻、体育、游戏、直播</string>
+    <string name="home_videos_sub">最多观看</string>
+</resources>

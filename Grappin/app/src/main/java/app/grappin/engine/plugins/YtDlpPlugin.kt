@@ -75,9 +75,9 @@ class YtDlpPlugin : SitePlugin {
         const val ID = "ytdlp"
         private const val BROWSER_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
-        private val HOST_SUFFIXES = listOf("youtube.com", "youtu.be", "soundcloud.com")
+        private val HOST_SUFFIXES = listOf("youtube.com", "youtu.be", "soundcloud.com", "dailymotion.com", "dai.ly")
 
-        /** True when [url] is on a site the media module claims directly (YouTube, SoundCloud); false for other pages. */
+        /** True when [url] is on a site the media module claims directly (YouTube, SoundCloud, Dailymotion); false for other pages. */
         fun isKnownMediaHostUrl(url: String): Boolean =
             url.toHttpUrlOrNull()?.host?.let { isKnownMediaHost(it) } ?: false
 

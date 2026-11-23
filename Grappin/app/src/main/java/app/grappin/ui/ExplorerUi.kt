@@ -161,6 +161,15 @@ interface ExplorerActions {
     fun artistPlay() {}
     /** "Tout garder": the popular titles are kept. */
     fun artistKeepAll() {}
+    // ---- the Actus type
+    /** The Actus page is shown without a text: its category's shelves are asked (a retry when [retry]). */
+    fun newsHome(retry: Boolean = false) {}
+    /** A chip of the categories of the Actus type. */
+    fun newsCategory(c: app.grappin.explorer.NewsCategory) {}
+    /** "Tout voir ›" of a shelf: the vertical list of its videos. */
+    fun newsOpenShelf(shelf: app.grappin.explorer.NewsShelf) {}
+    /** The open list is near its end (or its retry was tapped). */
+    fun newsMore() {}
     // ---- podcasts
     /** A language chip of the podcasts. */
     fun podcastLanguage(code: String) {}
@@ -209,6 +218,7 @@ private fun hintOf(s: ExplorerUiState): Int = when {
     s.scope == ExplorerScope.LIBRARY -> R.string.ex_hint_library
     s.filter == ExplorerFilter.BOOKS -> R.string.ex_hint_books
     s.filter == ExplorerFilter.RADIOS -> R.string.ex_hint_radios
+    s.filter == ExplorerFilter.NEWS -> R.string.ex_hint_news
     s.filter == ExplorerFilter.ALL -> R.string.ex_hint_all
     else -> R.string.ex_hint
 }
@@ -229,10 +239,10 @@ fun ExplorerScreen(vm: MainViewModel) {
     val groups by vm.musicGroups.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.explorerLoadGenres(); vm.discover.loadFavorites(); vm.discover.loadRecents() }
-    BackHandler { if (!vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
+    BackHandler { if (!vm.explorerCloseNews() && !vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
     val actions = remember(vm, ctx) {
         object : ExplorerActions {
-            override fun back() { if (!vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
+            override fun back() { if (!vm.explorerCloseNews() && !vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
             override fun query(q: String) = vm.explorerQuery(q)
             override fun submit() = vm.explorerSubmit()
             override fun filter(f: ExplorerFilter) = vm.explorerFilter(f)
@@ -249,6 +259,10 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun openRadioGenre(g: app.grappin.discover.RadioGenre) = vm.explorerOpenRadioGenre(g)
             override fun loadMoreRadios() = vm.explorerLoadMoreRadios()
             override fun toggleStationFavorite(s: RadioStation) = vm.discover.toggleFavorite(s)
+            override fun newsHome(retry: Boolean) = vm.explorerLoadNews(retry)
+            override fun newsCategory(c: app.grappin.explorer.NewsCategory) = vm.explorerNewsCategory(c)
+            override fun newsOpenShelf(shelf: app.grappin.explorer.NewsShelf) = vm.explorerOpenNewsShelf(shelf)
+            override fun newsMore() = vm.explorerLoadMoreNews()
             override fun openGenre(g: Genre) = vm.explorerOpenGenre(g)
             override fun genreFilter(f: GenreFilter) = vm.explorerGenreFilter(f)
             // An artist has no page to paste: its works (all its albums, its best titles, all its tracks on demand) open instead.
@@ -331,7 +345,7 @@ fun ExplorerContent(
     // Held here, not in the list: the results keep their place while an artist or a genre page is open over them.
     val resultsList = androidx.compose.runtime.key(state.searching) { rememberLazyListState() }
     // The same for the home (the open podcast category keeps its place while the page of one of its shows is open); a new one per filter and category.
-    val homeList = androidx.compose.runtime.key(state.filter, state.scope, state.podcast.category?.id, state.booksHome.category?.id, state.radio.tag) { rememberLazyListState() }
+    val homeList = androidx.compose.runtime.key(state.filter, state.scope, state.podcast.category?.id, state.booksHome.category?.id, state.radio.tag, state.news.category, state.news.listing != null) { rememberLazyListState() }
     Column(modifier.fillMaxSize().background(g.ground)) {
         val genre = state.genre
         val artist = state.artist
@@ -399,6 +413,9 @@ private fun ExplorerHome(state: ExplorerUiState, actions: ExplorerActions, list:
     // The radios of the home (and of the open genre) are asked when that page is shown, once per country.
     if (kind == ExplorerHomeKind.RADIOS) LaunchedEffect(radio.country) { actions.radioHome(false) }
     ScrollEndEffect(list, state.lookahead, radio.loadingMore, radio.list) { if (kind == ExplorerHomeKind.RADIOS && radio.tag != null && !radio.loadFailed) actions.loadMoreRadios() }
+    // The shelves of the Actus are asked when that page is shown (the saved ones first), once per category.
+    if (kind == ExplorerHomeKind.NEWS) LaunchedEffect(state.news.category) { actions.newsHome(false) }
+    state.news.listing.let { l -> ScrollEndEffect(list, state.lookahead, l?.loadingMore == true, l?.items) { if (kind == ExplorerHomeKind.NEWS && l != null && !l.loadFailed) actions.newsMore() } }
     // The books of the home are asked when that page is shown (once per language), never before.
     if (kind == ExplorerHomeKind.BOOKS) LaunchedEffect(state.bookLanguage) { actions.booksHome(false) }
     ScrollEndEffect(list, state.lookahead, ui.loadingMore, ui.shows) { if (kind == ExplorerHomeKind.PODCASTS && ui.category != null && !ui.loadFailed) actions.loadMorePodcasts() }
@@ -409,6 +426,7 @@ private fun ExplorerHome(state: ExplorerUiState, actions: ExplorerActions, list:
             ExplorerHomeKind.PODCASTS -> podcastHomeItems(ui, actions)
             ExplorerHomeKind.BOOKS -> booksHomeItems(state, actions)
             ExplorerHomeKind.RADIOS -> radioHomeItems(state, actions)
+            ExplorerHomeKind.NEWS -> newsHomeItems(state, actions)
             ExplorerHomeKind.GENRES -> {
                 // The Music home starts with the charts; the genres follow.
                 if (state.kind == ExplorerKind.MUSIC) item(key = "charts", contentType = "charts") { ChartsRow(actions) }
@@ -540,7 +558,7 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
             items(onPhone, key = { "lib-" + it.location }, contentType = { "lib" }) { e -> LibraryRow(e, actions) }
         }
         if (rows.isNotEmpty()) {
-            item(key = "online-title") { SectionTitle(stringResource(when (state.filter) { ExplorerFilter.ALL -> R.string.ex_everywhere; ExplorerFilter.VIDEOS -> R.string.ex_filter_videos; else -> (ExplorerKinds.subOf(state.filter) ?: MusicSub.TRACKS).labelRes() }), Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) }
+            item(key = "online-title") { SectionTitle(stringResource(when (state.filter) { ExplorerFilter.ALL -> R.string.ex_everywhere; ExplorerFilter.VIDEOS, ExplorerFilter.NEWS -> R.string.ex_filter_videos; else -> (ExplorerKinds.subOf(state.filter) ?: MusicSub.TRACKS).labelRes() }), Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) }
             items(rows, key = { it.key }, contentType = { "row" }) { r -> ResultRow(r, actions) }
             if (state.paged != null && state.pagedFilter == state.filter) listFooter(state.hasMore || state.loadingMore, state.loadFailed && !state.loadingMore, actions::loadMore)
         }
@@ -764,7 +782,7 @@ private fun typeLabel(t: ResultType): String = stringResource(
 private fun metaOf(r: ExplorerResult): String {
     val count = r.trackCount?.let { pluralStringResource(R.plurals.ex_n_tracks, it, it) }
     return when (r.type) {
-        ResultType.TRACK, ResultType.VIDEO -> listOfNotNull(r.subtitle, ExplorerFormat.duration(r.durationSec)).joinToString(" · ")
+        ResultType.TRACK, ResultType.VIDEO -> listOfNotNull(r.subtitle, if (r.live) stringResource(R.string.ex_live) else ExplorerFormat.duration(r.durationSec), viewsLabel(r)).joinToString(" · ")
         ResultType.ALBUM -> listOfNotNull(r.subtitle, stringResource(R.string.ex_type_album), count).joinToString(" · ")
         ResultType.PLAYLIST -> listOfNotNull(stringResource(R.string.ex_type_playlist), count).joinToString(" · ")
         ResultType.ARTIST -> stringResource(R.string.ex_type_artist)
@@ -839,7 +857,7 @@ private fun LibraryRow(e: LibraryEntry, actions: ExplorerActions) {
 }
 
 @Composable
-private fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
+internal fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
     val g = grappin
     val isArtist = r.type == ResultType.ARTIST
     val play = stringResource(if (isArtist) R.string.ex_see_works_cd else R.string.ex_play_cd, r.title)
@@ -874,13 +892,14 @@ private fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
         }
         // A title or a video: the row's tap is the ▶, so the ▶ is not read a second time.
         RowButton(LibGlyphs.Play, if (mark == ExplorerMark.PLAYING) stringResource(R.string.play_pause_cd, r.title) else play, mark = mark, readAloud = !ExplorerTap.hasCard(r)) { actions.play(r) }
-        if (!isArtist) RowButton(LibGlyphs.Download, keep) { actions.keep(r) }
+        // A broadcast has no end: it is not kept.
+        if (!isArtist && !r.live) RowButton(LibGlyphs.Download, keep) { actions.keep(r) }
     }
 }
 
 /** What a screen reader says a tap on the row does: "Lire <title>" for what plays ("Pause <title>" while it plays), "Ouvrir <title>" for a page. */
 @Composable
-private fun tapLabel(r: ExplorerResult, mark: ExplorerMark = ExplorerMark.IDLE): String = when (r.type) {
+internal fun tapLabel(r: ExplorerResult, mark: ExplorerMark = ExplorerMark.IDLE): String = when (r.type) {
     ResultType.TRACK, ResultType.VIDEO -> stringResource(if (mark == ExplorerMark.PLAYING) R.string.play_pause_cd else R.string.ex_play_cd, r.title)
     else -> stringResource(R.string.dl_cd_open, r.title)
 }
@@ -890,7 +909,7 @@ private fun tapLabel(r: ExplorerResult, mark: ExplorerMark = ExplorerMark.IDLE):
  * (preview and format choice) of what plays on a tap.
  */
 @Composable
-private fun Modifier.resultTap(r: ExplorerResult, actions: ExplorerActions, label: String, state: String? = null): Modifier {
+internal fun Modifier.resultTap(r: ExplorerResult, actions: ExplorerActions, label: String, state: String? = null): Modifier {
     val card = if (ExplorerTap.hasCard(r)) stringResource(R.string.ex_open_card) else null
     val base = if (card == null) clickable(role = Role.Button, onClickLabel = label) { actions.tap(r) }
     else combinedClickable(role = Role.Button, onClickLabel = label, onLongClickLabel = card, onLongClick = { actions.openCard(r) }, onClick = { actions.tap(r) })

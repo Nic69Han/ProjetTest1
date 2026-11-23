@@ -6,7 +6,7 @@ import app.grappin.library.LibrarySearch
 import app.grappin.player.Library
 
 /** The row of types of the Explorer: what the person chooses first. Music alone has sub-filters (see [MusicSub]). */
-enum class ExplorerKind { ALL, MUSIC, VIDEOS, PODCASTS, RADIOS, BOOKS }
+enum class ExplorerKind { ALL, MUSIC, VIDEOS, PODCASTS, RADIOS, BOOKS, NEWS }
 
 /** The result sub-filters under "Music". Each one is an [ExplorerFilter] of the pagers and sources. */
 enum class MusicSub(val filter: ExplorerFilter) { TRACKS(ExplorerFilter.TRACKS), ARTISTS(ExplorerFilter.ARTISTS), ALBUMS(ExplorerFilter.ALBUMS), PLAYLISTS(ExplorerFilter.PLAYLISTS) }
@@ -17,7 +17,7 @@ enum class ExplorerScope { LIBRARY, ONLINE }
 /** The mapping between the two levels the person sees (type, sub-filter) and the [ExplorerFilter] the pagers and the sources know. Pure. */
 object ExplorerKinds {
     /** The chips of the type row, in order. */
-    val ROW: List<ExplorerKind> = listOf(ExplorerKind.ALL, ExplorerKind.MUSIC, ExplorerKind.VIDEOS, ExplorerKind.PODCASTS, ExplorerKind.RADIOS, ExplorerKind.BOOKS)
+    val ROW: List<ExplorerKind> = listOf(ExplorerKind.ALL, ExplorerKind.MUSIC, ExplorerKind.VIDEOS, ExplorerKind.PODCASTS, ExplorerKind.RADIOS, ExplorerKind.BOOKS, ExplorerKind.NEWS)
 
     /** The sub-filters of the second row, in order. */
     val SUBS: List<MusicSub> = MusicSub.entries
@@ -29,6 +29,7 @@ object ExplorerKinds {
         ExplorerKind.PODCASTS -> ExplorerFilter.PODCASTS
         ExplorerKind.RADIOS -> ExplorerFilter.RADIOS
         ExplorerKind.BOOKS -> ExplorerFilter.BOOKS
+        ExplorerKind.NEWS -> ExplorerFilter.NEWS
     }
 
     fun kindOf(f: ExplorerFilter): ExplorerKind = when (f) {
@@ -38,6 +39,7 @@ object ExplorerKinds {
         ExplorerFilter.PODCASTS -> ExplorerKind.PODCASTS
         ExplorerFilter.RADIOS -> ExplorerKind.RADIOS
         ExplorerFilter.BOOKS -> ExplorerKind.BOOKS
+        ExplorerFilter.NEWS -> ExplorerKind.NEWS
     }
 
     /** The sub-filter a music filter stands for; null for every other filter. */
@@ -70,7 +72,8 @@ object ExplorerLibrary {
     fun types(kind: ExplorerKind): Set<LibraryType> = when (kind) {
         ExplorerKind.ALL -> setOf(LibraryType.MUSIC, LibraryType.PODCASTS, LibraryType.VIDEOS, LibraryType.BOOKS)
         ExplorerKind.MUSIC -> setOf(LibraryType.MUSIC)
-        ExplorerKind.VIDEOS -> setOf(LibraryType.VIDEOS)
+        // The Actus type has no library of its own: its library side is the person's videos.
+        ExplorerKind.VIDEOS, ExplorerKind.NEWS -> setOf(LibraryType.VIDEOS)
         ExplorerKind.PODCASTS -> setOf(LibraryType.PODCASTS)
         ExplorerKind.BOOKS -> setOf(LibraryType.BOOKS)
         ExplorerKind.RADIOS -> emptySet()

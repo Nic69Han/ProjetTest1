@@ -27,20 +27,19 @@ class ComfortPrefs private constructor(context: Context) {
             prefs.edit().putString(KEY_TOKEN, it).apply()
         }
 
-    var onboardingSeen: Int
-        get() = prefs.getInt(KEY_ONBOARDING, 0)
-        set(v) { prefs.edit().putInt(KEY_ONBOARDING, v).apply() }
+    /** The version of the welcome pages that was finished or skipped (see app.grappin.welcome.WelcomeLogic). */
+    var welcomeSeen: Int
+        get() = prefs.getInt(KEY_WELCOME, 0)
+        set(v) { prefs.edit().putInt(KEY_WELCOME, v).apply() }
 
-    /** True once the system notification question has been asked from the introduction and refused. */
-    var notificationsRefused: Boolean
-        get() = prefs.getBoolean(KEY_REFUSED, false)
-        set(v) { prefs.edit().putBoolean(KEY_REFUSED, v).apply() }
+    /** The version of the older three-page introduction that this install saw: never written any more, read to tell a fresh install from an update. */
+    val legacyIntroSeen: Int get() = prefs.getInt(KEY_ONBOARDING, 0)
 
     companion object {
         private const val KEY_NOTIFY_EACH = "notifyEach"
         private const val KEY_ONBOARDING = "onboardingSeen"
         private const val KEY_TOKEN = "intentToken"
-        private const val KEY_REFUSED = "notificationsRefused"
+        private const val KEY_WELCOME = "welcomeSeen"
 
         @Volatile private var instance: ComfortPrefs? = null
         fun get(context: Context): ComfortPrefs =

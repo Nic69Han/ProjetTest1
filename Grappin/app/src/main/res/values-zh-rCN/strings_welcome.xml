@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Welcome pages (first launch): search, listen now / keep, paste a link, the phone summary. -->
+<resources>
+    <string name="wl_pill_music">音乐</string>
+    <string name="wl_pill_videos">视频</string>
+    <string name="wl_pill_podcasts">播客</string>
+    <string name="wl_pill_radios">电台</string>
+    <string name="wl_pill_books">图书</string>
+    <string name="wl_pill_news">资讯</string>
+    <string name="wl1_title">一处搜索全部内容</string>
+    <string name="wl1_body">音乐、视频、播客、电台和图书：一次搜索，覆盖全世界。</string>
+    <string name="wl1_field">歌名、艺人或电台…</string>
+    <string name="wl2_title">马上就听，想留再留</string>
+    <string name="wl2_body">无需先下载。你重复播放的内容会被保存，保留什么由你决定。</string>
+    <string name="wl2_on_phone">在你的手机上</string>
+    <string name="wl2_online">在线，按需播放</string>
+    <string name="wl2_podcast">早间播客</string>
+    <string name="wl2_offline">离线</string>
+    <string name="wl2_streaming">流媒体</string>
+    <string name="wl2_keep">↓ 保留</string>
+    <string name="wl2_hint" formatted="true">点按一个结果即可立刻播放。%1$s 会把它存到手机上，无网络也能听。</string>
+    <string name="wl3_title">粘贴链接，其余交给 Grappin</string>
+    <string name="wl3_body">视频、音乐、图书、文档或压缩包：它会查找、下载并归档，下载的同时就能播放。</string>
+    <string name="wl3_add_cd">添加链接</string>
+    <string name="wl3_t_video">视频</string>
+    <string name="wl3_t_music">音乐</string>
+    <string name="wl3_t_book">图书</string>
+    <string name="wl3_t_archive">压缩包</string>
+    <string name="wl3_t_torrent">种子</string>
+    <string name="wl3_t_ftp">FTP</string>
+    <string name="wl4_title">你的音乐和视频已经在这里</string>
+    <string name="wl4_title_ask">找到你的音乐和视频</string>
+    <string name="wl4_title_later">你的音乐和视频，随时可加</string>
+    <string name="wl4_body_found">Grappin 已为你找到它们。你可以在“设置 › 来源”中选择它要查看的内容。</string>
+    <string name="wl4_body_ask">Grappin 可以把这部手机上的音乐和视频加入你的资料库。照片不会被加入。</string>
+    <string name="wl4_body_later">没关系：你可以稍后在“设置 › 来源”中添加音乐。</string>
+    <string name="wl4_card">在你的手机上</string>
+    <string name="wl4_ask_text">Grappin 只读取这部手机上音乐和视频文件的列表，别的不读。你可以随时更改。</string>
+    <string name="wl4_search">搜索这部手机</string>
+    <string name="wl4_not_now">暂不</string>
+    <string name="wl4_looking">正在查找…</string>
+    <string name="wl4_private">一切都在你的手机上读取。不会发送任何内容。</string>
+    <string name="wl4_where">设置 › 来源</string>
+    <plurals name="wl4_tracks">
+        <item quantity="other">%1$d 首曲目</item>
+    </plurals>
+    <plurals name="wl4_videos">
+        <item quantity="other">%1$d 个视频</item>
+    </plurals>
+    <plurals name="wl4_tracks_label">
+        <item quantity="other">首曲目</item>
+    </plurals>
+    <plurals name="wl4_videos_label">
+        <item quantity="other">个视频</item>
+    </plurals>
+</resources>

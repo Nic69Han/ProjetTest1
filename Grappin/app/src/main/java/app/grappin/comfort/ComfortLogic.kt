@@ -4,7 +4,7 @@ import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadStatus
 import app.grappin.util.Format
 
-// Pure decisions of the "comfort" features (completion notifications, quick settings tile, widget, onboarding, sharing).
+// Pure decisions of the "comfort" features (completion notifications, quick settings tile, widget, sharing).
 // Nothing here touches Android, so every rule is unit-tested on the JVM.
 
 /** What the tile and the widget need to know about the downloads, computed from the Room rows and the live speed. */
@@ -224,52 +224,6 @@ object WidgetThrottle {
         val stateChanged = structure(last) != structure(current)
         return if (stateChanged) (STATE_MIN_MS - elapsed).coerceAtLeast(0) else (PROGRESS_MIN_MS - elapsed).coerceAtLeast(0)
     }
-}
-
-// ------------------------------------------------------------------ onboarding
-
-/** The three pages and what the permission page shows. */
-enum class NotifPermission { NOT_NEEDED, MISSING, GRANTED, DENIED }
-
-object OnboardingLogic {
-    /** Bump when the introduction changes enough to be shown again to everybody. */
-    const val CURRENT_VERSION = 1
-    const val PAGE_COUNT = 3
-
-    fun shouldShow(seenVersion: Int): Boolean = seenVersion < CURRENT_VERSION
-
-    fun permissionState(sdk: Int, granted: Boolean, askedAndRefused: Boolean): NotifPermission = when {
-        sdk < 33 -> NotifPermission.NOT_NEEDED
-        granted -> NotifPermission.GRANTED
-        askedAndRefused -> NotifPermission.DENIED
-        else -> NotifPermission.MISSING
-    }
-
-    fun isLast(page: Int) = page >= PAGE_COUNT - 1
-    fun next(page: Int) = (page + 1).coerceAtMost(PAGE_COUNT - 1)
-    fun previous(page: Int) = (page - 1).coerceAtLeast(0)
-}
-
-/**
- * Whether the introduction is on screen. Finishing or skipping it records the version (so it is never shown again at launch);
- * [reopen] shows it once more without changing what is recorded.
- */
-class OnboardingState(private val readSeen: () -> Int, private val writeSeen: (Int) -> Unit) {
-    private val _visible = kotlinx.coroutines.flow.MutableStateFlow(OnboardingLogic.shouldShow(readSeen()))
-    val visible: kotlinx.coroutines.flow.StateFlow<Boolean> = _visible
-
-    /** True when the introduction has not been completed yet (the notification question is then asked there, not at launch). */
-    val pending: Boolean get() = OnboardingLogic.shouldShow(readSeen())
-
-    fun finish() {
-        if (OnboardingLogic.shouldShow(readSeen())) writeSeen(OnboardingLogic.CURRENT_VERSION)
-        _visible.value = false
-    }
-
-    fun reopen() { _visible.value = true }
-
-    /** Hides the introduction without recording it as seen (a shared link arrived on first launch: it comes back next time). */
-    fun postpone() { _visible.value = false }
 }
 
 // ------------------------------------------------------------------ sharing the app

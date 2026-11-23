@@ -108,6 +108,8 @@ data class ExplorerUiState(
     val booksHome: app.grappin.explorer.BooksHomeUi = app.grappin.explorer.BooksHomeUi(),
     /** The Radios type: countries, trending, genres, the stations of a search. */
     val radio: ExplorerRadioUi = ExplorerRadioUi(),
+    /** The Actus type: its categories, their shelves and the list of a shelf. */
+    val news: app.grappin.explorer.NewsUi = app.grappin.explorer.NewsUi(),
 ) {
     /** The type chosen in the row (the filter of the pagers seen from the person's side). */
     val kind: ExplorerKind get() = ExplorerKinds.kindOf(filter)
@@ -157,6 +159,7 @@ internal class ExplorerController(
             lookahead = profile.lookahead, bookLanguage = BookLanguages.default(deviceLocale.language),
             podcast = PodcastUi(language = podcastLanguage, defaultLanguage = podcastLanguage),
             radio = ExplorerRadioUi(deviceCountry = deviceLocale.country.takeIf { it.length == 2 }?.uppercase()),
+            news = app.grappin.explorer.NewsUi(rowItems = app.grappin.explorer.NewsRows.rowItems(profile.tier)),
         ),
     )
     val state: StateFlow<ExplorerUiState> = _state.asStateFlow()
@@ -187,6 +190,25 @@ internal class ExplorerController(
         pageSize = profile.pageSize.coerceIn(20, 50), debounceMs = profile.debounceMs,
     )
 
+    // The Actus: YouTube's TV page, the extractor's kiosks and Dailymotion's public listing, each behind its own breaker and throttle; the cache of
+    // their answers is one small file per category and locale.
+    private val news = run {
+        val newsHttp = app.grappin.explorer.OkHttpNewsHttp(c.plainClient, userAgent)
+        val repo = app.grappin.explorer.NewsRepository(
+            listOf(
+                app.grappin.explorer.YoutubeTvNewsSource(newsHttp, log = NewPipeHolder::log),
+                app.grappin.explorer.KioskNewsSource(app.grappin.explorer.NewsSourceId.YOUTUBE_KIOSK, { NewPipeHolder.current }, log = NewPipeHolder::log),
+                app.grappin.explorer.KioskNewsSource(app.grappin.explorer.NewsSourceId.SOUNDCLOUD_KIOSK, { NewPipeHolder.current }, log = NewPipeHolder::log),
+                app.grappin.explorer.DailymotionNewsSource(newsHttp, log = NewPipeHolder::log),
+            ),
+            app.grappin.explorer.FileNewsCacheStore(File(env.app.filesDir, "explorer/news")), profile.pageSize.coerceIn(20, 50),
+        )
+        ExplorerNews(
+            env.scope, repo, app.grappin.explorer.NewsLocale.of(deviceLocale.language, deviceLocale.country), { c.network.isAllowed(wifiOnly = true) },
+            app.grappin.explorer.NewsRows.listWindow(profile), { _state.value.news }, { f -> _state.update { it.copy(news = f(it.news)) } },
+        )
+    }
+
     private var searchJob: Job? = null
     // The paging of the list on screen (one filter of one search); replaced at every new search and every change of filter.
     private var pager: ExplorerPager? = null
@@ -213,6 +235,7 @@ internal class ExplorerController(
         runCatching { env.app.imageLoader.memoryCache?.clear() }
         val keep = (profile.windowRows.coerceAtMost(TRIM_KEEP_MAX) / 2).coerceAtLeast(TRIM_KEEP_MIN)
         pager?.trim(keep)
+        news.trim(keep)
         artistSession?.trim(keep)
         podcasts.trim(keep)
         publishPager()
@@ -345,6 +368,14 @@ internal class ExplorerController(
 
     /** The keyboard was asked for once: it is not asked again by a rotation or a return to the page. */
     fun focusConsumed() = _state.update { it.copy(focusSearch = false) }
+
+    // ---- the Actus
+    fun loadNews(retry: Boolean = false) = news.load(retry)
+    fun setNewsCategory(c: app.grappin.explorer.NewsCategory) = news.setCategory(c)
+    fun openNewsShelf(s: app.grappin.explorer.NewsShelf) = news.openShelf(s)
+    fun loadMoreNews() = news.loadMore()
+    /** True when the list of a shelf was open (and is now closed): the caller keeps its own back for the next press. */
+    fun closeNews(): Boolean = _state.value.filter == ExplorerFilter.NEWS && _state.value.scope == ExplorerScope.ONLINE && news.closeListing()
 
     // ---- the radios
     fun loadRadioHome(retry: Boolean = false) = radios.loadHome(retry)
@@ -582,13 +613,14 @@ internal class ExplorerController(
     /** Leaving the Explorer for good: what is in flight stops and the next visit starts from the genres. */
     fun reset() {
         searchJob?.cancel(); genreJob?.cancel(); booksJob?.cancel(); moreBooksJob?.cancel()
-        closeArtistWork(); moreJob?.cancel(); pager = null; podcasts.reset(); booksBrowser.reset(); radios.reset()
+        closeArtistWork(); moreJob?.cancel(); pager = null; podcasts.reset(); booksBrowser.reset(); radios.reset(); news.reset()
         searchGen++; genreGen++; booksGen++; answeredQuery = null; answeredBooks = null; moreBooksKey = null
         quickBooks = SearchProgress(); moreBooks = SearchProgress()
         _state.update {
             ExplorerUiState(
                 genres = it.genres, bookLanguage = it.bookLanguage, lookahead = it.lookahead, scope = it.scope, musicSub = it.musicSub,
                 radio = ExplorerRadioUi(deviceCountry = it.radio.deviceCountry),
+                news = app.grappin.explorer.NewsUi(category = it.news.category, rowItems = it.news.rowItems),
                 podcast = PodcastUi(language = it.podcast.defaultLanguage, defaultLanguage = it.podcast.defaultLanguage, tree = it.podcast.tree, covers = it.podcast.covers),
             )
         }

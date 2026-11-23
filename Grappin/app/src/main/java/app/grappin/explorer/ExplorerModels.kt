@@ -7,6 +7,9 @@ package app.grappin.explorer
 enum class ExplorerSource {
     DEEZER, YOUTUBE, SOUNDCLOUD,
 
+    /** Video listings of the "Actus" type (see [NewsSources]); its videos play through the same engines as a pasted link. */
+    DAILYMOTION,
+
     /** The free books: public-domain or openly licensed, EPUB only (see [BookSources]). */
     GUTENBERG, ARCHIVE, STANDARD_EBOOKS, WIKISOURCE, OPEN_LIBRARY;
 
@@ -27,7 +30,10 @@ enum class ExplorerFilter {
      * [RADIOS] is the same for the live radios (see [RadioUi]). What the person sees is a type row (see [ExplorerKind]) and, under Music, the
      * sub-filters [MusicSub]; [ExplorerKinds] maps the two onto these values.
      */
-    ALL, TRACKS, BOOKS, PODCASTS, ARTISTS, ALBUMS, PLAYLISTS, VIDEOS, RADIOS;
+    ALL, TRACKS, BOOKS, PODCASTS, ARTISTS, ALBUMS, PLAYLISTS, VIDEOS, RADIOS,
+
+    /** The Actus type: its home is its own shelves of videos (see [NewsUi]); a text searches videos, like [VIDEOS]. */
+    NEWS;
 
     fun accepts(t: ResultType): Boolean = when (this) {
         ALL -> true
@@ -37,7 +43,7 @@ enum class ExplorerFilter {
         ARTISTS -> t == ResultType.ARTIST
         ALBUMS -> t == ResultType.ALBUM
         PLAYLISTS -> t == ResultType.PLAYLIST
-        VIDEOS -> t == ResultType.VIDEO
+        VIDEOS, NEWS -> t == ResultType.VIDEO
     }
 
     /** The result types a source has to be asked for to fill this filter. */
@@ -50,7 +56,7 @@ enum class ExplorerFilter {
             ARTISTS -> setOf(ResultType.ARTIST)
             ALBUMS -> setOf(ResultType.ALBUM)
             PLAYLISTS -> setOf(ResultType.PLAYLIST)
-            VIDEOS -> setOf(ResultType.VIDEO)
+            VIDEOS, NEWS -> setOf(ResultType.VIDEO)
         }
 }
 
@@ -75,6 +81,12 @@ data class ExplorerResult(
     val single: Boolean = false,
     /** The fans Deezer counts for an artist found by a search (several artists can share a name: the best result is the best-known one). */
     val fans: Long? = null,
+    /** A live broadcast (the Actus type): it has no end, is shown with a "DIRECT" badge and cannot be kept. */
+    val live: Boolean = false,
+    /** What the listing says about the audience, as the source says it ("238 k vues", "1,2 M spectateurs"); null when it only gives a number. */
+    val viewsText: String? = null,
+    /** The audience as a number when the source gives one (the live ones count spectators). */
+    val viewCount: Long? = null,
 ) {
     /** A stable key for lists. */
     val key: String get() = "${source.name}|${type.name}|$url"

@@ -20,9 +20,10 @@ object ComfortState {
     val focusDownload: StateFlow<Long?> = _focusDownload.asStateFlow()
     fun focus(id: Long?) { _focusDownload.value = id }
 
-    @Volatile private var onboardingState: OnboardingState? = null
-    fun onboarding(context: Context): OnboardingState = onboardingState ?: synchronized(this) {
-        onboardingState ?: ComfortPrefs.get(context).let { p -> OnboardingState({ p.onboardingSeen }, { p.onboardingSeen = it }) }.also { onboardingState = it }
+    @Volatile private var welcomeState: app.grappin.welcome.WelcomeState? = null
+    /** The first-launch welcome pages (see [app.grappin.welcome.WelcomeState]). */
+    fun onboarding(context: Context): app.grappin.welcome.WelcomeState = welcomeState ?: synchronized(this) {
+        welcomeState ?: ComfortPrefs.get(context).let { p -> app.grappin.welcome.WelcomeState({ p.welcomeSeen }, { p.legacyIntroSeen }, { p.welcomeSeen = it }) }.also { welcomeState = it }
     }
 }
 

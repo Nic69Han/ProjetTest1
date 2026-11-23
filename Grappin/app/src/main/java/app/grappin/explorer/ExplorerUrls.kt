@@ -12,6 +12,7 @@ object ExplorerUrls {
         ExplorerSource.DEEZER to setOf("deezer.com", "www.deezer.com"),
         ExplorerSource.YOUTUBE to setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"),
         ExplorerSource.SOUNDCLOUD to setOf("soundcloud.com", "www.soundcloud.com", "m.soundcloud.com"),
+        ExplorerSource.DAILYMOTION to setOf("dailymotion.com", "www.dailymotion.com", "dai.ly"),
         ExplorerSource.GUTENBERG to setOf("gutenberg.org", "www.gutenberg.org"),
         ExplorerSource.ARCHIVE to setOf("archive.org"),
         ExplorerSource.STANDARD_EBOOKS to setOf("standardebooks.org"),
@@ -35,7 +36,7 @@ object ExplorerUrls {
     fun isCoverHost(host: String): Boolean {
         val h = host.lowercase()
         return h.endsWith(".dzcdn.net") || h == "api.deezer.com" || h.endsWith(".ytimg.com") || h.endsWith(".ggpht.com") || h.endsWith(".googleusercontent.com") ||
-            h.endsWith(".sndcdn.com") || h.endsWith(".mzstatic.com")
+            h.endsWith(".sndcdn.com") || h.endsWith(".mzstatic.com") || h.endsWith(".dmcdn.net")
     }
 
     /** A cover address kept only when it is https on a known covers host. */

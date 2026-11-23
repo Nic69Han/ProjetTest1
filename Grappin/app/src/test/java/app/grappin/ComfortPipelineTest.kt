@@ -5,7 +5,6 @@ import app.grappin.comfort.ComfortSnapshot
 import app.grappin.comfort.NotifyEvent
 import app.grappin.comfort.NotifyPorts
 import app.grappin.comfort.NotifyProcessor
-import app.grappin.comfort.OnboardingState
 import app.grappin.comfort.TileAction
 import app.grappin.comfort.TileKind
 import app.grappin.comfort.WidgetButton
@@ -197,17 +196,5 @@ class ComfortPipelineTest {
         assertEquals(TileKind.ACTIVE, WidgetLogic.model(resumed).kind)
         assertEquals(WidgetButton.PAUSE, WidgetLogic.model(resumed).button)
         assertEquals(running, WidgetToggle.expectedAfter(running, TileAction.OPEN_APP))
-    }
-
-    // ---------------------------------------------------------------- onboarding vs a shared link
-
-    @Test fun aSharedLinkPostponesTheIntroductionWithoutRecordingIt() {
-        var seen = 0
-        val state = OnboardingState({ seen }, { seen = it })
-        assertTrue(state.visible.value)
-        state.postpone()
-        assertFalse(state.visible.value)
-        assertEquals(0, seen)                       // not recorded: it is shown at the next launch
-        assertTrue(OnboardingState({ seen }, { seen = it }).visible.value)
     }
 }

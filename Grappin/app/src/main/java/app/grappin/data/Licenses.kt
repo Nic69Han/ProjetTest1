@@ -53,6 +53,7 @@ object Licenses {
         LicenseEntry("LRCLIB (song lyrics: data)", "Public API, open data", "https://lrclib.net"),
         LicenseEntry("Deezer public API (chart, search, genre and podcast data)", "Public API", "https://developers.deezer.com"),
         LicenseEntry("Apple Podcasts directory (iTunes Search API and top-podcasts feeds: show data, categories and covers)", "Public API and feeds", "https://performance-partners.apple.com/search-api"),
+        LicenseEntry("Dailymotion public API (video listings)", "Public API", "https://developers.dailymotion.com"),
         LicenseEntry("Podcast feeds (each show's own public RSS feed: episodes and audio files)", "Public feeds, published by the shows", "https://www.rssboard.org/rss-specification"),
     )
 }

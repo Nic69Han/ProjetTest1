@@ -32,7 +32,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // While the first-launch introduction is pending it asks the notification question itself (page 2), with the reason.
+        // While the first-launch welcome is pending it asks the notification question itself, right after its last page.
         if (Build.VERSION.SDK_INT >= 33 && !app.grappin.comfort.ComfortState.onboarding(this).pending &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -66,7 +66,7 @@ class MainActivity : AppCompatActivity() {
             }
             GrappinTheme(settings.themeMode) {
                 MainScreen(vm)
-                app.grappin.comfort.OnboardingHost()
+                app.grappin.welcome.WelcomeHost(vm)
             }
         }
     }

@@ -41,8 +41,8 @@ class ExplorerHubTest {
 
     // ---- the type row and the sub-filters
 
-    @Test fun typeRowIsExactlyAllMusicVideosPodcastsRadiosBooks() {
-        assertEquals(listOf(ExplorerKind.ALL, ExplorerKind.MUSIC, ExplorerKind.VIDEOS, ExplorerKind.PODCASTS, ExplorerKind.RADIOS, ExplorerKind.BOOKS), ExplorerKinds.ROW)
+    @Test fun typeRowIsExactlyAllMusicVideosPodcastsRadiosBooksNews() {
+        assertEquals(listOf(ExplorerKind.ALL, ExplorerKind.MUSIC, ExplorerKind.VIDEOS, ExplorerKind.PODCASTS, ExplorerKind.RADIOS, ExplorerKind.BOOKS, ExplorerKind.NEWS), ExplorerKinds.ROW)
         assertEquals(listOf(MusicSub.TRACKS, MusicSub.ARTISTS, MusicSub.ALBUMS, MusicSub.PLAYLISTS), ExplorerKinds.SUBS)
     }
 

@@ -99,6 +99,15 @@ class NewPipeEngine(private val client: OkHttpClient, private val locale: () -> 
         }
     }
 
+    override suspend fun kiosk(source: SearchSource, kioskId: String, after: Any?): NpPage<StreamInfoItem> = withContext(Dispatchers.IO) {
+        timed("kiosk ${source.name} $kioskId") {
+            ensureInit()
+            val ex = service(source).kioskList.getExtractorById(kioskId, null)
+            val p = if (after is org.schabi.newpipe.extractor.Page) ex.getPage(after) else { ex.fetchPage(); ex.initialPage }
+            NpPage(p.items.filterIsInstance<StreamInfoItem>(), p.nextPage?.takeIf { p.hasNextPage() })
+        }
+    }
+
     override suspend fun streams(url: String): NpStreams = withContext(Dispatchers.IO) {
         timed("streams") {
             ensureInit()

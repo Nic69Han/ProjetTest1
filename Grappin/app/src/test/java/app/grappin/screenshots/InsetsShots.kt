@@ -15,9 +15,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
-import app.grappin.comfort.NotifPermission
-import app.grappin.comfort.OnboardingChrome
-import app.grappin.comfort.OnboardingPage
+import app.grappin.welcome.PhoneStep
+import app.grappin.welcome.WelcomeChrome
+import app.grappin.welcome.WelcomePage
 import app.grappin.data.DownloadStatus
 import app.grappin.player.PlayerPrefs
 import app.grappin.ui.DownloadsActions
@@ -33,7 +33,7 @@ import org.junit.Test
 /**
  * The layouts on other phone sizes and font scales: a compact phone (360x640dp), a normal one (411x891), a tall one with a
  * display cutout (412x915), font scale 1.3 and 2.0, and landscape. Paparazzi draws no system bars and the app's layouts read the
- * real insets, so for the onboarding (which pads itself from the insets one level above [OnboardingChrome]) the bars are
+ * real insets, so for the welcome pages (which pad themselves from the insets one level above [WelcomeChrome]) the bars are
  * simulated: the content sits inside a box as inset as a 3-button navigation bar (48dp) and a status bar (24dp) would leave it,
  * and the two bars are drawn so that the pinned button can be seen to clear them. The real-insets check is the device test
  * (androidTest/SystemBarsClearanceTest). Not exported to marketing/.
@@ -57,30 +57,30 @@ class InsetsShots {
         }
     }
 
-    private fun onboarding(page: Int, w: Int, h: Int, dark: Boolean, fontScale: Float, perm: NotifPermission = NotifPermission.MISSING, bottomBar: Dp = 48.dp, side: Dp = 0.dp) {
+    private fun welcome(page: Int, w: Int, h: Int, dark: Boolean, fontScale: Float, step: PhoneStep = PhoneStep.Idle, bottomBar: Dp = 48.dp, side: Dp = 0.dp) {
         rule.unsafeUpdateConfig(config(w, h, dark, fontScale))
         rule.snapshot {
             app.grappin.ui.GrappinTheme(if (dark) app.grappin.data.ThemeMode.DARK else app.grappin.data.ThemeMode.LIGHT) {
                 WithBars(top = 24.dp, bottom = bottomBar, side = side) {
-                    OnboardingChrome(page = page, onSkip = {}, onNext = {}) { OnboardingPage(page, perm, onAllow = {}) }
+                    WelcomeChrome(page = page, onSkip = {}, onNext = {}) { WelcomePage(page, step, onAccept = {}, onLater = {}) }
                 }
             }
         }
     }
 
-    // ---- onboarding, small phone (360x640)
-    @Test fun onboarding_last_small_dark() = onboarding(2, 360, 640, true, 1f)
-    @Test fun onboarding_last_small_font13_light() = onboarding(2, 360, 640, false, 1.3f)
-    @Test fun onboarding_last_small_font2_dark() = onboarding(2, 360, 640, true, 2f)
-    @Test fun onboarding_first_small_font2_light() = onboarding(0, 360, 640, false, 2f)
-    @Test fun onboarding_second_small_font2_dark() = onboarding(1, 360, 640, true, 2f)
+    // ---- welcome pages, small phone (360x640)
+    @Test fun welcome_last_small_dark() = welcome(3, 360, 640, true, 1f)
+    @Test fun welcome_last_small_font13_light() = welcome(3, 360, 640, false, 1.3f)
+    @Test fun welcome_last_small_font2_dark() = welcome(3, 360, 640, true, 2f)
+    @Test fun welcome_first_small_font2_light() = welcome(0, 360, 640, false, 2f)
+    @Test fun welcome_second_small_font2_dark() = welcome(1, 360, 640, true, 2f)
     // ---- normal (411x891) and tall with a cutout (412x915; 24dp status bar plus a 12dp cutout margin on top)
-    @Test fun onboarding_last_normal_light() = onboarding(2, 411, 891, false, 1f)
-    @Test fun onboarding_last_normal_font2_dark() = onboarding(2, 411, 891, true, 2f)
-    @Test fun onboarding_last_tall_dark() = onboarding(2, 412, 915, true, 1f)
+    @Test fun welcome_last_normal_light() = welcome(3, 411, 891, false, 1f)
+    @Test fun welcome_last_normal_font2_dark() = welcome(3, 411, 891, true, 2f)
+    @Test fun welcome_last_tall_dark() = welcome(3, 412, 915, true, 1f)
     // ---- landscape (the 3-button bar moves to the side: simulated as a side margin)
-    @Test fun onboarding_last_landscape_dark() = onboarding(2, 640, 360, true, 1f, bottomBar = 0.dp, side = 48.dp)
-    @Test fun onboarding_second_landscape_font13_light() = onboarding(1, 780, 360, false, 1.3f, bottomBar = 0.dp, side = 0.dp)
+    @Test fun welcome_last_landscape_dark() = welcome(3, 640, 360, true, 1f, bottomBar = 0.dp, side = 48.dp)
+    @Test fun welcome_second_landscape_font13_light() = welcome(1, 780, 360, false, 1.3f, bottomBar = 0.dp, side = 0.dp)
 
     // ---- full player
     private fun fullPlayer(w: Int, h: Int, dark: Boolean, fontScale: Float, bottomBar: Dp = 48.dp) {

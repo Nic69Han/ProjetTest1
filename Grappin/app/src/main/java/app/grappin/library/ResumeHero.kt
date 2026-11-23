@@ -16,4 +16,10 @@ object ResumeHeroLogic {
 }
 
 /** The pictures of the four cards of "Discover" on the home page: any of them may be missing (the card is then a colour, never empty). */
-data class DiscoverCovers(val music: String? = null, val podcasts: String? = null, val radios: String? = null, val books: String? = null)
+data class DiscoverCovers(
+    val music: String? = null, val podcasts: String? = null, val radios: String? = null, val books: String? = null,
+    /** A thumbnail of the cached gaming videos (the Videos card). */
+    val videos: String? = null,
+    /** A thumbnail of the cached "Actualités" shelves (the Actus card). */
+    val news: String? = null,
+)

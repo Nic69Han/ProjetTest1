@@ -3,10 +3,7 @@ package app.grappin
 import app.grappin.comfort.CompletionGrouping
 import app.grappin.comfort.ComfortSnapshot
 import app.grappin.comfort.ComfortStats
-import app.grappin.comfort.NotifPermission
 import app.grappin.comfort.NotifyPolicy
-import app.grappin.comfort.OnboardingLogic
-import app.grappin.comfort.OnboardingState
 import app.grappin.comfort.ShareApk
 import app.grappin.comfort.ShareLogic
 import app.grappin.comfort.StatusDiff
@@ -184,47 +181,6 @@ class ComfortLogicTest {
         assertEquals(WidgetThrottle.PROGRESS_MIN_MS - 2_000, WidgetThrottle.delayMs(a, 0, 2_000, b))
         assertEquals(0L, WidgetThrottle.delayMs(a, 0, WidgetThrottle.PROGRESS_MIN_MS, b))
         assertNull(WidgetThrottle.delayMs(a, 0, 60_000, a))
-    }
-
-    // ---------------------------------------------------------------- onboarding
-
-    @Test fun theIntroductionIsShownOnceThenOnlyOnDemand() {
-        var seen = 0
-        var writes = 0
-        val first = OnboardingState({ seen }, { seen = it; writes++ })
-        assertTrue(first.visible.value)
-        assertTrue(first.pending)
-        first.finish()
-        assertFalse(first.visible.value); assertFalse(first.pending)
-        assertEquals(OnboardingLogic.CURRENT_VERSION, seen); assertEquals(1, writes)
-
-        // Next launch: not shown.
-        val second = OnboardingState({ seen }, { seen = it; writes++ })
-        assertFalse(second.visible.value)
-
-        // "Revoir la présentation": shown again, finishing it does not rewrite anything.
-        second.reopen()
-        assertTrue(second.visible.value)
-        second.finish()
-        assertFalse(second.visible.value); assertEquals(1, writes)
-    }
-
-    @Test fun anOlderRecordedVersionShowsTheIntroductionAgain() {
-        assertTrue(OnboardingLogic.shouldShow(0))
-        assertFalse(OnboardingLogic.shouldShow(OnboardingLogic.CURRENT_VERSION))
-        assertFalse(OnboardingLogic.shouldShow(OnboardingLogic.CURRENT_VERSION + 1))
-    }
-
-    @Test fun thePagesAreBounded() {
-        assertEquals(1, OnboardingLogic.next(0)); assertEquals(2, OnboardingLogic.next(2)); assertEquals(0, OnboardingLogic.previous(0))
-        assertFalse(OnboardingLogic.isLast(1)); assertTrue(OnboardingLogic.isLast(2))
-    }
-
-    @Test fun theNotificationPageFollowsTheAndroidVersionAndTheAnswer() {
-        assertEquals(NotifPermission.NOT_NEEDED, OnboardingLogic.permissionState(31, granted = false, askedAndRefused = false))
-        assertEquals(NotifPermission.MISSING, OnboardingLogic.permissionState(34, granted = false, askedAndRefused = false))
-        assertEquals(NotifPermission.DENIED, OnboardingLogic.permissionState(34, granted = false, askedAndRefused = true))
-        assertEquals(NotifPermission.GRANTED, OnboardingLogic.permissionState(34, granted = true, askedAndRefused = true))
     }
 
     // ---------------------------------------------------------------- sharing

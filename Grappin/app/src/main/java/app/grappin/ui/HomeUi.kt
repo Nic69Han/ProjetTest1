@@ -85,7 +85,7 @@ data class HomeData(
     val bookTheme: app.grappin.reader.ReaderTheme = app.grappin.reader.ReaderTheme.PAPER,
     /** The chart country (the phone's, else the world); the Explorer's Music home uses it. */
     val chartsRegion: app.grappin.discover.ChartRegion = app.grappin.discover.ChartRegion.FR,
-    /** The pictures of the four "Discover" cards (any may be missing: the card is then a colour). */
+    /** The pictures of the six "Discover" cards (any may be missing: the card is then a colour). */
     val covers: app.grappin.library.DiscoverCovers = app.grappin.library.DiscoverCovers(),
     /** The latest suggested film (Moments), the state of its render, and whether the Moments page has anything to show. */
     val moment: MomentCard? = null,
@@ -280,8 +280,9 @@ private fun ResumeHeroCard(h: ResumeHero, onClick: () -> Unit, modifier: Modifie
 }
 
 /**
- * "Discover": four cards in two rows (Music, Podcasts, Radios, Books), each with a picture and a short line. A card opens the Explorer on that type's
- * home. The picture is a cover the Explorer already knows; without one the card is a colour (never empty).
+ * "Discover": six cards in three rows (Music, Videos, Podcasts, Radios, Books, News), each with a picture and a short line. A card opens the Explorer
+ * on that type's home (Videos: the Videos type's own home). The picture is a cover the Explorer already knows; without one the card is a colour
+ * (never empty).
  */
 @Composable
 private fun DiscoverCards(covers: DiscoverCovers, onOpen: (ExplorerKind) -> Unit, modifier: Modifier = Modifier) {
@@ -291,11 +292,15 @@ private fun DiscoverCards(covers: DiscoverCovers, onOpen: (ExplorerKind) -> Unit
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DiscoverCard(stringResource(R.string.ex_kind_music), stringResource(R.string.home_music_sub), covers.music, listOf(Color(0xFFE7D9C9), Color(0xFFB9A38F), Color(0xFF5B4636)), { onOpen(ExplorerKind.MUSIC) }, Modifier.weight(1f))
-                DiscoverCard(stringResource(R.string.ex_filter_podcasts), pluralStringResource(R.plurals.home_podcasts_sub, PODCAST_CATEGORIES, PODCAST_CATEGORIES), covers.podcasts, listOf(Color(0xFF8B0F14), Color(0xFFD8323A), Color(0xFF1A1A1A)), { onOpen(ExplorerKind.PODCASTS) }, Modifier.weight(1f))
+                DiscoverCard(stringResource(R.string.ex_filter_videos), stringResource(R.string.home_videos_sub), covers.videos, listOf(Color(0xFF8B0F14), Color(0xFFD8323A), Color(0xFF1A1A1A)), { onOpen(ExplorerKind.VIDEOS) }, Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DiscoverCard(stringResource(R.string.ex_kind_radios), stringResource(R.string.home_radios_sub), covers.radios, listOf(Color(0xFFC9D4D6), Color(0xFF6C7F86), Color(0xFF1F2A30)), { onOpen(ExplorerKind.RADIOS) }, Modifier.weight(1f))
-                DiscoverCard(stringResource(R.string.ex_filter_books), stringResource(R.string.home_books_sub), covers.books, listOf(Color(0xFF1B1F3B), Color(0xFFD44C8C), Color(0xFF7FD3E8)), { onOpen(ExplorerKind.BOOKS) }, Modifier.weight(1f))
+                DiscoverCard(stringResource(R.string.ex_filter_podcasts), pluralStringResource(R.plurals.home_podcasts_sub, PODCAST_CATEGORIES, PODCAST_CATEGORIES), covers.podcasts, listOf(Color(0xFFC9D4D6), Color(0xFF6C7F86), Color(0xFF1F2A30)), { onOpen(ExplorerKind.PODCASTS) }, Modifier.weight(1f))
+                DiscoverCard(stringResource(R.string.ex_kind_radios), stringResource(R.string.home_radios_sub), covers.radios, listOf(Color(0xFF1B1F3B), Color(0xFFD44C8C), Color(0xFF7FD3E8)), { onOpen(ExplorerKind.RADIOS) }, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DiscoverCard(stringResource(R.string.ex_filter_books), stringResource(R.string.home_books_sub), covers.books, listOf(Color(0xFF0F3B3A), Color(0xFF2FA58F), Color(0xFFF7E3A1)), { onOpen(ExplorerKind.BOOKS) }, Modifier.weight(1f))
+                DiscoverCard(stringResource(R.string.ex_kind_news), stringResource(R.string.home_news_sub), covers.news, listOf(Color(0xFFF2C14E), Color(0xFFF78154), Color(0xFF4D9078)), { onOpen(ExplorerKind.NEWS) }, Modifier.weight(1f))
             }
         }
     }

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the Actus type (news and trends in video, by category) and the two cards of the home page that lead to it. -->
+<resources>
+    <string name="ex_kind_news">Actus</string>
+    <string name="ex_hint_news">Chercher une vidéo, une chaîne…</string>
+    <string name="news_cat_news">Actualités</string>
+    <string name="news_cat_sport">Sport</string>
+    <string name="news_cat_gaming">Gaming</string>
+    <string name="news_cat_live">En direct</string>
+    <string name="news_cat_music">Musique</string>
+    <string name="news_cat_podcasts">Podcasts</string>
+    <string name="news_cat_films">Courts métrages</string>
+    <string name="news_shelf_live_now">En direct maintenant</string>
+    <string name="news_shelf_top">À la une</string>
+    <string name="news_shelf_most_viewed">Les plus vues aujourd’hui</string>
+    <string name="news_shelf_trending">Tendances</string>
+    <string name="news_shelf_new_hot">Nouveautés</string>
+    <string name="news_shelf_more">Plus de vidéos</string>
+    <string name="news_live_badge">● DIRECT</string>
+    <string name="news_views">%1$s vues</string>
+    <string name="news_watching">%1$s spectateurs</string>
+    <string name="news_see_all_cd">Tout voir : %1$s</string>
+    <string name="news_card_cd">%1$s, %2$s</string>
+    <string name="news_offline">Impossible de charger les actus pour l\'instant. Vérifie ta connexion.</string>
+    <string name="news_categories_cd">Catégories d\'actus et de tendances</string>
+    <string name="home_news_sub">Infos, sport, gaming, direct</string>
+    <string name="home_videos_sub">Les plus regardées</string>
+</resources>

@@ -209,6 +209,11 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun explorerOpenRadioGenre(g: app.grappin.discover.RadioGenre) = explorerCtl.openRadioGenre(g)
     fun explorerLoadMoreRadios() = explorerCtl.loadMoreRadios()
     fun explorerCloseRadioGenre(): Boolean = explorerCtl.closeRadioGenre()
+    fun explorerLoadNews(retry: Boolean = false) = explorerCtl.loadNews(retry)
+    fun explorerNewsCategory(c: app.grappin.explorer.NewsCategory) = explorerCtl.setNewsCategory(c)
+    fun explorerOpenNewsShelf(s: app.grappin.explorer.NewsShelf) = explorerCtl.openNewsShelf(s)
+    fun explorerLoadMoreNews() = explorerCtl.loadMoreNews()
+    fun explorerCloseNews(): Boolean = explorerCtl.closeNews()
     /** Opens the Explorer from the home page: on a type's home (a card) or on the search field with the keyboard. */
     fun openExplorer(e: app.grappin.explorer.ExplorerEntry) {
         explorerCtl.enter(e)
