@@ -61,7 +61,10 @@ class DiscoverController internal constructor(
     private val c = env.c
     private val userAgent = "Grappin/${app.grappin.BuildConfig.VERSION_NAME}"
     private val charts = ChartRepository(OkHttpStreamFetcher(c.plainClient), FileChartStore(File(env.app.filesDir, "discover/charts")))
-    private val radio = RadioApi(c.plainClient, userAgent)
+    private val radio = RadioApi(
+        c.plainClient, userAgent, cache = app.grappin.discover.RadioCache(File(env.app.cacheDir, "radio")),
+        bundledTags = { withContext(Dispatchers.IO) { runCatching { env.app.assets.open("radio-tags.json").bufferedReader().use { it.readText() } }.getOrDefault("[]") } },
+    )
     private val books = GutenbergCatalog(c.plainClient, userAgent)
     private val health = SiteHealth(probe = gutenbergProbe(c.plainClient, userAgent))
     private val booksRepo = FreeBooksRepository({ l, u -> books.page(l, u) }, FileBooksStore(File(env.app.filesDir, "discover/books")), ::loadSeed, health)
@@ -111,6 +114,18 @@ class DiscoverController internal constructor(
     }
 
     suspend fun stations(q: RadioQuery): List<RadioStation> = radio.stations(q)
+
+    /** The lists behind the Explorer's Radios page: genres, countries, languages, tile covers (the directory), and the official stations bundled with the app. */
+    val radioCatalog: app.grappin.explorer.RadioCatalog = object : app.grappin.explorer.RadioCatalog {
+        @Volatile private var official: List<RadioStation>? = null
+        override suspend fun tags() = radio.tags()
+        override suspend fun countries() = radio.countries()
+        override suspend fun languages() = radio.languages()
+        override suspend fun cover(tag: String) = radio.cover(tag)
+        override suspend fun publicStations(): List<RadioStation> = official ?: withContext(Dispatchers.IO) {
+            runCatching { env.app.assets.open(app.grappin.discover.PublicRadios.ASSET).bufferedReader().use { app.grappin.discover.PublicRadios.parse(it.readText()) } }.getOrDefault(emptyList())
+        }.also { official = it }
+    }
 
     // The radios played lately (the "My library" side of the Explorer's Radios), saved on the phone like the favourites.
     private val recentStore = app.grappin.discover.RadioRecentsStore(File(env.app.filesDir, "discover/radio-recents.json"))

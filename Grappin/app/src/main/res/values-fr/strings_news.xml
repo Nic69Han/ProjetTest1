@@ -21,7 +21,7 @@
     <string name="news_watching">%1$s spectateurs</string>
     <string name="news_see_all_cd">Tout voir : %1$s</string>
     <string name="news_card_cd">%1$s, %2$s</string>
-    <string name="news_offline">Impossible de charger les actus pour l\'instant. Vérifie ta connexion.</string>
+    <string name="news_offline">Impossible de charger les actus pour l\'instant. Vérifiez votre connexion.</string>
     <string name="news_categories_cd">Catégories d\'actus et de tendances</string>
     <string name="home_news_sub">Infos, sport, gaming, direct</string>
     <string name="home_videos_sub">Les plus regardées</string>

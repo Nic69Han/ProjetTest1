@@ -16,7 +16,7 @@
     <string name="ex_type_album">Album</string>
     <string name="ex_type_playlist">Playlist</string>
     <string name="ex_type_video">Vidéo</string>
-    <string name="ex_on_phone">Sur ton téléphone</string>
+    <string name="ex_on_phone">Sur votre téléphone</string>
     <string name="ex_everywhere">Partout</string>
     <string name="ex_see_all">Tout voir</string>
     <string name="ex_play">Lire</string>
@@ -26,7 +26,7 @@
     <string name="ex_see_tracks">Titres</string>
     <string name="ex_see_tracks_cd">Voir les titres de %1$s</string>
     <string name="ex_none">Aucun résultat pour « %1$s »</string>
-    <string name="ex_offline">Impossible de chercher en ligne pour l\'instant. Vérifie ta connexion.</string>
+    <string name="ex_offline">Impossible de chercher en ligne pour l\'instant. Vérifiez votre connexion.</string>
     <string name="ex_genre_sub">Playlists, sets, titres et radios en direct</string>
     <string name="ex_g_playlists">Playlists</string>
     <string name="ex_g_sets">Sets &amp; mixes</string>
@@ -65,7 +65,7 @@
     </plurals>
     <string name="ex_end">C\'est tout ce qu\'on a trouvé</string>
     <string name="ex_loading_more_cd">Chargement de plus de résultats</string>
-    <string name="ex_retry_more_cd">Impossible de charger la suite. Touche pour réessayer.</string>
+    <string name="ex_retry_more_cd">Impossible de charger la suite. Touchez pour réessayer.</string>
     <string name="ex_artist_none">Rien à afficher pour cet artiste pour l\'instant.</string>
     <string name="ex_artist_tab_singles">Singles</string>
     <string name="ex_artist_listen">Écouter</string>

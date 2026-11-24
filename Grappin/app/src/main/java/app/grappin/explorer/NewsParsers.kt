@@ -122,9 +122,11 @@ object TvNewsParser {
             text(lines?.optJSONObject(line)?.optJSONObject("lineRenderer")?.optJSONArray("items")?.optJSONObject(item)?.optJSONObject("lineItemRenderer")?.optJSONObject("text"))
         val channel = lineItem(0, 0)
         val views = lineItem(1, 0)?.takeIf { it != "•" }
+        // "il y a 3 heures" (or "Diffusé il y a 2 minutes"): the third item of the line, as the page words it; nothing for a broadcast on air.
+        val ago = if (live) null else (1..3).mapNotNull { lineItem(1, it) }.firstOrNull { it != "•" && it != views }
         return ExplorerResult(
             ResultType.VIDEO, title, ExplorerUrls.youtubeVideo(id), ExplorerSource.YOUTUBE, subtitle = channel,
-            durationSec = if (live) null else seconds, coverUrl = "https://i.ytimg.com/vi/$id/hqdefault.jpg", live = live, viewsText = views,
+            durationSec = if (live) null else seconds, coverUrl = "https://i.ytimg.com/vi/$id/hqdefault.jpg", live = live, viewsText = views, agoText = ago,
         )
     }
 }
@@ -137,17 +139,40 @@ object NewsDailymotion {
     private const val FIELDS = "id,title,owner.screenname,views_total,audience,duration,thumbnail_360_url,created_time,language,url,onair"
     private val ID = Regex("^[A-Za-z0-9]{3,12}$")
 
-    /** The address of one page of the listing; [arg] is a channel (news, sport, videogames, music, shortfilms) or [LIVE]. Null for an unknown channel. */
-    fun url(arg: String, country: String, page: Int, limit: Int): String? {
+    /**
+     * The address of one page of the listing; [arg] is a channel ("news", "sport", "videogames", "music", "shortfilms"...), optionally followed by
+     * a sort and a slash ("news/recent", "sport/visited-today"; trending when none), or [LIVE]. [language] keeps the videos of the person's language.
+     * Null for an unknown channel or sort.
+     */
+    fun url(arg: String, country: String, page: Int, limit: Int, language: String? = null): String? {
         val b = okhttp3.HttpUrl.Builder().scheme("https").host(HOST).addPathSegment("videos")
+        val channel = arg.substringBefore('/')
+        val sort = arg.substringAfter('/', "trending")
         if (arg == LIVE) b.addQueryParameter("live_onair", "1").addQueryParameter("sort", "visited")
-        else if (arg in CHANNELS) b.addQueryParameter("sort", "trending").addQueryParameter("channel", arg)
+        else if (channel in CHANNELS && sort in SORTS) b.addQueryParameter("sort", sort).addQueryParameter("channel", channel)
         else return null
-        return b.addQueryParameter("country", country.lowercase()).addQueryParameter("limit", limit.coerceIn(1, 50).toString())
+        b.addQueryParameter("country", country.lowercase())
+        if (language != null && arg != LIVE && language.matches(Regex("^[a-z]{2}$"))) b.addQueryParameter("languages", language)
+        return b.addQueryParameter("limit", limit.coerceIn(1, 50).toString())
             .addQueryParameter("page", page.coerceAtLeast(1).toString()).addQueryParameter("fields", FIELDS).build().toString()
     }
 
-    val CHANNELS = setOf("news", "sport", "videogames", "music", "shortfilms")
+    /** Every channel of the public listing (the ones the Actus asks for are in [NewsDailymotion.channelsOf]). */
+    val CHANNELS = setOf(
+        "news", "sport", "videogames", "music", "shortfilms", "tech", "lifestyle", "people", "fun", "travel", "tv", "auto", "animals", "kids", "school", "creation", "webcam",
+    )
+    val SORTS = setOf("trending", "recent", "visited", "visited-today", "visited-week")
+
+    /** The public channels that stand for a category of the Actus. */
+    fun channelsOf(c: NewsCategory): List<String> = when (c) {
+        NewsCategory.NEWS -> listOf("news")
+        NewsCategory.SPORT -> listOf("sport")
+        NewsCategory.GAMING -> listOf("videogames")
+        NewsCategory.MUSIC -> listOf("music")
+        NewsCategory.FILMS -> listOf("shortfilms", "creation")
+        NewsCategory.PODCASTS -> listOf("news")
+        NewsCategory.LIVE -> emptyList()
+    }
 
     /** The videos of an answer and whether a page follows. */
     data class Listing(val items: List<ExplorerResult>, val hasMore: Boolean)
@@ -170,6 +195,7 @@ object NewsDailymotion {
             out.putIfAbsent(url, ExplorerResult(
                 ResultType.VIDEO, title, url, ExplorerSource.DAILYMOTION, subtitle = v.optString("owner.screenname", "").trim().ifEmpty { null },
                 durationSec = seconds, coverUrl = ExplorerUrls.safeCover(v.optString("thumbnail_360_url", "")), live = live, viewCount = count,
+                publishedMs = v.optLong("created_time", 0).takeIf { it > 0 && !live }?.let { it * 1000 },
             ))
         }
         return Listing(out.values.toList(), o.optBoolean("has_more", false))
@@ -178,20 +204,31 @@ object NewsDailymotion {
 
 /** The extractor's kiosk items (YouTube's live / gaming / podcasts pages, SoundCloud's "New & hot") as cards. */
 object NewsKiosk {
-    fun result(i: StreamInfoItem, source: ExplorerSource): ExplorerResult? {
+    fun result(i: StreamInfoItem, source: ExplorerSource, nowMs: Long = System.currentTimeMillis()): ExplorerResult? {
         val url = i.url?.takeIf { it.startsWith("https://") } ?: return null
         val title = i.name?.replace(Regex("\\s+"), " ")?.trim().orEmpty().ifEmpty { return null }
         // Paid and members-only pages could not be played: never a card.
         if (i.contentAvailability == ContentAvailability.PAID || i.contentAvailability == ContentAvailability.MEMBERSHIP) return null
+        // A Short is not a video to watch here.
+        if (i.isShortFormContent) return null
+        // Nothing to play yet, or not a stream at all.
+        if (i.streamType == StreamType.NONE) return null
         val live = i.streamType == StreamType.LIVE_STREAM || i.streamType == StreamType.AUDIO_LIVE_STREAM
+        val at = runCatching { i.uploadDate?.instant?.toEpochMilli() }.getOrNull()
+        // A premiere or a broadcast announced for later (its date is ahead): it cannot be played yet.
+        if (at != null && at > nowMs + UPCOMING_SLACK_MS) return null
         val r = ExplorerResult(
             if (source == ExplorerSource.YOUTUBE) ResultType.VIDEO else ResultType.TRACK, title, url, source,
             subtitle = i.uploaderName?.trim()?.ifEmpty { null }, durationSec = i.duration.takeIf { it > 0 && !live },
             coverUrl = ExplorerUrls.safeCover(i.thumbnails.maxByOrNull { it.height.coerceAtLeast(0) }?.url),
             live = live, viewCount = i.viewCount.takeIf { it >= 0 },
+            publishedMs = if (live) null else at,
         )
         return r.takeIf { ExplorerUrls.isOfficial(source, it.url) }
     }
+
+    /** How far ahead a date may be (clocks differ) before the video counts as announced rather than out. */
+    private const val UPCOMING_SLACK_MS = 10 * 60_000L
 
     /**
      * The shelves a kiosk page gives: the broadcasts on air first ("En direct maintenant"), then the rest under [rest]. A page of live streams
@@ -210,7 +247,7 @@ object NewsKiosk {
 
 /** The shelves of a category on disk (one small JSON file per category and locale), read tolerantly: a file that cannot be read is no cache. */
 object NewsCacheCodec {
-    const val VERSION = 1
+    const val VERSION = 2
 
     class Snapshot(val savedAt: Long, val from: NewsSourceId, val shelves: List<NewsShelf>)
 
@@ -223,6 +260,7 @@ object NewsCacheCodec {
                     .also { o ->
                         r.subtitle?.let { o.put("a", it) }; r.durationSec?.let { o.put("d", it) }; r.coverUrl?.let { o.put("c", it) }
                         if (r.live) o.put("l", true); r.viewsText?.let { o.put("vt", it) }; r.viewCount?.let { o.put("vc", it) }
+                        r.publishedMs?.let { o.put("pm", it) }; r.agoText?.let { o.put("ao", it) }
                     })
             }
             val o = JSONObject().put("id", sh.id).put("items", items)
@@ -265,6 +303,7 @@ object NewsCacheCodec {
             type, title, url, src, subtitle = o.optString("a", "").ifEmpty { null }, durationSec = if (o.has("d")) o.optLong("d") else null,
             coverUrl = ExplorerUrls.safeCover(o.optString("c", "")), live = o.optBoolean("l", false), viewsText = o.optString("vt", "").ifEmpty { null },
             viewCount = if (o.has("vc")) o.optLong("vc") else null,
+            publishedMs = if (o.has("pm")) o.optLong("pm") else null, agoText = o.optString("ao", "").ifEmpty { null },
         )
     }
 }

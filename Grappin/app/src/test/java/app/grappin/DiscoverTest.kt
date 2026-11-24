@@ -269,7 +269,7 @@ class DiscoverRadioTest {
         val found = listOf("de1.api.radio-browser.info", "fi1.api.radio-browser.info", "evil.example.com")
         val o = RadioServers.order(found, java.util.Random(1))
         assertEquals(setOf("de1.api.radio-browser.info", "fi1.api.radio-browser.info"), o.take(2).toSet())
-        assertEquals(RadioServers.DISCOVERY_HOST, o.last())
+        assertEquals(RadioServers.FALLBACK.last(), o.last())
         assertFalse("evil.example.com" in o)
         assertEquals(RadioServers.FALLBACK, RadioServers.order(emptyList()))
         // Different seeds give different first servers (the load is spread).

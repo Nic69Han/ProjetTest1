@@ -23,7 +23,7 @@
     <string name="pod_episodes">Épisodes</string>
     <string name="pod_episodes_none">Cette émission n’a aucun épisode à écouter.</string>
     <string name="pod_episodes_search_none">Aucun épisode ne correspond à « %1$s ».</string>
-    <string name="pod_feed_failed">Impossible de lire les épisodes de cette émission. Touche pour réessayer.</string>
+    <string name="pod_feed_failed">Impossible de lire les épisodes de cette émission. Touchez pour réessayer.</string>
     <string name="pod_truncated">Seuls les épisodes les plus récents sont listés.</string>
     <string name="pod_already_kept">Déjà gardé, ou en route.</string>
     <string name="pod_today">Aujourd’hui</string>

@@ -151,7 +151,7 @@
     <string name="add_links_label">Liens ou texte contenant des liens</string>
     <string name="add_analyse">Analyser</string>
     <string name="add_analyse_pages">Analyser les pages</string>
-    <string name="add_analyse_pages_desc">Cherche vidéos, audios et fichiers</string>
+    <string name="add_analyse_pages_desc">Recherche des vidéos, des audios et des fichiers</string>
     <string name="add_media_format">Format des médias</string>
     <string name="add_audio_mp3">Audio MP3</string>
     <string name="preset_custom_short">Personnalisé</string>
@@ -430,7 +430,7 @@
     <string name="backup_import_mode">Mode d\'import</string>
     <string name="backup_mode_merge">Fusionner</string>
     <string name="backup_mode_replace">Remplacer</string>
-    <string name="backup_mode_merge_desc">Garde l\'existant et ajoute le nouveau : filtres et règles que vous n\'avez pas encore, nouveaux mots de passe, interrupteurs de modules du fichier. Les réglages du fichier remplacent les vôtres.</string>
+    <string name="backup_mode_merge_desc">Conserve l\'existant et ajoute le nouveau : filtres et règles que vous n\'avez pas encore, nouveaux mots de passe, interrupteurs de modules du fichier. Les réglages du fichier remplacent les vôtres.</string>
     <string name="backup_mode_replace_desc">Remplace vos filtres, règles, mots de passe, interrupteurs de modules et file d\'attente par ceux du fichier. Les sections absentes du fichier ne sont pas touchées.</string>
     <string name="backup_import_go">Importer</string>
     <string name="backup_imported">Sauvegarde importée</string>
@@ -1366,7 +1366,7 @@
     <string name="lyrics_loading">Recherche des paroles…</string>
     <string name="lyrics_sub_synced">paroles synchronisées</string>
     <string name="lyrics_line_cd">Aller à : %1$s</string>
-    <string name="related_title">Aussi dans ta bibliothèque</string>
+    <string name="related_title">Aussi dans votre bibliothèque</string>
     <string name="related_clip">Clip</string>
     <string name="related_live">Live</string>
     <string name="related_concert">Même concert</string>
@@ -1408,7 +1408,7 @@
     <string name="del_body_grappin">Les fichiers de Grappin sont effacés définitivement, avec leurs pochettes et paroles. Impossible de les récupérer.</string>
     <string name="del_playing">« %1$s » est en cours de lecture : il sort de la file et la lecture passe au suivant.</string>
     <string name="del_freed">%1$s libérés</string>
-    <string name="del_phone_body">Ces fichiers ne viennent pas de Grappin. Tu peux les retirer de la bibliothèque, ou les supprimer du téléphone.</string>
+    <string name="del_phone_body">Ces fichiers ne viennent pas de Grappin. Vous pouvez les retirer de la bibliothèque, ou les supprimer du téléphone.</string>
     <string name="del_phone_hide">Retirer de Grappin seulement</string>
     <string name="del_phone_hide_hint">Les fichiers restent sur le téléphone</string>
     <string name="del_phone_delete">Supprimer du téléphone</string>
@@ -1417,7 +1417,7 @@
     <string name="del_cause_missing">Fichier introuvable.</string>
     <string name="del_cause_not_allowed">Non autorisé depuis ici.</string>
     <string name="del_cause_unknown">Erreur inconnue.</string>
-    <string name="sources_hidden_hint">Ils sont toujours sur ton téléphone.</string>
+    <string name="sources_hidden_hint">Ils sont toujours sur votre téléphone.</string>
     <string name="sources_hidden_restore">Les remettre</string>
     <plurals name="del_title_many">
         <item quantity="one">Supprimer %d élément ?</item>
@@ -1435,9 +1435,9 @@
         <item quantity="other">%d éléments du téléphone</item>
     </plurals>
     <plurals name="del_phone_optin">
-        <item quantity="one">Je veux aussi supprimer %d fichier du téléphone (Android te demandera de confirmer)</item>
-        <item quantity="many">Je veux aussi supprimer ces %d fichiers du téléphone (Android te demandera de confirmer)</item>
-        <item quantity="other">Je veux aussi supprimer ces %d fichiers du téléphone (Android te demandera de confirmer)</item>
+        <item quantity="one">Je veux aussi supprimer %d fichier du téléphone (Android vous demandera de confirmer)</item>
+        <item quantity="many">Je veux aussi supprimer ces %d fichiers du téléphone (Android vous demandera de confirmer)</item>
+        <item quantity="other">Je veux aussi supprimer ces %d fichiers du téléphone (Android vous demandera de confirmer)</item>
     </plurals>
     <plurals name="del_done">
         <item quantity="one">%d élément supprimé</item>

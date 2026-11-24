@@ -243,6 +243,13 @@ class NewsTest {
         assertEquals(ResultType.TRACK, NewsKiosk.result(item("https://soundcloud.com/a/b", "T"), ExplorerSource.SOUNDCLOUD)!!.type)
         assertNull(NewsKiosk.result(item("https://evil.example.com/watch?v=abcdefghijk", "x"), ExplorerSource.YOUTUBE))
         assertNull(NewsKiosk.result(item("http://www.youtube.com/watch?v=abcdefghijk", "x"), ExplorerSource.YOUTUBE))
+        // A premiere announced for later cannot be played yet, nor an item that is no stream; a dated video keeps its date.
+        val now = 1_800_000_000_000L
+        val soon = item("https://www.youtube.com/watch?v=abcdefghijm", "Premiere").apply { uploadDate = org.schabi.newpipe.extractor.localization.DateWrapper(java.time.OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(now + 2 * 86_400_000L), java.time.ZoneOffset.UTC)) }
+        assertNull(NewsKiosk.result(soon, ExplorerSource.YOUTUBE, now))
+        assertNull(NewsKiosk.result(item("https://www.youtube.com/watch?v=abcdefghijn", "None", StreamType.NONE), ExplorerSource.YOUTUBE, now))
+        val out = item("https://www.youtube.com/watch?v=abcdefghijo", "Out").apply { uploadDate = org.schabi.newpipe.extractor.localization.DateWrapper(java.time.OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(now - 3_600_000L), java.time.ZoneOffset.ofHours(2))) }
+        assertEquals(now - 3_600_000L, NewsKiosk.result(out, ExplorerSource.YOUTUBE, now)!!.publishedMs)
     }
 
     @Test fun aKioskPageSplitsTheBroadcastsOnAirFromTheRest() {
@@ -284,10 +291,11 @@ class NewsTest {
     }
 
     @Test fun theTvSourceAsksTheTopicsPageAndPutsTheTokenOnTheLastShelf() {
-        val http = FakeHttp { _, _ -> fixture("yt_tv_live_fr.json") }
+        // The continuation pages are not followed here (a failing continuation leaves the token on the last shelf).
+        val http = FakeHttp { _, body -> if (body!!.contains("\"continuation\"")) throw IOException("down") else fixture("yt_tv_live_fr.json") }
         val s = runBlocking { YoutubeTvNewsSource(http).shelves(NewsStep(NewsSourceId.YOUTUBE_TV, "FEtopics_live"), fr, 20) }
-        assertEquals(NewsTv.BROWSE_URL, http.calls.single().first)
-        assertEquals("FEtopics_live", JSONObject(http.calls.single().second!!).getString("browseId"))
+        assertEquals(NewsTv.BROWSE_URL, http.calls.first().first)
+        assertEquals("FEtopics_live", JSONObject(http.calls.first().second!!).getString("browseId"))
         assertNull(s.dropLast(1).firstOrNull { it.more != null })
         assertNotNull(s.last().more!!.token)
         // The page the token leads to is asked with that token.
@@ -320,7 +328,8 @@ class NewsTest {
     private class Fake(override val id: NewsSourceId, val answer: () -> List<NewsShelf>) : NewsSourceClient {
         var calls = 0
         val locales = ArrayList<NewsLocale>()
-        override suspend fun shelves(step: NewsStep, locale: NewsLocale, pageSize: Int): List<NewsShelf> { calls++; locales += locale; return answer() }
+        val args = java.util.Collections.synchronizedList(ArrayList<String>())
+        override suspend fun shelves(step: NewsStep, locale: NewsLocale, pageSize: Int): List<NewsShelf> { calls++; locales += locale; args += step.arg; return answer() }
         override suspend fun more(more: NewsMore, locale: NewsLocale, pageSize: Int) = NewsMorePage(emptyList(), null)
     }
 
@@ -366,7 +375,8 @@ class NewsTest {
         val tv = Fake(NewsSourceId.YOUTUBE_TV) { listOf(shelf(1)) }
         val dm = Fake(NewsSourceId.DAILYMOTION) { listOf(shelf(2)) }
         val page = runBlocking { repo(MemoryStore(), { 0L }, tv, dm).ask(NewsCategory.NEWS, fr) }!!
-        assertEquals(NewsSourceId.YOUTUBE_TV, page.from); assertEquals(0, dm.calls)
+        // The chain's own fallback ("news") is not asked; Dailymotion is only asked for its sorted listings that are mixed into the rows.
+        assertEquals(NewsSourceId.YOUTUBE_TV, page.from); assertTrue(dm.args.none { it == "news" })
     }
 
     @Test fun aSourceThatIsNotInstalledIsJumped() {
@@ -409,7 +419,8 @@ class NewsTest {
         val r = repo(store, { t }, src)
         val seen = ArrayList<Pair<Int, Boolean>>()
         assertEquals(NewsLoad.FRESH, runBlocking { r.load(NewsCategory.NEWS, fr, viewing = true, onWifi = true) { s, stale -> seen += s.size to stale } })
-        assertEquals(listOf(1 to false), seen)
+        // With nothing saved the page fills in as rows arrive, then the final answer is published.
+        assertEquals(listOf(1 to false), seen.distinct())
         t += NewsCache.TTL_MS - 1
         seen.clear()
         assertEquals(NewsLoad.CACHED, runBlocking { r.load(NewsCategory.NEWS, fr, viewing = true, onWifi = true) { s, stale -> seen += s.size to stale } })

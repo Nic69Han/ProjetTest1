@@ -15,14 +15,14 @@
         <item quantity="other">%1$d fichiers retrouvés</item>
     </plurals>
     <!-- Getting back books and documents: lasting access to Download/Grappin through Android's folder picker -->
-    <string name="recover_tree_title">Retrouver aussi tes livres et documents ?</string>
-    <string name="recover_tree_text">Choisis le dossier Grappin dans Download. Grappin le lit uniquement sur ton téléphone, rien n’est envoyé.</string>
+    <string name="recover_tree_title">Retrouver aussi vos livres et documents ?</string>
+    <string name="recover_tree_text">Choisissez le dossier Grappin dans Download. Grappin le lit uniquement sur votre téléphone, rien n’est envoyé.</string>
     <string name="recover_tree_button">Choisir le dossier</string>
     <string name="recover_tree_dismiss">Pas maintenant</string>
     <string name="recover_tree_action">Livres et documents</string>
-    <string name="recover_tree_sub">Choisis Download/Grappin pour retrouver livres, documents, archives et images.</string>
-    <string name="recover_tree_granted">Accès au dossier accordé. Choisis à nouveau pour le changer.</string>
-    <string name="recover_tree_wrong">Ce n’est pas le dossier Grappin. Choisis Grappin dans Download.</string>
+    <string name="recover_tree_sub">Choisissez Download/Grappin pour retrouver livres, documents, archives et images.</string>
+    <string name="recover_tree_granted">Accès au dossier accordé. Choisissez à nouveau pour le changer.</string>
+    <string name="recover_tree_wrong">Ce n’est pas le dossier Grappin. Choisissez Grappin dans Download.</string>
     <string name="recover_tree_failed">Android n’a pas donné l’accès à ce dossier.</string>
     <string name="kw_backup_findtree">retrouver livres documents archives images photos recuperer restaurer reinstallation dossier acces stockage telechargements grappin</string>
 </resources>

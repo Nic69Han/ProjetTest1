@@ -99,7 +99,7 @@ internal fun ExplorerHeader(state: ExplorerUiState, actions: ExplorerActions, mo
         Row(Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(scroll).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { ExplorerKinds.ROW.forEach { k -> DiscoverChip(k.label(), k == state.kind, { actions.kind(k) }) } }
         if (ExplorerKinds.hasSubFilters(state.kind)) DiscoverChips { ExplorerKinds.SUBS.forEach { s -> DiscoverChip(s.label(), s == state.musicSub, { actions.musicSub(s) }) } }
         // The Actus type: its own row of categories (online side, no text typed: a text searches videos like the Videos type).
-        if (state.kind == ExplorerKind.NEWS && state.scope == ExplorerScope.ONLINE && !state.searching) NewsCategoryChips(state.news.category, actions)
+        if (state.kind == ExplorerKind.NEWS && state.scope == ExplorerScope.ONLINE && !state.searching) NewsCategoryChips(state.news, actions)
         ScopeToggle(state.scope, actions::scope, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
     }
 }

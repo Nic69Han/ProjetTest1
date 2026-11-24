@@ -33,11 +33,27 @@ class AudioModePlayer(player: ExoPlayer) : ForwardingPlayer(player) {
     /** A picture made from the file of the current item (media id, JPEG bytes), for an item that has none: notification and lock screen. */
     @Volatile var localArt: Pair<String, ByteArray>? = null
 
+    /**
+     * What the live station of the current item says it plays (media id, its ICY title). The player itself never shows it: the item's own
+     * title (the station's name) always wins its metadata merge. Set from the service; only ever for a live item.
+     */
+    @Volatile var liveTitle: Pair<String, String>? = null
+
     override fun getMediaMetadata(): MediaMetadata {
         var md = super.getMediaMetadata()
         val art = localArt
         if (art != null && md.artworkData == null && currentMediaItem?.mediaId == art.first) {
             md = md.buildUpon().setArtworkData(art.second, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
+        }
+        val live = liveTitle
+        val item = currentMediaItem
+        if (live != null && item != null && item.mediaId == live.first && LiveAwareMediaSourceFactory.isLive(item)) {
+            // The station's name stays the title; the song is the line under it (notification, lock screen, app) and the raw text goes to the app.
+            val line = app.grappin.explorer.RadioNow.line(app.grappin.explorer.RadioNow.parse(live.second, item.mediaMetadata.title?.toString().orEmpty()))
+            if (line != null) {
+                val extras = android.os.Bundle(md.extras ?: android.os.Bundle()).apply { putString(PlayerMediaItems.EXTRA_LIVE_TRACK, live.second) }
+                md = md.buildUpon().setArtist(line).setSubtitle(line).setExtras(extras).build()
+            }
         }
         val line = audioLine ?: return md
         return md.buildUpon().setArtist(line).setSubtitle(line).build()

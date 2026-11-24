@@ -1,5 +1,6 @@
 package app.grappin.player
 
+import app.grappin.explorer.RadioNow
 import app.grappin.analytics.Analytics
 import app.grappin.analytics.FeatureProp
 import app.grappin.R
@@ -72,6 +73,8 @@ data class PlayerState(
     val from: String = "",
     /** The current item is a live stream (a radio): no duration, nothing to keep. */
     val live: Boolean = false,
+    /** What a live station says it plays now (its ICY title, "Artist - Title"); empty when it says nothing or the item is not live. */
+    val liveTrack: String = "",
     /** The player is asked to play (it may still be buffering, e.g. a stream that is filling its buffer). */
     val playWhenReady: Boolean = false,
     /** The queue played to its end (nothing plays until a tap starts it again). */
@@ -251,12 +254,17 @@ class PlayerController(
         val item = c.currentMediaItem
         val md = c.mediaMetadata
         val itemMd = item?.mediaMetadata
+        val isLive = itemMd?.extras?.getBoolean(PlayerMediaItems.EXTRA_LIVE, false) == true
+        // A live station's song ("Artist - Title", from its stream) comes in the session's metadata extras (the service puts it there, see
+        // AudioModePlayer.liveTitle): the item keeps the station's name, the song goes in the line under it.
+        val stationName = itemMd?.title?.toString().orEmpty()
+        val liveTrack = if (isLive) md.extras?.getString(PlayerMediaItems.EXTRA_LIVE_TRACK)?.takeIf { RadioNow.parse(it, stationName) != null }.orEmpty() else ""
         val next = if (item == null) PlayerState() else PlayerState(
             loaded = true,
             mediaId = item.mediaId.toLongOrNull(),
-            title = md.title?.toString() ?: itemMd?.title?.toString().orEmpty(),
-            // The file's own tag when it is a real one; else the library's value (artist, or package), the same text the lists show.
-            subtitle = MediaTags.clean(md.artist?.toString()) ?: itemMd?.artist?.toString().orEmpty(),
+            title = if (isLive && stationName.isNotEmpty()) stationName else md.title?.toString() ?: itemMd?.title?.toString().orEmpty(),
+            // The file's own tag when it is a real one; else the library's value (artist, or package), the same text the lists show; a live station: the song now playing.
+            subtitle = RadioNow.line(RadioNow.parse(liveTrack, stationName)) ?: (MediaTags.clean(md.artist?.toString()) ?: itemMd?.artist?.toString().orEmpty()),
             isVideo = itemMd?.extras?.getBoolean(EXTRA_VIDEO, false) == true,
             thumbnailUrl = itemMd?.artworkUri?.toString(),
             artworkData = md.artworkData,
@@ -273,7 +281,7 @@ class PlayerController(
             source = if (itemMd?.extras?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true) PlaySource.STREAM else PlaySource.LOCAL,
             sourceUrl = itemMd?.extras?.getString(EXTRA_LOCATION)?.takeIf { StreamLocations.isStream(it) }?.let { StreamLocations.urlOf(it) }.orEmpty(),
             from = playingFrom,
-            live = itemMd?.extras?.getBoolean(PlayerMediaItems.EXTRA_LIVE, false) == true,
+            live = isLive, liveTrack = liveTrack,
             playWhenReady = c.playWhenReady,
             ended = c.playbackState == Player.STATE_ENDED,
             videoAspect = c.videoSize.let { v -> if (v.width > 0 && v.height > 0) v.width * v.pixelWidthHeightRatio / v.height else 0f },

@@ -42,6 +42,9 @@ interface NewPipeGateway {
     suspend fun searchStreamsPage(source: SearchSource, query: String, after: Any?): NpPage<StreamInfoItem> =
         if (after == null) NpPage(search(source, query, Int.MAX_VALUE)) else NpPage(emptyList())
 
+    /** The same page, live streams kept when [keepLive] (the Actus list broadcasts); a gateway that does not know the difference gives the plain page. */
+    suspend fun searchStreamsPage(source: SearchSource, query: String, after: Any?, keepLive: Boolean): NpPage<StreamInfoItem> = searchStreamsPage(source, query, after)
+
     suspend fun searchPlaylistsPage(source: SearchSource, query: String, after: Any?): NpPage<NpPlaylist> =
         if (after == null) NpPage(searchPlaylists(source, query, Int.MAX_VALUE)) else NpPage(emptyList())
 

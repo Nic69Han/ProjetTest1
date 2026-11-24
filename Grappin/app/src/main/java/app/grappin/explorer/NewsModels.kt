@@ -20,7 +20,7 @@ enum class NewsCategory(val id: String) {
 }
 
 /** The places the shelves come from. Never shown to the person (no name, no badge). */
-enum class NewsSourceId { YOUTUBE_TV, YOUTUBE_KIOSK, SOUNDCLOUD_KIOSK, DAILYMOTION }
+enum class NewsSourceId { YOUTUBE_TV, YOUTUBE_KIOSK, SOUNDCLOUD_KIOSK, DAILYMOTION, YOUTUBE_FEEDS, YOUTUBE_SEARCH }
 
 /** One step of the chain of a category: where to ask ([source]) and what ([arg]: a browse id, a kiosk id or a Dailymotion channel). */
 data class NewsStep(val source: NewsSourceId, val arg: String)
@@ -40,7 +40,7 @@ object NewsChains {
 }
 
 /** The titles of the shelves that do not come with their own (a shelf of YouTube's TV page has its own, in the person's language). */
-enum class NewsShelfKey { LIVE_NOW, TOP, MOST_VIEWED, TRENDING, NEW_HOT, MORE }
+enum class NewsShelfKey { LIVE_NOW, TOP, MOST_VIEWED, TRENDING, NEW_HOT, MORE, LATEST, POPULAR }
 
 /**
  * Where a shelf continues: [source] and [arg] say who to ask, [token] is a continuation token (YouTube's TV page), [page] a page number
@@ -62,12 +62,19 @@ data class NewsMorePage(val items: List<ExplorerResult>, val next: NewsMore?)
 data class NewsLocale(val hl: String, val gl: String) {
     val isFallback: Boolean get() = hl == "en" && gl == "US"
 
+    /** The language of [hl] without its script ("zh-TW" -> "zh"): the key of the labels. */
+    val lang: String get() = hl.substringBefore('-')
+
+    /** The language the search terms are written in: the phone's, or the country's own when the app has none for it (Germany: German terms under English labels). */
+    val queryLang: String get() = COUNTRY_LANG[gl] ?: lang
+
     /** The key part of the cache file name: a locale never shares its answers with another. */
     val key: String get() = "${hl}_$gl"
 
     companion object {
         val FALLBACK = NewsLocale("en", "US")
         private val SUPPORTED = setOf("en", "fr", "es", "pt", "zh")
+        private val COUNTRY_LANG = mapOf("DE" to "de", "AT" to "de")
         private val DEFAULT_COUNTRY = mapOf("en" to "US", "fr" to "FR", "es" to "ES", "pt" to "BR", "zh" to "TW")
 
         /** [hl] from the app's language (English when the app has none of its own), [gl] from the phone's country (the language's usual one when it says none). */
@@ -109,6 +116,12 @@ data class NewsUi(
     val loading: Boolean = false,
     /** Videos shown in one horizontal row (a knob of the phone's profile, see [NewsRows]). */
     val rowItems: Int = 12,
+    /** The topic chosen under [category] (its own infinite list is then [listing]); null: the shelves of the category. */
+    val topic: String? = null,
+    /** The topics of every category (read from the bundled catalogue, filled in when the page is first asked). */
+    val topics: NewsTopics = NewsTopics.EMPTY,
+    /** The shelves on screen are being renewed (the old ones stay in the meantime). */
+    val refreshing: Boolean = false,
 )
 
 /** The vertical list of a shelf: its videos so far, and the page that follows them. */

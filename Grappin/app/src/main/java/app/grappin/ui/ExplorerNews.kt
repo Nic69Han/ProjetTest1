@@ -1,6 +1,9 @@
 package app.grappin.ui
 
+import app.grappin.explorer.NewsCatalog
 import app.grappin.explorer.NewsCategory
+import app.grappin.explorer.NewsMore
+import app.grappin.explorer.NewsSourceId
 import app.grappin.explorer.NewsListing
 import app.grappin.explorer.NewsLoad
 import app.grappin.explorer.NewsLocale
@@ -28,11 +31,16 @@ internal class ExplorerNews(
     private val read: () -> NewsUi,
     private val write: ((NewsUi) -> NewsUi) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
+    /** The bundled topics and channels. */
+    private val catalog: suspend () -> NewsCatalog = { NewsCatalog.EMPTY },
 ) {
     private var job: Job? = null
+    private var topicsJob: Job? = null
     private var moreJob: Job? = null
     private var gen = 0L
     private var listGen = 0L
+    /** Pages in a row that brought nothing new: a source that keeps answering empty pages is not followed for ever. */
+    private var emptyPages = 0
     /** The shelves already in, per category: a chip comes back at once. */
     private val memory = HashMap<NewsCategory, List<NewsShelf>>()
     /** When each category's shelves were last known fresh: a page asked again within the time to live is not asked again. */
@@ -40,23 +48,56 @@ internal class ExplorerNews(
 
     /** The Actus page is shown: the category on screen is asked (the saved shelves first). */
     fun load(retry: Boolean = false) {
+        ensureTopics()
         val c = read().category
         if (!retry && job?.isActive == true) return
         // Only while they are on screen: after a reset (the Explorer left and entered again) the state has none, the saved file brings them back.
         if (!retry && read().shelves != null && memory.containsKey(c) && !read().failed && freshAt[c]?.let { now() - it < c.ttlMs } == true) return
         job?.cancel()
         val my = ++gen
-        write { it.copy(failed = false, loading = it.shelves == null) }
+        write { it.copy(failed = false, loading = it.shelves == null, refreshing = it.shelves != null) }
         job = scope.launch {
             val result = try {
                 val wifi = withContext(Dispatchers.IO) { onWifi() }
                 repo.load(c, locale, viewing = true, onWifi = wifi, force = retry) { shelves, stale ->
-                    if (my == gen && read().category == c) { memory[c] = shelves; if (!stale) freshAt[c] = now(); write { it.copy(shelves = shelves, stale = stale, failed = false) } }
+                    if (my == gen && read().category == c) { memory[c] = shelves; write { it.copy(shelves = shelves, stale = stale, failed = false) } }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { NewsLoad.NOTHING }
             if (my != gen || read().category != c) return@launch
-            write { it.copy(loading = false, failed = result == NewsLoad.NOTHING && it.shelves == null, stale = result == NewsLoad.STALE) }
+            // Fresh only once the whole page is in: the rows published one by one while it fills must not stand for it when the load is cut short.
+            if (result == NewsLoad.FRESH || result == NewsLoad.CACHED) freshAt[c] = now()
+            write { it.copy(loading = false, refreshing = false, failed = result == NewsLoad.NOTHING && it.shelves == null, stale = result == NewsLoad.STALE) }
         }
+    }
+
+    /** The bundled topics are read once, off the main thread, and put in the state (the second chip row appears when they are in). */
+    private fun ensureTopics() {
+        if (!read().topics.isEmpty || topicsJob?.isActive == true) return
+        topicsJob = scope.launch {
+            val c = try { withContext(Dispatchers.IO) { catalog() } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return@launch }
+            write { it.copy(topics = c.topics) }
+        }
+    }
+
+    /** A chip of the topic row (null: "Tout", the shelves of the category): a topic opens its own infinite list at once. */
+    fun setTopic(id: String?) {
+        val c = read().category
+        val topic = read().topics.find(c, id)
+        if (id != null && topic == null) return
+        job?.cancel(); gen++
+        closeList()
+        write { it.copy(refreshing = false) }
+        if (topic == null) { load(); return }
+        listGen++
+        val label = read().topics.label(topic, locale.lang)
+        write { it.copy(topic = topic.id, listing = NewsListing(label, null, emptyList(), NewsMore(NewsSourceId.YOUTUBE_SEARCH, "${c.id}/${topic.id}", page = 0))) }
+        loadMore()
+    }
+
+    /** The refresh affordance: the shelves are asked again whatever their age (the old ones stay on screen meanwhile). */
+    fun refresh() {
+        val l = read().listing
+        if (l == null) load(retry = true) else if (read().topic != null) setTopic(read().topic)
     }
 
     /** A chip of the second row. The shelves of the category come at once when they are known, the network renews them. */
@@ -71,7 +112,7 @@ internal class ExplorerNews(
     // ---- "Tout voir"
 
     fun openShelf(shelf: NewsShelf) {
-        moreJob?.cancel(); listGen++
+        moreJob?.cancel(); listGen++; emptyPages = 0
         write { it.copy(listing = NewsListing(shelf.title, shelf.key, shelf.items.distinctBy { it.url }, shelf.more)) }
     }
 
@@ -79,12 +120,14 @@ internal class ExplorerNews(
     fun closeListing(): Boolean {
         if (read().listing == null) return false
         closeList()
+        // A chip's list stopped the shelves' load: they are asked again (nothing is asked when they are already in and fresh).
+        load()
         return true
     }
 
     private fun closeList() {
-        moreJob?.cancel(); listGen++
-        write { it.copy(listing = null) }
+        moreJob?.cancel(); listGen++; emptyPages = 0
+        write { it.copy(listing = null, topic = null) }
     }
 
     /** The list is near its end (or its retry was tapped): the next page of the shelf. */
@@ -97,13 +140,21 @@ internal class ExplorerNews(
         moreJob = scope.launch {
             val page = try { repo.more(more, locale) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
             if (my != listGen) return@launch
+            if (page != null) {
+                val had = read().listing?.items.orEmpty().mapTo(HashSet()) { it.url }
+                emptyPages = if (page.items.none { it.url !in had }) emptyPages + 1 else 0
+            }
+            val tooManyEmpty = emptyPages >= MAX_EMPTY_PAGES
             write { s ->
                 val cur = s.listing ?: return@write s
                 if (page == null) return@write s.copy(listing = cur.copy(loadingMore = false, loadFailed = true))
-                val seen = cur.items.mapTo(HashSet()) { it.url }
-                val merged = (cur.items + page.items.filter { seen.add(it.url) }).let { if (it.size > window) it.subList(it.size - window, it.size).toList() else it }
-                // A page that adds nothing ends the list (a source that repeats itself must not be asked for ever).
-                val next = if (merged.size == cur.items.size && page.items.isNotEmpty() && page.items.all { it.url in cur.items.mapTo(HashSet()) { x -> x.url } }) null else page.next
+                val had = cur.items.mapTo(HashSet()) { it.url }
+                val seen = HashSet(had)
+                val added = page.items.filter { seen.add(it.url) }
+                val merged = (cur.items + added).let { if (it.size > window) it.subList(it.size - window, it.size).toList() else it }
+                // A page that adds nothing ends the list when it only repeats what is there, and after a few empty pages in a row (a source that
+                // repeats itself, or whose pages are all Shorts, must not be asked for ever).
+                val next = if ((page.items.isNotEmpty() && added.isEmpty()) || tooManyEmpty) null else page.next
                 s.copy(listing = cur.copy(items = merged, more = next, loadingMore = false, loadFailed = false))
             }
         }
@@ -117,4 +168,6 @@ internal class ExplorerNews(
     fun reset() {
         job?.cancel(); moreJob?.cancel(); gen++; listGen++
     }
+
+    private companion object { const val MAX_EMPTY_PAGES = 3 }
 }

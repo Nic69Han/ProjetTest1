@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer, the Actus type: the topics under each category, the two rows made of the curated channels, the refresh button and the "new" dot. -->
+<resources>
+    <string name="news_topics_cd">Thèmes de cette catégorie</string>
+    <string name="news_topic_all">Tout</string>
+    <string name="news_shelf_latest">Dernières vidéos</string>
+    <string name="news_shelf_popular">Les plus vues</string>
+    <string name="news_refresh">Actualiser</string>
+    <string name="news_refresh_cd">Actualiser les vidéos</string>
+    <string name="news_new_cd">Nouveau</string>
+</resources>

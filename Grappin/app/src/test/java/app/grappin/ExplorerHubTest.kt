@@ -196,10 +196,10 @@ class ExplorerHubTest {
     }
 
     @Test fun onlyTheDirectorysOwnMirrorsAreUsedAndTheFallbackComesLast() {
-        val order = RadioServers.order(listOf("fr1.api.radio-browser.info", "evil.example.com", "nl1.api.radio-browser.info"), java.util.Random(1))
+        val order = RadioServers.order(listOf("fr1.api.radio-browser.info", "evil.example.com", "es1.api.radio-browser.info"), java.util.Random(1))
         assertFalse(order.any { it.contains("evil") })
         assertEquals(RadioServers.FALLBACK, order.takeLast(RadioServers.FALLBACK.size))
-        assertTrue("fr1.api.radio-browser.info" in order && "nl1.api.radio-browser.info" in order)
+        assertTrue("fr1.api.radio-browser.info" in order && "es1.api.radio-browser.info" in order)
     }
 
     private fun station(i: Int) = RadioStation("id$i", "Radio $i", "https://s/$i", "https://s/$i")

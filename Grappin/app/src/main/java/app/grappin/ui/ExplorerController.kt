@@ -132,6 +132,8 @@ internal class ExplorerController(
     private val radioStations: suspend (String) -> List<RadioStation>,
     /** A search of the radio directory (the Radios type); the first one fails when the directory cannot be reached. */
     private val radioQuery: suspend (RadioQuery) -> List<RadioStation> = { throw java.io.IOException("no directory") },
+    /** The genres, countries, languages, covers and official stations of the Radios page. */
+    private val radioCatalog: app.grappin.explorer.RadioCatalog? = null,
 ) {
     private val c = env.c
     private val userAgent = "Grappin/${app.grappin.BuildConfig.VERSION_NAME}"
@@ -188,24 +190,33 @@ internal class ExplorerController(
     private val radios = ExplorerRadios(
         env.scope, radioQuery, { _state.value.radio }, { f -> _state.update { it.copy(radio = f(it.radio)) } },
         pageSize = profile.pageSize.coerceIn(20, 50), debounceMs = profile.debounceMs,
+        catalog = radioCatalog ?: app.grappin.explorer.NoRadioCatalog,
     )
 
     // The Actus: YouTube's TV page, the extractor's kiosks and Dailymotion's public listing, each behind its own breaker and throttle; the cache of
     // their answers is one small file per category and locale.
     private val news = run {
         val newsHttp = app.grappin.explorer.OkHttpNewsHttp(c.plainClient, userAgent)
+        val budget = app.grappin.explorer.NewsBudget.of(profile.tier)
+        // The bundled catalogues (topics, publishers' channels) are read once, off the main thread, by whoever asks first.
+        val catalog = app.grappin.explorer.NewsCatalogLoader { name -> env.app.assets.open(name).bufferedReader().use { it.readText() } }
+        val feeds = app.grappin.explorer.YoutubeFeedsSource(newsHttp, catalog::get, budget, log = NewPipeHolder::log)
         val repo = app.grappin.explorer.NewsRepository(
             listOf(
                 app.grappin.explorer.YoutubeTvNewsSource(newsHttp, log = NewPipeHolder::log),
                 app.grappin.explorer.KioskNewsSource(app.grappin.explorer.NewsSourceId.YOUTUBE_KIOSK, { NewPipeHolder.current }, log = NewPipeHolder::log),
                 app.grappin.explorer.KioskNewsSource(app.grappin.explorer.NewsSourceId.SOUNDCLOUD_KIOSK, { NewPipeHolder.current }, log = NewPipeHolder::log),
                 app.grappin.explorer.DailymotionNewsSource(newsHttp, log = NewPipeHolder::log),
+                feeds,
+                app.grappin.explorer.YoutubeSearchNewsSource(gateway = { NewPipeHolder.current }, catalog = catalog::get, feeds = feeds, log = NewPipeHolder::log),
             ),
             app.grappin.explorer.FileNewsCacheStore(File(env.app.filesDir, "explorer/news")), profile.pageSize.coerceIn(20, 50),
+            catalog = catalog::get, parallel = budget.parallel, topicRows = budget.topicRows,
         )
         ExplorerNews(
             env.scope, repo, app.grappin.explorer.NewsLocale.of(deviceLocale.language, deviceLocale.country), { c.network.isAllowed(wifiOnly = true) },
             app.grappin.explorer.NewsRows.listWindow(profile), { _state.value.news }, { f -> _state.update { it.copy(news = f(it.news)) } },
+            catalog = catalog::get,
         )
     }
 
@@ -374,16 +385,27 @@ internal class ExplorerController(
     fun setNewsCategory(c: app.grappin.explorer.NewsCategory) = news.setCategory(c)
     fun openNewsShelf(s: app.grappin.explorer.NewsShelf) = news.openShelf(s)
     fun loadMoreNews() = news.loadMore()
+    fun setNewsTopic(id: String?) = news.setTopic(id)
+    fun refreshNews() = news.refresh()
     /** True when the list of a shelf was open (and is now closed): the caller keeps its own back for the next press. */
     fun closeNews(): Boolean = _state.value.filter == ExplorerFilter.NEWS && _state.value.scope == ExplorerScope.ONLINE && news.closeListing()
 
     // ---- the radios
     fun loadRadioHome(retry: Boolean = false) = radios.loadHome(retry)
     fun setRadioCountry(code: String?) = radios.setCountry(code, _state.value.query, _state.value.filter == ExplorerFilter.RADIOS)
-    fun openRadioGenre(g: app.grappin.discover.RadioGenre) = radios.openTag(g)
+    fun setRadioLanguage(name: String?) = radios.setLanguage(name, _state.value.query, _state.value.filter == ExplorerFilter.RADIOS)
+    fun loadRadioRow(row: app.grappin.explorer.RadioRow, retry: Boolean = false) = radios.loadRow(row, retry)
+    fun openRadioTag(tag: String) = radios.openTag(tag)
+    fun openRadioRow(row: app.grappin.explorer.RadioRow) = radios.openRow(row)
+    fun openRadioPublic() = radios.openPublic()
+    fun radioTagCover(tag: String) = radios.tagCover(tag)
+    fun toggleRadioGenres() = radios.toggleGenres()
+    fun openRadioPicker(p: app.grappin.explorer.RadioPicker?) = radios.openPicker(p)
+    fun openRadioStation(s: RadioStation) = radios.openStation(s)
+    fun closeRadioStation() = radios.closeStation()
     fun loadMoreRadios() = radios.loadMore()
     /** True when a genre of the Radios page was open (and is now closed): the caller keeps its own back for the next press. */
-    fun closeRadioGenre(): Boolean = _state.value.filter == ExplorerFilter.RADIOS && !_state.value.searching && _state.value.scope == ExplorerScope.ONLINE && radios.closeTag()
+    fun closeRadioGenre(): Boolean = _state.value.filter == ExplorerFilter.RADIOS && !_state.value.searching && _state.value.scope == ExplorerScope.ONLINE && radios.closeView()
 
     private fun wantsAllBooks() = _state.value.filter == ExplorerFilter.BOOKS
 
@@ -619,7 +641,7 @@ internal class ExplorerController(
         _state.update {
             ExplorerUiState(
                 genres = it.genres, bookLanguage = it.bookLanguage, lookahead = it.lookahead, scope = it.scope, musicSub = it.musicSub,
-                radio = ExplorerRadioUi(deviceCountry = it.radio.deviceCountry),
+                radio = ExplorerRadioUi(deviceCountry = it.radio.deviceCountry, recentCountries = it.radio.recentCountries, tags = it.radio.tags, tagCovers = it.radio.tagCovers),
                 news = app.grappin.explorer.NewsUi(category = it.news.category, rowItems = it.news.rowItems),
                 podcast = PodcastUi(language = it.podcast.defaultLanguage, defaultLanguage = it.podcast.defaultLanguage, tree = it.podcast.tree, covers = it.podcast.covers),
             )

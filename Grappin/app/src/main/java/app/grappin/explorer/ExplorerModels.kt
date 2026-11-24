@@ -87,6 +87,10 @@ data class ExplorerResult(
     val viewsText: String? = null,
     /** The audience as a number when the source gives one (the live ones count spectators). */
     val viewCount: Long? = null,
+    /** When the video was published (epoch ms) when the source says so exactly (a channel feed, a listing, the extractor); null when unknown. */
+    val publishedMs: Long? = null,
+    /** How long ago it was published, as the source worded it in the person's language ("il y a 3 heures"); used when [publishedMs] is unknown. */
+    val agoText: String? = null,
 ) {
     /** A stable key for lists. */
     val key: String get() = "${source.name}|${type.name}|$url"

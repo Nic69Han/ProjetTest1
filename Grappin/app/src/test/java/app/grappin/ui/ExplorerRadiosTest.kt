@@ -1,6 +1,9 @@
 package app.grappin.ui
 
-import app.grappin.discover.RadioGenre
+import app.grappin.discover.RadioTag
+import app.grappin.explorer.NoRadioCatalog
+import app.grappin.explorer.RadioCatalog
+import app.grappin.explorer.RadioRow
 import app.grappin.discover.RadioOrder
 import app.grappin.discover.RadioQuery
 import app.grappin.discover.RadioStation
@@ -38,13 +41,13 @@ class ExplorerRadiosTest {
         )
     }
 
-    @Test fun trendingIsAskedByClicksForTheCountryAndOncePerCountry() = runTest {
+    @Test fun trendingIsAskedByTrendForTheCountryAndOncePerCountry() = runTest {
         val r = Rig(this)
         r.radios.setCountry("FR", "", onRadios = true)
         advanceUntilIdle()
         assertEquals(1, r.asked.size)
-        assertEquals("FR", r.asked[0].countryCode); assertEquals(RadioOrder.CLICKS, r.asked[0].order); assertEquals(ExplorerRadios.TRENDING, r.asked[0].limit)
-        assertNotNull(r.ui.trending)
+        assertEquals("FR", r.asked[0].countryCode); assertEquals(RadioOrder.TREND, r.asked[0].order)
+        assertNotNull(r.ui.rows[RadioRow.TRENDING])
         r.radios.loadHome(); advanceUntilIdle()
         assertEquals("not asked again for the same country", 1, r.asked.size)
         r.radios.setCountry(null, "", onRadios = true); advanceUntilIdle()
@@ -58,16 +61,108 @@ class ExplorerRadiosTest {
         r.radios.loadHome()
         advanceUntilIdle()
         assertEquals(1, r.asked.size)
-        assertNotNull(r.ui.trending)
+        assertNotNull(r.ui.rows[RadioRow.TRENDING])
+    }
+
+    @Test fun eachRowAsksItsOwnOrderWithTheCountryAndLanguageFilters() = runTest {
+        val r = Rig(this)
+        r.radios.setCountry("FR", "", onRadios = true); advanceUntilIdle()
+        r.radios.setLanguage("french", "", onRadios = true); advanceUntilIdle()
+        r.radios.loadRow(RadioRow.TOP); r.radios.loadRow(RadioRow.NEW); advanceUntilIdle()
+        val top = r.asked.last { it.order == RadioOrder.CLICKS }; val new = r.asked.last { it.order == RadioOrder.CHANGED }
+        assertEquals("FR", top.countryCode); assertEquals("french", top.language)
+        assertEquals("FR", new.countryCode); assertEquals("french", new.language)
+        // "Near you" is the phone's country, whatever is chosen, with no language.
+        r.radios.loadRow(RadioRow.NEARBY); advanceUntilIdle()
+        r.radios.setCountry("US", "", onRadios = true); advanceUntilIdle()
+        val near = r.asked.last { it.order == RadioOrder.CLICKS && it.countryCode == "FR" && it.language == null }
+        assertNull(near.language)
+        assertNotNull("kept across a country change", r.ui.rows[RadioRow.NEARBY])
+        assertEquals(listOf("US"), r.ui.recentCountries)
     }
 
     @Test fun trendingFailureIsShownAndRetried() = runTest {
         val r = Rig(this); r.fail = true
         r.radios.loadHome(); advanceUntilIdle()
-        assertTrue(r.ui.trendingFailed); assertNull(r.ui.trending)
+        assertTrue(RadioRow.TRENDING in r.ui.rowsFailed); assertNull(r.ui.rows[RadioRow.TRENDING])
         r.fail = false
         r.radios.loadHome(retry = true); advanceUntilIdle()
-        assertFalse(r.ui.trendingFailed); assertNotNull(r.ui.trending)
+        assertTrue(r.ui.rowsFailed.isEmpty()); assertNotNull(r.ui.rows[RadioRow.TRENDING])
+    }
+
+    @Test fun covers_areAskedOncePerTagThreeAtATimeAndAMissOnePaintsAColourTile() = runTest {
+        val asked = ArrayList<String>(); var running = 0; var peak = 0
+        var ui = ExplorerRadioUi()
+        val catalog = object : RadioCatalog by NoRadioCatalog {
+            override suspend fun cover(tag: String): String? { asked += tag; running++; peak = maxOf(peak, running); kotlinx.coroutines.delay(50); running--; return if (tag == "none") null else "https://c/$tag.png" }
+        }
+        val radios = ExplorerRadios(this, { emptyList() }, { ui }, { f -> ui = f(ui) }, 3, 0, catalog)
+        listOf("jazz", "pop", "rock", "none", "news", "jazz").forEach(radios::tagCover)
+        advanceUntilIdle()
+        assertEquals(5, asked.size); assertTrue("at most three at a time: $peak", peak <= 3)
+        assertEquals("https://c/jazz.png", ui.tagCovers["jazz"])
+        assertTrue(ui.tagCovers.containsKey("none")); assertNull(ui.tagCovers["none"])
+    }
+
+    @Test fun coversWaitingTheirTurnAreDroppedWhenTheTilesGoAndAFailureIsAskedAgainLater() = runTest {
+        val asked = ArrayList<String>(); var down = true
+        var ui = ExplorerRadioUi()
+        val catalog = object : RadioCatalog by NoRadioCatalog {
+            override suspend fun cover(tag: String): String? { asked += tag; kotlinx.coroutines.delay(50); if (down && tag == "jazz") throw IOException("offline"); return "https://c/$tag.png" }
+        }
+        val radios = ExplorerRadios(this, { emptyList() }, { ui }, { f -> ui = f(ui) }, 3, 0, catalog)
+        (1..9).forEach { radios.tagCover("t$it") }
+        advanceTimeBy(10)
+        radios.openTag("jazz")
+        advanceUntilIdle()
+        assertEquals("only the three running were asked", 3, asked.size)
+        radios.closeView()
+        (1..9).forEach { radios.tagCover("t$it") }
+        advanceUntilIdle()
+        assertEquals(9, ui.tagCovers.size)
+        radios.tagCover("jazz"); advanceUntilIdle()
+        assertFalse("a failure is not a missing picture", ui.tagCovers.containsKey("jazz"))
+        down = false
+        radios.tagCover("jazz"); advanceUntilIdle()
+        assertEquals("https://c/jazz.png", ui.tagCovers["jazz"])
+    }
+
+    @Test fun aGenreListPutsTheOfficialStationsOfTheTagFirstAndDropsTheirTwinsFromTheDirectory() = runTest {
+        var ui = ExplorerRadioUi(country = "FR")
+        val official = RadioStation("pub:rf-fipjazz", "FIP Jazz", "https://icecast.radiofrance.fr/fipjazz-midfi.mp3", "https://icecast.radiofrance.fr/fipjazz-midfi.mp3", tags = listOf("jazz"), countryCode = "FR")
+        val twin = RadioStation("dir1", "FIP Jazz", "http://icecast.radiofrance.fr/fipjazz-midfi.mp3", "http://icecast.radiofrance.fr/fipjazz-midfi.mp3", countryCode = "FR")
+        val other = RadioStation("dir2", "Jazz Radio", "https://j/1", "https://j/1", countryCode = "FR")
+        val catalog = object : RadioCatalog by NoRadioCatalog { override suspend fun publicStations() = listOf(official) }
+        val radios = ExplorerRadios(this, { listOf(twin, other) }, { ui }, { f -> ui = f(ui) }, 3, 0, catalog)
+        radios.openTag("jazz"); advanceUntilIdle()
+        assertEquals(listOf("pub:rf-fipjazz", "dir2"), ui.list!!.map { it.id })
+    }
+
+    @Test fun theStationPageAsksTheSameGenreOfTheSameCountryWithoutItself() = runTest {
+        var ui = ExplorerRadioUi()
+        val asked = ArrayList<RadioQuery>()
+        val me = RadioStation("a", "A", "https://a", "https://a", tags = listOf("jazz", "pop"), countryCode = "FR")
+        val radios = ExplorerRadios(this, { q -> asked += q; listOf(me, RadioStation("b", "B", "https://b", "https://b")) }, { ui }, { f -> ui = f(ui) }, 3, 0)
+        radios.openStation(me); advanceUntilIdle()
+        assertEquals("jazz", asked[0].tag); assertEquals("FR", asked[0].countryCode)
+        assertEquals(listOf("b"), ui.similar!!.map { it.id }); assertEquals(me, ui.station)
+        radios.closeStation()
+        assertNull(ui.station); assertNull(ui.similar)
+    }
+
+    @Test fun theGenresAndTheOfficialStationsAreLoadedWithTheHomeOnly() = runTest {
+        var ui = ExplorerRadioUi(deviceCountry = "FR")
+        val catalog = object : RadioCatalog by NoRadioCatalog {
+            override suspend fun tags() = listOf(RadioTag("jazz", 10))
+            override suspend fun publicStations() = listOf(RadioStation("pub:x", "X", "https://x", "https://x", countryCode = "FR"), RadioStation("pub:y", "Y", "https://y", "https://y", countryCode = "DE"))
+        }
+        val radios = ExplorerRadios(this, { emptyList() }, { ui }, { f -> ui = f(ui) }, 3, 0, catalog)
+        assertTrue(ui.tags.isEmpty())
+        radios.loadHome(); advanceUntilIdle()
+        assertEquals(listOf("jazz"), ui.tags.map { it.name })
+        assertEquals("the phone's country when everywhere", listOf("pub:x"), ui.publicStations.map { it.id })
+        radios.setCountry("DE", "", onRadios = true); advanceUntilIdle()
+        assertEquals(listOf("pub:y"), ui.publicStations.map { it.id })
     }
 
     @Test fun searchByNamePagesByOffsetUntilAShortPage() = runTest {
@@ -101,19 +196,27 @@ class ExplorerRadiosTest {
         assertEquals(1, r.asked.size)
     }
 
+    @Test fun aRowOpensItsListInItsOwnOrderPagedByOffset() = runTest {
+        val r = Rig(this, pageSize = 3, total = 5)
+        r.radios.openRow(RadioRow.NEW); advanceUntilIdle()
+        assertEquals(RadioOrder.CHANGED, r.asked[0].order); assertEquals(3, r.ui.list!!.size)
+        r.radios.loadMore(); advanceUntilIdle()
+        assertEquals(RadioOrder.CHANGED, r.asked[1].order); assertEquals(3, r.asked[1].offset); assertEquals(5, r.ui.list!!.size)
+    }
+
     @Test fun aGenreOpensItsStationsAndBackClosesIt() = runTest {
         val r = Rig(this)
-        r.radios.openTag(RadioGenre.JAZZ); advanceUntilIdle()
+        r.radios.openTag("jazz"); advanceUntilIdle()
         assertEquals("jazz", r.asked[0].tag); assertNull(r.asked[0].name)
-        assertEquals(RadioGenre.JAZZ, r.ui.tag); assertNotNull(r.ui.list)
-        assertTrue(r.radios.closeTag())
+        assertEquals("jazz", r.ui.tag); assertNotNull(r.ui.list)
+        assertTrue(r.radios.closeView())
         assertNull(r.ui.tag); assertNull(r.ui.list)
-        assertFalse("nothing left to close", r.radios.closeTag())
+        assertFalse("nothing left to close", r.radios.closeView())
     }
 
     @Test fun clearingTheTextInsideAGenreBringsTheGenreBack() = runTest {
         val r = Rig(this)
-        r.radios.openTag(RadioGenre.POP); advanceUntilIdle()
+        r.radios.openTag("pop"); advanceUntilIdle()
         r.radios.onQuery("abc", onRadios = true, onAll = false, immediate = true); advanceUntilIdle()
         assertEquals("abc", r.asked.last().name)
         r.radios.onQuery("", onRadios = true, onAll = false, immediate = true); advanceUntilIdle()

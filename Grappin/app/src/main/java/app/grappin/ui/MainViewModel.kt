@@ -160,7 +160,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     }
     /** "Découvrir": charts, radio, free books. */
     val discover = DiscoverController(env, downloads, libIndex.entries, streaming, playNow::play)
-    private val explorerCtl = ExplorerController(env, freeBooks = { l, u -> discover.freeBooks(l, u) }, radioStations = { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }, radioQuery = { q -> discover.stations(q) })
+    private val explorerCtl = ExplorerController(env, freeBooks = { l, u -> discover.freeBooks(l, u) }, radioStations = { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }, radioQuery = { q -> discover.stations(q) }, radioCatalog = discover.radioCatalog)
     /** The running downloads' progress (the bar of a free book being fetched). */
     val discoverProgress = c.engine.progress
     /** "Resume reading": the pill above the mini-player and the poster of the home page. */
@@ -188,7 +188,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         kotlinx.coroutines.flow.combine(playerState, discover.chartPlaying, explorerStarted) { st, chart, started ->
             ExplorerPlayback(
                 // A queue that played to its end marks no row: a tap starts the result again (a list from its first title), it does not resume its last one.
-                loaded = st.loaded && !st.ended, playing = st.showsPause, sourceUrl = st.sourceUrl, title = st.title, subtitle = st.subtitle, from = st.from, live = st.live,
+                loaded = st.loaded && !st.ended, playing = st.showsPause, sourceUrl = st.sourceUrl, title = st.title, subtitle = st.subtitle, from = st.from, live = st.live, liveTrack = st.liveTrack,
                 chartUrl = chart?.chartUrl, startedKey = started?.first, startedFrom = started?.second.orEmpty(),
             )
         }.distinctUntilChanged()
@@ -206,13 +206,24 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun explorerChosenScope() = explorerCtl.chosenScope()
     fun explorerLoadRadioHome(retry: Boolean = false) = explorerCtl.loadRadioHome(retry)
     fun explorerRadioCountry(code: String?) = explorerCtl.setRadioCountry(code)
-    fun explorerOpenRadioGenre(g: app.grappin.discover.RadioGenre) = explorerCtl.openRadioGenre(g)
+    fun explorerRadioLanguage(name: String?) = explorerCtl.setRadioLanguage(name)
+    fun explorerLoadRadioRow(row: app.grappin.explorer.RadioRow, retry: Boolean = false) = explorerCtl.loadRadioRow(row, retry)
+    fun explorerOpenRadioTag(tag: String) = explorerCtl.openRadioTag(tag)
+    fun explorerOpenRadioRow(row: app.grappin.explorer.RadioRow) = explorerCtl.openRadioRow(row)
+    fun explorerOpenRadioPublic() = explorerCtl.openRadioPublic()
+    fun explorerRadioTagCover(tag: String) = explorerCtl.radioTagCover(tag)
+    fun explorerToggleRadioGenres() = explorerCtl.toggleRadioGenres()
+    fun explorerOpenRadioPicker(p: app.grappin.explorer.RadioPicker?) = explorerCtl.openRadioPicker(p)
+    fun explorerOpenRadioStation(s: app.grappin.discover.RadioStation) = explorerCtl.openRadioStation(s)
+    fun explorerCloseRadioStation() = explorerCtl.closeRadioStation()
     fun explorerLoadMoreRadios() = explorerCtl.loadMoreRadios()
     fun explorerCloseRadioGenre(): Boolean = explorerCtl.closeRadioGenre()
     fun explorerLoadNews(retry: Boolean = false) = explorerCtl.loadNews(retry)
     fun explorerNewsCategory(c: app.grappin.explorer.NewsCategory) = explorerCtl.setNewsCategory(c)
     fun explorerOpenNewsShelf(s: app.grappin.explorer.NewsShelf) = explorerCtl.openNewsShelf(s)
     fun explorerLoadMoreNews() = explorerCtl.loadMoreNews()
+    fun explorerNewsTopic(id: String?) = explorerCtl.setNewsTopic(id)
+    fun explorerRefreshNews() = explorerCtl.refreshNews()
     fun explorerCloseNews(): Boolean = explorerCtl.closeNews()
     /** Opens the Explorer from the home page: on a type's home (a card) or on the search field with the keyboard. */
     fun openExplorer(e: app.grappin.explorer.ExplorerEntry) {

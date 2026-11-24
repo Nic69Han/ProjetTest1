@@ -7,6 +7,12 @@ import app.grappin.streaming.BoundedBody
 import app.grappin.streaming.SearchSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -89,17 +95,28 @@ class YoutubeTvNewsSource(
 ) : NewsSourceClient {
     override val id = NewsSourceId.YOUTUBE_TV
 
+    private companion object { const val EXTRA_PAGES = 2 }
+
     private suspend fun <T : Any> guarded(tag: String, block: suspend () -> T): T =
         breaker.tryFast<T>(tag, log) { throttle.run { withContext(Dispatchers.Default) { block() } } } ?: throw IOException("source unavailable")
 
     override suspend fun shelves(step: NewsStep, locale: NewsLocale, pageSize: Int): List<NewsShelf> {
         if (step.arg !in NewsTv.BROWSE_IDS) throw IOException("unknown page")
         val page = guarded("news tv ${step.arg}") { TvNewsParser.page(http.postJson(NewsTv.BROWSE_URL, NewsTv.browseBody(step.arg, locale))) }
-        val shelves = page.shelves
+        val shelves = ArrayList(page.shelves)
+        var token = page.continuation
+        // Every shelf the page has: the next ones are read too (a few pages at most), each with the title YouTube gives it.
+        var n = 0
+        while (token != null && shelves.isNotEmpty() && n < EXTRA_PAGES) {
+            val t = token
+            val next = try { guarded("news tv more") { TvNewsParser.continuation(http.postJson(NewsTv.BROWSE_URL, NewsTv.continuationBody(t, locale))) } } catch (e: CancellationException) { throw e } catch (e: Exception) { break }
+            n++
+            next.shelves.forEach { sh -> shelves += sh.copy(id = "tv-c$n-${sh.id}") }
+            token = next.continuation?.takeIf { it != t }
+        }
         // A page that goes on (the live one) carries its token on the last shelf: its "Tout voir" continues with it.
-        val token = page.continuation
         if (shelves.isEmpty() || token == null) return shelves
-        return shelves.dropLast(1) + shelves.last().let { it.copy(more = NewsMore(id, step.arg, token = token)) }
+        return shelves.dropLast(1) + shelves.last().copy(more = NewsMore(id, step.arg, token = token))
     }
 
     override suspend fun more(more: NewsMore, locale: NewsLocale, pageSize: Int): NewsMorePage {
@@ -151,7 +168,8 @@ class DailymotionNewsSource(
     override val id = NewsSourceId.DAILYMOTION
 
     private suspend fun listing(arg: String, locale: NewsLocale, page: Int, size: Int): NewsDailymotion.Listing {
-        val url = NewsDailymotion.url(arg, locale.gl, page, size) ?: throw IOException("unknown channel")
+        // The sorted listings ("news/recent") keep the person's language; the plain trending one of a channel is the country's own.
+        val url = NewsDailymotion.url(arg, locale.gl, page, size, locale.lang.takeIf { '/' in arg }) ?: throw IOException("unknown channel")
         return breaker.tryFast<NewsDailymotion.Listing>("news dailymotion $arg", log) { throttle.run { withContext(Dispatchers.Default) { NewsDailymotion.parse(http.getText(url)) } } }
             ?: throw IOException("source unavailable")
     }
@@ -159,7 +177,12 @@ class DailymotionNewsSource(
     override suspend fun shelves(step: NewsStep, locale: NewsLocale, pageSize: Int): List<NewsShelf> {
         val l = listing(step.arg, locale, 1, pageSize)
         if (l.items.isEmpty()) return emptyList()
-        val key = if (step.arg == NewsDailymotion.LIVE) NewsShelfKey.LIVE_NOW else NewsShelfKey.TRENDING
+        val key = when {
+            step.arg == NewsDailymotion.LIVE -> NewsShelfKey.LIVE_NOW
+            step.arg.endsWith("/recent") -> NewsShelfKey.LATEST
+            step.arg.contains("/visited") -> NewsShelfKey.POPULAR
+            else -> NewsShelfKey.TRENDING
+        }
         return listOf(NewsShelf("dm-${step.arg}", null, key, l.items, if (l.hasMore) NewsMore(id, step.arg, page = 2) else null))
     }
 
@@ -206,15 +229,24 @@ enum class NewsLoad {
 }
 
 /**
- * The shelves of a category: the cache first (shown at once, even old), then the chain of sources when the cache is no longer fresh. A source that
- * fails or answers empty is skipped silently; when every source of the phone's locale answered empty, the whole chain is asked once more for
- * US / English. When nothing is left, the old answer stays; with no old answer, [NewsLoad.NOTHING] (the page shows its offline card, never a code).
+ * The shelves of a category: the cache first (shown at once, even old), then the sources when the cache is no longer fresh.
+ *
+ * - the primary chain ([NewsChains]): the first source that answers with videos wins, the next ones are silent fallbacks; when every source of the
+ *   phone's locale answered empty, the whole chain is asked once more for US / English;
+ * - in parallel (bounded by [parallel]): the curated channels' feeds ("Dernières vidéos", "Les plus vues"), Dailymotion's recent and most viewed videos (mixed
+ *   into those two rows without a name), and one row per topic of the category from the search ([topicRows] of them).
+ *
+ * A source that fails or answers empty is skipped silently. When nothing is left, the old answer stays; with no old answer, [NewsLoad.NOTHING] (the
+ * page shows its offline card, never a code). The rows are published one by one when there is no old answer to show, so that the page fills in.
  */
 class NewsRepository(
     sources: List<NewsSourceClient>,
     private val store: NewsCacheStore,
     private val pageSize: Int,
     private val now: () -> Long = System::currentTimeMillis,
+    private val catalog: suspend () -> NewsCatalog = { NewsCatalog.EMPTY },
+    private val parallel: Int = 3,
+    private val topicRows: Int = 4,
 ) {
     private val byId = sources.associateBy { it.id }
 
@@ -225,7 +257,7 @@ class NewsRepository(
 
     /**
      * Shows the saved shelves through [publish] at once, then renews them when they are old and the network may be used ([viewing]: the person
-     * looks at the page; [onWifi]); [publish] is called again with the new ones. [force] asks again whatever the age (the retry card).
+     * looks at the page; [onWifi]); [publish] is called again with the new ones (row by row when nothing was saved). [force] asks again whatever the age (the retry card).
      */
     suspend fun load(category: NewsCategory, locale: NewsLocale, viewing: Boolean, onWifi: Boolean, force: Boolean = false, publish: (List<NewsShelf>, stale: Boolean) -> Unit): NewsLoad {
         val saved = cached(category, locale)
@@ -233,22 +265,98 @@ class NewsRepository(
         if (saved != null) publish(saved.shelves, !fresh)
         if (fresh && !force) return NewsLoad.CACHED
         if (!NewsPolicy.mayFetch(viewing, onWifi)) return if (saved != null) NewsLoad.STALE else NewsLoad.NOTHING
-        val answer = ask(category, locale)
+        val answer = ask(category, locale) { page -> if (saved == null) publish(page.shelves, false) }
         if (answer == null) return if (saved != null) NewsLoad.STALE else NewsLoad.NOTHING
         withContext(Dispatchers.IO) { store.save(category, locale, NewsCacheCodec.Snapshot(now(), answer.from, answer.shelves)) }
         publish(answer.shelves, false)
         return NewsLoad.FRESH
     }
 
-    /** The first source of the chain that answers with videos; the whole chain again for US / English when some source answered but with nothing. */
-    suspend fun ask(category: NewsCategory, locale: NewsLocale): NewsPage? {
-        val first = chain(category, locale)
+    /** The shelves of the sources for [category]; [progress] sees the partial page each time a row arrives. Null when nothing answered. */
+    suspend fun ask(category: NewsCategory, locale: NewsLocale, progress: ((NewsPage) -> Unit)? = null): NewsPage? {
+        val first = gather(category, locale, progress)
         if (first.page != null) return first.page
-        if (first.answeredEmpty && !locale.isFallback) return chain(category, NewsLocale.FALLBACK).page
+        if (first.answeredEmpty && !locale.isFallback) return gather(category, NewsLocale.FALLBACK, progress).page
         return null
     }
 
     private class Chain(val page: NewsPage?, val answeredEmpty: Boolean)
+
+    /** The rows that arrived so far, kept apart so that the page is always composed in the same order. */
+    private class Parts {
+        var primary: List<NewsShelf> = emptyList(); var primaryFrom: NewsSourceId? = null
+        var latest: List<NewsShelf> = emptyList(); var dmRecent: List<NewsShelf> = emptyList()
+        var views: List<NewsShelf> = emptyList(); var dmViews: List<NewsShelf> = emptyList()
+        val topics = java.util.TreeMap<Int, NewsShelf>()
+    }
+
+    private suspend fun gather(category: NewsCategory, locale: NewsLocale, progress: ((NewsPage) -> Unit)?): Chain = coroutineScope {
+        val parts = Parts()
+        val lock = Mutex()
+        val gate = Semaphore(parallel.coerceAtLeast(1))
+        var answeredEmpty = false
+        suspend fun update(change: Parts.() -> Unit) = lock.withLock {
+            parts.change()
+            val page = compose(parts, category)
+            if (page != null) progress?.invoke(page)
+        }
+        suspend fun ask(source: NewsSourceId, arg: String): List<NewsShelf> {
+            val client = byId[source] ?: return emptyList()
+            return try { gate.withPermit { client.shelves(NewsStep(source, arg), locale, pageSize) }.filter { it.items.isNotEmpty() } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        }
+        val jobs = ArrayList<kotlinx.coroutines.Deferred<*>>()
+        jobs += async {
+            val chain = chain(category, locale)
+            lock.withLock { answeredEmpty = chain.answeredEmpty }
+            if (chain.page != null) update { primary = chain.page.shelves; primaryFrom = chain.page.from }
+        }
+        if (byId.containsKey(NewsSourceId.YOUTUBE_FEEDS)) {
+            jobs += async { ask(NewsSourceId.YOUTUBE_FEEDS, "latest|${category.id}").let { r -> if (r.isNotEmpty()) update { latest = r } } }
+            jobs += async { ask(NewsSourceId.YOUTUBE_FEEDS, "views|${category.id}").let { r -> if (r.isNotEmpty()) update { views = r } } }
+        }
+        val dm = NewsDailymotion.channelsOf(category).firstOrNull()
+        if (dm != null && byId.containsKey(NewsSourceId.DAILYMOTION)) {
+            jobs += async { ask(NewsSourceId.DAILYMOTION, "$dm/recent").let { r -> if (r.isNotEmpty()) update { dmRecent = r } } }
+            jobs += async { ask(NewsSourceId.DAILYMOTION, "$dm/visited-today").let { r -> if (r.isNotEmpty()) update { dmViews = r } } }
+        }
+        if (byId.containsKey(NewsSourceId.YOUTUBE_SEARCH)) {
+            val topics = try { catalog().topics.of(category).take(topicRows) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            topics.forEachIndexed { i, t ->
+                jobs += async { ask(NewsSourceId.YOUTUBE_SEARCH, "${category.id}/${t.id}").firstOrNull()?.let { sh -> update { this.topics[i] = sh } } }
+            }
+        }
+        jobs.forEach { it.await() }
+        val page = lock.withLock { compose(parts, category) }
+        Chain(page, answeredEmpty)
+    }
+
+    /**
+     * The page from the rows in hand: the broadcasts first, then "Dernières vidéos", the rest of the primary source's rows, "Les plus vues", and the
+     * topic rows; what an earlier row already shows is left out of the topic rows (the same video does not open every row).
+     */
+    private fun compose(p: Parts, category: NewsCategory): NewsPage? {
+        val live = p.primary.filter { isLive(it) }
+        val rest = p.primary - live.toSet()
+        val latest = mixInto(p.latest, p.dmRecent, NewsShelfKey.LATEST, byDate = true)
+        val seen = HashSet<String>()
+        val out = ArrayList<NewsShelf>()
+        fun add(sh: NewsShelf?) { if (sh != null && sh.items.isNotEmpty()) { out += sh; sh.items.forEach { seen += it.url } } }
+        live.forEach(::add); add(latest); rest.forEach(::add)
+        add(mixInto(p.views, p.dmViews, NewsShelfKey.POPULAR, byDate = false))
+        p.topics.values.forEach { sh -> add(NewsMerge.fresh(sh, seen)) }
+        if (out.isEmpty()) return null
+        return NewsPage(out, p.primaryFrom ?: if (p.latest.isNotEmpty() || p.views.isNotEmpty()) NewsSourceId.YOUTUBE_FEEDS else if (p.topics.isNotEmpty()) NewsSourceId.YOUTUBE_SEARCH else NewsSourceId.DAILYMOTION)
+    }
+
+    private fun isLive(sh: NewsShelf) = sh.key == NewsShelfKey.LIVE_NOW || (sh.items.isNotEmpty() && sh.items.all { it.live })
+
+    /** The curated row with Dailymotion's items mixed in (by date, or by audience); [feed] keeps its own "Tout voir". Dailymotion alone when there is no feed. */
+    private fun mixInto(feed: List<NewsShelf>, dm: List<NewsShelf>, key: NewsShelfKey, byDate: Boolean): NewsShelf? {
+        val f = feed.firstOrNull(); val d = dm.firstOrNull()
+        if (f == null && d == null) return null
+        val items = (f?.items.orEmpty() + d?.items.orEmpty()).let { all -> if (byDate) NewsMerge.latest(all) else NewsMerge.dedupe(NewsMerge.byViews(all)) }.take(YoutubeFeedsSource.SLICE)
+        return NewsShelf(f?.id ?: "dm-" + key.name.lowercase(), null, key, items, f?.more ?: d?.more)
+    }
 
     private suspend fun chain(category: NewsCategory, locale: NewsLocale): Chain {
         var empty = false

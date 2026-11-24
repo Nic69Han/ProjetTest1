@@ -16,6 +16,8 @@ enum class TapAction {
     OPEN_ARTIST,
     /** The pasted-link flow (preview and format choice): the "Ouvrir la fiche" action and the ↓ of a row. */
     OPEN_LINK,
+    /** A live radio: its page (the long press and the "Ouvrir la fiche" action). */
+    OPEN_STATION,
     /** The sound of the result is still being found (its spinner shows): a second tap does not start the search again. */
     WAIT,
 }
@@ -39,6 +41,9 @@ object ExplorerTap {
 
     /** A tap on a live radio. */
     fun station(mark: ExplorerMark): TapAction = episode(mark)
+
+    /** The long press on a radio, or its "Ouvrir la fiche" action: the page of the station (a tap plays it at once). */
+    fun stationCard(): TapAction = TapAction.OPEN_STATION
 
     /** A tap on a show of the podcasts. */
     fun show(): TapAction = TapAction.OPEN_SHOW

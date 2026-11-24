@@ -16,6 +16,8 @@ object PlayerMediaItems {
     const val EXTRA_PENDING = "grappin.pending"
     /** True on a live stream (a radio): shown "LIVE", never kept, never read through the stream cache. */
     const val EXTRA_LIVE = "grappin.live"
+    /** On the session's metadata only (never on an item): what the live station of the current item says it plays now (its ICY title). */
+    const val EXTRA_LIVE_TRACK = "grappin.liveTrack"
 
     private fun metadata(q: QueueItem, stream: Boolean, pending: Boolean): MediaMetadata {
         val extras = Bundle().apply {

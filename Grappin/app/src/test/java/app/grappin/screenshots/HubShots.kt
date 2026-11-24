@@ -112,7 +112,7 @@ class HubShots {
     )
     private fun radios(country: String? = "FR", trending: List<RadioStation>? = this.trending) = ExplorerUiState(
         filter = ExplorerFilter.RADIOS, genres = GenreCatalog.build(emptyList()).map { g -> g.copy(coverUrl = if (g.key == "jazz" || g.tag == "pop" || g.key == "techno" || g.key == "lofi") arts[g.key.length % arts.size] else null) },
-        radio = ExplorerRadioUi(deviceCountry = "FR", country = country, trending = trending),
+        radio = ExplorerRadioUi(deviceCountry = "FR", country = country, rows = if (trending == null) emptyMap() else mapOf(app.grappin.explorer.RadioRow.TRENDING to trending)),
     )
 
     @Test fun explorer_radios_home_dark() = explorer(true, radios())

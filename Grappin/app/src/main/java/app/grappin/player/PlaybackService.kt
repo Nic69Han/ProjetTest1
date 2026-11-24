@@ -95,6 +95,7 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, facade).setSessionActivity(open).setCallback(Callback(::resumeLast)).build()
         alive = true
         watchLocalArtwork(player, facade)
+        watchLiveTitle(player, facade)
         audioMode = VideoAudioModeCoordinator(this, player, facade, container.playerPrefs, scope!!, { getString(R.string.player_audio_mode) }) {
             session?.let { s -> onUpdateNotification(s, false) }
         }.also { it.start() }
@@ -131,6 +132,33 @@ class PlaybackService : MediaSessionService() {
             override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) = check()
         })
         check()
+    }
+
+    /**
+     * The song a live radio says it plays (its ICY "StreamTitle"), handed to the session's metadata as the line under the station's name: the
+     * player's own metadata keeps the item's title. Only a change is told (a stream repeats its title every few seconds); a new item or a stopped
+     * player clears it. Main thread.
+     */
+    @OptIn(UnstableApi::class)
+    private fun watchLiveTitle(player: ExoPlayer, facade: AudioModePlayer) {
+        fun set(next: Pair<String, String>?) {
+            if (facade.liveTitle == next) return
+            facade.liveTitle = next
+            facade.metadataChanged()
+            session?.let { s -> onUpdateNotification(s, false) }
+        }
+        player.addListener(object : Player.Listener {
+            override fun onMetadata(metadata: androidx.media3.common.Metadata) {
+                val item = player.currentMediaItem ?: return
+                if (!LiveAwareMediaSourceFactory.isLive(item)) return
+                for (i in 0 until metadata.length()) {
+                    val e = metadata[i] as? androidx.media3.extractor.metadata.icy.IcyInfo ?: continue
+                    set(item.mediaId to e.title?.replace(Regex("""\s+"""), " ")?.trim()?.take(300).orEmpty())
+                }
+            }
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) { if (facade.liveTitle?.first != mediaItem?.mediaId) set(null) }
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_IDLE || state == Player.STATE_ENDED) set(null) }
+        })
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session

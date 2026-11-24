@@ -92,6 +92,14 @@ class NewPipeEngine(private val client: OkHttpClient, private val locale: () -> 
         }
     }
 
+    override suspend fun searchStreamsPage(source: SearchSource, query: String, after: Any?, keepLive: Boolean): NpPage<StreamInfoItem> = withContext(Dispatchers.IO) {
+        if (!keepLive) return@withContext searchStreamsPage(source, query, after)
+        timed("search page live ${source.name}") {
+            val p = searchPage(source, query, if (source == SearchSource.YOUTUBE) "videos" else "tracks", after)
+            NpPage(p.items.filterIsInstance<StreamInfoItem>(), p.nextPage?.takeIf { p.hasNextPage() })
+        }
+    }
+
     override suspend fun searchPlaylistsPage(source: SearchSource, query: String, after: Any?): NpPage<NpPlaylist> = withContext(Dispatchers.IO) {
         timed("search playlists page ${source.name}") {
             val p = searchPage(source, query, "playlists", after)

@@ -125,7 +125,20 @@ interface ExplorerActions {
     // ---- radios
     fun radioHome(retry: Boolean = false) {}
     fun radioCountry(code: String?) {}
-    fun openRadioGenre(g: app.grappin.discover.RadioGenre) {}
+    fun radioLanguage(name: String?) {}
+    /** A shelf of the home is on screen (or its retry was tapped). */
+    fun radioRow(row: app.grappin.explorer.RadioRow, retry: Boolean = false) {}
+    fun openRadioTag(tag: String) {}
+    /** "See all ›" of a shelf: its stations, page after page. */
+    fun openRadioRow(row: app.grappin.explorer.RadioRow) {}
+    fun openRadioPublic() {}
+    /** The tile of a genre is on screen: its cover is looked up. */
+    fun radioTagCover(tag: String) {}
+    fun toggleRadioGenres() {}
+    fun openRadioPicker(p: app.grappin.explorer.RadioPicker?) {}
+    /** The long press on a station, or its "Ouvrir la fiche" action: the page of the station. */
+    fun openRadioStation(s: RadioStation) {}
+    fun closeRadioStation() {}
     fun loadMoreRadios() {}
     fun toggleStationFavorite(s: RadioStation) {}
     fun openGenre(g: Genre) {}
@@ -170,6 +183,8 @@ interface ExplorerActions {
     fun newsOpenShelf(shelf: app.grappin.explorer.NewsShelf) {}
     /** The open list is near its end (or its retry was tapped). */
     fun newsMore() {}
+    fun newsTopic(id: String?) {}
+    fun newsRefresh() {}
     // ---- podcasts
     /** A language chip of the podcasts. */
     fun podcastLanguage(code: String) {}
@@ -256,13 +271,24 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun openLibraryPlaylist(id: Long) = vm.open(Screen.Playlist(id))
             override fun radioHome(retry: Boolean) = vm.explorerLoadRadioHome(retry)
             override fun radioCountry(code: String?) = vm.explorerRadioCountry(code)
-            override fun openRadioGenre(g: app.grappin.discover.RadioGenre) = vm.explorerOpenRadioGenre(g)
+            override fun radioLanguage(name: String?) = vm.explorerRadioLanguage(name)
+            override fun radioRow(row: app.grappin.explorer.RadioRow, retry: Boolean) = vm.explorerLoadRadioRow(row, retry)
+            override fun openRadioTag(tag: String) = vm.explorerOpenRadioTag(tag)
+            override fun openRadioRow(row: app.grappin.explorer.RadioRow) = vm.explorerOpenRadioRow(row)
+            override fun openRadioPublic() = vm.explorerOpenRadioPublic()
+            override fun radioTagCover(tag: String) = vm.explorerRadioTagCover(tag)
+            override fun toggleRadioGenres() = vm.explorerToggleRadioGenres()
+            override fun openRadioPicker(p: app.grappin.explorer.RadioPicker?) = vm.explorerOpenRadioPicker(p)
+            override fun openRadioStation(s: RadioStation) = vm.explorerOpenRadioStation(s)
+            override fun closeRadioStation() = vm.explorerCloseRadioStation()
             override fun loadMoreRadios() = vm.explorerLoadMoreRadios()
             override fun toggleStationFavorite(s: RadioStation) = vm.discover.toggleFavorite(s)
             override fun newsHome(retry: Boolean) = vm.explorerLoadNews(retry)
             override fun newsCategory(c: app.grappin.explorer.NewsCategory) = vm.explorerNewsCategory(c)
             override fun newsOpenShelf(shelf: app.grappin.explorer.NewsShelf) = vm.explorerOpenNewsShelf(shelf)
             override fun newsMore() = vm.explorerLoadMoreNews()
+            override fun newsTopic(id: String?) = vm.explorerNewsTopic(id)
+            override fun newsRefresh() = vm.explorerRefreshNews()
             override fun openGenre(g: Genre) = vm.explorerOpenGenre(g)
             override fun genreFilter(f: GenreFilter) = vm.explorerGenreFilter(f)
             // An artist has no page to paste: its works (all its albums, its best titles, all its tracks on demand) open instead.
@@ -276,7 +302,7 @@ fun ExplorerScreen(vm: MainViewModel) {
                     TapAction.OPEN_READER -> openBook(r)
                     TapAction.OPEN_ARTIST -> vm.explorerOpenArtist(r)
                     TapAction.OPEN_PAGE, TapAction.OPEN_LINK -> vm.explorerOpen(r)
-                    TapAction.OPEN_SHOW, TapAction.WAIT -> Unit
+                    TapAction.OPEN_SHOW, TapAction.OPEN_STATION, TapAction.WAIT -> Unit
                 }
             }
             override fun openCard(r: ExplorerResult) { vm.explorerOpen(r) }
@@ -340,12 +366,16 @@ fun ExplorerContent(
     androidx.compose.runtime.CompositionLocalProvider(
         LocalExplorerFinding provides state.finding, LocalExplorerPlayback provides playback, LocalBookState provides bookState,
         LocalExplorerPlaybackState provides playbackState, LocalExplorerFindingState provides findingState,
-        LocalExplorerMarks provides marks, LocalRadioFavorites provides extras.radioFavorites,
+        LocalExplorerMarks provides marks, LocalRadioFavorites provides extras.radioFavorites, LocalRadioRecents provides extras.radioRecents,
     ) {
+    RadioSheets(state.radio, actions)
     // Held here, not in the list: the results keep their place while an artist or a genre page is open over them.
     val resultsList = androidx.compose.runtime.key(state.searching) { rememberLazyListState() }
     // The same for the home (the open podcast category keeps its place while the page of one of its shows is open); a new one per filter and category.
-    val homeList = androidx.compose.runtime.key(state.filter, state.scope, state.podcast.category?.id, state.booksHome.category?.id, state.radio.tag, state.news.category, state.news.listing != null) { rememberLazyListState() }
+    val baseList = androidx.compose.runtime.key(state.filter, state.scope, state.podcast.category?.id, state.booksHome.category?.id, state.radio.view, state.news.category) { rememberLazyListState() }
+    // The list of a shelf or of a topic has its own (a new one per topic): the shelves keep their place under it, back finds them where they were.
+    val newsList = androidx.compose.runtime.key(state.news.category, state.news.topic, state.news.listing?.title, state.news.listing?.key) { rememberLazyListState() }
+    val homeList = if (state.news.listing != null && state.filter == ExplorerFilter.NEWS && state.scope == ExplorerScope.ONLINE) newsList else baseList
     Column(modifier.fillMaxSize().background(g.ground)) {
         val genre = state.genre
         val artist = state.artist
@@ -411,8 +441,8 @@ private fun ExplorerHome(state: ExplorerUiState, actions: ExplorerActions, list:
     val bh = state.booksHome
     val radio = state.radio
     // The radios of the home (and of the open genre) are asked when that page is shown, once per country.
-    if (kind == ExplorerHomeKind.RADIOS) LaunchedEffect(radio.country) { actions.radioHome(false) }
-    ScrollEndEffect(list, state.lookahead, radio.loadingMore, radio.list) { if (kind == ExplorerHomeKind.RADIOS && radio.tag != null && !radio.loadFailed) actions.loadMoreRadios() }
+    if (kind == ExplorerHomeKind.RADIOS) LaunchedEffect(radio.country, radio.language) { actions.radioHome(false) }
+    ScrollEndEffect(list, state.lookahead, radio.loadingMore, radio.list) { if (kind == ExplorerHomeKind.RADIOS && radio.view != null && !radio.loadFailed) actions.loadMoreRadios() }
     // The shelves of the Actus are asked when that page is shown (the saved ones first), once per category.
     if (kind == ExplorerHomeKind.NEWS) LaunchedEffect(state.news.category) { actions.newsHome(false) }
     state.news.listing.let { l -> ScrollEndEffect(list, state.lookahead, l?.loadingMore == true, l?.items) { if (kind == ExplorerHomeKind.NEWS && l != null && !l.loadFailed) actions.newsMore() } }

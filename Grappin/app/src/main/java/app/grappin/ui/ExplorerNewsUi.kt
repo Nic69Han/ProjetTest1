@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +45,7 @@ import app.grappin.explorer.ExplorerResult
 import app.grappin.explorer.NewsCategory
 import app.grappin.explorer.NewsShelf
 import app.grappin.explorer.NewsShelfKey
+import app.grappin.explorer.NewsUi
 import app.grappin.ui.settings.GlyphIcon
 
 /** The red of the "DIRECT" badge (the same on both themes: it sits on a picture). */
@@ -74,21 +76,55 @@ internal fun newsKeyTitle(key: NewsShelfKey?): String = stringResource(
         NewsShelfKey.MOST_VIEWED -> R.string.news_shelf_most_viewed
         NewsShelfKey.NEW_HOT -> R.string.news_shelf_new_hot
         NewsShelfKey.MORE -> R.string.news_shelf_more
+        NewsShelfKey.LATEST -> R.string.news_shelf_latest
+        NewsShelfKey.POPULAR -> R.string.news_shelf_popular
         NewsShelfKey.TRENDING, null -> R.string.news_shelf_trending
     },
 )
 
 /** "480 k vues", "1,2 M spectateurs": what the source says about the audience, else its number said in words; null when it says nothing. */
 @Composable
-internal fun viewsLabel(r: ExplorerResult): String? =
+private fun audienceLabel(r: ExplorerResult): String? =
     r.viewsText ?: r.viewCount?.takeIf { it > 0 }?.let { stringResource(if (r.live) R.string.news_watching else R.string.news_views, ExplorerFormat.fans(it)) }
 
-/** The categories of the second row, under the type row (shown on the online side of the Actus type, with no text typed). */
+/** "il y a 2 h": how long ago the video was published (the date when the source gives one, else the source's own words); null when unknown or on air. */
 @Composable
-internal fun NewsCategoryChips(selected: NewsCategory, actions: ExplorerActions) {
+internal fun ageLabel(r: ExplorerResult): String? {
+    if (r.live) return null
+    val at = r.publishedMs ?: return r.agoText
+    return remember(at) {
+        val now = System.currentTimeMillis()
+        android.text.format.DateUtils.getRelativeTimeSpanString(at.coerceAtMost(now), now, android.text.format.DateUtils.MINUTE_IN_MILLIS, android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE).toString().replaceFirstChar { it.lowercase() }
+    }
+}
+
+/** True for a video published in the last three hours (it carries the amber dot). */
+internal fun isFresh(r: ExplorerResult, nowMs: Long = System.currentTimeMillis()): Boolean = !r.live && r.publishedMs?.let { nowMs - it in 0..FRESH_MS } == true
+
+private const val FRESH_MS = 3 * 3_600_000L
+
+/** "il y a 2 h · 480 k vues": the age (first: it is what tells a fresh video) and the audience; null when the source says neither. */
+@Composable
+internal fun viewsLabel(r: ExplorerResult): String? = listOfNotNull(ageLabel(r), audienceLabel(r)).joinToString(" · ").ifEmpty { null }
+
+/**
+ * The categories of the second row, under the type row (shown on the online side of the Actus type, with no text typed), and under them the topics
+ * of the chosen category ("Tout", then one chip per topic: a topic opens its own endless list).
+ */
+@Composable
+internal fun NewsCategoryChips(news: NewsUi, actions: ExplorerActions) {
     val cd = stringResource(R.string.news_categories_cd)
     DiscoverChips(Modifier.semantics { contentDescription = cd }) {
-        NewsCategory.ROW.forEach { c -> DiscoverChip(c.label(), c == selected, { actions.newsCategory(c) }) }
+        NewsCategory.ROW.forEach { c -> DiscoverChip(c.label(), c == news.category, { actions.newsCategory(c) }) }
+    }
+    val topics = news.topics.of(news.category)
+    if (topics.isNotEmpty()) {
+        val lang = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language ?: "en"
+        val topicsCd = stringResource(R.string.news_topics_cd)
+        DiscoverChips(Modifier.semantics { contentDescription = topicsCd }) {
+            DiscoverChip(stringResource(R.string.news_topic_all), news.topic == null, { actions.newsTopic(null) })
+            topics.forEach { t -> DiscoverChip(news.topics.label(t, lang), t.id == news.topic, { actions.newsTopic(t.id) }) }
+        }
     }
 }
 
@@ -114,13 +150,30 @@ internal fun LazyListScope.newsHomeItems(state: ExplorerUiState, actions: Explor
     when {
         shelves == null && ui.failed -> item(key = "news-failed") { DiscoverProblem(stringResource(R.string.news_offline), { actions.newsHome(true) }) }
         shelves == null -> item(key = "news-loading") { DiscoverSpinner() }
-        else -> shelves.forEach { shelf ->
+        else -> {
+            item(key = "news-refresh", contentType = "news-refresh") { NewsRefreshRow(ui.refreshing, actions) }
+            shelves.forEach { shelf ->
             item(key = "news-title-" + shelf.id, contentType = "news-title") { NewsShelfTitle(shelf) { actions.newsOpenShelf(shelf) } }
             item(key = "news-row-" + shelf.id, contentType = "news-row") {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(shelf.items.take(ui.rowItems), key = { it.key }, contentType = { "news-card" }) { r -> NewsCard(r, actions) }
                 }
             }
+            }
+        }
+    }
+}
+
+/** The refresh affordance at the top of the shelves: "Actualiser" (a small spinner while the shelves are being renewed; the old ones stay meanwhile). */
+@Composable
+private fun NewsRefreshRow(refreshing: Boolean, actions: ExplorerActions) {
+    val g = grappin
+    val label = stringResource(R.string.news_refresh)
+    val cd = stringResource(R.string.news_refresh_cd)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        if (refreshing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = g.amber, strokeWidth = 2.dp)
+        Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(enabled = !refreshing, role = Role.Button, onClickLabel = cd) { actions.newsRefresh() }.padding(horizontal = 8.dp).semantics { contentDescription = cd }, contentAlignment = Alignment.Center) {
+            Text("↻ $label", color = if (g.dark) g.amber else g.navy, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
     }
 }
@@ -150,9 +203,11 @@ private fun NewsCard(r: ExplorerResult, actions: ExplorerActions) {
     val marked = marks.marked(r)
     val onPhone = remember(marks, r.key) { marked && marks.isOnPhone(r) }
     val where = if (marked) stringResource(if (onPhone) R.string.stream_cd_local else R.string.stream_cd_cloud) else null
-    val meta = listOfNotNull(r.subtitle, viewsLabel(r)).joinToString(" · ")
+    val views = viewsLabel(r)
+    val fresh = remember(r.key) { isFresh(r) }
+    val newWord = stringResource(R.string.news_new_cd)
     val liveWord = stringResource(R.string.ex_live)
-    val said = r.title + (if (meta.isNotEmpty()) ", $meta" else "") + (if (r.live) ", $liveWord" else "") + (where?.let { ", $it" } ?: "")
+    val said = r.title + (r.subtitle?.let { ", $it" } ?: "") + (views?.let { ", $it" } ?: "") + (if (r.live) ", $liveWord" else "") + (if (fresh) ", $newWord" else "") + (where?.let { ", $it" } ?: "")
     val keep = stringResource(R.string.ex_keep_cd, r.title)
     Box(Modifier.width(200.dp)) {
         Column(
@@ -183,7 +238,12 @@ private fun NewsCard(r: ExplorerResult, actions: ExplorerActions) {
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (marked && !r.live) SourceMark(onPhone, describe = false, size = 12.sp)
-                Text(meta, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(r.subtitle.orEmpty(), color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            }
+            if (views != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                // The amber dot: published in the last three hours.
+                if (fresh) Box(Modifier.size(7.dp).clip(CircleShape).background(g.amber))
+                Text(views, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         // ↓ "Garder": a broadcast has no end and cannot be kept.

@@ -21,6 +21,8 @@ data class ExplorerPlayback(
     val from: String = "",
     /** The item is a live stream (a radio). */
     val live: Boolean = false,
+    /** What a live station says it plays now (its ICY title, "Artist - Title"); empty when it says nothing. */
+    val liveTrack: String = "",
     val chartUrl: String? = null,
     val startedKey: String? = null,
     val startedFrom: String = "",
