@@ -8,4 +8,20 @@
     <string name="news_refresh">Refresh</string>
     <string name="news_refresh_cd">Refresh the videos</string>
     <string name="news_new_cd">New</string>
+    <string name="news_diag_title">News diagnostic</string>
+    <string name="news_diag_sub">What each news source answered last time</string>
+    <string name="news_diag_intro">The result of the last refresh of the news page. It stays on this phone and is never sent anywhere.</string>
+    <string name="news_diag_region">Region %1$s · language %2$s · channel lists %3$s</string>
+    <string name="news_diag_ok">OK · %1$d videos</string>
+    <string name="news_diag_empty">Answered with no video</string>
+    <string name="news_diag_error">Error · %1$s</string>
+    <string name="news_diag_parts">(%1$d/%2$d)</string>
+    <string name="news_diag_none">Nothing yet: open the Explore page, News type, then come back here.</string>
+    <string name="news_diag_src_tv">YouTube TV page</string>
+    <string name="news_diag_src_kiosk">YouTube pages</string>
+    <string name="news_diag_src_sc">SoundCloud</string>
+    <string name="news_diag_src_dm">Dailymotion</string>
+    <string name="news_diag_src_feeds">Publishers\' channels</string>
+    <string name="news_diag_src_search">YouTube topics</string>
+    <string name="news_diag_cat">Category: %1$s</string>
 </resources>

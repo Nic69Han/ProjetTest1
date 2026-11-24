@@ -224,6 +224,7 @@ fun AboutPage(vm: MainViewModel, onBack: () -> Unit) {
     val noBrowser = stringResource(R.string.st_about_link_failed, AUTHOR_URL)
     var showLicenses by remember { mutableStateOf(false) }
     var showRar by remember { mutableStateOf(false) }
+    var showNewsDiag by remember { mutableStateOf(false) }
     AboutContent(
         s, update, BuildConfig.VERSION_NAME, onBack,
         onAuto = { c -> vm.updateSettings { it.copy(appAutoUpdate = c) } },
@@ -234,7 +235,9 @@ fun AboutPage(vm: MainViewModel, onBack: () -> Unit) {
         analytics = if (app.grappin.analytics.Analytics.available) app.grappin.analytics.rememberConsentGranted() else null,
         onAnalytics = { app.grappin.analytics.Analytics.setConsent(it) },
         onShare = { vm.open(app.grappin.ui.Screen.Invite) }, onReplayIntro = { app.grappin.comfort.ComfortState.onboarding(ctx).reopen() },
+        onNewsDiagnostic = { showNewsDiag = true },
     )
+    if (showNewsDiag) NewsDiagnosticSheet { showNewsDiag = false }
     if (showLicenses) LicensesDialog { showLicenses = false }
     if (showRar) InfoSheet(stringResource(R.string.st_rar_licence_title), stringResource(R.string.st_rar_licence_text)) { showRar = false }
 }
@@ -244,7 +247,7 @@ fun AboutPage(vm: MainViewModel, onBack: () -> Unit) {
 fun AboutContent(
     s: AppSettings, update: UpdateUiState, versionName: String, onBack: () -> Unit,
     onAuto: (Boolean) -> Unit, onBeta: (Boolean) -> Unit, onCheck: () -> Unit, onAuthor: () -> Unit, onLicenses: () -> Unit, onRar: () -> Unit,
-    onShare: () -> Unit = {}, onReplayIntro: () -> Unit = {},
+    onShare: () -> Unit = {}, onReplayIntro: () -> Unit = {}, onNewsDiagnostic: (() -> Unit)? = null,
     /** Null: no analytics in this build (nothing is shown); otherwise whether the person agreed. */
     analytics: Boolean? = null, onAnalytics: (Boolean) -> Unit = {},
 ) {
@@ -291,6 +294,11 @@ fun AboutContent(
         if (analytics != null) {
             SettingsGroup(header = stringResource(R.string.an_group)) {
                 row { SwitchRow(stringResource(R.string.an_switch), analytics, onAnalytics, sub = stringResource(R.string.an_switch_sub), id = SettingId.ANALYTICS) }
+            }
+        }
+        if (onNewsDiagnostic != null) {
+            SettingsGroup {
+                row { ActionRow(stringResource(R.string.news_diag_title), onNewsDiagnostic, sub = stringResource(R.string.news_diag_sub)) }
             }
         }
         SettingsGroup(footer = stringResource(R.string.settings_legal_notice)) {

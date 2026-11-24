@@ -16,8 +16,9 @@ class YoutubeSearchNewsSource(
     private val gateway: () -> NewPipeGateway?,
     private val catalog: suspend () -> NewsCatalog,
     private val feeds: YoutubeFeedsSource? = null,
-    private val breaker: NewPipeBreaker = NewPipeBreaker(maxFailures = 4, pauseMs = 60_000L),
-    private val throttle: RequestThrottle = RequestThrottle(3, 12, 10_000L),
+    // A page asks for up to a dozen topic rows at once: a few slow answers on a mobile network must not pause them all for a minute.
+    private val breaker: NewPipeBreaker = NewPipeBreaker(maxFailures = 8, pauseMs = 30_000L),
+    private val throttle: RequestThrottle = RequestThrottle(3, 16, 10_000L),
     private val log: (String) -> Unit = {},
 ) : NewsSourceClient {
     override val id = NewsSourceId.YOUTUBE_SEARCH
@@ -35,7 +36,7 @@ class YoutubeSearchNewsSource(
         breaker.tryFast("news search ${t.category.id}/${t.topic.id}", log) {
             throttle.run { g.searchStreamsPage(SearchSource.YOUTUBE, t.topics.query(t.topic, locale), after, keepLive = t.category == NewsCategory.LIVE) }
         }
-    } ?: throw IOException("source unavailable")
+    } ?: throw NewsDiagnostics.unavailable(breaker)
 
     private fun cards(p: app.grappin.engine.newpipe.NpPage<org.schabi.newpipe.extractor.stream.StreamInfoItem>) =
         NewsMerge.dedupe(p.items.mapNotNull { NewsKiosk.result(it, ExplorerSource.YOUTUBE) })

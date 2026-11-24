@@ -18,9 +18,9 @@ import java.time.OffsetDateTime
 data class NewsBudget(val parallel: Int, val topicRows: Int, val maxChannels: Int) {
     companion object {
         fun of(tier: DeviceTier): NewsBudget = when (tier) {
-            DeviceTier.LOW -> NewsBudget(3, 4, 12)
-            DeviceTier.MID -> NewsBudget(5, 6, 20)
-            DeviceTier.HIGH -> NewsBudget(8, 10, 32)
+            DeviceTier.LOW -> NewsBudget(3, 5, 16)
+            DeviceTier.MID -> NewsBudget(5, 8, 40)
+            DeviceTier.HIGH -> NewsBudget(8, 12, 60)
         }
     }
 }
@@ -38,6 +38,12 @@ object YoutubeFeedParser {
     private val SHORT_LINK = Regex("<link[^>]+href=\"https?://(www\\.)?youtube\\.com/shorts/")
 
     fun url(channelId: String): String? = if (NewsChannels.CHANNEL_ID.matches(channelId)) "https://$HOST/feeds/videos.xml?channel_id=$channelId" else null
+
+    /**
+     * The same channel's "videos" playlist (its identifier with "UULF" in place of "UC"): the 15 latest long videos only, with no Short in it. The
+     * channel's own feed mixes the Shorts in (half of a news channel's 15 entries), which the filter then drops: this one gives all 15 videos.
+     */
+    fun longFormUrl(channelId: String): String? = if (NewsChannels.CHANNEL_ID.matches(channelId)) "https://$HOST/feeds/videos.xml?playlist_id=UULF${channelId.substring(2)}" else null
 
     /** The videos of a feed, in the feed's order. Shorts (their address or their title says so) are left out; a feed that is not one gives nothing. */
     fun parse(xml: String, max: Int = 30): List<ExplorerResult> {
@@ -119,6 +125,8 @@ class YoutubeFeedsSource(
     private val now: () -> Long = System::currentTimeMillis,
     private val ttlMs: Long = NewsCache.TTL_MS,
     private val log: (String) -> Unit = {},
+    /** False on a metered connection (mobile data): fewer channels are read (see [METERED_CHANNELS]). Asked off the main thread. */
+    private val unmetered: () -> Boolean = { true },
 ) : NewsSourceClient {
     override val id = NewsSourceId.YOUTUBE_FEEDS
 
@@ -129,44 +137,78 @@ class YoutubeFeedsSource(
 
     private val lock = Mutex()
     private val cache = HashMap<String, Entry>()
-    private val failures = HashMap<String, Int>()
+    /** Failures in a row per channel, with the time of the last one: a channel left alone after three of them is tried again after [FAIL_PAUSE_MS]. */
+    private val failures = HashMap<String, Pair<Int, Long>>()
 
     /** The channels read: [category]'s for the locale's list, at most the phone's number, optionally those that cover [topic]. */
     private suspend fun groups(category: NewsCategory, locale: NewsLocale, topic: String?): List<Group> {
         val channels = catalog().channels
-        val key = category.id + "|" + channels.listCountry(locale)
+        // On mobile data the list is read with fewer channels (the first ones, the most watched): about 20 small feeds instead of up to 60.
+        val free = try { withContext(Dispatchers.IO) { unmetered() } } catch (e: CancellationException) { throw e } catch (e: Exception) { true }
+        val max = if (free) budget.maxChannels else minOf(budget.maxChannels, METERED_CHANNELS)
+        val key = category.id + "|" + channels.listKey(locale) + "|" + max
         val all = lock.withLock {
-            cache[key]?.takeIf { now() - it.at in 0 until ttlMs }?.groups ?: read(channels.of(category, locale, null, budget.maxChannels)).also { cache[key] = Entry(now(), it) }
+            cache[key]?.takeIf { now() - it.at in 0 until ttlMs }?.groups ?: read(channels.of(category, locale, null, max)).also { cache[key] = Entry(now(), it) }
         }
         return if (topic == null) all else all.filter { topic in it.channel.topics }
     }
 
     private suspend fun read(channels: List<NewsChannel>): List<Group> {
         if (channels.isEmpty()) return emptyList()
+        channelsAnswered = 0 to channels.size
         val gate = Semaphore(budget.parallel)
+        // A refresh never drags on (a very slow network): a channel whose turn comes after this budget is skipped, those already asked finish.
+        val deadline = now() + READ_BUDGET_MS
         val answers = breaker.tryFast<List<Group?>>("news feeds", log, accept = { l -> l.any { it != null } }) {
             coroutineScope {
                 channels.map { ch ->
                     async {
-                        if (synchronized(failures) { failures[ch.id] ?: 0 } >= MAX_FAILURES) return@async null
+                        if (synchronized(failures) { failures[ch.id]?.let { (n, at) -> n >= MAX_FAILURES && now() - at in 0 until FAIL_PAUSE_MS } == true }) return@async null
                         gate.withPermit {
+                            if (now() - deadline > 0) return@withPermit null
                             try {
-                                val url = YoutubeFeedParser.url(ch.id) ?: return@withPermit null
-                                val items = withContext(Dispatchers.Default) { YoutubeFeedParser.parse(http.getText(url)) }
+                                val items = readFeed(ch.id) ?: return@withPermit null
                                 synchronized(failures) { failures.remove(ch.id) }
                                 Group(ch, items)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                synchronized(failures) { failures[ch.id] = (failures[ch.id] ?: 0) + 1 }
+                                synchronized(failures) { failures[ch.id] = ((failures[ch.id]?.first ?: 0) + 1) to now() }
+                                lastError = e
                                 null
                             }
                         }
                     }
                 }.map { it.await() }
             }
-        } ?: throw IOException("source unavailable")
-        return answers.filterNotNull().filter { it.items.isNotEmpty() }
+        } ?: throw NewsDiagnostics.unavailable(breaker)
+        return answers.filterNotNull().filter { it.items.isNotEmpty() }.also { channelsAnswered = it.size to channels.size }
+    }
+
+    /** How many of the channels read at the last refresh answered with videos (for the diagnostic page). */
+    @Volatile var channelsAnswered: Pair<Int, Int> = 0 to 0
+        private set
+
+    /** The last failure of a feed (for the diagnostic page: the kind of error, never a link). */
+    @Volatile var lastError: Exception? = null
+        private set
+
+    /** One channel's videos: its long-videos playlist first (no Short in it), the channel's own feed when that one is empty or fails. Null: no valid address. */
+    private suspend fun readFeed(channelId: String): List<ExplorerResult>? {
+        val classic = YoutubeFeedParser.url(channelId) ?: return null
+        YoutubeFeedParser.longFormUrl(channelId)?.let { long ->
+            try {
+                val items = withContext(Dispatchers.Default) { YoutubeFeedParser.parse(http.getText(long)) }
+                if (items.isNotEmpty()) return items
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The playlist is not there (a channel with no long video, a change on YouTube's side): the channel's own feed is asked. A network
+                // that timed out or is gone is not asked a second time for the same channel.
+                if (e is java.io.InterruptedIOException || e is java.net.UnknownHostException || e is java.net.ConnectException) throw e
+            }
+        }
+        return withContext(Dispatchers.Default) { YoutubeFeedParser.parse(http.getText(classic)) }
     }
 
     /** The merged videos of [category] for [locale] (newest first), those of the channels that cover [topic] when one is given. */
@@ -215,8 +257,13 @@ class YoutubeFeedsSource(
 
     companion object {
         /** Videos kept of a merged list, and the size of one page of "Tout voir". */
-        const val LIST_CAP = 360
+        const val LIST_CAP = 600
         const val SLICE = 60
         const val MAX_FAILURES = 3
+        const val FAIL_PAUSE_MS = 10 * 60_000L
+        /** The longest a refresh of the feeds goes on starting new channels. */
+        const val READ_BUDGET_MS = 30_000L
+        /** Channels read on a metered connection (half of a mid-range phone's number). */
+        const val METERED_CHANNELS = 20
     }
 }

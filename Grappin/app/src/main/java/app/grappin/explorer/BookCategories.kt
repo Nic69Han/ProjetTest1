@@ -51,6 +51,13 @@ data class BooksHomeUi(
     val next: String? = null,
     val loadingMore: Boolean = false,
     val failed: Boolean = false,
+    /** Where the top books come from when it is not the live catalogue (a line above them says so); null for a live page. */
+    val topNotice: app.grappin.discover.BooksNotice? = null,
+    /** The same for the open subject's list. */
+    val notice: app.grappin.discover.BooksNotice? = null,
+    /** Nothing could be shown and the phone has a connection: the catalogue is what is down, the message does not blame the connection. */
+    val topOutage: Boolean = false,
+    val outage: Boolean = false,
 )
 
 /** What the empty-text page shows under the chips of the Explorer: each filter has its own (never the music genres under "Books"). */

@@ -80,6 +80,7 @@ import app.grappin.discover.RadioStation
 import app.grappin.explorer.ArtistTab
 import app.grappin.explorer.ArtistWorks
 import app.grappin.explorer.BookMixer
+import app.grappin.discover.BooksMessage
 import app.grappin.explorer.ExplorerFilter
 import app.grappin.explorer.ExplorerKind
 import app.grappin.explorer.ExplorerKinds
@@ -161,6 +162,8 @@ interface ExplorerActions {
     /** The "Books" page is shown without a text: its content is asked (a retry when [retry]). */
     fun booksHome(retry: Boolean = false) {}
     fun openBookCategory(c: app.grappin.explorer.BookCategory) {}
+    /** "Réessayer" under a list that came from a copy: the open subject asks the live catalogue again. */
+    fun retryBookCategory() {}
     /** The open subject's list is near its end (or its retry was tapped). */
     fun loadMoreBookCategory() {}
     /** The list is near its end: the next page of every source that has one. */
@@ -325,6 +328,7 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun bookLanguage(code: String) = vm.explorerBookLanguage(code)
             override fun booksHome(retry: Boolean) = vm.explorerLoadBooksHome(retry)
             override fun openBookCategory(c: app.grappin.explorer.BookCategory) = vm.explorerOpenBookCategory(c)
+            override fun retryBookCategory() = vm.explorerRetryBookCategory()
             override fun loadMoreBookCategory() = vm.explorerLoadMoreBookCategory()
             override fun podcastLanguage(code: String) = vm.explorerPodcastLanguage(code)
             override fun podcastCategory(c: app.grappin.explorer.PodcastCategory) = vm.explorerOpenPodcastCategory(c)
@@ -624,9 +628,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.booksHomeItems(state:
     if (cat != null) {
         item(key = "bcat-title") { SectionTitle(stringResource(cat.labelRes), Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp)) }
         val list = bh.books
+        if (list != null && bh.notice != null) item(key = "bcat-notice") { BooksNoticeRow(bh.notice, true, actions::retryBookCategory) }
         when {
-            list == null && bh.failed -> item(key = "bcat-offline") { DiscoverProblem(stringResource(R.string.ex_offline), actions::loadMoreBookCategory) }
-            list == null -> item(key = "bcat-loading") { DiscoverSpinner() }
+            list == null && bh.failed -> item(key = "bcat-offline") { DiscoverProblem(booksProblemText(BooksMessage.of(bh.outage), R.string.ex_offline), actions::loadMoreBookCategory) }
+            list == null -> item(key = "bcat-loading") { if (state.cataloguePreparing) CataloguePreparing() else DiscoverSpinner() }
             list.isEmpty() -> item(key = "bcat-none") { Text(stringResource(R.string.ex_end), color = grappin.muted, fontSize = 14.sp, modifier = Modifier.padding(20.dp)) }
             else -> {
                 items(list, key = { it.key }) { r -> BookRow(r, actions) }
@@ -637,9 +642,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.booksHomeItems(state:
     }
     item(key = "btop-title") { SectionTitle(stringResource(R.string.ex_books_top), Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)) }
     val top = bh.top
+    if (top != null && bh.topNotice != null) item(key = "btop-notice") { BooksNoticeRow(bh.topNotice, true, { actions.booksHome(true) }) }
     when {
-        top == null && bh.topFailed -> item(key = "btop-offline") { DiscoverProblem(stringResource(R.string.ex_offline), { actions.booksHome(true) }) }
-        top == null -> item(key = "btop-loading") { DiscoverSpinner() }
+        top == null && bh.topFailed -> item(key = "btop-offline") { DiscoverProblem(booksProblemText(BooksMessage.of(bh.topOutage), R.string.ex_offline), { actions.booksHome(true) }) }
+        top == null -> item(key = "btop-loading") { if (state.cataloguePreparing) CataloguePreparing() else DiscoverSpinner() }
         else -> item(key = "btop-row") {
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(top.take(12), key = { it.key }) { r -> BookCard(r, actions) }
@@ -679,8 +685,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.bookItems(state: Expl
     }
     val p = state.books
     when {
-        !p.done && books.isEmpty() -> item(key = "books-loading") { DiscoverSpinner() }
-        p.allFailed -> item(key = "books-offline") { DiscoverProblem(stringResource(R.string.ex_offline), actions::submit) }
+        !p.done && books.isEmpty() -> item(key = "books-loading") { if (state.cataloguePreparing) CataloguePreparing() else DiscoverSpinner() }
+        p.allFailed -> item(key = "books-offline") { DiscoverProblem(booksProblemText(BooksMessage.of(state.booksOutage), R.string.ex_offline), actions::submit) }
         p.done && books.isEmpty() -> item(key = "books-none") {
             Text(stringResource(R.string.ex_books_none, state.query.trim()), color = grappin.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(20.dp))
         }

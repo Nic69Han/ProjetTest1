@@ -3,9 +3,13 @@ package app.grappin.explorer
 import app.grappin.discover.FreeBook
 import app.grappin.discover.GutenbergCatalog
 import app.grappin.discover.GutenbergOpdsParser
+import app.grappin.discover.LocalBookPages
+import app.grappin.discover.SiteHealth
 import app.grappin.engine.newpipe.NewPipeBreaker
 import app.grappin.player.Library
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -47,20 +51,39 @@ class BoundBookSource(private val inner: BookSource, private val language: Strin
  * Project Gutenberg's catalogue (OPDS, most downloaded first). When it cannot be reached, the bundled selection answers for the titles and authors
  * that match the text (the downloads then use the official mirror, see the download flow); with no match the source fails.
  */
-class GutenbergBookSource(private val http: BookHttp, private val seed: suspend () -> Map<String, List<FreeBook>> = { emptyMap() }) : BookSource {
+class GutenbergBookSource(
+    private val http: BookHttp,
+    /** The local copy of the whole catalogue: the second source, asked when the site fails (before the bundled selection). */
+    private val local: LocalBookPages? = null,
+    /** What is known of the site: a site that just failed is not asked again at once, the local copy answers. */
+    private val health: SiteHealth? = null,
+    private val seed: suspend () -> Map<String, List<FreeBook>> = { emptyMap() },
+) : BookSource {
     override val source = ExplorerSource.GUTENBERG
 
     override suspend fun search(query: String, language: String, limit: Int): List<ExplorerResult> {
         val url = GutenbergCatalog.searchUrl(query, language) ?: return emptyList()
         val books = try {
+            if (health?.knownDown() == true) throw SitePaused()
             val text = http.getText(url, "application/atom+xml")
-            withContext(Dispatchers.Default) { GutenbergOpdsParser.parse(text, language).books }
+            withContext(Dispatchers.Default) { GutenbergOpdsParser.parse(text, language).books }.also { health?.markUp() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            fromSeed(query, language).ifEmpty { throw e }
+            if (e !is SitePaused) health?.markDown()
+            fromLocal(url, language).ifEmpty { fromSeed(query, language) }.ifEmpty { throw e }
         }
         return books.take(limit).mapNotNull(::result)
+    }
+
+    private class SitePaused : IOException("site paused")
+
+    private suspend fun fromLocal(url: String, language: String): List<FreeBook> = try {
+        local?.page(language, url)?.books.orEmpty()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
     }
 
     private suspend fun fromSeed(query: String, language: String): List<FreeBook> {
@@ -90,6 +113,13 @@ class ArchiveBookSource(private val http: BookHttp) : BookSource {
         val text = http.getText(ArchiveQuery.url(q, limit * 2, byDownloads = true))
         return withContext(Dispatchers.Default) { ArchiveParser.search(text, language) }.take(limit)
     }
+
+    /** The open-licence EPUB texts about a subject, most downloaded first. */
+    suspend fun subject(subject: String, language: String, limit: Int): List<ExplorerResult> {
+        val q = ArchiveQuery.subjectSearch(subject, language) ?: return emptyList()
+        val text = http.getText(ArchiveQuery.url(q, limit * 2, byDownloads = true))
+        return withContext(Dispatchers.Default) { ArchiveParser.search(text, language) }.take(limit)
+    }
 }
 
 /** Open Library's freely readable books ("public" access only), each resolved to an Internet Archive item that has a plain EPUB and is not borrowable. */
@@ -98,6 +128,16 @@ class OpenLibraryBookSource(private val http: BookHttp) : BookSource {
 
     override suspend fun search(query: String, language: String, limit: Int): List<ExplorerResult> {
         val url = OpenLibraryParser.url(query, language, limit * 2) ?: return emptyList()
+        return resolve(url, language, limit)
+    }
+
+    /** The freely readable books of a subject (the subject tiles, when the catalogue is down). */
+    suspend fun subject(subject: String, language: String, limit: Int): List<ExplorerResult> {
+        val url = OpenLibraryParser.subjectUrl(subject, language, limit * 2) ?: return emptyList()
+        return resolve(url, language, limit)
+    }
+
+    private suspend fun resolve(url: String, language: String, limit: Int): List<ExplorerResult> {
         val works = withContext(Dispatchers.Default) { OpenLibraryParser.works(http.getText(url)) }.take(limit)
         if (works.isEmpty()) return emptyList()
         val ids = works.flatMap { it.archiveIds }.distinct()
@@ -130,6 +170,24 @@ class WikisourceBookSource(private val http: BookHttp) : BookSource {
     }
 }
 
+/**
+ * The books of a subject tile from the other places, for when the catalogue of Project Gutenberg does not answer: Open Library's freely readable
+ * books and the Internet Archive's open-licence EPUB texts, asked at the same time, merged and de-duplicated ([BookMixer]). A place that fails
+ * is left out; when both fail the call fails. Only the subject word and the language are sent.
+ */
+class BookCategorySource(private val http: BookHttp) {
+    suspend fun books(category: BookCategory, language: String, limit: Int = 16): List<ExplorerResult> = coroutineScope {
+        val subject = app.grappin.discover.CategoryRules.byId(category.id)?.otherSubject ?: category.subject
+        val ol = async { runCatching { OpenLibraryBookSource(http).subject(subject, language, limit) } }
+        val ia = async { runCatching { ArchiveBookSource(http).subject(subject, language, limit) } }
+        val a = ol.await(); val b = ia.await()
+        a.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        b.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        if (a.isFailure && b.isFailure) throw (a.exceptionOrNull() as? IOException ?: IOException("sources failed"))
+        BookMixer.mix(mapOf(ExplorerSource.OPEN_LIBRARY to a.getOrDefault(emptyList()), ExplorerSource.ARCHIVE to b.getOrDefault(emptyList())), language, limit)
+    }
+}
+
 /** The five sources, each behind its own breaker. */
 object BookSources {
     private const val BREAKER_PAUSE_MS = 60_000L
@@ -140,8 +198,11 @@ object BookSources {
      */
     val QUICK: Set<ExplorerSource> = setOf(ExplorerSource.GUTENBERG, ExplorerSource.ARCHIVE)
 
-    fun default(http: BookHttp, seed: suspend () -> Map<String, List<FreeBook>>, now: () -> Long = System::currentTimeMillis): List<BookSource> = listOf<BookSource>(
-        StandardEbooksBookSource(http), GutenbergBookSource(http, seed), ArchiveBookSource(http), OpenLibraryBookSource(http), WikisourceBookSource(http),
+    fun default(
+        http: BookHttp, seed: suspend () -> Map<String, List<FreeBook>>, now: () -> Long = System::currentTimeMillis,
+        local: LocalBookPages? = null, health: SiteHealth? = null,
+    ): List<BookSource> = listOf<BookSource>(
+        StandardEbooksBookSource(http), GutenbergBookSource(http, local, health, seed), ArchiveBookSource(http), OpenLibraryBookSource(http), WikisourceBookSource(http),
     ).map { GuardedBookSource(it, NewPipeBreaker(maxFailures = 4, pauseMs = BREAKER_PAUSE_MS, now = now)) }
 }
 

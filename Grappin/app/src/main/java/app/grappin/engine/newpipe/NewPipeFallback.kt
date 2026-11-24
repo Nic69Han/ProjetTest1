@@ -15,6 +15,9 @@ class NewPipeBreaker(
     private var failures = 0
     private var pausedUntil = 0L
 
+    /** The last thing that went wrong (for the news diagnostic page; never sent anywhere). */
+    @Volatile var lastFailure: Throwable? = null
+
     @Synchronized fun allowed(): Boolean = now() >= pausedUntil
 
     @Synchronized fun success() { failures = 0; pausedUntil = 0L }
@@ -37,8 +40,8 @@ suspend fun <T : Any> NewPipeBreaker.tryFast(tag: String, log: (String) -> Unit 
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        failure(); log("$tag: ${e.javaClass.simpleName}: ${e.message}, falling back"); null
+        lastFailure = e; failure(); log("$tag: ${e.javaClass.simpleName}: ${e.message}, falling back"); null
     } catch (e: LinkageError) {
-        failure(); log("$tag: ${e.javaClass.simpleName}: ${e.message}, falling back"); null
+        lastFailure = e; failure(); log("$tag: ${e.javaClass.simpleName}: ${e.message}, falling back"); null
     }
 }

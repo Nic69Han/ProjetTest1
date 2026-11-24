@@ -66,4 +66,9 @@
     <string name="radio_play_cd">直播收听 %1$s</string>
     <string name="radio_favorite_cd">将 %1$s 加入收藏</string>
     <string name="radio_unfavorite_cd">将 %1$s 从收藏中移除</string>
+    <string name="books_notice_local">目录暂时无法访问。以下是来自本地副本的精选书目。</string>
+    <string name="books_notice_saved">目录暂时无法访问。以下是你已保存的副本。</string>
+    <string name="books_notice_selection">目录暂时无法访问。以下是精选书目。</string>
+    <string name="books_catalogue_down">目录暂时无法访问，请稍后再试。</string>
+    <string name="books_catalogue_preparing">正在准备目录…</string>
 </resources>

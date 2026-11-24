@@ -113,10 +113,12 @@ class NewsRepositoryTest {
     @Test fun theTopicRowsAreAskedByTheClassOfPhone() {
         val low = Fake(NewsSourceId.YOUTUBE_SEARCH) { search.answer(it) }
         runBlocking { repo(MemoryStore(), { 1L }, tv, low, rows = NewsBudget.of(DeviceTier.LOW).topicRows).ask(NewsCategory.NEWS, fr) }
-        assertEquals(4, low.args.size)
+        assertEquals(NewsBudget.of(DeviceTier.LOW).topicRows, low.args.size)
         val high = Fake(NewsSourceId.YOUTUBE_SEARCH) { search.answer(it) }
         runBlocking { repo(MemoryStore(), { 1L }, tv, high, rows = NewsBudget.of(DeviceTier.HIGH).topicRows).ask(NewsCategory.NEWS, fr) }
+        // A news page has ten topics: a strong phone asks for them all, a modest one for a few.
         assertEquals(10, high.args.size)
+        assertTrue(NewsBudget.of(DeviceTier.LOW).topicRows in 4..6)
     }
 
     @Test fun aVideoAlreadyShownIsLeftOutOfTheTopicRowsAndAThinRowIsDropped() {

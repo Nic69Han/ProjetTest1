@@ -53,6 +53,16 @@ object ArchiveQuery {
         return "(title:(${words(t)}) OR creator:(${words(t)})) AND mediatype:texts AND format:EPUB AND licenseurl:* AND language:($lang) AND $EXCLUDE_LENDING"
     }
 
+    /** A subject of the catalogue as words the Lucene query can hold (letters, digits and spaces only); null when nothing is left. */
+    fun subjectWords(subject: String): String? = subject.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").trim().replace(Regex("\\s+"), " ").takeIf { it.isNotEmpty() }?.take(80)
+
+    /** The query of a subject in [language]: EPUB texts with an open licence about [subject], the borrowable ones left out. Null when the subject has no word. */
+    fun subjectSearch(subject: String, language: String): String? {
+        val w = subjectWords(subject) ?: return null
+        val lang = BookLanguages.archiveSpellings(language).joinToString(" OR ")
+        return "subject:(\"$w\") AND mediatype:texts AND format:EPUB AND licenseurl:* AND language:($lang) AND $EXCLUDE_LENDING"
+    }
+
     /** The query that tells which of [ids] have an EPUB and are not borrowable (the resolution of Open Library's free books). */
     fun byIdentifiers(ids: List<String>): String? {
         val ok = ids.filter(ArchiveIds::valid).distinct().ifEmpty { return null }
@@ -146,6 +156,14 @@ object OpenLibraryParser {
         val t = ArchiveQuery.tokens(query).ifEmpty { return null }
         return HttpUrl.Builder().scheme("https").host("openlibrary.org").addPathSegments("search.json")
             .addQueryParameter("q", t.joinToString(" ") + " language:${BookLanguages.iso3(language)} ebook_access:public")
+            .addQueryParameter("fields", FIELDS).addQueryParameter("limit", limit.toString()).build().toString()
+    }
+
+    /** Open Library's search of a subject, in [language], among the books that can be read freely only (never a borrowable one). */
+    fun subjectUrl(subject: String, language: String, limit: Int): String? {
+        val w = ArchiveQuery.subjectWords(subject) ?: return null
+        return HttpUrl.Builder().scheme("https").host("openlibrary.org").addPathSegments("search.json")
+            .addQueryParameter("q", "subject:\"$w\" language:${BookLanguages.iso3(language)} ebook_access:public")
             .addQueryParameter("fields", FIELDS).addQueryParameter("limit", limit.toString()).build().toString()
     }
 

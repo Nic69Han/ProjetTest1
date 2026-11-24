@@ -139,5 +139,7 @@ class DiscoverShots {
     @Test fun free_books_selection_dark() = freeBooks(true, app.grappin.discover.BooksOrigin.SEED)
     @Test fun free_books_saved_dark() = freeBooks(true, app.grappin.discover.BooksOrigin.SAVED)
     @Test fun free_books_saved_site_down_dark() = freeBooks(true, app.grappin.discover.BooksOrigin.SAVED, siteProblem = true)
+    @Test fun free_books_local_site_down_dark() = freeBooks(true, app.grappin.discover.BooksOrigin.LOCAL, siteProblem = true)
+    @Test fun free_books_local_site_down_light() = freeBooks(false, app.grappin.discover.BooksOrigin.LOCAL, siteProblem = true)
     @Test fun free_books_selection_site_down_light() = freeBooks(false, app.grappin.discover.BooksOrigin.SEED, siteProblem = true)
 }

@@ -22,6 +22,12 @@ class NetworkMonitor(context: Context) {
         }
     }
 
+    /** True on a connection that is not billed by the amount (Wi-Fi, Ethernet; a metered hotspot is not). False when there is none. */
+    fun isUnmetered(): Boolean {
+        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
     fun isAllowed(wifiOnly: Boolean): Boolean {
         val net = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(net) ?: return false

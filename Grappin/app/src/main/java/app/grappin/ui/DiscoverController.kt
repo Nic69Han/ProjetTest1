@@ -67,7 +67,14 @@ class DiscoverController internal constructor(
     )
     private val books = GutenbergCatalog(c.plainClient, userAgent)
     private val health = SiteHealth(probe = gutenbergProbe(c.plainClient, userAgent))
-    private val booksRepo = FreeBooksRepository({ l, u -> books.page(l, u) }, FileBooksStore(File(env.app.filesDir, "discover/books")), ::loadSeed, health)
+    /** What is known of the catalogue's site (shared with the Explorer's book search: a site that just failed is not asked again at once). */
+    val siteHealth: SiteHealth get() = health
+    /** The local copy of the whole catalogue: the second source behind the live one, made on first need (see [LocalCatalogue]). */
+    val catalogue = app.grappin.discover.LocalCatalogue(
+        File(env.app.filesDir, "discover/catalogue"), app.grappin.discover.OkHttpCatalogueFetcher(c.plainClient, userAgent),
+        networkAllowed = { c.network.isAllowed(wifiOnly = false) }, seedRanks = ::seedRanks,
+    )
+    private val booksRepo = FreeBooksRepository({ l, u -> books.page(l, u) }, FileBooksStore(File(env.app.filesDir, "discover/books")), ::loadSeed, health, local = catalogue)
     private val favStore = RadioFavoritesStore(File(env.app.filesDir, "discover/radio-favorites.json"))
 
     // ---------------------------------------------------------------- charts
@@ -169,7 +176,12 @@ class DiscoverController internal constructor(
      * site is asked even if it just failed. Covers come from the official mirror while the site is known to be down.
      */
     suspend fun freeBooks(language: String?, pageUrl: String? = null, force: Boolean = false): BooksResult {
-        val r = booksRepo.get(language ?: "en", pageUrl, force)
+        val r = try {
+            booksRepo.get(language ?: "en", pageUrl, force)
+        } catch (e: app.grappin.discover.BooksUnavailable) {
+            // Nothing at all to show: the message depends on the phone's real connection (see BooksMessage), which only the system can tell.
+            throw app.grappin.discover.BooksUnavailable(withContext(Dispatchers.IO) { c.network.isAllowed(wifiOnly = false) })
+        }
         if (r.origin == BooksOrigin.LIVE) {
             return if (health.knownDown()) BooksResult(app.grappin.discover.BooksPage(r.page.books.map(GutenbergMirror::mirrored), r.page.next), r.origin, r.siteProblem) else r
         }
@@ -178,6 +190,9 @@ class DiscoverController internal constructor(
         val online = withContext(Dispatchers.IO) { c.network.isAllowed(wifiOnly = false) }
         return BooksResult(r.page, r.origin, online)
     }
+
+    /** The place of each book of the bundled selection in its own list (0 first): the local copy puts these books first. */
+    private suspend fun seedRanks(): Map<Int, Int> = loadSeed().values.flatMap { l -> l.mapIndexed { i, b -> b.id to i } }.toMap()
 
     private suspend fun loadSeed(): Map<String, List<FreeBook>> = withContext(Dispatchers.IO) {
         runCatching { env.app.assets.open(FreeBookSeed.ASSET).bufferedReader().use { FreeBookSeed.parse(it.readText()) } }.getOrDefault(emptyMap())

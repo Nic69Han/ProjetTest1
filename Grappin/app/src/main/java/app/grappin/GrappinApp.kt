@@ -1,5 +1,6 @@
 package app.grappin
 
+import app.grappin.explorer.PhoneRegion
 import app.grappin.explorer.BookRedirectGuard
 import app.grappin.explorer.PodcastEnclosures
 import app.grappin.explorer.PodcastGuard
@@ -106,7 +107,13 @@ class AppContainer(app: Application) {
     /** The app's client without the cookie interceptor: for requests that must never carry an account (NewPipeExtractor, streaming metadata, charts, radio, free books). */
     val plainClient: OkHttpClient = client.newBuilder().apply { networkInterceptors().clear() }.build()
     /** NewPipeExtractor for fast search and stream addresses (its HTTP layer is the cookie-free client). */
-    init { NewPipeHolder.install(plainClient) }
+    init {
+        NewPipeHolder.install(plainClient) {
+            // The app's language, the phone's own country (SIM first): an English app on a French operator reads France's results.
+            val l = app.resources.configuration.locales[0] ?: java.util.Locale.getDefault()
+            java.util.Locale(l.language, PhoneRegion.of(app, l.country) ?: l.country)
+        }
+    }
     val fileStore = FileStore(app)
     /** Moments: the suggestions put aside and the music chosen for a film. */
     val momentStore = MomentStore(app)

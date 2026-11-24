@@ -15,12 +15,18 @@ class NewsChannels(private val all: List<NewsChannel>) {
 
     val size: Int get() = all.size
 
-    /** The list a phone reads: its own country's when there is one, else the one of its language (a Belgian phone in French reads France's, a Colombian one Mexico's). */
-    fun listCountry(locale: NewsLocale): String {
+    /** The list a phone reads first: its own country's when there is one, else the one of its language (a Belgian phone in French reads France's, a Colombian one Mexico's). */
+    fun listCountry(locale: NewsLocale): String = listCountries(locale).first()
+
+    /**
+     * Every list a phone reads: its region's first (a French operator on an English phone: France's), then the one of the app's language when it is
+     * another (here the American one), so that neither is lost. Never empty.
+     */
+    fun listCountries(locale: NewsLocale): List<String> {
         val gl = locale.gl
-        if (gl in countries) return gl
-        mapped(gl)?.takeIf { it in countries }?.let { return it }
-        return LANGUAGE_DEFAULT[locale.lang]?.takeIf { it in countries } ?: "US"
+        val own = if (gl in countries) gl else mapped(gl)?.takeIf { it in countries }
+        val language = LANGUAGE_DEFAULT[locale.lang]?.takeIf { it in countries }
+        return listOfNotNull(own, language).distinct().ifEmpty { listOf("US") }
     }
 
     private fun mapped(gl: String): String? = when (gl) {
@@ -37,12 +43,19 @@ class NewsChannels(private val all: List<NewsChannel>) {
      * should see more of comes first: the file lists them by audience.
      */
     fun of(category: NewsCategory, locale: NewsLocale, topic: String? = null, max: Int = Int.MAX_VALUE): List<NewsChannel> {
-        val c = listCountry(locale)
-        return all.asSequence().filter { it.country == c && it.category == category && (topic == null || topic in it.topics) }.take(max).toList()
+        val lists = listCountries(locale)
+        // The first list takes the whole budget; the language's own list, when it is another one, takes half of it.
+        return lists.flatMapIndexed { i, c ->
+            val cap = if (i == 0) max else max / 2
+            all.asSequence().filter { it.country == c && it.category == category && (topic == null || topic in it.topics) }.take(cap).toList()
+        }
     }
 
     /** Every channel of the list [locale] reads for [category], to tell which topics a feed item belongs to. */
     fun byId(category: NewsCategory, locale: NewsLocale): Map<String, NewsChannel> = of(category, locale).associateBy { it.id }
+
+    /** The key of the lists read for [locale] (two phones with the same lists share their cache). */
+    fun listKey(locale: NewsLocale): String = listCountries(locale).joinToString("+")
 
     companion object {
         const val ASSET = "news-channels.json"

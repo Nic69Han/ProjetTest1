@@ -196,6 +196,8 @@ enum class BooksOrigin {
     SAVED,
     /** The site could not be reached and nothing was saved: the built-in selection. */
     SEED,
+    /** The site could not be reached: the local copy of the whole catalogue (see [LocalCatalogue]). */
+    LOCAL,
 }
 
 /** [siteProblem]: for a copy or the selection, the failure came from the site (an error answer), not from the phone having no connection. */
@@ -203,15 +205,36 @@ class BooksResult(val page: BooksPage, val origin: BooksOrigin, val siteProblem:
 
 /** The line above a copy or the selection: what is shown (saved copy or selection) crossed with why (the site, or no connection). Null for a live page. */
 enum class BooksNotice {
-    OFFLINE_COPY, SITE_DOWN_SAVED, SITE_DOWN_SELECTION, OFFLINE_SELECTION;
+    OFFLINE_COPY, SITE_DOWN_SAVED, SITE_DOWN_SELECTION, OFFLINE_SELECTION, SITE_DOWN_LOCAL;
 
     companion object {
         fun of(origin: BooksOrigin, siteProblem: Boolean): BooksNotice? = when (origin) {
             BooksOrigin.LIVE -> null
             BooksOrigin.SAVED -> if (siteProblem) SITE_DOWN_SAVED else OFFLINE_COPY
             BooksOrigin.SEED -> if (siteProblem) SITE_DOWN_SELECTION else OFFLINE_SELECTION
+            BooksOrigin.LOCAL -> if (siteProblem) SITE_DOWN_LOCAL else OFFLINE_COPY
         }
     }
+}
+
+/** What is said when there is nothing at all to show: "check your connection" only when the phone has none; with a network, the catalogue is what is down. */
+enum class BooksMessage {
+    OFFLINE, CATALOGUE_DOWN;
+
+    companion object {
+        fun of(networkAvailable: Boolean): BooksMessage = if (networkAvailable) CATALOGUE_DOWN else OFFLINE
+    }
+}
+
+/** Nothing could be read, from the site, the local copy, a saved copy or the selection. [networkAvailable]: the phone has a connection (set by the caller that can ask the system). */
+class BooksUnavailable(val networkAvailable: Boolean = false) : IOException("catalogue unavailable")
+
+/** The local copy of the catalogue, as the repository uses it (see [LocalCatalogue]). */
+interface LocalBookPages {
+    /** A page of the catalogue address from the copy; null when there is none (and, with [build], none could be made). */
+    suspend fun page(language: String, pageUrl: String?, build: Boolean = true, force: Boolean = false): BooksPage?
+    /** Starts making the copy behind the scenes. */
+    fun warmUp() {}
 }
 
 /** Tells a phone without a connection from a site that answers badly. */
@@ -230,6 +253,8 @@ class FreeBooksRepository(
     private val seed: suspend () -> Map<String, List<FreeBook>>,
     private val health: SiteHealth,
     private val now: () -> Long = System::currentTimeMillis,
+    /** The local copy of the whole catalogue: the second source, asked when the site fails. */
+    private val local: LocalBookPages? = null,
 ) {
     /** What the last failed read was: the site (true) or the lack of a connection (false). */
     @Volatile private var siteFault = false
@@ -252,9 +277,16 @@ class FreeBooksRepository(
                 health.markDown()
             }
         }
+        if (local != null) {
+            // The copy of the whole catalogue answers (a subject, a search, a language, the next pages) as the site would. A saved copy of this page
+            // is kept for when there is no local copy yet: then the local one is made behind the scenes, and the person is not made to wait.
+            val page = local.page(language, pageUrl, build = saved == null, force = force)
+            if (page != null) return BooksResult(page, BooksOrigin.LOCAL, siteFault)
+            if (saved != null) local.warmUp()
+        }
         if (saved != null) return BooksResult(BooksPage(saved.books.map(GutenbergMirror::mirrored), saved.next), BooksOrigin.SAVED, siteFault)
         // The selection is for the first page only: a next page that cannot be read is simply not shown.
         if (pageUrl == null) seed().get(language)?.takeIf { it.isNotEmpty() }?.let { return BooksResult(BooksPage(it.map(GutenbergMirror::mirrored), null), BooksOrigin.SEED, siteFault) }
-        throw IOException("catalogue unavailable")
+        throw BooksUnavailable()
     }
 }

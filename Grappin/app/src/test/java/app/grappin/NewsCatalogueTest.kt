@@ -265,7 +265,7 @@ class NewsCatalogueTest {
             val budget = NewsBudget.of(tier)
             assertEquals(bound, budget.parallel)
             val http = CountingHttp(25) { feedFor(it) }
-            val src = YoutubeFeedsSource(http, { NewsCatalog(topics, fakeChannels(40)) }, budget)
+            val src = YoutubeFeedsSource(http, { NewsCatalog(topics, fakeChannels(80)) }, budget)
             src.items(NewsCategory.NEWS, fr)
             assertTrue("${tier.name} peak ${http.peak.get()}", http.peak.get() in 2..bound)
             // Only as many channels as the phone's class may read.

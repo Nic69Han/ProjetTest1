@@ -247,7 +247,7 @@ object NewsKiosk {
 
 /** The shelves of a category on disk (one small JSON file per category and locale), read tolerantly: a file that cannot be read is no cache. */
 object NewsCacheCodec {
-    const val VERSION = 2
+    const val VERSION = 3
 
     class Snapshot(val savedAt: Long, val from: NewsSourceId, val shelves: List<NewsShelf>)
 

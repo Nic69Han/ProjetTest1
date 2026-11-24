@@ -157,6 +157,29 @@ class ExplorerShots {
     @Test fun explorer_books_category_dark() = frame(
         true, ExplorerUiState(filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", booksHome = booksHomeUi.copy(category = app.grappin.explorer.BookCategories.ALL[3], books = hugoBooks, next = "x")),
     )
+    // The site of the catalogue is down: the list comes from the local copy, with a line that says so (and no source name); or it is being made; or nothing could be read.
+    private val localNotice = app.grappin.discover.BooksNotice.SITE_DOWN_LOCAL
+    private fun booksState(home: app.grappin.explorer.BooksHomeUi, preparing: Boolean = false) =
+        ExplorerUiState(filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", booksHome = home, cataloguePreparing = preparing)
+    @Test fun explorer_books_home_local_dark() = frame(true, booksState(booksHomeUi.copy(topNotice = localNotice)))
+    @Test fun explorer_books_home_local_light() = frame(false, booksState(booksHomeUi.copy(topNotice = localNotice)))
+    @Test fun explorer_books_category_local_dark() = frame(
+        true, booksState(booksHomeUi.copy(category = app.grappin.explorer.BookCategories.ALL[1], books = hugoBooks, next = "x", notice = localNotice)),
+    )
+    @Test fun explorer_books_category_local_light() = frame(
+        false, booksState(booksHomeUi.copy(category = app.grappin.explorer.BookCategories.ALL[1], books = hugoBooks, next = "x", notice = localNotice)),
+    )
+    @Test fun explorer_books_preparing_dark() = frame(true, booksState(app.grappin.explorer.BooksHomeUi(language = "fr", category = app.grappin.explorer.BookCategories.ALL[1]), preparing = true))
+    @Test fun explorer_books_preparing_light() = frame(false, booksState(app.grappin.explorer.BooksHomeUi(language = "fr", category = app.grappin.explorer.BookCategories.ALL[1]), preparing = true))
+    @Test fun explorer_books_catalogue_down_dark() = frame(
+        true, booksState(app.grappin.explorer.BooksHomeUi(language = "fr", category = app.grappin.explorer.BookCategories.ALL[1], failed = true, outage = true)),
+    )
+    @Test fun explorer_books_catalogue_down_light() = frame(
+        false, booksState(app.grappin.explorer.BooksHomeUi(language = "fr", category = app.grappin.explorer.BookCategories.ALL[1], failed = true, outage = true)),
+    )
+    @Test fun explorer_books_offline_dark() = frame(
+        true, booksState(app.grappin.explorer.BooksHomeUi(language = "fr", category = app.grappin.explorer.BookCategories.ALL[1], failed = true, outage = false)),
+    )
     @Test fun explorer_books_loading_dark() = frame(true, ExplorerUiState(query = "victor hugo", filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", books = SearchProgress(pending = setOf(ExplorerSource.GUTENBERG))))
     @Test fun explorer_books_none_dark() = frame(true, ExplorerUiState(query = "zzzzqq", filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", books = SearchProgress(mapOf(ExplorerSource.ARCHIVE to emptyList()))))
 

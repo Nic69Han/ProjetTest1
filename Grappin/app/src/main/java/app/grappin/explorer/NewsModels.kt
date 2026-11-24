@@ -65,8 +65,12 @@ data class NewsLocale(val hl: String, val gl: String) {
     /** The language of [hl] without its script ("zh-TW" -> "zh"): the key of the labels. */
     val lang: String get() = hl.substringBefore('-')
 
-    /** The language the search terms are written in: the phone's, or the country's own when the app has none for it (Germany: German terms under English labels). */
-    val queryLang: String get() = COUNTRY_LANG[gl] ?: lang
+    /**
+     * The language the search terms are written in: the app's, or the country's own when the app has none for it (Germany: German terms under
+     * English labels). An English app (the language every unsupported one falls back to) on a phone of another country (a French operator): the
+     * country's language, so that the topics are the ones the person reads.
+     */
+    val queryLang: String get() = COUNTRY_LANG[gl] ?: if (lang == "en") REGION_LANG[gl] ?: lang else lang
 
     /** The key part of the cache file name: a locale never shares its answers with another. */
     val key: String get() = "${hl}_$gl"
@@ -75,6 +79,16 @@ data class NewsLocale(val hl: String, val gl: String) {
         val FALLBACK = NewsLocale("en", "US")
         private val SUPPORTED = setOf("en", "fr", "es", "pt", "zh")
         private val COUNTRY_LANG = mapOf("DE" to "de", "AT" to "de")
+        private val REGION_LANG = mapOf(
+            // Not Belgium (Dutch as much as French) nor Singapore (English first): an English app there keeps English terms.
+            "FR" to "fr", "LU" to "fr", "MC" to "fr", "ES" to "es", "PT" to "pt", "BR" to "pt", "AO" to "pt", "MZ" to "pt",
+            "MX" to "es", "AR" to "es", "CL" to "es", "CO" to "es", "PE" to "es", "VE" to "es", "UY" to "es", "EC" to "es",
+            "TW" to "zh", "HK" to "zh", "CN" to "zh", "MO" to "zh",
+        )
+
+        /** The phone's region: its SIM's country, else the network's, else the country of the app's locale (each a two-letter code, or null). */
+        fun region(sim: String?, network: String?, locale: String?): String? =
+            listOf(sim, network, locale).firstNotNullOfOrNull { c -> c?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.length == 2 && it.all { ch -> ch in 'A'..'Z' } } }
         private val DEFAULT_COUNTRY = mapOf("en" to "US", "fr" to "FR", "es" to "ES", "pt" to "BR", "zh" to "TW")
 
         /** [hl] from the app's language (English when the app has none of its own), [gl] from the phone's country (the language's usual one when it says none). */
@@ -140,7 +154,7 @@ data class NewsListing(
 /** What the Explorer asks of the news side: the shelves of a category (cache first), and the page that follows a shelf. */
 object NewsRows {
     /** Videos kept in one horizontal row, by class of phone (the rest of a shelf is in "Tout voir"). */
-    fun rowItems(tier: DeviceTier): Int = when (tier) { DeviceTier.LOW -> 8; DeviceTier.MID -> 12; DeviceTier.HIGH -> 24 }
+    fun rowItems(tier: DeviceTier): Int = when (tier) { DeviceTier.LOW -> 16; DeviceTier.MID -> 20; DeviceTier.HIGH -> 30 }
 
     /** Videos kept in memory in the vertical list of a shelf. */
     fun listWindow(profile: ExplorerProfile): Int = profile.windowRows.coerceAtMost(1_200)

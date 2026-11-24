@@ -46,13 +46,13 @@ class BooksBrowserTest {
 
     private fun book(id: Int) = FreeBook(id, "Book $id", listOf("A"), listOf("fr"), GutenbergCatalog.coverOf(id), GutenbergCatalog.epubOf(id))
 
-    private class Rig(scope: TestScope, val fetch: suspend (String, String?) -> BooksResult) {
+    private class Rig(scope: TestScope, val fetch: suspend (String, String?, Boolean) -> BooksResult) {
         var state = BooksHomeUi()
         val calls = mutableListOf<Pair<String, String?>>()
-        val browser = BooksBrowser(scope, { l, u -> calls += l to u; fetch(l, u) }, { f -> state = f(state) }, { state })
+        val browser = BooksBrowser(scope, { l, u, f -> calls += l to u; fetch(l, u, f) }, { f -> state = f(state) }, { state })
     }
 
-    private fun fake(failOn: (String?) -> Boolean = { false }): suspend (String, String?) -> BooksResult = { _, u ->
+    private fun fake(failOn: (String?) -> Boolean = { false }): suspend (String, String?, Boolean) -> BooksResult = { _, u, _ ->
         if (failOn(u)) throw IOException("down")
         val base = if (u == null) 0 else 100 + (u.hashCode() and 0xff) * 10
         val next = if (u != null && !u.contains("page=2")) "${GutenbergCatalog.BASE}/ebooks/search.opds/?page=2&x=${u.hashCode()}" else null
@@ -74,7 +74,7 @@ class BooksBrowserTest {
 
     @Test fun offlineHomeFailsThenRetryRecovers() = runTest {
         var down = true
-        val rig = Rig(this) { l, u -> if (down) throw IOException("down") else fake()(l, u) }
+        val rig = Rig(this) { l, u, f -> if (down) throw IOException("down") else fake()(l, u, f) }
         rig.browser.load("fr"); advanceUntilIdle()
         assertNull(rig.state.top); assertTrue(rig.state.topFailed)
         down = false
@@ -100,7 +100,7 @@ class BooksBrowserTest {
 
     @Test fun categoryFailureIsARetry() = runTest {
         var down = false
-        val rig = Rig(this) { l, u -> if (down && u != null) throw IOException("down") else fake()(l, u) }
+        val rig = Rig(this) { l, u, f -> if (down && u != null) throw IOException("down") else fake()(l, u, f) }
         rig.browser.load("fr"); advanceUntilIdle()
         down = true
         rig.browser.open(BookCategories.ALL[0]); advanceUntilIdle()
@@ -120,7 +120,7 @@ class BooksBrowserTest {
     /** A language chip while a subject is open: the subject stays open, in the new language; a late answer of the old one never lands. */
     @Test fun languageChangeKeepsSubjectAndDropsStaleAnswers() = runTest {
         val gate = CompletableDeferred<Unit>()
-        val rig = Rig(this) { l, u -> if (l == "fr" && u != null && u.contains("detective")) gate.await(); fake()(l, u) }
+        val rig = Rig(this) { l, u, f -> if (l == "fr" && u != null && u.contains("detective")) gate.await(); fake()(l, u, f) }
         rig.browser.load("fr"); advanceUntilIdle()
         val c = BookCategories.ALL.first { it.id == "crime" }
         rig.browser.open(c); advanceUntilIdle()
@@ -137,7 +137,7 @@ class BooksBrowserTest {
     /** Leaving the Explorer: an answer still in flight is dropped. */
     @Test fun resetDropsInFlightAnswers() = runTest {
         val gate = CompletableDeferred<Unit>()
-        val rig = Rig(this) { l, u -> gate.await(); fake()(l, u) }
+        val rig = Rig(this) { l, u, f -> gate.await(); fake()(l, u, f) }
         rig.browser.load("fr")
         rig.browser.reset()
         rig.state = BooksHomeUi()
@@ -149,7 +149,7 @@ class BooksBrowserTest {
     /** A next page that points at itself, or brings nothing new, ends the list (no endless spinner). */
     @Test fun infiniteScrollEndsOnRepeatedPage() = runTest {
         val self = "${GutenbergCatalog.BASE}/ebooks/search.opds/?start_index=26"
-        val rig = Rig(this) { _, u -> BooksResult(BooksPage((1..3).map { book(it) }, if (u == null) null else self), BooksOrigin.LIVE) }
+        val rig = Rig(this) { _, u, _ -> BooksResult(BooksPage((1..3).map { book(it) }, if (u == null) null else self), BooksOrigin.LIVE) }
         rig.browser.load("fr"); advanceUntilIdle()
         rig.browser.open(BookCategories.ALL[0]); advanceUntilIdle()
         assertEquals(self, rig.state.next)
@@ -162,7 +162,7 @@ class BooksBrowserTest {
     /** The built-in selection (no network) is shown, and asked again on the next visit without blanking the page. */
     @Test fun seedTopIsAskedAgainOnNextVisit() = runTest {
         var origin = BooksOrigin.SEED
-        val rig = Rig(this) { _, u -> BooksResult(BooksPage((1..3).map { book((if (u == null) 0 else 50) + it) }, null), if (u == null) origin else BooksOrigin.LIVE) }
+        val rig = Rig(this) { _, u, _ -> BooksResult(BooksPage((1..3).map { book((if (u == null) 0 else 50) + it) }, null), if (u == null) origin else BooksOrigin.LIVE) }
         rig.browser.load("fr"); advanceUntilIdle()
         assertEquals(3, rig.state.top?.size)
         val n = rig.calls.size
@@ -173,5 +173,93 @@ class BooksBrowserTest {
         val m = rig.calls.size
         rig.browser.load("fr"); advanceUntilIdle()
         assertEquals(m, rig.calls.size)
+    }
+
+    // ---------------------------------------------------------------- the catalogue is not the site
+
+    private fun pageOf(base: Int, origin: BooksOrigin, siteProblem: Boolean = true, next: String? = null) = BooksResult(BooksPage((1..3).map { book(base + it) }, next), origin, siteProblem)
+
+    private fun other(id: String, title: String) = app.grappin.explorer.ExplorerResult(
+        app.grappin.explorer.ResultType.BOOK, title, "https://archive.org/details/$id", app.grappin.explorer.ExplorerSource.ARCHIVE, "Zed",
+        book = app.grappin.explorer.BookInfo("ia:$id", "fr", null, null, listOf("Zed")),
+    )
+
+    @Test fun aHomeFromTheLocalCopySaysSoAndIsAskedAgainNextTime() = runTest {
+        var origin = BooksOrigin.LOCAL
+        val rig = Rig(this) { _, u, _ -> pageOf(if (u == null) 0 else 50, if (u == null) origin else BooksOrigin.LOCAL) }
+        rig.browser.load("fr"); advanceUntilIdle()
+        assertEquals(3, rig.state.top?.size)
+        assertEquals(app.grappin.discover.BooksNotice.SITE_DOWN_LOCAL, rig.state.topNotice)
+        assertFalse(rig.state.topFailed)
+        // The covers come from the copy as well.
+        assertEquals(BookCategories.ALL.size, rig.state.covers.size)
+        val n = rig.calls.size
+        origin = BooksOrigin.LIVE
+        rig.browser.load("fr"); advanceUntilIdle()
+        assertTrue(rig.calls.size > n)
+        assertNull(rig.state.topNotice)
+    }
+
+    @Test fun aRetryAsksTheLiveCatalogueAgain() = runTest {
+        val forced = mutableListOf<Boolean>()
+        val rig = Rig(this) { _, _, f -> forced += f; pageOf(0, BooksOrigin.LOCAL) }
+        rig.browser.load("fr"); advanceUntilIdle()
+        assertTrue(forced.none { it })
+        rig.browser.load("fr", retry = true); advanceUntilIdle()
+        assertTrue(forced.last())
+        forced.clear()
+        rig.browser.open(BookCategories.ALL[1]); advanceUntilIdle()
+        assertFalse(forced.last())
+        rig.browser.open(BookCategories.ALL[1], force = true); advanceUntilIdle()
+        assertTrue(forced.last())
+    }
+
+    @Test fun aSubjectFromTheLocalCopyHasItsNoticeAndIsCompletedByTheOtherPlaces() = runTest {
+        val asked = mutableListOf<String>()
+        val rig = Rig(this) { _, u, _ -> pageOf(if (u == null) 0 else 100, BooksOrigin.LOCAL, next = if (u != null) "${GutenbergCatalog.BASE}/ebooks/search.opds/?start_index=26" else null) }
+        val browser = BooksBrowser(this, { l, u, f -> rig.fetch(l, u, f) }, { f -> rig.state = f(rig.state) }, { rig.state }, extra = { c, _ ->
+            asked += c.id; listOf(other("ia1", "Un autre livre"), other("ia2", "Book 101"))
+        })
+        browser.load("fr"); advanceUntilIdle()
+        browser.open(BookCategories.ALL[1]); advanceUntilIdle()
+        assertEquals(app.grappin.discover.BooksNotice.SITE_DOWN_LOCAL, rig.state.notice)
+        assertEquals(listOf("crime"), asked)
+        // The 3 books of the copy, then the other place's new book (its other one is the same book as "Book 101": same title and author name unknown).
+        assertEquals(3, rig.state.books!!.count { it.source == app.grappin.explorer.ExplorerSource.GUTENBERG })
+        assertTrue(rig.state.books!!.any { it.title == "Un autre livre" })
+        assertNotNull(rig.state.next)
+        // Leaving the subject empties its notice.
+        browser.close()
+        assertNull(rig.state.notice)
+    }
+
+    @Test fun theSelectionIsNotTheListOfASubjectTheOtherPlacesAnswerInstead() = runTest {
+        val rig = Rig(this) { _, u, _ -> if (u == null) pageOf(0, BooksOrigin.LIVE) else pageOf(0, BooksOrigin.SEED) }
+        val browser = BooksBrowser(this, { l, u, f -> rig.fetch(l, u, f) }, { f -> rig.state = f(rig.state) }, { rig.state }, extra = { _, _ -> listOf(other("ia1", "Un autre livre")) })
+        browser.load("fr"); advanceUntilIdle()
+        browser.open(BookCategories.ALL[1]); advanceUntilIdle()
+        assertEquals(listOf("Un autre livre"), rig.state.books!!.map { it.title })
+        assertNull(rig.state.next)
+        assertFalse(rig.state.failed)
+        assertEquals(app.grappin.discover.BooksNotice.SITE_DOWN_SELECTION, rig.state.notice)
+    }
+
+    @Test fun nothingAnywhereIsAFailureThatNamesTheRightCause() = runTest {
+        // A phone with a connection: the catalogue is what is down.
+        val withNet = Rig(this) { _, u, _ -> if (u == null) pageOf(0, BooksOrigin.LIVE) else throw app.grappin.discover.BooksUnavailable(networkAvailable = true) }
+        val b1 = BooksBrowser(this, { l, u, f -> withNet.fetch(l, u, f) }, { f -> withNet.state = f(withNet.state) }, { withNet.state }, extra = { _, _ -> throw IOException("down") })
+        b1.load("fr"); advanceUntilIdle(); b1.open(BookCategories.ALL[1]); advanceUntilIdle()
+        assertTrue(withNet.state.failed); assertTrue(withNet.state.outage); assertNull(withNet.state.books)
+        assertEquals(app.grappin.discover.BooksMessage.CATALOGUE_DOWN, app.grappin.discover.BooksMessage.of(withNet.state.outage))
+        // No connection: the old message.
+        val offline = Rig(this) { _, u, _ -> if (u == null) pageOf(0, BooksOrigin.LIVE) else throw app.grappin.discover.BooksUnavailable(networkAvailable = false) }
+        val b2 = BooksBrowser(this, { l, u, f -> offline.fetch(l, u, f) }, { f -> offline.state = f(offline.state) }, { offline.state }, extra = { _, _ -> emptyList() })
+        b2.load("fr"); advanceUntilIdle(); b2.open(BookCategories.ALL[1]); advanceUntilIdle()
+        assertTrue(offline.state.failed); assertFalse(offline.state.outage)
+        assertEquals(app.grappin.discover.BooksMessage.OFFLINE, app.grappin.discover.BooksMessage.of(offline.state.outage))
+        // A home with nothing to show says the same.
+        val home = Rig(this) { _, _, _ -> throw app.grappin.discover.BooksUnavailable(networkAvailable = true) }
+        home.browser.load("fr"); advanceUntilIdle()
+        assertTrue(home.state.topFailed); assertTrue(home.state.topOutage)
     }
 }

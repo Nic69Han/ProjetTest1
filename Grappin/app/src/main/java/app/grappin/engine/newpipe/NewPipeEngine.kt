@@ -146,7 +146,7 @@ class NewPipeEngine(private val client: OkHttpClient, private val locale: () -> 
     private inline fun <T> timed(what: String, block: () -> T): T {
         if (!BuildConfig.DEBUG) return block()
         val t0 = System.nanoTime()
-        return try { block() } finally { Log.d(TAG, "$what: ${(System.nanoTime() - t0) / 1_000_000} ms") }
+        return try { block() } finally { runCatching { Log.d(TAG, "$what: ${(System.nanoTime() - t0) / 1_000_000} ms") } }
     }
 
     companion object { const val TAG = "GrappinNewPipe" }
@@ -163,7 +163,7 @@ object NewPipeHolder {
     /** Shared by search and stream resolution: one site change must pause both. */
     val breaker = NewPipeBreaker()
 
-    fun install(client: OkHttpClient) { if (current == null) current = NewPipeEngine(client) }
+    fun install(client: OkHttpClient, locale: () -> Locale = { Locale.getDefault() }) { if (current == null) current = NewPipeEngine(client, locale) }
     fun installForTest(g: NewPipeGateway?) { current = g }
 
     fun log(message: String) {

@@ -1,12 +1,16 @@
 package app.grappin.ui
 
+import app.grappin.discover.BooksNotice
 import app.grappin.discover.BooksOrigin
 import app.grappin.discover.BooksPage
 import app.grappin.discover.BooksResult
+import app.grappin.discover.BooksUnavailable
 import app.grappin.explorer.BookCategories
 import app.grappin.explorer.BookCategory
+import app.grappin.explorer.BookMixer
 import app.grappin.explorer.BooksHomeUi
 import app.grappin.explorer.ExplorerResult
+import app.grappin.explorer.ExplorerSource
 import app.grappin.explorer.GutenbergBookSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -17,18 +21,24 @@ import kotlinx.coroutines.sync.withPermit
 
 /**
  * The "Books" page without a text: the most downloaded free books and the subjects, each asked of the catalogue ([fetch]: a page of a language,
- * kept on the phone by the repository) and read with infinite scroll. Never asks anything while the page is not shown; nothing blocks the main thread.
+ * from the site, the local copy of the whole catalogue, a saved copy or the bundled selection; [force]: the person asked again) and read with infinite
+ * scroll. When the catalogue is not the site, the page says so ([BooksHomeUi.topNotice], [BooksHomeUi.notice]); a subject that the catalogue cannot
+ * give at all is asked of [extra] (the other places), and those books complete a list that came from a copy. Never asks anything while the page is not
+ * shown; nothing blocks the main thread.
  */
 internal class BooksBrowser(
     private val scope: CoroutineScope,
-    private val fetch: suspend (language: String, pageUrl: String?) -> BooksResult,
+    private val fetch: suspend (language: String, pageUrl: String?, force: Boolean) -> BooksResult,
     private val update: ((BooksHomeUi) -> BooksHomeUi) -> Unit,
     private val current: () -> BooksHomeUi,
+    /** The books of a subject from the other places (Open Library, the Internet Archive); asked only when the catalogue is not the site. */
+    private val extra: (suspend (BookCategory, String) -> List<ExplorerResult>)? = null,
 ) {
     private var homeJob: Job? = null
     private var coversJob: Job? = null
     private var moreJob: Job? = null
     private var categoryJob: Job? = null
+    private var extraJob: Job? = null
     /** The home (top books, covers) and the open subject have their own generation: an answer of an older one is dropped. */
     private var homeGen = 0L
     private var catGen = 0L
@@ -49,14 +59,21 @@ internal class BooksBrowser(
         // The same language keeps what is shown while it is asked again (no blink); another one starts afresh, its open subject in the new language.
         val reopen = s.category.takeIf { !same }
         if (!same) closeWork()
-        update { if (same) it.copy(topFailed = false) else BooksHomeUi(language = language) }
+        update { if (same) it.copy(topFailed = false, topOutage = false) else BooksHomeUi(language = language) }
         if (reopen != null) open(reopen)
         homeJob = scope.launch {
-            val r = try { fetch(language, null) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            var failure: Exception? = null
+            val r = try { fetch(language, null, retry) } catch (e: CancellationException) { throw e } catch (e: Exception) { failure = e; null }
             if (g != homeGen) return@launch
             val top = r?.page?.let(::results)
             topLive = r?.origin == BooksOrigin.LIVE
-            update { it.copy(top = top ?: it.top, topFailed = top == null && it.top == null) }
+            update {
+                it.copy(
+                    top = top ?: it.top, topFailed = top == null && it.top == null,
+                    topNotice = if (r != null && top != null) BooksNotice.of(r.origin, r.siteProblem) else it.topNotice,
+                    topOutage = top == null && (failure as? BooksUnavailable)?.networkAvailable == true,
+                )
+            }
             if (top != null) loadCovers(language, g)
         }
     }
@@ -69,7 +86,7 @@ internal class BooksBrowser(
                 launch {
                     val cover = pages.withPermit {
                         if (g != homeGen) return@withPermit null
-                        try { fetch(language, BookCategories.url(c, language)).takeIf { it.origin != BooksOrigin.SEED }?.page?.let(::results)?.firstNotNullOfOrNull { it.coverUrl } }
+                        try { fetch(language, BookCategories.url(c, language), false).takeIf { it.origin != BooksOrigin.SEED }?.page?.let(::results)?.firstNotNullOfOrNull { it.coverUrl } }
                         catch (e: CancellationException) { throw e } catch (e: Exception) { null }
                     }
                     if (cover != null && g == homeGen) update { it.copy(covers = it.covers + (c.id to cover)) }
@@ -78,24 +95,25 @@ internal class BooksBrowser(
         }
     }
 
-    fun open(c: BookCategory) {
+    /** Opens a subject; [force]: the person asked again, the site is asked even if it just failed. */
+    fun open(c: BookCategory, force: Boolean = false) {
         val language = current().language ?: return
         closeWork()
         val g = catGen
-        update { it.copy(category = c, books = null, next = null, failed = false, loadingMore = false) }
-        categoryJob = scope.launch { page(language, BookCategories.url(c, language), g, c, first = true) }
+        update { it.copy(category = c, books = null, next = null, failed = false, loadingMore = false, notice = null, outage = false) }
+        categoryJob = scope.launch { page(language, BookCategories.url(c, language), g, c, first = true, force = force) }
     }
 
     private fun closeWork() {
         catGen++
-        categoryJob?.cancel(); moreJob?.cancel()
+        categoryJob?.cancel(); moreJob?.cancel(); extraJob?.cancel()
     }
 
     /** True when a subject was open (and is closed now). */
     fun close(): Boolean {
         if (current().category == null) return false
         closeWork()
-        update { it.copy(category = null, books = null, next = null, failed = false, loadingMore = false) }
+        update { it.copy(category = null, books = null, next = null, failed = false, loadingMore = false, notice = null, outage = false) }
         return true
     }
 
@@ -114,23 +132,57 @@ internal class BooksBrowser(
         val language = s.language ?: return
         val url = if (s.books == null) BookCategories.url(c, language) else s.next ?: return
         val g = catGen
-        update { it.copy(loadingMore = true, failed = false) }
-        moreJob = scope.launch { page(language, url, g, c, first = s.books == null) }
+        val retry = s.failed
+        update { it.copy(loadingMore = true, failed = false, outage = false) }
+        moreJob = scope.launch { page(language, url, g, c, first = s.books == null, force = retry) }
     }
 
-    private suspend fun page(language: String, url: String, g: Long, c: BookCategory, first: Boolean) {
-        val r = try { fetch(language, url).takeIf { it.origin != BooksOrigin.SEED } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+    private suspend fun page(language: String, url: String, g: Long, c: BookCategory, first: Boolean, force: Boolean) {
+        var failure: Exception? = null
+        val res = try { fetch(language, url, force) } catch (e: CancellationException) { throw e } catch (e: Exception) { failure = e; null }
+        // The bundled selection is not about a subject: it is never shown as the list of one.
+        val r = res?.takeIf { it.origin != BooksOrigin.SEED }
         if (g != catGen || current().category != c || current().language != language) return
+        if (r == null && first && extra != null) {
+            val other = try { extra.invoke(c, language) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            if (g != catGen || current().category != c || current().language != language) return
+            if (other.isNotEmpty()) {
+                update { it.copy(books = other, next = null, loadingMore = false, failed = false, outage = false, notice = BooksNotice.SITE_DOWN_SELECTION) }
+                return
+            }
+        }
+        // With nothing to show: the phone's own network decides the message (see BooksMessage). The selection's answer says it with its flag.
+        val networkOn = (failure as? BooksUnavailable)?.networkAvailable ?: res?.siteProblem ?: false
+        var addExtra = false
         update { s ->
-            if (r == null) s.copy(loadingMore = false, failed = true, books = s.books)
+            if (r == null) s.copy(loadingMore = false, failed = true, books = s.books, outage = networkOn)
             else {
                 val add = results(r.page)
                 val old = if (first) emptyList() else s.books.orEmpty()
                 val keys = old.mapTo(HashSet()) { it.key }
-                val fresh = add.filter { keys.add(it.key) }
+                val crossSource = old.any { it.source != ExplorerSource.GUTENBERG }
+                val fresh = add.filter { keys.add(it.key) && (!crossSource || old.none { o -> o.source != it.source && BookMixer.isDuplicate(o, it) }) }
                 // The end: no next page, an empty page, a page of books already shown, or a next page that is this one again (never an endless spinner).
                 val next = r.page.next?.takeIf { it != url && fresh.isNotEmpty() }
-                s.copy(books = old + fresh, next = next, loadingMore = false, failed = false)
+                if (first && r.origin != BooksOrigin.LIVE && fresh.isNotEmpty()) addExtra = true
+                s.copy(books = old + fresh, next = next, loadingMore = false, failed = false, outage = false, notice = if (first) BooksNotice.of(r.origin, r.siteProblem) else s.notice)
+            }
+        }
+        if (addExtra && extra != null) completeWithOthers(language, g, c)
+    }
+
+    /** A list that came from a copy is completed with the other places' books on that subject (they arrive after, at the end of what is shown). */
+    private fun completeWithOthers(language: String, g: Long, c: BookCategory) {
+        val ask = extra ?: return
+        extraJob?.cancel()
+        extraJob = scope.launch {
+            val other = try { ask(c, language) } catch (e: CancellationException) { throw e } catch (e: Exception) { return@launch }
+            if (g != catGen || current().category != c || current().language != language || other.isEmpty()) return@launch
+            update { s ->
+                val shown = s.books ?: return@update s
+                val keys = shown.mapTo(HashSet()) { it.key }
+                val fresh = other.filter { keys.add(it.key) && shown.none { o -> BookMixer.isDuplicate(o, it) } }
+                if (fresh.isEmpty()) s else s.copy(books = shown + fresh)
             }
         }
     }

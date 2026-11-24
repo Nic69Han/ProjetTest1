@@ -66,4 +66,9 @@
     <string name="radio_play_cd">Ouvir %1$s ao vivo</string>
     <string name="radio_favorite_cd">Adicionar %1$s às favoritas</string>
     <string name="radio_unfavorite_cd">Remover %1$s das favoritas</string>
+    <string name="books_notice_local">O catálogo está temporariamente indisponível. Aqui fica uma seleção a partir de uma cópia local.</string>
+    <string name="books_notice_saved">O catálogo está temporariamente indisponível. Aqui fica a tua cópia guardada.</string>
+    <string name="books_notice_selection">O catálogo está temporariamente indisponível. Aqui fica uma seleção.</string>
+    <string name="books_catalogue_down">O catálogo está temporariamente indisponível. Tenta de novo daqui a pouco.</string>
+    <string name="books_catalogue_preparing">A preparar o catálogo…</string>
 </resources>

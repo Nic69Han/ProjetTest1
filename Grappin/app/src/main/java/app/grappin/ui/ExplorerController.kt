@@ -106,6 +106,10 @@ data class ExplorerUiState(
     val podcast: PodcastUi = PodcastUi(),
     /** The "Books" page while nothing is typed: the most downloaded books and the subjects. */
     val booksHome: app.grappin.explorer.BooksHomeUi = app.grappin.explorer.BooksHomeUi(),
+    /** The local copy of the free books catalogue is being made (its first time): the pages that wait for it say so instead of a bare spinner. */
+    val cataloguePreparing: Boolean = false,
+    /** Every book source failed while the phone has a connection: the sources are what is down, the message does not blame the connection. */
+    val booksOutage: Boolean = false,
     /** The Radios type: countries, trending, genres, the stations of a search. */
     val radio: ExplorerRadioUi = ExplorerRadioUi(),
     /** The Actus type: its categories, their shelves and the list of a shelf. */
@@ -128,12 +132,16 @@ data class ExplorerUiState(
 internal class ExplorerController(
     private val env: UiEnv,
     /** A page of the free books catalogue in a language (the first page, or a subject / next page address); see [BooksBrowser]. */
-    private val freeBooks: suspend (String, String?) -> app.grappin.discover.BooksResult = { _, _ -> throw java.io.IOException("no catalogue") },
+    private val freeBooks: suspend (String, String?, Boolean) -> app.grappin.discover.BooksResult = { _, _, _ -> throw java.io.IOException("no catalogue") },
     private val radioStations: suspend (String) -> List<RadioStation>,
     /** A search of the radio directory (the Radios type); the first one fails when the directory cannot be reached. */
     private val radioQuery: suspend (RadioQuery) -> List<RadioStation> = { throw java.io.IOException("no directory") },
     /** The genres, countries, languages, covers and official stations of the Radios page. */
     private val radioCatalog: app.grappin.explorer.RadioCatalog? = null,
+    /** The local copy of the free books catalogue (the second source of the book search), what is known of the site, and the state of that copy. */
+    private val localBooks: app.grappin.discover.LocalBookPages? = null,
+    private val siteHealth: app.grappin.discover.SiteHealth? = null,
+    private val catalogueState: kotlinx.coroutines.flow.StateFlow<app.grappin.discover.CatalogueState>? = null,
 ) {
     private val c = env.c
     private val userAgent = "Grappin/${app.grappin.BuildConfig.VERSION_NAME}"
@@ -150,7 +158,9 @@ internal class ExplorerController(
     private val bySource = allSources.associateBy { it.source }
     private val searcher = ExplorerSearcher(allSources, profile.debounceMs)
     // The free books: five sources, each behind its own breaker. A search of their own (a language chip asks only them again).
-    private val bookSources = BookSources.default(OkHttpBookHttp(c.plainClient, userAgent), ::loadSeed)
+    private val bookHttp = OkHttpBookHttp(c.plainClient, userAgent)
+    private val bookSources = BookSources.default(bookHttp, ::loadSeed, local = localBooks, health = siteHealth)
+    private val categoryBooks = app.grappin.explorer.BookCategorySource(bookHttp)
     private val genreRepo = GenreRepository(deezer, FileGenreStore(File(env.app.filesDir, "explorer/genres.json")))
     private val genreLoader = GenreLoader(deezer, extractors, radioStations)
 
@@ -200,7 +210,7 @@ internal class ExplorerController(
         val budget = app.grappin.explorer.NewsBudget.of(profile.tier)
         // The bundled catalogues (topics, publishers' channels) are read once, off the main thread, by whoever asks first.
         val catalog = app.grappin.explorer.NewsCatalogLoader { name -> env.app.assets.open(name).bufferedReader().use { it.readText() } }
-        val feeds = app.grappin.explorer.YoutubeFeedsSource(newsHttp, catalog::get, budget, log = NewPipeHolder::log)
+        val feeds = app.grappin.explorer.YoutubeFeedsSource(newsHttp, catalog::get, budget, log = NewPipeHolder::log, unmetered = { c.network.isUnmetered() })
         val repo = app.grappin.explorer.NewsRepository(
             listOf(
                 app.grappin.explorer.YoutubeTvNewsSource(newsHttp, log = NewPipeHolder::log),
@@ -214,7 +224,7 @@ internal class ExplorerController(
             catalog = catalog::get, parallel = budget.parallel, topicRows = budget.topicRows,
         )
         ExplorerNews(
-            env.scope, repo, app.grappin.explorer.NewsLocale.of(deviceLocale.language, deviceLocale.country), { c.network.isAllowed(wifiOnly = true) },
+            env.scope, repo, app.grappin.explorer.NewsLocale.of(deviceLocale.language, app.grappin.explorer.PhoneRegion.of(env.app, deviceLocale.country)), { c.network.isAllowed(wifiOnly = true) },
             app.grappin.explorer.NewsRows.listWindow(profile), { _state.value.news }, { f -> _state.update { it.copy(news = f(it.news)) } },
             catalog = catalog::get,
         )
@@ -315,11 +325,20 @@ internal class ExplorerController(
         radios.onQuery(q, _state.value.filter == ExplorerFilter.RADIOS, _state.value.filter == ExplorerFilter.ALL, immediate = true)
     }
 
-    private val booksBrowser = BooksBrowser(env.scope, freeBooks, { f -> _state.update { it.copy(booksHome = f(it.booksHome)) } }, { _state.value.booksHome })
+    private val booksBrowser = BooksBrowser(
+        env.scope, freeBooks, { f -> _state.update { it.copy(booksHome = f(it.booksHome)) } }, { _state.value.booksHome },
+        extra = { cat, language -> categoryBooks.books(cat, language) },
+    )
+
+    init {
+        catalogueState?.let { st -> env.scope.launch { st.collect { v -> _state.update { it.copy(cataloguePreparing = v == app.grappin.discover.CatalogueState.PREPARING) } } } }
+    }
 
     /** The "Books" page is shown without a text: the content of its home is asked (once per language). */
     fun loadBooksHome(retry: Boolean = false) = booksBrowser.load(_state.value.bookLanguage, retry)
     fun openBookCategory(c: app.grappin.explorer.BookCategory) = booksBrowser.open(c)
+    /** "Réessayer" under a list that came from a copy: the open subject asks the live catalogue again. */
+    fun retryBookCategory() { _state.value.booksHome.category?.let { booksBrowser.open(it, force = true) } }
     /** Only while the books home is what is shown: a subject left open under another chip or a search never takes a press of back. */
     fun closeBookCategory(): Boolean = _state.value.filter == ExplorerFilter.BOOKS && !_state.value.searching && _state.value.scope == ExplorerScope.ONLINE && booksBrowser.close()
     fun loadMoreBookCategory() = booksBrowser.more()
@@ -449,10 +468,19 @@ internal class ExplorerController(
                 if (gen != booksGen) return@search
                 keep(p)
                 val all = quickBooks.merge(moreBooks)
-                _state.update { s -> if (s.query == raw && s.bookLanguage == language) s.copy(books = all) else s }
+                _state.update { s -> if (s.query == raw && s.bookLanguage == language) s.copy(books = all, booksOutage = if (all.allFailed) s.booksOutage else false) else s }
+                if (all.allFailed) markBooksOutage(raw, language)
                 if (all.done && all.failed.isEmpty()) answeredBooks = "$language|$raw|" + (moreBooksKey == "$language|$raw")
             }
         }
+
+    /** Every book source failed: with a connection on the phone the sources are down (the message must not blame the connection). */
+    private fun markBooksOutage(raw: String, language: String) {
+        env.scope.launch {
+            val online = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.network.isAllowed(wifiOnly = false) }
+            _state.update { s -> if (s.query == raw && s.bookLanguage == language && s.books.allFailed) s.copy(booksOutage = online) else s }
+        }
+    }
 
     private fun SearchProgress.merge(o: SearchProgress) = SearchProgress(answers + o.answers, failed + o.failed, pending + o.pending)
 

@@ -8,4 +8,20 @@
     <string name="news_refresh">Actualizar</string>
     <string name="news_refresh_cd">Actualizar los vídeos</string>
     <string name="news_new_cd">Nuevo</string>
+    <string name="news_diag_title">Diagnóstico de las noticias</string>
+    <string name="news_diag_sub">Lo que respondió cada fuente de noticias la última vez</string>
+    <string name="news_diag_intro">El resultado de la última actualización de la página de noticias. Se queda en este teléfono y nunca se envía a ningún sitio.</string>
+    <string name="news_diag_region">Región %1$s · idioma %2$s · listas de canales %3$s</string>
+    <string name="news_diag_ok">OK · %1$d vídeos</string>
+    <string name="news_diag_empty">Respondió sin ningún vídeo</string>
+    <string name="news_diag_error">Error · %1$s</string>
+    <string name="news_diag_parts">(%1$d/%2$d)</string>
+    <string name="news_diag_none">Todavía nada: abre la página Explorar, tipo Noticias, y vuelve aquí.</string>
+    <string name="news_diag_src_tv">Página YouTube TV</string>
+    <string name="news_diag_src_kiosk">Páginas de YouTube</string>
+    <string name="news_diag_src_sc">SoundCloud</string>
+    <string name="news_diag_src_dm">Dailymotion</string>
+    <string name="news_diag_src_feeds">Canales de los medios</string>
+    <string name="news_diag_src_search">Temas de YouTube</string>
+    <string name="news_diag_cat">Categoría: %1$s</string>
 </resources>

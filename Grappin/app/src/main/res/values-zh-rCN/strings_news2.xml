@@ -8,4 +8,20 @@
     <string name="news_refresh">刷新</string>
     <string name="news_refresh_cd">刷新视频</string>
     <string name="news_new_cd">新</string>
+    <string name="news_diag_title">资讯诊断</string>
+    <string name="news_diag_sub">各资讯来源上次的返回结果</string>
+    <string name="news_diag_intro">资讯页面最近一次刷新的结果。它只保存在此手机上，不会发送到任何地方。</string>
+    <string name="news_diag_region">地区 %1$s · 语言 %2$s · 频道列表 %3$s</string>
+    <string name="news_diag_ok">正常 · %1$d 个视频</string>
+    <string name="news_diag_empty">已响应，但没有视频</string>
+    <string name="news_diag_error">错误 · %1$s</string>
+    <string name="news_diag_parts">(%1$d/%2$d)</string>
+    <string name="news_diag_none">暂无记录：请先打开“探索”页面的资讯类型，再回到这里。</string>
+    <string name="news_diag_src_tv">YouTube TV 页面</string>
+    <string name="news_diag_src_kiosk">YouTube 页面</string>
+    <string name="news_diag_src_sc">SoundCloud</string>
+    <string name="news_diag_src_dm">Dailymotion</string>
+    <string name="news_diag_src_feeds">媒体频道</string>
+    <string name="news_diag_src_search">YouTube 主题</string>
+    <string name="news_diag_cat">类别：%1$s</string>
 </resources>

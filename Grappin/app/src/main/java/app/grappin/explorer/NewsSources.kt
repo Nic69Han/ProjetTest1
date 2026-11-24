@@ -41,7 +41,8 @@ interface NewsHttp {
 }
 
 /**
- * OkHttp access: https on [allowedHosts] only, redirects not followed, an 8 s timeout, a gzip answer read through a bound of [maxBytes]. Nothing is
+ * OkHttp access: https on [allowedHosts] only, redirects not followed, timeouts made for a mobile network (10 s to connect, 15 s of silence, 20 s a
+ * call; one more GET when the connection itself failed or the server answered 5xx), a gzip answer read through a bound of [maxBytes]. Nothing is
  * sent but the request itself: no cookie, no identifier, no key, no account.
  */
 class OkHttpNewsHttp(
@@ -52,17 +53,32 @@ class OkHttpNewsHttp(
 ) : NewsHttp {
     // OkHttp asks for gzip and unpacks it itself; the bound applies to the unpacked text.
     private val http = client.newBuilder()
-        .connectTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).callTimeout(12, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
 
     private suspend fun run(req: Request): String {
         if (!isAllowed(req.url.toString(), allowedHosts)) throw IOException("address not allowed")
         return withContext(Dispatchers.IO) {
-            http.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-                BoundedBody.text(r.body, maxBytes)
+            try {
+                once(req)
+            } catch (e: IOException) {
+                // Only a GET is asked again (a read, safe to repeat): a dropped connection or a 5xx on a mobile network, one more try a moment later.
+                if (req.method != "GET" || !retryable(e)) throw e
+                kotlinx.coroutines.delay(RETRY_DELAY_MS + kotlin.random.Random.nextLong(RETRY_JITTER_MS))
+                once(req)
             }
         }
+    }
+
+    private fun once(req: Request): String = http.newCall(req).execute().use { r ->
+        if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+        BoundedBody.text(r.body, maxBytes)
+    }
+
+    private fun retryable(e: IOException): Boolean = when {
+        e is java.net.SocketTimeoutException || e is java.io.InterruptedIOException -> false
+        e is java.net.ConnectException || e is java.net.UnknownHostException || e is java.net.SocketException || e is javax.net.ssl.SSLException -> true
+        else -> e.message?.matches(Regex("HTTP 5\\d\\d")) == true
     }
 
     override suspend fun getText(url: String): String = run(Request.Builder().url(url).header("User-Agent", userAgent).header("Accept", "application/json").build())
@@ -71,6 +87,9 @@ class OkHttpNewsHttp(
         run(Request.Builder().url(url).header("User-Agent", userAgent).header("Accept", "application/json").post(body.toRequestBody("application/json".toMediaType())).build())
 
     companion object {
+        private const val RETRY_DELAY_MS = 400L
+        private const val RETRY_JITTER_MS = 200L
+
         /** True when [url] is an https address on one of [hosts] (a redirect to any other address is not followed, so never reaches this check twice). */
         fun isAllowed(url: String, hosts: Set<String>): Boolean = url.trim().toHttpUrlOrNull()?.let { it.isHttps && it.host.lowercase() in hosts } == true
     }
@@ -98,7 +117,7 @@ class YoutubeTvNewsSource(
     private companion object { const val EXTRA_PAGES = 2 }
 
     private suspend fun <T : Any> guarded(tag: String, block: suspend () -> T): T =
-        breaker.tryFast<T>(tag, log) { throttle.run { withContext(Dispatchers.Default) { block() } } } ?: throw IOException("source unavailable")
+        breaker.tryFast<T>(tag, log) { throttle.run { withContext(Dispatchers.Default) { block() } } } ?: throw NewsDiagnostics.unavailable(breaker)
 
     override suspend fun shelves(step: NewsStep, locale: NewsLocale, pageSize: Int): List<NewsShelf> {
         if (step.arg !in NewsTv.BROWSE_IDS) throw IOException("unknown page")
@@ -138,7 +157,7 @@ class KioskNewsSource(
 
     private suspend fun page(kiosk: String, after: Any?) = gateway()?.let { g ->
         breaker.tryFast("news kiosk $kiosk", log) { g.kiosk(searchSource, kiosk, after) }
-    } ?: throw IOException("source unavailable")
+    } ?: throw NewsDiagnostics.unavailable(breaker)
 
     override suspend fun shelves(step: NewsStep, locale: NewsLocale, pageSize: Int): List<NewsShelf> {
         val p = page(step.arg, null)
@@ -169,9 +188,9 @@ class DailymotionNewsSource(
 
     private suspend fun listing(arg: String, locale: NewsLocale, page: Int, size: Int): NewsDailymotion.Listing {
         // The sorted listings ("news/recent") keep the person's language; the plain trending one of a channel is the country's own.
-        val url = NewsDailymotion.url(arg, locale.gl, page, size, locale.lang.takeIf { '/' in arg }) ?: throw IOException("unknown channel")
+        val url = NewsDailymotion.url(arg, locale.gl, page, size, locale.queryLang.takeIf { '/' in arg }) ?: throw IOException("unknown channel")
         return breaker.tryFast<NewsDailymotion.Listing>("news dailymotion $arg", log) { throttle.run { withContext(Dispatchers.Default) { NewsDailymotion.parse(http.getText(url)) } } }
-            ?: throw IOException("source unavailable")
+            ?: throw NewsDiagnostics.unavailable(breaker)
     }
 
     override suspend fun shelves(step: NewsStep, locale: NewsLocale, pageSize: Int): List<NewsShelf> {
@@ -282,6 +301,21 @@ class NewsRepository(
 
     private class Chain(val page: NewsPage?, val answeredEmpty: Boolean)
 
+    /** What one source gave at this refresh (several requests for the rows and the channels): for the diagnostic page. */
+    private class Acc {
+        var items = 0; var calls = 0; var fails = 0; var error: Throwable? = null
+        fun add(n: Int, e: Throwable?) { calls++; items += n; if (e != null) { fails++; error = e } }
+    }
+
+    private fun flush(category: NewsCategory, acc: Map<NewsSourceId, Acc>) = synchronized(acc) {
+        for ((source, a) in acc) {
+            var ok = a.calls - a.fails; var total = a.calls
+            // The feeds count their channels, not their two rows.
+            (byId[source] as? YoutubeFeedsSource)?.channelsAnswered?.takeIf { it.second > 0 }?.let { ok = it.first; total = it.second }
+            NewsDiagnostics.record(source, category, a.items, if (a.fails == a.calls) a.error else null, now(), ok, total)
+        }
+    }
+
     /** The rows that arrived so far, kept apart so that the page is always composed in the same order. */
     private class Parts {
         var primary: List<NewsShelf> = emptyList(); var primaryFrom: NewsSourceId? = null
@@ -300,13 +334,20 @@ class NewsRepository(
             val page = compose(parts, category)
             if (page != null) progress?.invoke(page)
         }
+        val acc = HashMap<NewsSourceId, Acc>()
+        fun note(source: NewsSourceId, items: Int, e: Throwable?) = synchronized(acc) { acc.getOrPut(source) { Acc() }.add(items, e) }
         suspend fun ask(source: NewsSourceId, arg: String): List<NewsShelf> {
             val client = byId[source] ?: return emptyList()
-            return try { gate.withPermit { client.shelves(NewsStep(source, arg), locale, pageSize) }.filter { it.items.isNotEmpty() } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            return try {
+                gate.withPermit { client.shelves(NewsStep(source, arg), locale, pageSize) }.filter { it.items.isNotEmpty() }
+                    // The audience row of the feeds is the same channels as the latest one: its videos are not counted twice.
+                    .also { r -> note(source, if (arg.startsWith("views|")) 0 else r.sumOf { it.items.size }, null) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { note(source, 0, e); emptyList() }
         }
+        try { NewsDiagnostics.locale(locale, catalog().channels.listKey(locale), now()) } catch (e: CancellationException) { throw e } catch (e: Exception) {}
         val jobs = ArrayList<kotlinx.coroutines.Deferred<*>>()
         jobs += async {
-            val chain = chain(category, locale)
+            val chain = chain(category, locale, ::note)
             lock.withLock { answeredEmpty = chain.answeredEmpty }
             if (chain.page != null) update { primary = chain.page.shelves; primaryFrom = chain.page.from }
         }
@@ -326,6 +367,7 @@ class NewsRepository(
             }
         }
         jobs.forEach { it.await() }
+        flush(category, acc)
         val page = lock.withLock { compose(parts, category) }
         Chain(page, answeredEmpty)
     }
@@ -358,17 +400,19 @@ class NewsRepository(
         return NewsShelf(f?.id ?: "dm-" + key.name.lowercase(), null, key, items, f?.more ?: d?.more)
     }
 
-    private suspend fun chain(category: NewsCategory, locale: NewsLocale): Chain {
+    private suspend fun chain(category: NewsCategory, locale: NewsLocale, note: (NewsSourceId, Int, Throwable?) -> Unit): Chain {
         var empty = false
         for (step in NewsChains.of(category)) {
             val source = byId[step.source] ?: continue
             try {
                 val shelves = source.shelves(step, locale, pageSize).filter { it.items.isNotEmpty() }
+                note(step.source, shelves.sumOf { it.items.size }, null)
                 if (shelves.isNotEmpty()) return Chain(NewsPage(shelves, step.source), empty)
                 empty = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                note(step.source, 0, e)
                 // Down, changed, paused, not understood: the next source answers; the person never sees why.
             }
         }
