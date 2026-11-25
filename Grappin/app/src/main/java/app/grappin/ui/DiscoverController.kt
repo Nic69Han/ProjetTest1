@@ -65,7 +65,8 @@ class DiscoverController internal constructor(
         c.plainClient, userAgent, cache = app.grappin.discover.RadioCache(File(env.app.cacheDir, "radio")),
         bundledTags = { withContext(Dispatchers.IO) { runCatching { env.app.assets.open("radio-tags.json").bufferedReader().use { it.readText() } }.getOrDefault("[]") } },
     )
-    private val books = GutenbergCatalog(c.plainClient, userAgent)
+    // The site is tried briefly first (its pages are small): when it does not answer within a few seconds, the copies answer instead.
+    private val books = GutenbergCatalog(c.plainClient.newBuilder().connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS).callTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build(), userAgent)
     private val health = SiteHealth(probe = gutenbergProbe(c.plainClient, userAgent))
     /** What is known of the catalogue's site (shared with the Explorer's book search: a site that just failed is not asked again at once). */
     val siteHealth: SiteHealth get() = health
@@ -73,6 +74,8 @@ class DiscoverController internal constructor(
     val catalogue = app.grappin.discover.LocalCatalogue(
         File(env.app.filesDir, "discover/catalogue"), app.grappin.discover.OkHttpCatalogueFetcher(c.plainClient, userAgent),
         networkAllowed = { c.network.isAllowed(wifiOnly = false) }, seedRanks = ::seedRanks,
+        // On mobile data the 5.6 MB wait for the person's tap ("Télécharger le catalogue complet"); on Wi-Fi it is made at once, behind.
+        unmetered = { c.network.isUnmetered() },
     )
     private val booksRepo = FreeBooksRepository({ l, u -> books.page(l, u) }, FileBooksStore(File(env.app.filesDir, "discover/books")), ::loadSeed, health, local = catalogue)
     private val favStore = RadioFavoritesStore(File(env.app.filesDir, "discover/radio-favorites.json"))

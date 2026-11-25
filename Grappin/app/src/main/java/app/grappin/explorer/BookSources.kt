@@ -79,7 +79,8 @@ class GutenbergBookSource(
     private class SitePaused : IOException("site paused")
 
     private suspend fun fromLocal(url: String, language: String): List<FreeBook> = try {
-        local?.page(language, url)?.books.orEmpty()
+        // Never waits for the copy to be made (the other sources answer meanwhile, the selection too): it is made behind, and read next time.
+        local?.page(language, url, build = false)?.books.orEmpty().also { if (it.isEmpty()) local?.warmUp() }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

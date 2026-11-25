@@ -295,6 +295,8 @@ class LocalCatalogueTest {
     private class FakeLocal(var answer: BooksPage?) : LocalBookPages {
         val asked = ArrayList<Triple<String, String?, Boolean>>()
         var warmed = 0
+        var retried = 0
+        override fun retry(confirmed: Boolean) { retried++ }
         override suspend fun page(language: String, pageUrl: String?, build: Boolean, force: Boolean): BooksPage? { asked += Triple(language, pageUrl, build); return answer }
         override fun warmUp() { warmed++ }
     }
@@ -342,12 +344,17 @@ class LocalCatalogueTest {
         assertEquals(1, l.warmed)
     }
 
-    @Test fun withNothingSavedTheCopyIsAwaitedThenTheSelectionThenAnHonestFailure() = runBlocking {
+    @Test fun withNothingSavedTheCopyIsMadeBehindAndTheSelectionAnswersAtOnce() = runBlocking {
         live = { throw IOException("HTTP 503") }
         val l = FakeLocal(null)
         val home = repo(l).get("en")
         assertEquals(BooksOrigin.SEED, home.origin)
-        assertEquals(true, l.asked.single().third)
+        // Nobody waits for the 5.6 MB: the copy is asked without building, and made behind the scenes.
+        assertEquals(false, l.asked.single().third)
+        assertEquals(1, l.warmed)
+        // A person's "retry" makes it again at once.
+        repo(l).get("en", force = true)
+        assertEquals(1, l.retried)
         // A subject has no selection to fall back on: the other sources are asked by the page (see BooksBrowser); here it fails with the reason.
         try { repo(l).get("en", crimeUrl); fail() } catch (e: BooksUnavailable) { assertFalse(e.networkAvailable) }
     }

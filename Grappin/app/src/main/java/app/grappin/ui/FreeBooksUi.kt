@@ -60,8 +60,8 @@ data class FreeBooksState(
     val origin: BooksOrigin = BooksOrigin.LIVE,
     /** With a copy: the site is the cause, not the connection. */
     val siteProblem: Boolean = false,
-    /** The local copy of the catalogue is being made for the first time (a line says so under the spinner). */
-    val preparing: Boolean = false,
+    /** The local copy of the catalogue: its progress while it is made in the background, or why it failed (a line above the list). */
+    val catalogue: app.grappin.discover.CatalogueProgress = app.grappin.discover.CatalogueProgress(),
     /** The list failed while the phone has a connection: the catalogue is what is down, the message does not blame the connection. */
     val outage: Boolean = false,
 )
@@ -74,6 +74,8 @@ interface FreeBooksActions {
     fun retry() {}
     /** "Réessayer" under a copy or the selection: the list starts again from its first page. */
     fun reload() = retry()
+    /** "Réessayer" under the status of the full catalogue that could not be made. */
+    fun retryCatalogue() {}
 }
 
 @Composable
@@ -115,10 +117,15 @@ fun FreeBooksScreen(vm: MainViewModel) {
     }
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     val live by vm.discoverProgress.collectAsStateWithLifecycle()
-    val catalogue by vm.discover.catalogue.state.collectAsStateWithLifecycle()
+    val catalogue by vm.discover.catalogue.progress.collectAsStateWithLifecycle()
+    // The full catalogue became ready while a selection or a saved page is shown: the list is read again (from it).
+    LaunchedEffect(catalogue.state) {
+        // Not forced: the site that just failed is not asked again first (the copy answers at once, the list is replaced in place).
+        if (catalogue.state == app.grappin.discover.CatalogueState.READY && (origin == BooksOrigin.SEED || origin == BooksOrigin.SAVED)) { more = 0; attempt++ }
+    }
     val state = FreeBooksState(
         languages, language, books, loading, failed, next != null, { b -> vm.discover.stateOf(b, downloads, live) }, origin, siteProblem,
-        preparing = catalogue == app.grappin.discover.CatalogueState.PREPARING, outage = outage,
+        catalogue = catalogue, outage = outage,
     )
     // Keyed on the language too: the states above are new for each language, and the actions must use those, not the first ones.
     val actions = remember(vm, ctx, language) {
@@ -129,6 +136,7 @@ fun FreeBooksScreen(vm: MainViewModel) {
             override fun more() { if (!loading && next != null) more++ }
             override fun retry() { asked = true; attempt++ }
             override fun reload() { more = 0; asked = true; attempt++ }
+            override fun retryCatalogue() = vm.discover.catalogue.retry()
         }
     }
     FreeBooksContent(state, actions)
@@ -153,6 +161,10 @@ fun FreeBooksContent(state: FreeBooksState, actions: FreeBooksActions, modifier:
         if (state.books.isNotEmpty() && state.origin != BooksOrigin.LIVE) item(key = "origin") {
             BooksNoticeRow(BooksNotice.of(state.origin, state.siteProblem) ?: BooksNotice.OFFLINE_COPY, false, actions::reload)
         }
+        if (state.catalogue.visible() && state.origin != BooksOrigin.LIVE) item(key = "catalogue") {
+            // One "Réessayer": the notice above and the problem below also ask for the catalogue again.
+            CatalogueStatus(state.catalogue, actions::retryCatalogue, retry = state.books.isEmpty() && !state.failed)
+        }
         items(rows, key = { r -> r.first().id }) { row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { b -> BookTile(b, state.stateOf(b), { actions.open(b) }, Modifier.weight(1f)) }
@@ -160,7 +172,7 @@ fun FreeBooksContent(state: FreeBooksState, actions: FreeBooksActions, modifier:
             }
         }
         if (state.failed) item(key = "failed") { DiscoverProblem(booksProblemText(app.grappin.discover.BooksMessage.of(state.outage), R.string.disc_books_unavailable), actions::retry) }
-        else if (state.loading) item(key = "loading") { if (state.preparing) CataloguePreparing() else DiscoverSpinner() }
+        else if (state.loading) item(key = "loading") { DiscoverSpinner() }
         else if (state.books.isEmpty()) item(key = "empty") { Text(stringResource(R.string.disc_books_none), color = g.muted, fontSize = 14.sp, modifier = Modifier.padding(20.dp)) }
         item(key = "note") {
             Text(

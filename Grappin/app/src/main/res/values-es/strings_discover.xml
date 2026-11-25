@@ -70,5 +70,4 @@
     <string name="books_notice_saved">El catálogo no está disponible por el momento. Aquí tienes tu copia guardada.</string>
     <string name="books_notice_selection">El catálogo no está disponible por el momento. Aquí tienes una selección.</string>
     <string name="books_catalogue_down">El catálogo no está disponible por el momento. Inténtalo de nuevo en un momento.</string>
-    <string name="books_catalogue_preparing">Preparando el catálogo…</string>
 </resources>

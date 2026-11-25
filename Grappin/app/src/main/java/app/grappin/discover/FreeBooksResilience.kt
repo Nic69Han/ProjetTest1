@@ -205,7 +205,9 @@ class BooksResult(val page: BooksPage, val origin: BooksOrigin, val siteProblem:
 
 /** The line above a copy or the selection: what is shown (saved copy or selection) crossed with why (the site, or no connection). Null for a live page. */
 enum class BooksNotice {
-    OFFLINE_COPY, SITE_DOWN_SAVED, SITE_DOWN_SELECTION, OFFLINE_SELECTION, SITE_DOWN_LOCAL;
+    OFFLINE_COPY, SITE_DOWN_SAVED, SITE_DOWN_SELECTION, OFFLINE_SELECTION, SITE_DOWN_LOCAL,
+    /** The list shown was completed from the other places; the full catalogue is ready now (a button shows it). Never given by [of]. */
+    COMPLETE_READY;
 
     companion object {
         fun of(origin: BooksOrigin, siteProblem: Boolean): BooksNotice? = when (origin) {
@@ -235,6 +237,11 @@ interface LocalBookPages {
     suspend fun page(language: String, pageUrl: String?, build: Boolean = true, force: Boolean = false): BooksPage?
     /** Starts making the copy behind the scenes. */
     fun warmUp() {}
+    /**
+     * Asked again: the copy is made at once, a failure of the last try is not remembered. [confirmed]: the person tapped the catalogue's own button,
+     * which is also the go for its download on a metered network (a "Réessayer" of a list is not).
+     */
+    fun retry(confirmed: Boolean = true) {}
 }
 
 /** Tells a phone without a connection from a site that answers badly. */
@@ -278,11 +285,12 @@ class FreeBooksRepository(
             }
         }
         if (local != null) {
-            // The copy of the whole catalogue answers (a subject, a search, a language, the next pages) as the site would. A saved copy of this page
-            // is kept for when there is no local copy yet: then the local one is made behind the scenes, and the person is not made to wait.
-            val page = local.page(language, pageUrl, build = saved == null, force = force)
+            // The copy of the whole catalogue answers (a subject, a search, a language, the next pages) as the site would. When there is none yet it
+            // is made behind the scenes and NOBODY WAITS for it: the saved page or the selection answers now, the screens show the progress and
+            // ask again when the copy is ready (a download of 5.6 MB must never keep the books behind a spinner).
+            val page = local.page(language, pageUrl, build = false, force = force)
             if (page != null) return BooksResult(page, BooksOrigin.LOCAL, siteFault)
-            if (saved != null) local.warmUp()
+            if (force) local.retry(confirmed = false) else local.warmUp()
         }
         if (saved != null) return BooksResult(BooksPage(saved.books.map(GutenbergMirror::mirrored), saved.next), BooksOrigin.SAVED, siteFault)
         // The selection is for the first page only: a next page that cannot be read is simply not shown.

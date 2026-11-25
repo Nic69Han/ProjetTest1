@@ -107,7 +107,7 @@ data class ExplorerUiState(
     /** The "Books" page while nothing is typed: the most downloaded books and the subjects. */
     val booksHome: app.grappin.explorer.BooksHomeUi = app.grappin.explorer.BooksHomeUi(),
     /** The local copy of the free books catalogue is being made (its first time): the pages that wait for it say so instead of a bare spinner. */
-    val cataloguePreparing: Boolean = false,
+    val catalogue: app.grappin.discover.CatalogueProgress = app.grappin.discover.CatalogueProgress(),
     /** Every book source failed while the phone has a connection: the sources are what is down, the message does not blame the connection. */
     val booksOutage: Boolean = false,
     /** The Radios type: countries, trending, genres, the stations of a search. */
@@ -141,7 +141,7 @@ internal class ExplorerController(
     /** The local copy of the free books catalogue (the second source of the book search), what is known of the site, and the state of that copy. */
     private val localBooks: app.grappin.discover.LocalBookPages? = null,
     private val siteHealth: app.grappin.discover.SiteHealth? = null,
-    private val catalogueState: kotlinx.coroutines.flow.StateFlow<app.grappin.discover.CatalogueState>? = null,
+    private val catalogueProgress: kotlinx.coroutines.flow.StateFlow<app.grappin.discover.CatalogueProgress>? = null,
 ) {
     private val c = env.c
     private val userAgent = "Grappin/${app.grappin.BuildConfig.VERSION_NAME}"
@@ -331,17 +331,33 @@ internal class ExplorerController(
     )
 
     init {
-        catalogueState?.let { st -> env.scope.launch { st.collect { v -> _state.update { it.copy(cataloguePreparing = v == app.grappin.discover.CatalogueState.PREPARING) } } } }
+        catalogueProgress?.let { st ->
+            env.scope.launch {
+                var before = st.value.state
+                st.collect { v ->
+                    _state.update { it.copy(catalogue = v) }
+                    // The full catalogue just became ready: what came from the other places is completed from it (see [BooksBrowser.catalogueReady]).
+                    if (v.state == app.grappin.discover.CatalogueState.READY && before != app.grappin.discover.CatalogueState.READY) booksBrowser.catalogueReady()
+                    before = v.state
+                }
+            }
+        }
     }
 
     /** The "Books" page is shown without a text: the content of its home is asked (once per language). */
     fun loadBooksHome(retry: Boolean = false) = booksBrowser.load(_state.value.bookLanguage, retry)
     fun openBookCategory(c: app.grappin.explorer.BookCategory) = booksBrowser.open(c)
     /** "Réessayer" under a list that came from a copy: the open subject asks the live catalogue again. */
-    fun retryBookCategory() { _state.value.booksHome.category?.let { booksBrowser.open(it, force = true) } }
+    fun retryBookCategory() {
+        val bh = _state.value.booksHome
+        // "Actualiser" (the full catalogue is ready): the subject is read from it at once, the site that just failed is not waited for first.
+        bh.category?.let { booksBrowser.open(it, force = bh.notice != app.grappin.discover.BooksNotice.COMPLETE_READY) }
+    }
     /** Only while the books home is what is shown: a subject left open under another chip or a search never takes a press of back. */
     fun closeBookCategory(): Boolean = _state.value.filter == ExplorerFilter.BOOKS && !_state.value.searching && _state.value.scope == ExplorerScope.ONLINE && booksBrowser.close()
     fun loadMoreBookCategory() = booksBrowser.more()
+    /** "Réessayer" under the preparation of the full catalogue that failed: it is made again at once. */
+    fun retryCatalogue() { localBooks?.retry() }
 
     fun setFinding(key: String?) = _state.update { it.copy(finding = key) }
 

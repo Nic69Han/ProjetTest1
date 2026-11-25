@@ -70,5 +70,4 @@
     <string name="books_notice_saved">O catálogo está temporariamente indisponível. Aqui vai a sua cópia salva.</string>
     <string name="books_notice_selection">O catálogo está temporariamente indisponível. Aqui vai uma seleção.</string>
     <string name="books_catalogue_down">O catálogo está temporariamente indisponível. Tente de novo em instantes.</string>
-    <string name="books_catalogue_preparing">Preparando o catálogo…</string>
 </resources>

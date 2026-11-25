@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The full books catalogue made in the background: its progress, its failure, and the diagnostic page of the settings. -->
+<resources>
+    <string name="books_cat_dl">Preparando o catálogo completo… %1$s / %2$s</string>
+    <string name="books_cat_dl_unknown">Preparando o catálogo completo… %1$s</string>
+    <string name="books_cat_dl_start">Preparando o catálogo completo… (cerca de %1$s para baixar)</string>
+    <string name="books_cat_index">Organizando o catálogo completo…</string>
+    <string name="books_cat_failed">Não foi possível preparar o catálogo completo (%1$s). As outras fontes continuam sendo exibidas.</string>
+    <string name="books_cat_ask">Com dados móveis, o catálogo completo só é baixado se você pedir.</string>
+    <string name="books_cat_ask_go">Baixar o catálogo completo (%1$s)</string>
+    <string name="books_cat_ask_btn">Baixar (%1$s)</string>
+    <string name="books_cat_ready">O catálogo completo está pronto.</string>
+    <string name="books_cat_refresh">Atualizar</string>
+    <string name="books_cat_bar_cd">Preparando o catálogo, %1$d por cento</string>
+    <string name="books_cat_bar_cd_wait">Preparando o catálogo</string>
+    <string name="books_diag_title">Catálogo de livros</string>
+    <string name="books_diag_sub">O que aconteceu na última vez que foi preparado</string>
+    <string name="books_diag_intro">O resultado da última preparação do catálogo completo de livros. Ele fica neste celular e nunca é enviado para lugar nenhum.</string>
+    <string name="books_diag_none">Ainda nada: abra a página Explorar, tipo Livros, e volte aqui.</string>
+    <string name="books_diag_ok">OK · %1$d livros</string>
+    <string name="books_diag_error">Erro · %1$s</string>
+    <string name="books_diag_bytes">%1$s lidos em %2$s s</string>
+</resources>

@@ -160,7 +160,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     }
     /** "Découvrir": charts, radio, free books. */
     val discover = DiscoverController(env, downloads, libIndex.entries, streaming, playNow::play)
-    private val explorerCtl = ExplorerController(env, freeBooks = { l, u, force -> discover.freeBooks(l, u, force) }, radioStations = { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }, radioQuery = { q -> discover.stations(q) }, radioCatalog = discover.radioCatalog, localBooks = discover.catalogue, siteHealth = discover.siteHealth, catalogueState = discover.catalogue.state)
+    private val explorerCtl = ExplorerController(env, freeBooks = { l, u, force -> discover.freeBooks(l, u, force) }, radioStations = { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }, radioQuery = { q -> discover.stations(q) }, radioCatalog = discover.radioCatalog, localBooks = discover.catalogue, siteHealth = discover.siteHealth, catalogueProgress = discover.catalogue.progress)
     /** The running downloads' progress (the bar of a free book being fetched). */
     val discoverProgress = c.engine.progress
     /** "Resume reading": the pill above the mini-player and the poster of the home page. */
@@ -325,6 +325,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun explorerLoadBooksHome(retry: Boolean = false) = explorerCtl.loadBooksHome(retry)
     fun explorerOpenBookCategory(c: app.grappin.explorer.BookCategory) = explorerCtl.openBookCategory(c)
     fun explorerRetryBookCategory() = explorerCtl.retryBookCategory()
+    fun explorerRetryCatalogue() = explorerCtl.retryCatalogue()
     fun explorerCloseBookCategory(): Boolean = explorerCtl.closeBookCategory()
     fun explorerLoadMoreBookCategory() = explorerCtl.loadMoreBookCategory()
     fun explorerOpenGenre(g: app.grappin.explorer.Genre) = explorerCtl.openGenre(g)

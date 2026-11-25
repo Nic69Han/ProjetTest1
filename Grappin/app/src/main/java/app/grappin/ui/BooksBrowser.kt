@@ -44,12 +44,18 @@ internal class BooksBrowser(
     private var catGen = 0L
     /** The top books came from the site (or a fresh copy): not asked again for this language. A saved copy or the selection is asked again on the next visit. */
     private var topLive = false
+    /** Where the shown top books and the shown subject list came from: the selection, a saved page or the other places are completed when the full catalogue is ready. */
+    private var topOrigin: BooksOrigin? = null
+    private var catFallback = false
     private val pages = Semaphore(3)
 
     private fun results(page: BooksPage): List<ExplorerResult> = page.books.mapNotNull(GutenbergBookSource::result).distinctBy { it.key }
 
-    /** The home of [language]: asked once (again when the language changed, after a copy / the selection was shown, or after a failure when [retry]). */
-    fun load(language: String, retry: Boolean = false) {
+    /**
+     * The home of [language]: asked once (again when the language changed, after a copy / the selection was shown, or after a failure when [retry]).
+     * [force]: the site is asked even if it just failed (the person's "Réessayer"; not when the full catalogue became ready, which answers at once).
+     */
+    fun load(language: String, retry: Boolean = false, force: Boolean = retry) {
         val s = current()
         val same = s.language == language
         if (!retry && same && (homeJob?.isActive == true || (s.top != null && topLive))) return
@@ -63,10 +69,11 @@ internal class BooksBrowser(
         if (reopen != null) open(reopen)
         homeJob = scope.launch {
             var failure: Exception? = null
-            val r = try { fetch(language, null, retry) } catch (e: CancellationException) { throw e } catch (e: Exception) { failure = e; null }
+            val r = try { fetch(language, null, force) } catch (e: CancellationException) { throw e } catch (e: Exception) { failure = e; null }
             if (g != homeGen) return@launch
             val top = r?.page?.let(::results)
             topLive = r?.origin == BooksOrigin.LIVE
+            if (r != null && top != null) topOrigin = r.origin
             update {
                 it.copy(
                     top = top ?: it.top, topFailed = top == null && it.top == null,
@@ -100,6 +107,7 @@ internal class BooksBrowser(
         val language = current().language ?: return
         closeWork()
         val g = catGen
+        catFallback = false
         update { it.copy(category = c, books = null, next = null, failed = false, loadingMore = false, notice = null, outage = false) }
         categoryJob = scope.launch { page(language, BookCategories.url(c, language), g, c, first = true, force = force) }
     }
@@ -115,6 +123,20 @@ internal class BooksBrowser(
         closeWork()
         update { it.copy(category = null, books = null, next = null, failed = false, loadingMore = false, notice = null, outage = false) }
         return true
+    }
+
+    /**
+     * The full catalogue became ready (it was made in the background because the site did not answer). The top books that came from the selection or a
+     * saved page are asked again and replaced in place (no blink: what is shown stays until the new list is in); an open subject that was completed
+     * from the other places is not changed under the reader's finger: a line says the full catalogue is ready, with a "Actualiser" button.
+     */
+    fun catalogueReady() {
+        val s = current()
+        val language = s.language ?: return
+        if (topOrigin == BooksOrigin.SEED || topOrigin == BooksOrigin.SAVED || (s.top == null && s.topFailed)) load(language, retry = true, force = false)
+        val c = s.category ?: return
+        if (s.books == null && s.failed) open(c)
+        else if (s.books != null && catFallback && s.notice != BooksNotice.COMPLETE_READY) update { it.copy(notice = BooksNotice.COMPLETE_READY) }
     }
 
     /** Leaving the Explorer: what is in flight stops, nothing of it lands later (the next visit asks again, from the copies on the phone). */
@@ -147,6 +169,7 @@ internal class BooksBrowser(
             val other = try { extra.invoke(c, language) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
             if (g != catGen || current().category != c || current().language != language) return
             if (other.isNotEmpty()) {
+                catFallback = true
                 update { it.copy(books = other, next = null, loadingMore = false, failed = false, outage = false, notice = BooksNotice.SITE_DOWN_SELECTION) }
                 return
             }
@@ -165,6 +188,7 @@ internal class BooksBrowser(
                 // The end: no next page, an empty page, a page of books already shown, or a next page that is this one again (never an endless spinner).
                 val next = r.page.next?.takeIf { it != url && fresh.isNotEmpty() }
                 if (first && r.origin != BooksOrigin.LIVE && fresh.isNotEmpty()) addExtra = true
+                if (first) catFallback = r.origin == BooksOrigin.SAVED
                 s.copy(books = old + fresh, next = next, loadingMore = false, failed = false, outage = false, notice = if (first) BooksNotice.of(r.origin, r.siteProblem) else s.notice)
             }
         }

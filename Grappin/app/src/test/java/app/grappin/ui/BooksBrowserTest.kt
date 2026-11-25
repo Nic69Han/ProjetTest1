@@ -9,6 +9,7 @@ import app.grappin.explorer.BookCategories
 import app.grappin.explorer.BooksHomeUi
 import app.grappin.explorer.ExplorerFilter
 import app.grappin.explorer.ExplorerHomeKind
+import app.grappin.ui.visible
 import kotlinx.coroutines.CompletableDeferred
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -262,4 +263,58 @@ class BooksBrowserTest {
         home.browser.load("fr"); advanceUntilIdle()
         assertTrue(home.state.topFailed); assertTrue(home.state.topOutage)
     }
+
+    // ---- the full catalogue is made in the background: the selection is shown at once, then completed
+
+    private fun result(origin: BooksOrigin, base: Int, siteProblem: Boolean = true) = BooksResult(BooksPage((1..3).map { book(base + it) }, null), origin, siteProblem)
+
+    @Test fun theSelectionIsShownAtOnceAndReplacedInPlaceWhenTheFullCatalogueIsReady() = runTest {
+        var ready = false
+        val rig = Rig(this) { _, u, _ -> if (u != null) throw IOException("down") else if (ready) result(BooksOrigin.LOCAL, 500) else result(BooksOrigin.SEED, 100) }
+        rig.browser.load("fr"); advanceUntilIdle()
+        assertEquals(listOf(101, 102, 103), rig.state.top?.map { it.book!!.gutenbergId })
+        assertEquals(app.grappin.discover.BooksNotice.SITE_DOWN_SELECTION, rig.state.topNotice)
+        val shown = rig.state.top
+        ready = true
+        rig.browser.catalogueReady()
+        // What is shown stays until the new list is in (no blink), then it is replaced.
+        assertEquals(shown, rig.state.top)
+        advanceUntilIdle()
+        assertEquals(listOf(501, 502, 503), rig.state.top?.map { it.book!!.gutenbergId })
+        assertEquals(app.grappin.discover.BooksNotice.SITE_DOWN_LOCAL, rig.state.topNotice)
+        // Ready again with the full list already shown: nothing is asked.
+        val n = rig.calls.size
+        rig.browser.catalogueReady(); advanceUntilIdle()
+        assertEquals(n, rig.calls.size)
+    }
+
+    @Test fun anOpenSubjectCompletedFromOtherPlacesIsOfferedTheFullListNotChangedUnderTheFinger() = runTest {
+        val others = listOf(app.grappin.explorer.ExplorerResult(app.grappin.explorer.ResultType.BOOK, "Other", "https://x/1", app.grappin.explorer.ExplorerSource.ARCHIVE, null, book = app.grappin.explorer.BookInfo("archive:1", "fr", null, "https://archive.org/download/1/1.epub", emptyList())))
+        val rig = Rig(this) { _, u, _ -> if (u != null) throw IOException("down") else result(BooksOrigin.SEED, 100) }
+        val browser = BooksBrowser(this, { l, u, f -> rig.fetch(l, u, f) }, { f -> rig.state = f(rig.state) }, { rig.state }, extra = { _, _ -> others })
+        browser.load("fr"); advanceUntilIdle()
+        browser.open(BookCategories.ALL[0]); advanceUntilIdle()
+        assertEquals(1, rig.state.books?.size)
+        assertEquals(app.grappin.discover.BooksNotice.SITE_DOWN_SELECTION, rig.state.notice)
+        browser.catalogueReady(); advanceUntilIdle()
+        assertEquals(1, rig.state.books?.size)
+        assertEquals(app.grappin.discover.BooksNotice.COMPLETE_READY, rig.state.notice)
+    }
+
+    @Test fun aHomeThatFailedAsksAgainWhenTheFullCatalogueIsReady() = runTest {
+        var down = true
+        val rig = Rig(this) { l, u, f -> if (down) throw IOException("down") else fake()(l, u, f) }
+        rig.browser.load("fr"); advanceUntilIdle()
+        assertTrue(rig.state.topFailed)
+        down = false
+        rig.browser.catalogueReady(); advanceUntilIdle()
+        assertEquals(3, rig.state.top?.size)
+    }
+
+    @Test fun theStatusIsShownOnlyWhileThereIsSomethingToSay() {
+        use(app.grappin.discover.CatalogueState.IDLE, false); use(app.grappin.discover.CatalogueState.READY, false)
+        use(app.grappin.discover.CatalogueState.PREPARING, true); use(app.grappin.discover.CatalogueState.UNAVAILABLE, true)
+    }
+
+    private fun use(st: app.grappin.discover.CatalogueState, visible: Boolean) = assertEquals(st.name, visible, app.grappin.discover.CatalogueProgress(st).visible())
 }
