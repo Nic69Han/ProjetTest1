@@ -215,7 +215,7 @@ class BooksBrowserTest {
         assertTrue(forced.last())
     }
 
-    @Test fun aSubjectFromTheLocalCopyHasItsNoticeAndIsCompletedByTheOtherPlaces() = runTest {
+    @Test fun aSubjectFromTheLocalCopyHasItsNoticeAndIsNotMixedWithTheOtherPlaces() = runTest {
         val asked = mutableListOf<String>()
         val rig = Rig(this) { _, u, _ -> pageOf(if (u == null) 0 else 100, BooksOrigin.LOCAL, next = if (u != null) "${GutenbergCatalog.BASE}/ebooks/search.opds/?start_index=26" else null) }
         val browser = BooksBrowser(this, { l, u, f -> rig.fetch(l, u, f) }, { f -> rig.state = f(rig.state) }, { rig.state }, extra = { c, _ ->
@@ -224,10 +224,10 @@ class BooksBrowserTest {
         browser.load("fr"); advanceUntilIdle()
         browser.open(BookCategories.ALL[1]); advanceUntilIdle()
         assertEquals(app.grappin.discover.BooksNotice.SITE_DOWN_LOCAL, rig.state.notice)
-        assertEquals(listOf("crime"), asked)
-        // The 3 books of the copy, then the other place's new book (its other one is the same book as "Book 101": same title and author name unknown).
+        assertTrue(asked.isEmpty())
+        // The 3 books of the copy, and nothing from the other places: the copy is the whole catalogue.
         assertEquals(3, rig.state.books!!.count { it.source == app.grappin.explorer.ExplorerSource.GUTENBERG })
-        assertTrue(rig.state.books!!.any { it.title == "Un autre livre" })
+        assertTrue(rig.state.books!!.none { it.title == "Un autre livre" })
         assertNotNull(rig.state.next)
         // Leaving the subject empties its notice.
         browser.close()
@@ -288,14 +288,30 @@ class BooksBrowserTest {
         assertEquals(n, rig.calls.size)
     }
 
-    @Test fun anOpenSubjectCompletedFromOtherPlacesIsOfferedTheFullListNotChangedUnderTheFinger() = runTest {
-        val others = listOf(app.grappin.explorer.ExplorerResult(app.grappin.explorer.ResultType.BOOK, "Other", "https://x/1", app.grappin.explorer.ExplorerSource.ARCHIVE, null, book = app.grappin.explorer.BookInfo("archive:1", "fr", null, "https://archive.org/download/1/1.epub", emptyList())))
-        val rig = Rig(this) { _, u, _ -> if (u != null) throw IOException("down") else result(BooksOrigin.SEED, 100) }
-        val browser = BooksBrowser(this, { l, u, f -> rig.fetch(l, u, f) }, { f -> rig.state = f(rig.state) }, { rig.state }, extra = { _, _ -> others })
+    private fun othersList() = listOf(app.grappin.explorer.ExplorerResult(app.grappin.explorer.ResultType.BOOK, "Other", "https://x/1", app.grappin.explorer.ExplorerSource.ARCHIVE, null, book = app.grappin.explorer.BookInfo("archive:1", "fr", null, "https://archive.org/download/1/1.epub", emptyList())))
+
+    @Test fun anOpenSubjectNotScrolledIsReplacedInPlaceByTheFullListWithoutAButton() = runTest {
+        var ready = false
+        val rig = Rig(this) { _, u, _ -> if (u != null && !ready) throw IOException("down") else if (u != null) result(BooksOrigin.LOCAL, 700) else result(BooksOrigin.SEED, 100) }
+        val browser = BooksBrowser(this, { l, u, f -> rig.fetch(l, u, f) }, { f -> rig.state = f(rig.state) }, { rig.state }, extra = { _, _ -> othersList() })
         browser.load("fr"); advanceUntilIdle()
         browser.open(BookCategories.ALL[0]); advanceUntilIdle()
         assertEquals(1, rig.state.books?.size)
         assertEquals(app.grappin.discover.BooksNotice.SITE_DOWN_SELECTION, rig.state.notice)
+        ready = true
+        browser.catalogueReady(); advanceUntilIdle()
+        assertEquals(listOf(701, 702, 703), rig.state.books?.map { it.book!!.gutenbergId })
+        assertEquals(app.grappin.discover.BooksNotice.SITE_DOWN_LOCAL, rig.state.notice)
+    }
+
+    @Test fun anOpenSubjectThePersonScrolledIsOfferedTheFullListNotChangedUnderTheFinger() = runTest {
+        val rig = Rig(this) { _, u, _ -> if (u != null) throw IOException("down") else result(BooksOrigin.SEED, 100) }
+        val browser = BooksBrowser(this, { l, u, f -> rig.fetch(l, u, f) }, { f -> rig.state = f(rig.state) }, { rig.state }, extra = { _, _ -> othersList() })
+        browser.load("fr"); advanceUntilIdle()
+        browser.open(BookCategories.ALL[0]); advanceUntilIdle()
+        // The person went down to the end of the list (the other places' list has no next page): it is not replaced under the finger.
+        assertNull(rig.state.next)
+        browser.more(); advanceUntilIdle()
         browser.catalogueReady(); advanceUntilIdle()
         assertEquals(1, rig.state.books?.size)
         assertEquals(app.grappin.discover.BooksNotice.COMPLETE_READY, rig.state.notice)

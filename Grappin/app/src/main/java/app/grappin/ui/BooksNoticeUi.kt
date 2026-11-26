@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.sp
 import app.grappin.R
 import app.grappin.discover.BooksMessage
 import app.grappin.discover.BooksNotice
-import app.grappin.discover.CataloguePhase
 import app.grappin.discover.CatalogueProgress
 import app.grappin.discover.CatalogueState
 
@@ -52,45 +51,27 @@ fun BooksNoticeRow(notice: BooksNotice, neutral: Boolean, onRetry: () -> Unit, m
     }
 }
 
-/** The size the packed list has (some 5.6 MB), told before the first byte arrives. */
-private const val CATALOGUE_APPROX_BYTES = 5_600_000L
-
 /**
- * The status of the full catalogue that is made in the background (the site does not answer): its progress ("Préparation du catalogue complet… 3,2 / 5,6 Mo",
- * a bar that is determinate once the size is known) while it is made, or what went wrong with a "Réessayer" button. It sits above a list that is already
- * shown (the selection, the other places): nobody waits behind it. On mobile data the download waits for the person's tap ([CatalogueProgress.ask]).
+ * The status of the full catalogue while it is made for the first time, from the copy packed in the app (a few seconds, once): one calm line and a bar,
+ * or what went wrong with a "Réessayer" button. It sits above a list that is already shown (the selection, the other places): nobody waits behind it.
  * [retry] false: the list already has its own "Réessayer" (which asks for the catalogue too), so this one is not shown twice.
  */
 @Composable
 fun CatalogueStatus(p: CatalogueProgress, onRetry: () -> Unit, modifier: Modifier = Modifier, retry: Boolean = true) {
     val g = grappin
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    fun size(b: Long) = android.text.format.Formatter.formatShortFileSize(ctx, b)
     Column(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
-            p.ask && p.state != CatalogueState.PREPARING -> {
-                Text(stringResource(R.string.books_cat_ask), color = g.muted, fontSize = 13.sp, lineHeight = 18.sp)
-                // A short label that always shows the size (the button is one line); the full words for TalkBack.
-                val approx = size(CATALOGUE_APPROX_BYTES)
-                DiscoverButton(stringResource(R.string.books_cat_ask_btn, approx), LibGlyphs.Download, primary = false, onClick = onRetry, description = stringResource(R.string.books_cat_ask_go, approx))
-            }
             p.state == CatalogueState.UNAVAILABLE -> {
                 Text(
-                    stringResource(R.string.books_cat_failed, p.failure ?: "error"), color = g.muted, fontSize = 13.sp, lineHeight = 18.sp,
+                    if (p.failure == app.grappin.discover.CatalogueCodes.NO_SPACE) stringResource(R.string.books_cat_no_space) else stringResource(R.string.books_cat_failed, p.failure ?: "error"), color = g.muted, fontSize = 13.sp, lineHeight = 18.sp,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 if (retry) DiscoverButton(stringResource(R.string.disc_retry), LibGlyphs.Retry, primary = false, onClick = onRetry)
             }
             else -> {
-                val text = when {
-                    p.phase == CataloguePhase.INDEX -> stringResource(R.string.books_cat_index)
-                    p.total > 0 -> stringResource(R.string.books_cat_dl, size(p.read), size(p.total))
-                    p.read > 0 -> stringResource(R.string.books_cat_dl_unknown, size(p.read))
-                    else -> stringResource(R.string.books_cat_dl_start, size(CATALOGUE_APPROX_BYTES))
-                }
                 val f = p.fraction
                 val cd = if (f != null) stringResource(R.string.books_cat_bar_cd, (f * 100).toInt()) else stringResource(R.string.books_cat_bar_cd_wait)
-                Text(text, color = g.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Text(stringResource(R.string.books_cat_index), color = g.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 val bar = Modifier.fillMaxWidth().clip(RoundedCornerShape(99.dp)).semantics { contentDescription = cd }
                 if (f != null) LinearProgressIndicator(progress = { f }, modifier = bar, color = g.amber, trackColor = g.surface2)
                 else LinearProgressIndicator(modifier = bar, color = g.amber, trackColor = g.surface2)
@@ -100,4 +81,4 @@ fun CatalogueStatus(p: CatalogueProgress, onRetry: () -> Unit, modifier: Modifie
 }
 
 /** True while the status above has something to say (the copy is being made, or its making failed). */
-fun CatalogueProgress.visible(): Boolean = state == CatalogueState.PREPARING || state == CatalogueState.UNAVAILABLE || (ask && state != CatalogueState.READY)
+fun CatalogueProgress.visible(): Boolean = state == CatalogueState.PREPARING || state == CatalogueState.UNAVAILABLE

@@ -162,7 +162,7 @@ class ExplorerShots {
     private fun booksState(home: app.grappin.explorer.BooksHomeUi, catalogue: app.grappin.discover.CatalogueProgress = app.grappin.discover.CatalogueProgress()) =
         ExplorerUiState(filter = ExplorerFilter.BOOKS, genres = genres, bookLanguage = "fr", booksHome = home, catalogue = catalogue)
     // The full catalogue is made behind the selection that is already shown: 3.2 of 5.6 MB, the size not known yet, the indexing, a failure.
-    private val downloading = app.grappin.discover.CatalogueProgress(app.grappin.discover.CatalogueState.PREPARING, app.grappin.discover.CataloguePhase.DOWNLOAD, 3_200_000, 5_602_458)
+    private val downloading = app.grappin.discover.CatalogueProgress(app.grappin.discover.CatalogueState.PREPARING, app.grappin.discover.CataloguePhase.INDEX, 3_200_000, 5_602_458)
     private val indexing = app.grappin.discover.CatalogueProgress(app.grappin.discover.CatalogueState.PREPARING, app.grappin.discover.CataloguePhase.INDEX, 2_100_000, 5_602_458)
     private val catFailed = app.grappin.discover.CatalogueProgress(app.grappin.discover.CatalogueState.UNAVAILABLE, failure = "timeout")
     private val selectionHome = booksHomeUi.copy(topNotice = app.grappin.discover.BooksNotice.SITE_DOWN_SELECTION)
@@ -179,16 +179,13 @@ class ExplorerShots {
     // The selection is there at once, the full catalogue is made behind it (with its progress), or could not be made (with "Réessayer").
     @Test fun explorer_books_catalogue_progress_dark() = frame(true, booksState(selectionHome, downloading))
     @Test fun explorer_books_catalogue_progress_light() = frame(false, booksState(selectionHome, downloading))
-    @Test fun explorer_books_catalogue_start_dark() = frame(true, booksState(selectionHome, downloading.copy(read = 0, total = -1)))
     @Test fun explorer_books_catalogue_indexing_dark() = frame(true, booksState(selectionHome, indexing))
     @Test fun explorer_books_catalogue_indexing_light() = frame(false, booksState(selectionHome, indexing))
-    @Test fun explorer_books_catalogue_start_light() = frame(false, booksState(selectionHome, downloading.copy(read = 0, total = -1)))
-    @Test fun explorer_books_catalogue_unknown_size_dark() = frame(true, booksState(selectionHome, downloading.copy(read = 1_300_000, total = -1)))
-    // On mobile data the 5.6 MB wait for the person's tap; the selection is shown meanwhile.
-    @Test fun explorer_books_catalogue_ask_dark() = frame(true, booksState(selectionHome, app.grappin.discover.CatalogueProgress(ask = true)))
-    @Test fun explorer_books_catalogue_ask_light() = frame(false, booksState(selectionHome, app.grappin.discover.CatalogueProgress(ask = true)))
     @Test fun explorer_books_catalogue_unavailable_dark() = frame(true, booksState(selectionHome, catFailed))
     @Test fun explorer_books_catalogue_unavailable_light() = frame(false, booksState(selectionHome, catFailed))
+    // A phone that is full: the reason in plain words, not a code.
+    @Test fun explorer_books_catalogue_no_space_dark() = frame(true, booksState(selectionHome, catFailed.copy(failure = app.grappin.discover.CatalogueCodes.NO_SPACE)))
+    @Test fun explorer_books_catalogue_no_space_light() = frame(false, booksState(selectionHome, catFailed.copy(failure = app.grappin.discover.CatalogueCodes.NO_SPACE)))
     @Test fun explorer_books_category_others_progress_dark() = frame(
         true, booksState(booksHomeUi.copy(category = app.grappin.explorer.BookCategories.ALL[1], books = hugoBooks, next = null, notice = app.grappin.discover.BooksNotice.SITE_DOWN_SELECTION), downloading),
     )

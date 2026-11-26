@@ -1,14 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The full books catalogue made in the background: its progress, its failure, and the diagnostic page of the settings. -->
 <resources>
-    <string name="books_cat_dl">Preparing the full catalogue… %1$s / %2$s</string>
-    <string name="books_cat_dl_unknown">Preparing the full catalogue… %1$s</string>
-    <string name="books_cat_dl_start">Preparing the full catalogue… (about %1$s to download)</string>
-    <string name="books_cat_index">Sorting the full catalogue…</string>
+    <string name="books_cat_index">Preparing the library… (only once)</string>
     <string name="books_cat_failed">The full catalogue could not be prepared (%1$s). The other places are still shown.</string>
-    <string name="books_cat_ask">On mobile data, the full catalogue is downloaded only if you ask.</string>
-    <string name="books_cat_ask_go">Download the full catalogue (%1$s)</string>
-    <string name="books_cat_ask_btn">Download (%1$s)</string>
+    <string name="books_cat_no_space">Not enough free space on the phone to prepare the full catalogue (about 64 MB needed). The other places are still shown.</string>
     <string name="books_cat_ready">The full catalogue is ready.</string>
     <string name="books_cat_refresh">Refresh</string>
     <string name="books_cat_bar_cd">Preparing the catalogue, %1$d percent</string>
@@ -17,6 +12,8 @@
     <string name="books_diag_sub">What happened the last time it was prepared</string>
     <string name="books_diag_intro">The result of the last preparation of the full books catalogue. It stays on this phone and is never sent anywhere.</string>
     <string name="books_diag_none">Nothing yet: open the Explore page, Books type, then come back here.</string>
+    <string name="books_diag_src_bundled">Source: the copy included in the app (%1$s)</string>
+    <string name="books_diag_src_refresh">Source: updated on %1$s</string>
     <string name="books_diag_ok">OK · %1$d books</string>
     <string name="books_diag_error">Error · %1$s</string>
     <string name="books_diag_bytes">%1$s read in %2$s s</string>

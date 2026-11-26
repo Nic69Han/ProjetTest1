@@ -284,7 +284,10 @@ class GutenbergIndexTest {
         val crime = all(CatalogueQuery.of("en", BookCategories.url(BookCategories.ALL.first { it.id == "crime" }, "en"))!!)
         val withShelf = rowsOf { it[4].trim() == "en" && it[8].split(';').map(String::trim).contains("Category: Crime, Thrillers and Mystery") }.map { it[0].toInt() }
         assertTrue(withShelf.isNotEmpty())
-        assertTrue(crime.containsAll(withShelf))
+        // Each book once: another edition of a book in the list (same title, same first author) is the only one left out.
+        val rows = rowsOf { true }.associateBy { it[0].toInt() }
+        val shown = crime.map { rows[it]!![3].trim() to rows[it]!![5].substringBefore(',').trim() }.toSet()
+        assertTrue(withShelf.all { it in crime || (rows[it]!![3].trim() to rows[it]!![5].substringBefore(',').trim()) in shown })
         val sci = all(CatalogueQuery.of("en", BookCategories.url(BookCategories.ALL.first { it.id == "science" }, "en"))!!).toSet()
         val fiction = rowsOf { it[6].contains("Science fiction") || it[8].contains("Science Fiction") }.map { it[0].toInt() }
         assertTrue(fiction.isNotEmpty())

@@ -279,7 +279,9 @@ class IndexPage(val books: List<FreeBook>, val total: Int, val start: Int)
  * The subjects and bookshelves are written once and the books refer to them by number: the real catalogue (78,500 books) is some 15 MB instead of 35.
  */
 internal object IndexFormat {
-    const val VERSION = 1
+    // 2: the weight of a book without an author is lowered (a catalogued author comes first) and a book on a list of classics comes first. A copy of an
+    // older version is built again from the packed list.
+    const val VERSION = 2
     const val HEADER = 40
     val MAGIC = byteArrayOf('G'.code.toByte(), 'B'.code.toByte(), 'X'.code.toByte(), '1'.code.toByte())
     const val MAX_STRING = 60_000
@@ -378,6 +380,8 @@ object GutenbergIndexWriter {
     private const val MIN_BOOKS = 1_000
     private const val MAX_TERMS = 150_000
     private const val MAX_TERM = 240
+    /** The bookshelves (normalised, from their start) that list the catalogue's best known books. */
+    private val CLASSICS = listOf("category classics of literature", "best books ever", "harvard classics", "movie books", "banned books", "6 best loved spanish")
 
     /**
      * Reads the catalogue (a CSV text of Project Gutenberg's `pg_catalog`) and writes the index to [dest] (the caller moves it into place:
@@ -421,7 +425,11 @@ object GutenbergIndexWriter {
                 val locc = f("LoCC").split(';').map { it.trim().uppercase() }.filter { it.isNotEmpty() && it.length <= 12 }.distinct().take(6)
                 // Well catalogued (many bookshelves and subjects) means well known; a magazine's issue, catalogued as much, is not.
                 val base = (shelves.size.coerceAtMost(12) * 16 + subjects.size.coerceAtMost(16) * 4).coerceAtMost(255)
-                val weight = if (subjects.any { it.contains("periodicals") }) base / 4 else base
+                // A magazine's issue, or a book with no author at all, is the last of its subject; one with no bookshelf and no class is only a fragment.
+                val rich = if (subjects.any { it.contains("periodicals") } || authors.isEmpty()) base / 4 else if (shelves.isEmpty() && locc.isEmpty()) base / 2 else base
+                // A book on one of the catalogue's own lists of classics (some 2,000: "Classics of Literature", "Best Books Ever", "Harvard Classics")
+                // is a known book: it comes before the others of its subject, whatever its number of subjects.
+                val weight = (if (shelves.any { s -> CLASSICS.any { s.startsWith(it) } }) 128 else 0) or (rich / 2)
                 rec.clear()
                 rec.varint(id); rec.byte(weight)
                 rec.str(langs.joinToString(",")); rec.str(locc.joinToString(","))
@@ -474,18 +482,23 @@ class GutenbergIndex private constructor(
     fun isCurrent(): Boolean = file.isFile && file.length() == IndexFormat.HEADER + bodyLength && file.lastModified() == modified
 
     /**
-     * The page of [q]: books of its language that match, the most deserving first. Order: a book of [seed] (the bundled selection, in its own order)
-     * first, then the books that match the most subjects, then the books with the most subjects and bookshelves (a well-catalogued book is a known one),
-     * then the lowest number (the oldest, best known books). With words typed, the better a word matches (title, author, subject) the earlier the book.
+     * The page of [q]: books of its language that match, the most deserving first. Order: for a subject tile, how well the book is in the subject (up
+     * to [RULE_CAP]), then a book of [seed] (the bundled selection, in its own order), then the books with the most subjects and bookshelves (a
+     * well-catalogued book is a known one), then the lowest number (the oldest, best known books). With words typed, the better a word matches (title,
+     * author, subject) the earlier the book. The same title by the same authors (another edition) is given once, and counted once in the total.
      */
     fun page(q: CatalogueQuery, seed: Map<Int, Int> = emptyMap(), size: Int = PAGE): IndexPage = RandomAccessFile(file, "r").use { raf ->
         // One handle for the whole question: a copy moved into place meanwhile is never read with the offsets of the one that was verified.
         if (!sameFile(raf)) throw Replaced()
         val terms = TermScan.read(raf, termsOffset, IndexFormat.HEADER + bodyLength, termCount, q)
         var keys = LongArray(1024)
+        var offsets = IntArray(1024)
+        var same = LongArray(1024)
         var n = 0
         val lang = q.language
         val words = q.words
+        // A list to browse (a subject tile, the whole language) gives each book once; a typed search gives every edition.
+        val browse = q.rule != null || q.isEverything
         run {
             raf.seek(IndexFormat.HEADER.toLong())
             val bodyEnd = termsOffset - IndexFormat.HEADER
@@ -502,8 +515,10 @@ class GutenbergIndex private constructor(
                 val id = c.varint(); val weight = c.byte()
                 if (lang != null && !hasLanguage(c.str(), lang)) continue else if (lang == null) c.skipStr()
                 val locc = c.str()
+                val sameFrom = c.p
                 val title = if (words.isNotEmpty()) c.str() else { c.skipStr(); "" }
                 val authors = if (words.isNotEmpty()) c.str() else { c.skipStr(); "" }
+                val sameTo = c.p
                 val ns = c.varint(); if (ns > subIds.size) subIds = IntArray(ns); for (i in 0 until ns) subIds[i] = c.varint()
                 val nb = c.varint(); if (nb > shelfIds.size) shelfIds = IntArray(nb); for (i in 0 until nb) shelfIds[i] = c.varint()
                 var rel = 0
@@ -531,20 +546,50 @@ class GutenbergIndex private constructor(
                 }
                 val rank = seed[id]
                 val seedPart = if (rank != null) (1 shl 11) or (2047 - rank.coerceIn(0, 2047)) else 0
-                val key = (rel.coerceIn(0, 63) shl 25) or (seedPart shl 13) or (ruleSum.coerceIn(0, 31) shl 8) or weight
-                if (n == keys.size) keys = keys.copyOf(n * 2)
-                keys[n++] = (key.toLong() shl 32) or (Int.MAX_VALUE - offset.toInt()).toLong()
+                // How well a book is in the subject counts up to RULE_CAP only, before the selection and how well it is catalogued: a book with ten
+                // subjects of the tile ("... -- Juvenile poetry" ten times, a magazine's issue) is not more of the subject than a classic with three.
+                val key = (rel.coerceIn(0, 63) shl 25) or (ruleSum.coerceIn(0, RULE_CAP) shl 22) or (seedPart shl 10) or weight
+                if (n == keys.size) { keys = keys.copyOf(n * 2); offsets = offsets.copyOf(n * 2); same = same.copyOf(n * 2) }
+                // The same title by the same authors (another edition of "Hamlet") is shown once, the best placed one.
+                same[n] = if (browse) fingerprint(buf, sameFrom, sameTo) else n.toLong()
+                offsets[n] = offset.toInt()
+                // The records are read in file order: the lower the match number, the older the book (the last tie-break, as before).
+                keys[n] = (key.toLong() shl 32) or (Int.MAX_VALUE - n).toLong()
+                n++
             }
         }
         val sorted = keys.copyOf(n).also { java.util.Arrays.sort(it) }
+        val seen = HashSet<Long>(n * 2)
         val from = q.start.coerceAtLeast(0)
         val books = ArrayList<FreeBook>(size)
-        var i = n - 1 - from
-        while (i >= 0 && books.size < size) {
-            books += readBook(raf, Int.MAX_VALUE.toLong() - (sorted[i] and 0xFFFFFFFFL))
-            i--
+        var kept = 0
+        for (i in n - 1 downTo 0) {
+            val k = Int.MAX_VALUE - (sorted[i] and 0xFFFFFFFFL).toInt()
+            if (!seen.add(same[k])) continue
+            if (kept >= from && books.size < size) books += readBook(raf, offsets[k].toLong())
+            kept++
         }
-        IndexPage(books, n, from)
+        IndexPage(books, kept, from)
+    }
+
+    /**
+     * A 64-bit fingerprint (FNV-1a) of a book from its record bytes [from]..[to] of [a]: the normalised title, then the first two words of the
+     * normalised authors (the first author's name, "verne jules"): two editions or translations of one book share it, whoever translated them.
+     */
+    private fun fingerprint(a: ByteArray, from: Int, to: Int): Long {
+        var h = -0x340d631b7bdddcdbL
+        val c = Cur(a, from, to)
+        val titleLen = c.varint()
+        for (i in c.p until c.p + titleLen) h = (h xor (a[i].toLong() and 0xFF)) * 0x100000001b3L
+        c.p += titleLen
+        h = (h xor 0x1F) * 0x100000001b3L
+        val authorsLen = c.varint()
+        var spaces = 0
+        for (i in c.p until c.p + authorsLen) {
+            if (a[i] == ' '.code.toByte() && ++spaces == 2) break
+            h = (h xor (a[i].toLong() and 0xFF)) * 0x100000001b3L
+        }
+        return h
     }
 
     /** The file was replaced since it was verified (a new copy was moved into place): it is opened again, it is not damaged. */
@@ -607,6 +652,8 @@ class GutenbergIndex private constructor(
     companion object {
         const val PAGE = 25
         private const val MAX_RECORD = 200_000
+        /** The most a subject match counts in the order (see [page]): the subject itself on a bookshelf and in a subject heading. */
+        private const val RULE_CAP = 6
 
         private fun hasWord(norm: String, w: String): Boolean = norm == w || norm.startsWith("$w ") || norm.endsWith(" $w") || norm.contains(" $w ")
 
@@ -619,6 +666,18 @@ class GutenbergIndex private constructor(
             }
             return false
         }
+
+        /** When the index [file] was built and how many books it holds, from its header only (no check of the body); null when it is not an index. For the diagnostic page. */
+        fun peek(file: File): Pair<Long, Int>? = try {
+            if (!file.isFile || file.length() < IndexFormat.HEADER) null else {
+                val h = ByteArray(IndexFormat.HEADER)
+                FileInputStream(file).use { f -> var off = 0; while (off < h.size) { val r = f.read(h, off, h.size - off); if (r < 0) break; off += r }; if (off < h.size) return null }
+                val b = java.nio.ByteBuffer.wrap(h)
+                val magic = ByteArray(4).also { b.get(it) }
+                val version = b.getInt(); val builtAt = b.getLong(); val count = b.getInt()
+                if (magic.contentEquals(IndexFormat.MAGIC) && version == IndexFormat.VERSION) builtAt to count else null
+            }
+        } catch (e: IOException) { null }
 
         /** Opens [file] and checks it end to end (header, size, checksum). Null when it is missing, of another version or damaged. */
         fun open(file: File): GutenbergIndex? = try {

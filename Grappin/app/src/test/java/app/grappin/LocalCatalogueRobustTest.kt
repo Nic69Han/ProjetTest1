@@ -343,23 +343,16 @@ class LocalCatalogueRobustTest {
         assertTrue(File(tmp.root, "cat").list().orEmpty().isEmpty())
     }
 
-    @Test fun onMobileDataTheDownloadWaitsForThePersonsTap() = runBlocking {
+    @Test fun onMobileDataNothingIsDownloadedAndNothingIsAsked() = runBlocking {
         unmetered = false
         a.enqueue(ok())
         val c = catalogue(fetcher(a))
         assertNull(c.page("en", null))
-        c.warmUp()
-        waitFor("asked") { c.progress.value.ask }
-        assertEquals(CatalogueState.IDLE, c.state.value)
-        assertTrue(c.progress.value.visible())
-        // A "Réessayer" of the list is not the go for the download...
-        c.retry(confirmed = false); delay(100)
+        c.warmUp(); c.retry()
+        delay(200)
         assertEquals(0, a.requestCount)
-        // ...the catalogue's own button is.
-        c.retry()
-        waitFor("ready after the tap") { c.state.value == CatalogueState.READY }
-        assertEquals(1, a.requestCount)
-        assertFalse(c.progress.value.ask)
+        assertEquals(CatalogueState.IDLE, c.state.value)
+        assertFalse(c.progress.value.visible())
     }
 
     @Test fun onWiFiTheCopyIsMadeWithoutAsking() = runBlocking {
@@ -367,7 +360,6 @@ class LocalCatalogueRobustTest {
         val c = catalogue(fetcher(a))
         c.warmUp()
         waitFor("ready") { c.state.value == CatalogueState.READY }
-        assertFalse(c.progress.value.ask)
     }
 
     @Test fun theLeftoversOfAnEarlierRunAreRemoved() = runBlocking {

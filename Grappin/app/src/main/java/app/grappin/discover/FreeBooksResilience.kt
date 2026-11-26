@@ -275,6 +275,8 @@ class FreeBooksRepository(
                 val page = fetch(language, pageUrl)
                 // A site that answers again (a "retry" during its pause) is not skipped for the other languages and the next pages.
                 health.markUp()
+                // The full catalogue is made from the copy packed in the app (once, behind, no network): ready before the site ever fails.
+                if (pageUrl == null) local?.warmUp()
                 withContext(Dispatchers.IO) { store.save(language, pageUrl, SavedBooks(now(), page.books, page.next)) }
                 return BooksResult(page, BooksOrigin.LIVE)
             } catch (e: CancellationException) {
@@ -290,7 +292,7 @@ class FreeBooksRepository(
             // ask again when the copy is ready (a download of 5.6 MB must never keep the books behind a spinner).
             val page = local.page(language, pageUrl, build = false, force = force)
             if (page != null) return BooksResult(page, BooksOrigin.LOCAL, siteFault)
-            if (force) local.retry(confirmed = false) else local.warmUp()
+            if (force) local.retry() else local.warmUp()
         }
         if (saved != null) return BooksResult(BooksPage(saved.books.map(GutenbergMirror::mirrored), saved.next), BooksOrigin.SAVED, siteFault)
         // The selection is for the first page only: a next page that cannot be read is simply not shown.

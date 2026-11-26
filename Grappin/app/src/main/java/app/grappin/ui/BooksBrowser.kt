@@ -47,6 +47,8 @@ internal class BooksBrowser(
     /** Where the shown top books and the shown subject list came from: the selection, a saved page or the other places are completed when the full catalogue is ready. */
     private var topOrigin: BooksOrigin? = null
     private var catFallback = false
+    /** The person went further down the open subject (a next page was asked): its list is never changed under the finger. */
+    private var scrolled = false
     private val pages = Semaphore(3)
 
     private fun results(page: BooksPage): List<ExplorerResult> = page.books.mapNotNull(GutenbergBookSource::result).distinctBy { it.key }
@@ -108,6 +110,7 @@ internal class BooksBrowser(
         closeWork()
         val g = catGen
         catFallback = false
+        scrolled = false
         update { it.copy(category = c, books = null, next = null, failed = false, loadingMore = false, notice = null, outage = false) }
         categoryJob = scope.launch { page(language, BookCategories.url(c, language), g, c, first = true, force = force) }
     }
@@ -128,7 +131,8 @@ internal class BooksBrowser(
     /**
      * The full catalogue became ready (it was made in the background because the site did not answer). The top books that came from the selection or a
      * saved page are asked again and replaced in place (no blink: what is shown stays until the new list is in); an open subject that was completed
-     * from the other places is not changed under the reader's finger: a line says the full catalogue is ready, with a "Actualiser" button.
+     * from the other places is replaced in place too while the person has not scrolled; after a scroll it is not changed under the finger: a line says the
+     * full catalogue is ready, with a "Actualiser" button.
      */
     fun catalogueReady() {
         val s = current()
@@ -136,7 +140,15 @@ internal class BooksBrowser(
         if (topOrigin == BooksOrigin.SEED || topOrigin == BooksOrigin.SAVED || (s.top == null && s.topFailed)) load(language, retry = true, force = false)
         val c = s.category ?: return
         if (s.books == null && s.failed) open(c)
-        else if (s.books != null && catFallback && s.notice != BooksNotice.COMPLETE_READY) update { it.copy(notice = BooksNotice.COMPLETE_READY) }
+        else if (s.books != null && catFallback && s.notice != BooksNotice.COMPLETE_READY) {
+            // The person has not gone further than the first page: the full list replaces it in place (no blink, no button to press); otherwise a line offers it.
+            if (!scrolled && !s.loadingMore) {
+                closeWork()
+                val g = catGen
+                catFallback = false
+                categoryJob = scope.launch { page(language, BookCategories.url(c, language), g, c, first = true, force = false) }
+            } else update { it.copy(notice = BooksNotice.COMPLETE_READY) }
+        }
     }
 
     /** Leaving the Explorer: what is in flight stops, nothing of it lands later (the next visit asks again, from the copies on the phone). */
@@ -150,6 +162,8 @@ internal class BooksBrowser(
     fun more() {
         val s = current()
         val c = s.category ?: return
+        // The end of the shown list came into view: the person went down it (even a list with no next page, the other places'), it stays as it is.
+        if (s.books != null) scrolled = true
         if (s.loadingMore || moreJob?.isActive == true || categoryJob?.isActive == true) return
         val language = s.language ?: return
         val url = if (s.books == null) BookCategories.url(c, language) else s.next ?: return
@@ -187,7 +201,8 @@ internal class BooksBrowser(
                 val fresh = add.filter { keys.add(it.key) && (!crossSource || old.none { o -> o.source != it.source && BookMixer.isDuplicate(o, it) }) }
                 // The end: no next page, an empty page, a page of books already shown, or a next page that is this one again (never an endless spinner).
                 val next = r.page.next?.takeIf { it != url && fresh.isNotEmpty() }
-                if (first && r.origin != BooksOrigin.LIVE && fresh.isNotEmpty()) addExtra = true
+                // The local copy is the whole catalogue: nothing is added to it from the other places (a saved page is).
+                if (first && r.origin != BooksOrigin.LIVE && r.origin != BooksOrigin.LOCAL && fresh.isNotEmpty()) addExtra = true
                 if (first) catFallback = r.origin == BooksOrigin.SAVED
                 s.copy(books = old + fresh, next = next, loadingMore = false, failed = false, outage = false, notice = if (first) BooksNotice.of(r.origin, r.siteProblem) else s.notice)
             }

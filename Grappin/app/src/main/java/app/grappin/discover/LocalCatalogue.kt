@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 import kotlin.coroutines.coroutineContext
 
-/** Where the local copy of the catalogue stands. [PREPARING]: it is being downloaded and indexed for the first time (the screens say so). */
+/** Where the local copy of the catalogue stands. [PREPARING]: it is being built for the first time (the screens say so, once). */
 enum class CatalogueState { IDLE, PREPARING, READY, UNAVAILABLE }
 
 /** What the preparation is doing: fetching the packed list, then writing the index from it. */
@@ -51,8 +51,6 @@ data class CatalogueProgress(
     val read: Long = 0,
     val total: Long = -1,
     val failure: String? = null,
-    /** On a metered network (mobile data) the first copy waits for the person's go ([LocalCatalogue.retry]): a button offers it with its size. */
-    val ask: Boolean = false,
 ) {
     /** 0..1 when the size is known, else null (indeterminate). */
     val fraction: Float? get() = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) else null
@@ -78,6 +76,8 @@ object CatalogueCodes {
     /** A network is there but the name of the host could not be found / the host could not be reached (not "offline"). */
     const val DNS = "dns"
     const val UNREACHABLE = "unreachable"
+    /** The phone went from Wi-Fi to mobile data during a renewal: it is stopped (never on mobile data). */
+    const val METERED = "metered"
 
     /** [of], with the phone's network known: a host not found while a network is there is "dns", not "offline". */
     fun of(e: Throwable, networkOn: Boolean): String {
@@ -118,7 +118,7 @@ object CatalogueCodes {
  * memory on the phone, read by the diagnostic page of the settings; never written to a file, never sent anywhere.
  */
 object CatalogueDiagnostics {
-    data class Attempt(val books: Int, val code: String?, val bytes: Long, val ms: Long, val at: Long) { val ok: Boolean get() = code == null }
+    data class Attempt(val books: Int, val code: String?, val bytes: Long, val ms: Long, val at: Long, val bundled: Boolean = false) { val ok: Boolean get() = code == null }
 
     @Volatile private var last: Attempt? = null
 
@@ -250,19 +250,35 @@ private class CountingInput(input: InputStream, private val job: Job?, private v
 }
 
 /**
+ * The copy of the official list of Project Gutenberg's books (`pg_catalog.csv.gz`, public domain data) that is packed inside the app: the full
+ * catalogue is available at once, without any download. [BUILT_AT] is the date of that file (the date in its header; a test keeps it honest): an index
+ * made from it carries this date, and is renewed from the network only when it is older than [LocalCatalogue.REFRESH_MS].
+ */
+object BundledCatalogue {
+    /** The gzip file of the list, named without ".gz": the build tools unpack (and rename) assets that end in ".gz". */
+    const val ASSET = "pg_catalog.bin"
+    /** 2026-11-08T22:43:51Z, the date of the packed list. */
+    const val BUILT_AT = 1_794_177_831_000L
+    /** The size of the packed list (for the progress of the first build). */
+    const val PACKED_BYTES = 5_602_458L
+}
+
+/**
  * The local copy of the catalogue of Project Gutenberg: the index file (see [GutenbergIndex]) in [dir], built from the official list of all books.
  * It is the second source behind the live catalogue: when the site does not answer, the books are read from here.
  *
- * - Built once, on first need (nothing is downloaded before the live catalogue failed), in the background, by this class's own [scope] (it goes on
- *   when the caller leaves). Nobody has to wait for it: [page] without [build] answers at once, the screens show [progress] and the other sources.
- * - The packed list is first saved whole (the download), then indexed from that file: a slow indexing never counts against the connection.
+ * - Built once, on first need, in the background, by this class's own [scope] (it goes on when the caller leaves), from the list packed inside the
+ *   app ([bundled]): no network, no question, nothing to download. Nobody has to wait for it: [page] without [build] answers at once, the screens
+ *   show [progress] and the other sources. An index made from an older packed list (the app was updated) is made again from the new one, behind.
+ * - Renewed from the official list on the network ([fetcher]) only when it is older than [REFRESH_MS] (60 days), on an unmetered network only, silently
+ *   (nothing is shown, a failure is only kept for the diagnostic page). That list is first saved whole, then indexed from that file.
  * - Two watchdogs: [stallMs] without a single byte of progress, or [totalMs] in all, and the work is stopped, the state is
  *   [CatalogueState.UNAVAILABLE] with the code of the cause ([CatalogueCodes]) and the person can ask again ([retry]). Whatever goes wrong (an error, a
  *   cancellation, a memory error, the watchdog), the state never stays [CatalogueState.PREPARING].
- * - Refreshed every [REFRESH_MS] (14 days): an older copy is used at once and renewed behind. A refresh that fails keeps the old copy.
+ * - An older copy is used at once while it is renewed behind. A renewal that fails keeps the old copy.
  * - Written to a temporary file, checked end to end, then moved into place: a download cut half way, a full disk or a crash never leave a broken index.
  *   A damaged file is deleted and built again. An older format is deleted when a newer one is built.
- * - No download without a network ([networkAllowed]); after a failure nothing is tried again for [FAIL_PAUSE_MS], unless the person asks again.
+ * - No download without a network ([networkAllowed]) or on mobile data; after a failure nothing is tried again for [FAIL_PAUSE_MS], unless the person asks again.
  * - Popularity: the live catalogue's download counts are not in the file, so the order is a prior, see [GutenbergIndex.page]: [seedRanks] (the bundled
  *   selection in its own order), then the books that match the most subjects, then the best catalogued, then the oldest.
  */
@@ -277,8 +293,15 @@ class LocalCatalogue(
     private val totalMs: Long = TOTAL_MS,
     private val tickMs: Long = 1000,
     private val minFreeBytes: Long = MIN_FREE_BYTES,
-    /** True on Wi-Fi / Ethernet: on a metered network the first copy waits for the person's go (see [CatalogueProgress.ask]). */
+    /** True on Wi-Fi / Ethernet: the renewal from the network is never done on a metered network (mobile data). */
     private val unmetered: () -> Boolean = { true },
+    /** Opens the packed list inside the app (null: none, the copy is then made from the network). */
+    private val bundled: (() -> InputStream)? = null,
+    /** The date of the packed list ([BundledCatalogue.BUILT_AT]). */
+    private val bundledAt: Long = 0,
+    private val bundledBytes: Long = -1,
+    /** How many books a page holds (25, 50 or 100 by the phone's class); there is no limit to the number of pages. */
+    private val pageSize: () -> Int = { GutenbergIndex.PAGE },
 ) : LocalBookPages {
     private val _state = MutableStateFlow(CatalogueState.IDLE)
     val state: StateFlow<CatalogueState> = _state.asStateFlow()
@@ -296,8 +319,6 @@ class LocalCatalogue(
     @Volatile private var lastMoveNs = System.nanoTime()
     @Volatile private var visible = false
     @Volatile private var lastShownNs = 0L
-    /** The person said yes to the download on a metered network (for the life of the process). */
-    @Volatile private var consented = false
     /** The leftovers of a preparation that an earlier run of the app could not finish (killed half way) are removed once. */
     @Volatile private var swept = false
 
@@ -305,8 +326,8 @@ class LocalCatalogue(
     private val tmpFile get() = File(dir, "$FILE.tmp")
     private val partFile get() = File(dir, "$FILE.part")
 
-    private fun set(state: CatalogueState, phase: CataloguePhase = CataloguePhase.DOWNLOAD, read: Long = 0, total: Long = -1, failure: String? = null, ask: Boolean = false) {
-        _progress.value = CatalogueProgress(state, phase, read, total, failure, ask)
+    private fun set(state: CatalogueState, phase: CataloguePhase = CataloguePhase.DOWNLOAD, read: Long = 0, total: Long = -1, failure: String? = null) {
+        _progress.value = CatalogueProgress(state, phase, read, total, failure)
         _state.value = state
     }
 
@@ -334,8 +355,18 @@ class LocalCatalogue(
         return idx
     }
 
-    /** True when the copy has to be renewed: older than [REFRESH_MS], or dated in the future (the clock was changed). */
-    fun isStale(idx: GutenbergIndex): Boolean = now() - idx.builtAt !in 0 until REFRESH_MS
+    /**
+     * True when the copy has to be renewed: older than [REFRESH_MS], or dated in the future (the clock was changed). A clock set before the date of
+     * the packed list is wrong for sure: nothing is renewed on its word (else the 5.6 MB would be asked at every opening, the new copy looking old too).
+     */
+    fun isStale(idx: GutenbergIndex): Boolean {
+        val t = now()
+        if (t - idx.builtAt in 0 until REFRESH_MS) return false
+        return bundled == null || t >= bundledAt
+    }
+
+    /** True when the packed list of the app is newer than the index (the app was updated): the index is made again from it. */
+    private fun older(idx: GutenbergIndex): Boolean = bundled != null && idx.builtAt < bundledAt
 
     /**
      * The page of the catalogue address [pageUrl] (null: the first page of [language]) from the local copy, or null when there is none and none
@@ -349,7 +380,7 @@ class LocalCatalogue(
         if (idx == null) {
             if (!build || !ensureBuilt(force)) return@withContext null
             idx = current() ?: return@withContext null
-        } else if (isStale(idx)) {
+        } else if (older(idx) || isStale(idx)) {
             scope.launch { ensureBuilt(false) }
         }
         if (_state.value != CatalogueState.READY) set(CatalogueState.READY)
@@ -357,12 +388,12 @@ class LocalCatalogue(
         var used: GutenbergIndex = idx
         try {
             val p = try {
-                used.page(q, seed)
+                used.page(q, seed, pageSize().coerceIn(1, 200))
             } catch (e: GutenbergIndex.Replaced) {
                 // A new copy was moved into place since this one was opened: the new one answers.
                 if (opened === used) opened = null
                 used = current() ?: return@withContext null
-                used.page(q, seed)
+                used.page(q, seed, pageSize().coerceIn(1, 200))
             }
             val end = p.start + p.books.size
             BooksPage(p.books, if (end < p.total && p.books.isNotEmpty()) q.pageUrl(end) else null)
@@ -375,15 +406,12 @@ class LocalCatalogue(
 
     /** Starts making the copy behind the scenes (when there is none and the network allows it). */
     override fun warmUp() {
-        scope.launch { if (current() == null) ensureBuilt(false) }
+        scope.launch { val idx = current(); if (idx == null || older(idx)) ensureBuilt(false) }
     }
 
-    /**
-     * Asked again: the copy is made again at once, a failure is not remembered. [confirmed]: the person tapped the catalogue's own button ("Réessayer",
-     * "Télécharger le catalogue complet"), which is also the go for the download on a metered network; a "Réessayer" of the list is not.
-     */
+    /** Asked again ("Réessayer"): the copy is made again at once, a failure is not remembered. [confirmed] is not needed any more (nothing asks for a go). */
     override fun retry(confirmed: Boolean) {
-        scope.launch { val idx = current(); if (idx == null || isStale(idx)) ensureBuilt(true, consent = confirmed) }
+        scope.launch { val idx = current(); if (idx == null || older(idx) || isStale(idx)) ensureBuilt(true) }
     }
 
     /** Removes a half-written list or index left by a run of the app that was stopped half way (never while a preparation runs). */
@@ -403,21 +431,20 @@ class LocalCatalogue(
         if (current() != null) set(CatalogueState.READY) else set(CatalogueState.IDLE)
     }
 
-    private suspend fun ensureBuilt(force: Boolean, consent: Boolean = false): Boolean {
-        if (consent) consented = true
+    private suspend fun ensureBuilt(force: Boolean): Boolean {
         val job = lock.withLock {
             building?.takeIf { it.isActive } ?: run {
+                val idx = current()
+                // The packed list of the app makes the first copy (and the copy after an update of the app): no network, no question.
+                val fromBundle = bundled != null && (idx == null || older(idx))
                 // A renewal that failed waits longer than a first copy: the old copy still answers, the 5.6 MB are not asked again every minute and a half.
                 val pause = if (opened != null) REFRESH_FAIL_PAUSE_MS else FAIL_PAUSE_MS
                 if (!force && failedAt != 0L && now() - failedAt in 0 until pause) return false
-                // On mobile data the 5.6 MB are downloaded only once the person said so (a button with the size); a renewal waits for Wi-Fi, silently.
-                if (!consented && networkAllowed() && !unmetered()) {
-                    if (current() == null) set(CatalogueState.IDLE, ask = true)
-                    return false
-                }
+                // From the network only on an unmetered network, silently (never a question, never mobile data).
+                if (!fromBundle && !unmetered()) return false
                 abort = null
                 lastMoveNs = System.nanoTime()
-                scope.async { build() }.also { building = it; watch(it) }
+                scope.async { build(fromBundle) }.also { building = it; watch(it) }
             }
         }
         return try {
@@ -446,51 +473,68 @@ class LocalCatalogue(
         }
     }
 
-    private suspend fun build(): Boolean {
+    private suspend fun build(fromBundle: Boolean): Boolean {
         val started = System.nanoTime()
         val at = now()
         fun ms() = (System.nanoTime() - started) / 1_000_000
-        if (!networkAllowed()) {
+        if (!fromBundle && !networkAllowed()) {
             CatalogueDiagnostics.record(CatalogueDiagnostics.Attempt(0, CatalogueCodes.OFFLINE, 0, ms(), at))
             return false
         }
         val job = coroutineContext[Job]
         val first = current() == null
         visible = first
-        if (first) set(CatalogueState.PREPARING)
+        if (first) set(CatalogueState.PREPARING, if (fromBundle) CataloguePhase.INDEX else CataloguePhase.DOWNLOAD)
         val tmp = tmpFile
         val part = partFile
         var bytes = 0L
         return try {
             dir.mkdirs()
             tmp.delete(); part.delete()
+            // A copy of an older format (the app was updated) is never read again: its room is given back before the space is measured.
+            dir.listFiles { f -> f.name.startsWith("gutenberg-index-v") && f.name != FILE }?.forEach { it.delete() }
             // Room for the new copy next to the old one, and some to spare: a phone that is full is not filled to its last byte.
             if (dir.usableSpace < minFreeBytes) throw CatalogueException(CatalogueCodes.NO_SPACE, "not enough space")
-            fetcher.fetch { packed ->
-                val total = (packed as? SizedInputStream)?.length ?: -1L
-                moved(CataloguePhase.DOWNLOAD, 0, total)
-                var n = 0L
-                FileOutputStream(part).use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val r = packed.read(buf)
-                        if (r < 0) break
-                        out.write(buf, 0, r)
-                        n += r
-                        moved(CataloguePhase.DOWNLOAD, n, total)
-                    }
+            val built = if (fromBundle) {
+                val total = bundledBytes
+                moved(CataloguePhase.INDEX, 0, total)
+                try {
+                    index(bundled!!.invoke(), tmp, job, bundledAt) { done -> bytes = done; moved(CataloguePhase.INDEX, done, total) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: IOException) {
+                    throw CatalogueException(CatalogueCodes.PARSE, "the list cannot be read: ${e.message}", e)
                 }
-                // A body that ends before (or after) the length it announced is never taken for the whole list.
-                if (total >= 0 && n != total) throw CatalogueException(CatalogueCodes.TRUNCATED, "got $n of $total bytes")
-            }
-            bytes = part.length()
-            moved(CataloguePhase.INDEX, 0, bytes)
-            val built = try {
-                index(part, tmp, job) { done -> moved(CataloguePhase.INDEX, done, bytes) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                throw CatalogueException(CatalogueCodes.PARSE, "the list cannot be read: ${e.message}", e)
+            } else {
+                fetcher.fetch { packed ->
+                    val total = (packed as? SizedInputStream)?.length ?: -1L
+                    moved(CataloguePhase.DOWNLOAD, 0, total)
+                    var n = 0L
+                    var checked = 0L
+                    FileOutputStream(part).use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val r = packed.read(buf)
+                            if (r < 0) break
+                            out.write(buf, 0, r)
+                            n += r
+                            moved(CataloguePhase.DOWNLOAD, n, total)
+                            // Never on mobile data: a phone that leaves the Wi-Fi half way stops the renewal (the old copy stays).
+                            if (n - checked >= 1024 * 1024) { checked = n; if (!unmetered()) throw CatalogueException(CatalogueCodes.METERED, "left the Wi-Fi") }
+                        }
+                    }
+                    // A body that ends before (or after) the length it announced is never taken for the whole list.
+                    if (total >= 0 && n != total) throw CatalogueException(CatalogueCodes.TRUNCATED, "got $n of $total bytes")
+                }
+                bytes = part.length()
+                moved(CataloguePhase.INDEX, 0, bytes)
+                try {
+                    index(FileInputStream(part), tmp, job, now()) { done -> moved(CataloguePhase.INDEX, done, bytes) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: IOException) {
+                    throw CatalogueException(CatalogueCodes.PARSE, "the list cannot be read: ${e.message}", e)
+                }
             }
             part.delete()
             if (GutenbergIndex.open(tmp) == null) throw CatalogueException(CatalogueCodes.PARSE, "the new copy is not valid")
@@ -499,13 +543,13 @@ class LocalCatalogue(
             opened = null
             failedAt = 0L
             set(CatalogueState.READY)
-            CatalogueDiagnostics.record(CatalogueDiagnostics.Attempt(built.books, null, bytes, ms(), at))
+            CatalogueDiagnostics.record(CatalogueDiagnostics.Attempt(built.books, null, bytes, ms(), at, bundled = fromBundle))
             true
         } catch (e: Throwable) {
             tmp.delete(); part.delete()
             val stopped = e is CancellationException
             val code = abort ?: if (stopped) CatalogueCodes.CANCELLED else CatalogueCodes.of(e, networkOn = runCatching { networkAllowed() }.getOrDefault(false))
-            CatalogueDiagnostics.record(CatalogueDiagnostics.Attempt(0, code, bytes, ms(), at))
+            CatalogueDiagnostics.record(CatalogueDiagnostics.Attempt(0, code, bytes, ms(), at, bundled = fromBundle))
             if (stopped && abort == null) {
                 // The scope was stopped (the app is going away): nothing failed, the state is simply not "preparing" any more.
                 if (current() != null) set(CatalogueState.READY) else set(CatalogueState.IDLE)
@@ -517,15 +561,15 @@ class LocalCatalogue(
         }
     }
 
-    /** Writes the index [tmp] from the packed (or plain) list in [part]; [onBytes] is told how much of the file has been read. */
-    private fun index(part: File, tmp: File, job: Job?, onBytes: (Long) -> Unit): IndexBuild {
-        CountingInput(FileInputStream(part), job, onBytes).use { raw ->
+    /** Writes the index [tmp] from the packed (or plain) list read from [source], dated [builtAt]; [onBytes] is told how much of it has been read. */
+    private fun index(source: InputStream, tmp: File, job: Job?, builtAt: Long, onBytes: (Long) -> Unit): IndexBuild {
+        CountingInput(source, job, onBytes).use { raw ->
             val bin = BufferedInputStream(raw, 64 * 1024)
             bin.mark(2)
             val a = bin.read(); val b = bin.read()
             bin.reset()
             val text = if (a == 0x1f && b == 0x8b) Bounded(GZIPInputStream(bin, 64 * 1024), MAX_TEXT, job) else Bounded(bin, MAX_TEXT, job)
-            return InputStreamReader(text, StandardCharsets.UTF_8).use { GutenbergIndexWriter.build(it, tmp, now()) }
+            return InputStreamReader(text, StandardCharsets.UTF_8).use { GutenbergIndexWriter.build(it, tmp, builtAt) }
         }
     }
 
@@ -540,7 +584,8 @@ class LocalCatalogue(
     companion object {
         /** Named by format version: a new format has a new file, the old one is removed when it is built. */
         val FILE = "gutenberg-index-v${IndexFormat.VERSION}.bin"
-        const val REFRESH_MS = 14L * 24 * 3600 * 1000
+        /** The copy is renewed from the network when it is older than this (the packed list of the app is dated, see [BundledCatalogue.BUILT_AT]). */
+        const val REFRESH_MS = 60L * 24 * 3600 * 1000
         const val FAIL_PAUSE_MS = 90_000L
         const val REFRESH_FAIL_PAUSE_MS = 6L * 3600 * 1000
         /** The index is some 17 MB; the new one is written beside the old one. */

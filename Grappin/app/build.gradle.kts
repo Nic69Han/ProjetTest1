@@ -129,6 +129,8 @@ android {
         compose = true
         buildConfig = true
     }
+    // The catalogue list of Project Gutenberg packed in the assets (pg_catalog.bin) is already gzip: stored as it is (read straight from the APK, nothing to unpack twice).
+    androidResources { noCompress += "bin" }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
         // BouncyCastle (SFTP) ships multi-release manifests that clash when merged

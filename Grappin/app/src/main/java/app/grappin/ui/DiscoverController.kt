@@ -74,8 +74,10 @@ class DiscoverController internal constructor(
     val catalogue = app.grappin.discover.LocalCatalogue(
         File(env.app.filesDir, "discover/catalogue"), app.grappin.discover.OkHttpCatalogueFetcher(c.plainClient, userAgent),
         networkAllowed = { c.network.isAllowed(wifiOnly = false) }, seedRanks = ::seedRanks,
-        // On mobile data the 5.6 MB wait for the person's tap ("Télécharger le catalogue complet"); on Wi-Fi it is made at once, behind.
+        // The full catalogue is packed in the app (nothing to download); the network only renews it, on Wi-Fi, when it is old (see [LocalCatalogue]).
         unmetered = { c.network.isUnmetered() },
+        bundled = { env.app.assets.open(app.grappin.discover.BundledCatalogue.ASSET, android.content.res.AssetManager.ACCESS_STREAMING) },
+        bundledAt = app.grappin.discover.BundledCatalogue.BUILT_AT, pageSize = { app.grappin.DeviceProfile.get(env.app).pageSize }, bundledBytes = app.grappin.discover.BundledCatalogue.PACKED_BYTES,
     )
     private val booksRepo = FreeBooksRepository({ l, u -> books.page(l, u) }, FileBooksStore(File(env.app.filesDir, "discover/books")), ::loadSeed, health, local = catalogue)
     private val favStore = RadioFavoritesStore(File(env.app.filesDir, "discover/radio-favorites.json"))
