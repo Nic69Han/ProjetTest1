@@ -88,6 +88,10 @@ class NewsShots {
     @Test fun news_see_all_end_dark() = frame(true, state(NewsUi(shelves = shelves, listing = listing.copy(more = null))))
     @Test fun news_see_all_failed_dark() = frame(true, state(NewsUi(shelves = shelves, listing = listing.copy(loadFailed = true))))
 
+    // ---- only part of the page could be built (here: the broadcasts alone): the honest line with its one retry, in place of a complete-looking page
+    @Test fun news_partial_dark() = frame(true, state(NewsUi(shelves = listOf(liveNow), partial = true)))
+    @Test fun news_partial_light() = frame(false, state(NewsUi(shelves = listOf(liveNow), partial = true)))
+
     // ---- offline: the standard card with its retry, never an error code
     @Test fun news_offline_dark() = frame(true, state(NewsUi(failed = true)))
     @Test fun news_offline_light() = frame(false, state(NewsUi(failed = true)))

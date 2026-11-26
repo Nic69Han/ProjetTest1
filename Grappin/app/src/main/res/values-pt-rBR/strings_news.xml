@@ -25,4 +25,5 @@
     <string name="news_categories_cd">Categorias de atualidades e tendências</string>
     <string name="home_news_sub">Notícias, esportes, games, ao vivo</string>
     <string name="home_videos_sub">As mais assistidas</string>
+    <string name="news_partial">Só foi possível carregar uma parte das notícias.</string>
 </resources>

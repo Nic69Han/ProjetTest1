@@ -25,4 +25,5 @@
     <string name="news_categories_cd">Categories of news and trends</string>
     <string name="home_news_sub">News, sport, gaming, live</string>
     <string name="home_videos_sub">Most watched</string>
+    <string name="news_partial">Only part of the news could be loaded.</string>
 </resources>

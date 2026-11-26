@@ -45,6 +45,9 @@ object YoutubeFeedParser {
      */
     fun longFormUrl(channelId: String): String? = if (NewsChannels.CHANNEL_ID.matches(channelId)) "https://$HOST/feeds/videos.xml?playlist_id=UULF${channelId.substring(2)}" else null
 
+    /** True when [xml] is an Atom feed (a feed with no entry is a real, empty answer; a web page, a consent wall or a JSON error is not one). */
+    fun looksLikeFeed(xml: String): Boolean = xml.contains("<feed")
+
     /** The videos of a feed, in the feed's order. Shorts (their address or their title says so) are left out; a feed that is not one gives nothing. */
     fun parse(xml: String, max: Int = 30): List<ExplorerResult> {
         val out = ArrayList<ExplorerResult>()
@@ -133,12 +136,14 @@ class YoutubeFeedsSource(
     /** One channel and what its feed gave. */
     class Group(val channel: NewsChannel, val items: List<ExplorerResult>)
 
-    private class Entry(val at: Long, val groups: List<Group>)
+    private class Entry(val at: Long, val groups: List<Group>, val epoch: Int)
 
     private val lock = Mutex()
     private val cache = HashMap<String, Entry>()
     /** Failures in a row per channel, with the time of the last one: a channel left alone after three of them is tried again after [FAIL_PAUSE_MS]. */
     private val failures = HashMap<String, Pair<Int, Long>>()
+    /** Bumped by [reset]: a kept list from before is no longer served, and a read still running then is not kept (the reset never waits for it). */
+    @Volatile private var epoch = 0
 
     /** The channels read: [category]'s for the locale's list, at most the phone's number, optionally those that cover [topic]. */
     private suspend fun groups(category: NewsCategory, locale: NewsLocale, topic: String?): List<Group> {
@@ -148,24 +153,34 @@ class YoutubeFeedsSource(
         val max = if (free) budget.maxChannels else minOf(budget.maxChannels, METERED_CHANNELS)
         val key = category.id + "|" + channels.listKey(locale) + "|" + max
         val all = lock.withLock {
-            cache[key]?.takeIf { now() - it.at in 0 until ttlMs }?.groups ?: read(channels.of(category, locale, null, max)).also { cache[key] = Entry(now(), it) }
+            // Only an answer with videos in it is kept: an empty or failed read is asked again at the next refresh, never served for [ttlMs] as "nothing new".
+            val e = epoch
+            cache[key]?.takeIf { it.epoch == e && now() - it.at in 0 until ttlMs }?.groups
+                ?: read(channels.of(category, locale, null, max), if (free) budget.parallel else minOf(budget.parallel, METERED_PARALLEL)).also { if (it.isNotEmpty()) cache[key] = Entry(now(), it, e) }
         }
         return if (topic == null) all else all.filter { topic in it.channel.topics }
     }
 
-    private suspend fun read(channels: List<NewsChannel>): List<Group> {
+    private suspend fun read(channels: List<NewsChannel>, parallel: Int): List<Group> {
         if (channels.isEmpty()) return emptyList()
         channelsAnswered = 0 to channels.size
-        val gate = Semaphore(budget.parallel)
+        lastError = null
+        val gate = Semaphore(parallel.coerceAtLeast(1))
+        // A refusal of the whole network (a rate limit, a consent wall, a web page in place of a feed) stops the channels not yet asked: they would get the same.
+        val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
+        // Channels left alone after three failures in a row. When more than half of the list is, the network is the problem, not the channels: all are asked again.
+        val resting = synchronized(failures) { channels.filter { ch -> failures[ch.id]?.let { (n, at) -> n >= MAX_FAILURES && now() - at in 0 until FAIL_PAUSE_MS } == true }.mapTo(HashSet()) { it.id } }
+        val skip = if (resting.size * 2 > channels.size) emptySet() else resting
         // A refresh never drags on (a very slow network): a channel whose turn comes after this budget is skipped, those already asked finish.
         val deadline = now() + READ_BUDGET_MS
-        val answers = breaker.tryFast<List<Group?>>("news feeds", log, accept = { l -> l.any { it != null } }) {
+        // Groups with no video in them (a feed that said nothing) do not count as an answer: that read failed.
+        val answers = breaker.tryFast<List<Group?>>("news feeds", log, accept = { l -> l.any { it != null && it.items.isNotEmpty() } }) {
             coroutineScope {
                 channels.map { ch ->
                     async {
-                        if (synchronized(failures) { failures[ch.id]?.let { (n, at) -> n >= MAX_FAILURES && now() - at in 0 until FAIL_PAUSE_MS } == true }) return@async null
+                        if (ch.id in skip) return@async null
                         gate.withPermit {
-                            if (now() - deadline > 0) return@withPermit null
+                            if (now() - deadline > 0 || stopped.get()) return@withPermit null
                             try {
                                 val items = readFeed(ch.id) ?: return@withPermit null
                                 synchronized(failures) { failures.remove(ch.id) }
@@ -175,14 +190,28 @@ class YoutubeFeedsSource(
                             } catch (e: Exception) {
                                 synchronized(failures) { failures[ch.id] = ((failures[ch.id]?.first ?: 0) + 1) to now() }
                                 lastError = e
+                                if (stopsAll(e)) stopped.set(true)
                                 null
                             }
                         }
                     }
                 }.map { it.await() }
             }
-        } ?: throw NewsDiagnostics.unavailable(breaker)
+        } ?: throw failure()
         return answers.filterNotNull().filter { it.items.isNotEmpty() }.also { channelsAnswered = it.size to channels.size }
+    }
+
+    /** Why a read gave nothing: "paused" while the breaker rests, else the last real cause of a feed (a code the diagnostic page shows), else "empty". */
+    private fun failure(): IOException = when {
+        !breaker.allowed() -> IOException(NewsDiagnostics.PAUSED)
+        else -> lastError.let { e -> if (e == null) IOException(NewsDiagnostics.EMPTY) else IOException("source unavailable", e) }
+    }
+
+    override suspend fun reset() {
+        // Never waits for a read in flight (it holds the lock until its last request is over): the epoch makes what it keeps unused.
+        epoch++
+        synchronized(failures) { failures.clear() }
+        breaker.success()
     }
 
     /** How many of the channels read at the last refresh answered with videos (for the diagnostic page). */
@@ -198,17 +227,28 @@ class YoutubeFeedsSource(
         val classic = YoutubeFeedParser.url(channelId) ?: return null
         YoutubeFeedParser.longFormUrl(channelId)?.let { long ->
             try {
-                val items = withContext(Dispatchers.Default) { YoutubeFeedParser.parse(http.getText(long)) }
+                val items = withContext(Dispatchers.Default) { checked(http.getText(long)) }
                 if (items.isNotEmpty()) return items
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // The playlist is not there (a channel with no long video, a change on YouTube's side): the channel's own feed is asked. A network
                 // that timed out or is gone is not asked a second time for the same channel.
-                if (e is java.io.InterruptedIOException || e is java.net.UnknownHostException || e is java.net.ConnectException) throw e
+                // A refusal (rate limit, forbidden, a consent or a web page in place of the feed) is no different for the channel's own feed: not asked again.
+                if (e is java.io.InterruptedIOException || e is java.net.UnknownHostException || e is java.net.ConnectException || refused(e)) throw e
             }
         }
-        return withContext(Dispatchers.Default) { YoutubeFeedParser.parse(http.getText(classic)) }
+        return withContext(Dispatchers.Default) { checked(http.getText(classic)) }
+    }
+
+    private fun stopsAll(e: Exception): Boolean = e.message.orEmpty().let { it == "HTTP 429" || it == NewsDiagnostics.CONSENT || it == NewsDiagnostics.HTML }
+
+    private fun refused(e: Exception): Boolean = e.message.orEmpty().let { it == "HTTP 429" || it == "HTTP 403" || it == NewsDiagnostics.CONSENT || it == NewsDiagnostics.HTML || it == "malformed answer" }
+
+    /** The videos of a feed; an answer that is not a feed at all is a failure ("malformed answer"), not a channel with nothing to say. */
+    private fun checked(xml: String): List<ExplorerResult> {
+        if (!YoutubeFeedParser.looksLikeFeed(xml)) throw IOException("malformed answer")
+        return YoutubeFeedParser.parse(xml)
     }
 
     /** The merged videos of [category] for [locale] (newest first), those of the channels that cover [topic] when one is given. */
@@ -265,5 +305,7 @@ class YoutubeFeedsSource(
         const val READ_BUDGET_MS = 30_000L
         /** Channels read on a metered connection (half of a mid-range phone's number). */
         const val METERED_CHANNELS = 20
+        /** On mobile data, the feeds asked at the same time (a burst is what some operators answer with a refusal). */
+        const val METERED_PARALLEL = 3
     }
 }

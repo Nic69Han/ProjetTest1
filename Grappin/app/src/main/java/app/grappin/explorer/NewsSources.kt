@@ -71,8 +71,10 @@ class OkHttpNewsHttp(
     }
 
     private fun once(req: Request): String = http.newCall(req).execute().use { r ->
+        // A redirect is never followed; one to a consent page (the EU's cookie wall) is told as such, any other as its status.
+        if (r.isRedirect) throw IOException(if (isConsentHost(r.header("Location").orEmpty())) NewsDiagnostics.CONSENT else "HTTP ${r.code}")
         if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-        BoundedBody.text(r.body, maxBytes)
+        BoundedBody.text(r.body, maxBytes).also { guardNotHtml(it, r.header("Content-Type")) }
     }
 
     private fun retryable(e: IOException): Boolean = when {
@@ -90,6 +92,27 @@ class OkHttpNewsHttp(
         private const val RETRY_DELAY_MS = 400L
         private const val RETRY_JITTER_MS = 200L
 
+        private fun isConsent(text: String) = text.contains("consent.youtube.com", ignoreCase = true) || text.contains("consent.google", ignoreCase = true)
+
+        /** True when a redirect goes to a consent host itself (an address that only mentions one, in its query, is not one). */
+        internal fun isConsentHost(location: String): Boolean {
+            val host = location.trim().toHttpUrlOrNull()?.host?.lowercase() ?: return false
+            return host == "consent.youtube.com" || host.startsWith("consent.google.")
+        }
+
+        /**
+         * Everything the news sources ask for is JSON or XML: a web page in its place (the cookie wall of a European address, a captive portal of a
+         * mobile operator, an error page with a 200) is a failure of its own kind, never an empty answer. Told "consent" or "html".
+         */
+        internal fun guardNotHtml(text: String, contentType: String?) {
+            // A byte order mark or blank lines may come first; a body that starts as JSON or XML is one, whatever its declared type says.
+            val head = text.trimStart { it.isWhitespace() || it == '\uFEFF' }.take(64).lowercase()
+            val data = head.startsWith("{") || head.startsWith("[") || head.startsWith("<?xml") || head.startsWith("<feed") || head.startsWith("<rss")
+            val page = head.startsWith("<!doctype html") || head.startsWith("<html") || (!data && contentType?.contains("text/html", ignoreCase = true) == true)
+            if (!page) return
+            throw IOException(if (isConsent(text.take(20_000))) NewsDiagnostics.CONSENT else NewsDiagnostics.HTML)
+        }
+
         /** True when [url] is an https address on one of [hosts] (a redirect to any other address is not followed, so never reaches this check twice). */
         fun isAllowed(url: String, hosts: Set<String>): Boolean = url.trim().toHttpUrlOrNull()?.let { it.isHttps && it.host.lowercase() in hosts } == true
     }
@@ -100,6 +123,9 @@ interface NewsSourceClient {
     val id: NewsSourceId
 
     suspend fun shelves(step: NewsStep, locale: NewsLocale, pageSize: Int): List<NewsShelf>
+
+    /** The person asked again by hand (the retry): what this source holds back (a paused breaker, a pause on channels, a kept answer) is forgotten. */
+    suspend fun reset() {}
 
     /** The videos that follow a shelf of this source ([NewsMore.source] is [id]). */
     suspend fun more(more: NewsMore, locale: NewsLocale, pageSize: Int): NewsMorePage
@@ -115,6 +141,8 @@ class YoutubeTvNewsSource(
     override val id = NewsSourceId.YOUTUBE_TV
 
     private companion object { const val EXTRA_PAGES = 2 }
+
+    override suspend fun reset() = breaker.success()
 
     private suspend fun <T : Any> guarded(tag: String, block: suspend () -> T): T =
         breaker.tryFast<T>(tag, log) { throttle.run { withContext(Dispatchers.Default) { block() } } } ?: throw NewsDiagnostics.unavailable(breaker)
@@ -155,6 +183,8 @@ class KioskNewsSource(
     private val source = if (id == NewsSourceId.SOUNDCLOUD_KIOSK) ExplorerSource.SOUNDCLOUD else ExplorerSource.YOUTUBE
     private val searchSource = if (id == NewsSourceId.SOUNDCLOUD_KIOSK) SearchSource.SOUNDCLOUD else SearchSource.YOUTUBE
 
+    override suspend fun reset() = breaker.success()
+
     private suspend fun page(kiosk: String, after: Any?) = gateway()?.let { g ->
         breaker.tryFast("news kiosk $kiosk", log) { g.kiosk(searchSource, kiosk, after) }
     } ?: throw NewsDiagnostics.unavailable(breaker)
@@ -185,6 +215,8 @@ class DailymotionNewsSource(
     private val log: (String) -> Unit = {},
 ) : NewsSourceClient {
     override val id = NewsSourceId.DAILYMOTION
+
+    override suspend fun reset() = breaker.success()
 
     private suspend fun listing(arg: String, locale: NewsLocale, page: Int, size: Int): NewsDailymotion.Listing {
         // The sorted listings ("news/recent") keep the person's language; the plain trending one of a channel is the country's own.
@@ -245,6 +277,8 @@ enum class NewsLoad {
     STALE,
     /** Nothing at all: no cache and no source answered. */
     NOTHING,
+    /** Only part of the page could be built (the others failed): what there is is shown, never kept as an answer, and the person is offered a retry. */
+    PARTIAL,
 }
 
 /**
@@ -268,6 +302,16 @@ class NewsRepository(
     private val topicRows: Int = 4,
 ) {
     private val byId = sources.associateBy { it.id }
+    private companion object {
+        const val RESCUE_TOPICS = 3
+        /** The second try never drags on: past this, what came is the page. */
+        const val RESCUE_BUDGET_MS = 15_000L
+        /** A partial page is kept this long in memory (never on disk): a visit in the meantime shows it again without asking the network. */
+        const val PARTIAL_HOLD_MS = 3 * 60_000L
+    }
+
+    /** The last partial page of each category and locale, with its time: a phone whose sources keep failing is not made to ask them at every visit. */
+    private val partials = HashMap<String, Pair<Long, NewsPage>>()
 
     /** The saved answer when it is not too old to be shown. */
     suspend fun cached(category: NewsCategory, locale: NewsLocale): NewsCacheCodec.Snapshot? = withContext(Dispatchers.IO) {
@@ -280,12 +324,33 @@ class NewsRepository(
      */
     suspend fun load(category: NewsCategory, locale: NewsLocale, viewing: Boolean, onWifi: Boolean, force: Boolean = false, publish: (List<NewsShelf>, stale: Boolean) -> Unit): NewsLoad {
         val saved = cached(category, locale)
-        val fresh = saved != null && now() - saved.savedAt < category.ttlMs
+        // A saved page that is only broadcasts (an answer kept by an earlier version, or a thin one) is shown but is never "fresh": it is renewed at once.
+        val whole = saved != null && !NewsQuality.thin(saved.shelves, category)
+        val fresh = whole && saved != null && now() - saved.savedAt < category.ttlMs
         if (saved != null) publish(saved.shelves, !fresh)
         if (fresh && !force) return NewsLoad.CACHED
         if (!NewsPolicy.mayFetch(viewing, onWifi)) return if (saved != null) NewsLoad.STALE else NewsLoad.NOTHING
+        val holdKey = category.id + "|" + locale.key
+        if (force) synchronized(partials) { partials.remove(holdKey) }
+        else synchronized(partials) { partials[holdKey]?.takeIf { now() - it.first in 0 until PARTIAL_HOLD_MS } }?.let { (_, page) ->
+            // A partial page was built a moment ago: it is shown again (a whole older page wins), the network is left alone until the hold ends or the retry.
+            if (whole) return NewsLoad.STALE
+            publish(page.shelves, false)
+            return NewsLoad.PARTIAL
+        }
+        NewsDiagnostics.network(metered = !onWifi)
+        // The retry is a person asking again: nothing a source kept back (a paused breaker, channels left alone) stands in the way.
+        if (force) for (s in byId.values) try { s.reset() } catch (e: CancellationException) { throw e } catch (e: Exception) { }
         val answer = ask(category, locale) { page -> if (saved == null) publish(page.shelves, false) }
         if (answer == null) return if (saved != null) NewsLoad.STALE else NewsLoad.NOTHING
+        if (answer.partial) {
+            // Only part of the page could be built: it is never kept as the answer (it would be served as fresh for minutes), and a whole older page wins.
+            synchronized(partials) { partials[holdKey] = now() to answer }
+            if (whole) return NewsLoad.STALE
+            publish(answer.shelves, false)
+            return NewsLoad.PARTIAL
+        }
+        synchronized(partials) { partials.remove(holdKey) }
         withContext(Dispatchers.IO) { store.save(category, locale, NewsCacheCodec.Snapshot(now(), answer.from, answer.shelves)) }
         publish(answer.shelves, false)
         return NewsLoad.FRESH
@@ -299,7 +364,8 @@ class NewsRepository(
         return null
     }
 
-    private class Chain(val page: NewsPage?, val answeredEmpty: Boolean)
+    /** [tried]: the steps of the chain that were asked ("SOURCE|arg"), so that the second try does not ask one of them again. */
+    private class Chain(val page: NewsPage?, val answeredEmpty: Boolean, val tried: Set<String> = emptySet())
 
     /** What one source gave at this refresh (several requests for the rows and the channels): for the diagnostic page. */
     private class Acc {
@@ -311,8 +377,9 @@ class NewsRepository(
         for ((source, a) in acc) {
             var ok = a.calls - a.fails; var total = a.calls
             // The feeds count their channels, not their two rows.
-            (byId[source] as? YoutubeFeedsSource)?.channelsAnswered?.takeIf { it.second > 0 }?.let { ok = it.first; total = it.second }
-            NewsDiagnostics.record(source, category, a.items, if (a.fails == a.calls) a.error else null, now(), ok, total)
+            var error = if (a.fails > 0) a.error else null
+            (byId[source] as? YoutubeFeedsSource)?.let { f -> f.channelsAnswered.takeIf { it.second > 0 }?.let { ok = it.first; total = it.second }; if (error == null && ok < total) error = f.lastError }
+            NewsDiagnostics.record(source, category, a.items, error, now(), ok, total)
         }
     }
 
@@ -322,6 +389,8 @@ class NewsRepository(
         var latest: List<NewsShelf> = emptyList(); var dmRecent: List<NewsShelf> = emptyList()
         var views: List<NewsShelf> = emptyList(); var dmViews: List<NewsShelf> = emptyList()
         val topics = java.util.TreeMap<Int, NewsShelf>()
+        /** Rows asked by the second try (when the page has no video row at all): they follow the topic rows. */
+        val rescue = ArrayList<NewsShelf>()
     }
 
     private suspend fun gather(category: NewsCategory, locale: NewsLocale, progress: ((NewsPage) -> Unit)?): Chain = coroutineScope {
@@ -329,6 +398,7 @@ class NewsRepository(
         val lock = Mutex()
         val gate = Semaphore(parallel.coerceAtLeast(1))
         var answeredEmpty = false
+        var chainTried: Set<String> = emptySet()
         suspend fun update(change: Parts.() -> Unit) = lock.withLock {
             parts.change()
             val page = compose(parts, category)
@@ -336,19 +406,21 @@ class NewsRepository(
         }
         val acc = HashMap<NewsSourceId, Acc>()
         fun note(source: NewsSourceId, items: Int, e: Throwable?) = synchronized(acc) { acc.getOrPut(source) { Acc() }.add(items, e) }
+        // The rows asked besides the primary chain, and how many of them failed (an answer with nothing in it is not a failure): when all did, the page says so.
+        var asked = 0; var failed = 0
         suspend fun ask(source: NewsSourceId, arg: String): List<NewsShelf> {
             val client = byId[source] ?: return emptyList()
             return try {
                 gate.withPermit { client.shelves(NewsStep(source, arg), locale, pageSize) }.filter { it.items.isNotEmpty() }
                     // The audience row of the feeds is the same channels as the latest one: its videos are not counted twice.
-                    .also { r -> note(source, if (arg.startsWith("views|")) 0 else r.sumOf { it.items.size }, null) }
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { note(source, 0, e); emptyList() }
+                    .also { r -> note(source, if (arg.startsWith("views|")) 0 else r.sumOf { it.items.size }, null); synchronized(acc) { asked++ } }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { note(source, 0, e); synchronized(acc) { asked++; failed++ }; emptyList() }
         }
         try { NewsDiagnostics.locale(locale, catalog().channels.listKey(locale), now()) } catch (e: CancellationException) { throw e } catch (e: Exception) {}
         val jobs = ArrayList<kotlinx.coroutines.Deferred<*>>()
         jobs += async {
             val chain = chain(category, locale, ::note)
-            lock.withLock { answeredEmpty = chain.answeredEmpty }
+            lock.withLock { answeredEmpty = chain.answeredEmpty; chainTried = chain.tried }
             if (chain.page != null) update { primary = chain.page.shelves; primaryFrom = chain.page.from }
         }
         if (byId.containsKey(NewsSourceId.YOUTUBE_FEEDS)) {
@@ -360,16 +432,33 @@ class NewsRepository(
             jobs += async { ask(NewsSourceId.DAILYMOTION, "$dm/recent").let { r -> if (r.isNotEmpty()) update { dmRecent = r } } }
             jobs += async { ask(NewsSourceId.DAILYMOTION, "$dm/visited-today").let { r -> if (r.isNotEmpty()) update { dmViews = r } } }
         }
-        if (byId.containsKey(NewsSourceId.YOUTUBE_SEARCH)) {
-            val topics = try { catalog().topics.of(category).take(topicRows) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
-            topics.forEachIndexed { i, t ->
-                jobs += async { ask(NewsSourceId.YOUTUBE_SEARCH, "${category.id}/${t.id}").firstOrNull()?.let { sh -> update { this.topics[i] = sh } } }
-            }
+        val allTopics = if (byId.containsKey(NewsSourceId.YOUTUBE_SEARCH)) try { catalog().topics.of(category) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() } else emptyList()
+        allTopics.take(topicRows).forEachIndexed { i, t ->
+            jobs += async { ask(NewsSourceId.YOUTUBE_SEARCH, "${category.id}/${t.id}").firstOrNull()?.let { sh -> update { this.topics[i] = sh } } }
         }
         jobs.forEach { it.await() }
+        // No row of videos at all (only broadcasts, or nothing): the page is never left at that. The other paths are tried once more, one request at a
+        // time (a burst of requests is what some mobile networks answer with a refusal): Dailymotion's trending list, then the topics the search did not give.
+        // At most one Dailymotion request and [RESCUE_TOPICS] searches, within [RESCUE_BUDGET_MS]; the searches stop at the first failure (a refusal is not asked again).
+        if (category != NewsCategory.LIVE && !NewsQuality.hasVideos(lock.withLock { compose(parts, category) }?.shelves.orEmpty())) kotlinx.coroutines.withTimeoutOrNull(RESCUE_BUDGET_MS) {
+            val dmChannel = NewsDailymotion.channelsOf(category).firstOrNull()
+            val dmAsked = lock.withLock { "${NewsSourceId.DAILYMOTION.name}|$dmChannel" in chainTried }
+            if (dmChannel != null && !dmAsked && byId.containsKey(NewsSourceId.DAILYMOTION)) ask(NewsSourceId.DAILYMOTION, dmChannel).let { r -> if (r.isNotEmpty()) update { rescue += r } }
+            var tries = 0
+            for (i in allTopics.indices) {
+                if (tries >= RESCUE_TOPICS) break
+                if (lock.withLock { parts.topics.containsKey(i) }) continue
+                tries++
+                val before = synchronized(acc) { failed }
+                ask(NewsSourceId.YOUTUBE_SEARCH, "${category.id}/${allTopics[i].id}").firstOrNull()?.let { sh -> update { this.topics[i] = sh } }
+                if (synchronized(acc) { failed } > before) break
+            }
+        }
         flush(category, acc)
         val page = lock.withLock { compose(parts, category) }
-        Chain(page, answeredEmpty)
+        // Partial: no row of videos, or every other source of the page failed (the primary one alone is not the page the person is promised).
+        val partial = category != NewsCategory.LIVE && page != null && (!NewsQuality.hasVideos(page.shelves) || (asked > 0 && failed == asked))
+        Chain(page?.copy(partial = partial), answeredEmpty)
     }
 
     /**
@@ -377,7 +466,7 @@ class NewsRepository(
      * topic rows; what an earlier row already shows is left out of the topic rows (the same video does not open every row).
      */
     private fun compose(p: Parts, category: NewsCategory): NewsPage? {
-        val live = p.primary.filter { isLive(it) }
+        val live = p.primary.filter { NewsQuality.isLive(it) }
         val rest = p.primary - live.toSet()
         val latest = mixInto(p.latest, p.dmRecent, NewsShelfKey.LATEST, byDate = true)
         val seen = HashSet<String>()
@@ -386,11 +475,10 @@ class NewsRepository(
         live.forEach(::add); add(latest); rest.forEach(::add)
         add(mixInto(p.views, p.dmViews, NewsShelfKey.POPULAR, byDate = false))
         p.topics.values.forEach { sh -> add(NewsMerge.fresh(sh, seen)) }
+        p.rescue.forEach { sh -> add(NewsMerge.fresh(sh, seen, 1)) }
         if (out.isEmpty()) return null
         return NewsPage(out, p.primaryFrom ?: if (p.latest.isNotEmpty() || p.views.isNotEmpty()) NewsSourceId.YOUTUBE_FEEDS else if (p.topics.isNotEmpty()) NewsSourceId.YOUTUBE_SEARCH else NewsSourceId.DAILYMOTION)
     }
-
-    private fun isLive(sh: NewsShelf) = sh.key == NewsShelfKey.LIVE_NOW || (sh.items.isNotEmpty() && sh.items.all { it.live })
 
     /** The curated row with Dailymotion's items mixed in (by date, or by audience); [feed] keeps its own "Tout voir". Dailymotion alone when there is no feed. */
     private fun mixInto(feed: List<NewsShelf>, dm: List<NewsShelf>, key: NewsShelfKey, byDate: Boolean): NewsShelf? {
@@ -402,21 +490,30 @@ class NewsRepository(
 
     private suspend fun chain(category: NewsCategory, locale: NewsLocale, note: (NewsSourceId, Int, Throwable?) -> Unit): Chain {
         var empty = false
+        // A source that answers with broadcasts only (YouTube's page when its other rows did not come) is not the whole answer: it is kept while the
+        // next sources are asked, and their rows join it.
+        var thin: NewsPage? = null
+        val tried = HashSet<String>()
         for (step in NewsChains.of(category)) {
             val source = byId[step.source] ?: continue
+            tried += step.source.name + "|" + step.arg
             try {
                 val shelves = source.shelves(step, locale, pageSize).filter { it.items.isNotEmpty() }
                 note(step.source, shelves.sumOf { it.items.size }, null)
-                if (shelves.isNotEmpty()) return Chain(NewsPage(shelves, step.source), empty)
-                empty = true
+                if (shelves.isEmpty()) { empty = true; continue }
+                val kept = thin
+                if (!NewsQuality.thin(shelves, category)) {
+                    return Chain(if (kept == null) NewsPage(shelves, step.source) else NewsPage(kept.shelves + shelves, kept.from), empty, tried)
+                }
+                thin = if (kept == null) NewsPage(shelves, step.source) else NewsPage(kept.shelves + shelves, kept.from)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 note(step.source, 0, e)
-                // Down, changed, paused, not understood: the next source answers; the person never sees why.
+                // Down, changed, paused, not understood: the next source answers; the page tells the person when nothing better could be had.
             }
         }
-        return Chain(null, empty)
+        return Chain(thin, empty, tried)
     }
 
     /** The videos after a shelf; null when the source could not be asked (the list keeps what it has and offers a retry). */

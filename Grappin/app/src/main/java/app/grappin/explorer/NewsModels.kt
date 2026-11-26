@@ -53,7 +53,18 @@ data class NewsMore(val source: NewsSourceId, val arg: String, val token: String
 data class NewsShelf(val id: String, val title: String?, val key: NewsShelfKey?, val items: List<ExplorerResult>, val more: NewsMore? = null)
 
 /** What one source answers for one step: its shelves (never empty ones). */
-data class NewsPage(val shelves: List<NewsShelf>, val from: NewsSourceId)
+data class NewsPage(val shelves: List<NewsShelf>, val from: NewsSourceId, val partial: Boolean = false)
+
+/** What makes a page of a category "whole" enough to be kept as the answer: some videos that are not only broadcasts. */
+object NewsQuality {
+    fun isLive(sh: NewsShelf): Boolean = sh.key == NewsShelfKey.LIVE_NOW || (sh.items.isNotEmpty() && sh.items.all { it.live })
+
+    /** True when [shelves] hold at least one row of videos that are not broadcasts (the only thing the LIVE category is made of is broadcasts). */
+    fun hasVideos(shelves: List<NewsShelf>): Boolean = shelves.any { !isLive(it) && it.items.isNotEmpty() }
+
+    /** A page that is nothing but broadcasts (or nothing) is not a whole answer for any category but the live one: it is never kept as fresh. */
+    fun thin(shelves: List<NewsShelf>, category: NewsCategory): Boolean = category != NewsCategory.LIVE && !hasVideos(shelves)
+}
 
 /** The videos that follow a shelf, and where to go on (null: it was the last page). */
 data class NewsMorePage(val items: List<ExplorerResult>, val next: NewsMore?)
@@ -136,6 +147,8 @@ data class NewsUi(
     val topics: NewsTopics = NewsTopics.EMPTY,
     /** The shelves on screen are being renewed (the old ones stay in the meantime). */
     val refreshing: Boolean = false,
+    /** Only part of the page could be built (a source failed): the page says so, with one retry, instead of looking complete. */
+    val partial: Boolean = false,
 )
 
 /** The vertical list of a shelf: its videos so far, and the page that follows them. */

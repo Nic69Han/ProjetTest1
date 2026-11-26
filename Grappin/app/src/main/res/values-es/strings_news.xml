@@ -25,4 +25,5 @@
     <string name="news_categories_cd">Categorías de noticias y tendencias</string>
     <string name="home_news_sub">Noticias, deportes, gaming, directo</string>
     <string name="home_videos_sub">Las más vistas</string>
+    <string name="news_partial">Solo se ha podido cargar una parte de las noticias.</string>
 </resources>

@@ -15,8 +15,8 @@ object NewsDiagnostics {
      */
     data class Entry(val source: NewsSourceId, val category: NewsCategory, val items: Int, val code: String?, val at: Long, val ok: Int = 0, val total: Int = 0)
 
-    /** The region and language the last refresh was asked for. */
-    data class Context(val hl: String, val gl: String, val lists: String, val at: Long)
+    /** The region and language the last refresh was asked for, and whether the phone was off Wi-Fi (null: not known). */
+    data class Context(val hl: String, val gl: String, val lists: String, val at: Long, val metered: Boolean? = null)
 
     private val last = LinkedHashMap<NewsSourceId, Entry>()
     private var context: Context? = null
@@ -25,7 +25,10 @@ object NewsDiagnostics {
         synchronized(this) { last[source] = Entry(source, category, items, error?.let(::code), at, ok, total) }
     }
 
-    fun locale(l: NewsLocale, lists: String, at: Long = System.currentTimeMillis()) { synchronized(this) { context = Context(l.hl, l.gl, lists, at) } }
+    fun locale(l: NewsLocale, lists: String, at: Long = System.currentTimeMillis()) { synchronized(this) { context = Context(l.hl, l.gl, lists, at, context?.metered) } }
+
+    /** Whether the refresh about to run is off Wi-Fi (mobile data). */
+    fun network(metered: Boolean) { synchronized(this) { context = (context ?: Context("", "", "", 0L)).copy(metered = metered) } }
 
     fun snapshot(): List<Entry> = synchronized(this) { NewsSourceId.entries.mapNotNull { last[it] } }
 
@@ -45,8 +48,10 @@ object NewsDiagnostics {
                 t is javax.net.ssl.SSLException -> return "tls"
                 t is org.schabi.newpipe.extractor.exceptions.ReCaptchaException -> return "HTTP 429"
                 Regex("HTTP \\d{3}").matches(m) -> return m
-                m == PAUSED -> return "paused"
-                t is org.schabi.newpipe.extractor.exceptions.ParsingException || m == "malformed answer" -> return "format"
+                m == PAUSED -> return BREAKER_OPEN
+                m == CONSENT -> return CONSENT
+                m == EMPTY -> return EMPTY
+                t is org.schabi.newpipe.extractor.exceptions.ParsingException || m == "malformed answer" || m == HTML -> return "parse-error"
                 t is LinkageError -> return "engine"
             }
             t = t.cause?.takeIf { it !== t }
@@ -59,7 +64,13 @@ object NewsDiagnostics {
         }
     }
 
+    /** The message of the failure of a source whose breaker rests. */
     const val PAUSED = "paused"
+    /** The codes the diagnostic page shows (besides "HTTP 4xx", "timeout", "offline"...). */
+    const val BREAKER_OPEN = "breaker-open"
+    const val CONSENT = "consent"
+    const val EMPTY = "empty"
+    const val HTML = "html"
 
     /** The failure of a source that gave no answer: "paused" while its breaker rests, else its last real cause. */
     fun unavailable(breaker: NewPipeBreaker): IOException =

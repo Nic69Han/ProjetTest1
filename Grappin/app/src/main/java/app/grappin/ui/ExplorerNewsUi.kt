@@ -142,8 +142,8 @@ internal fun LazyListScope.newsHomeItems(state: ExplorerUiState, actions: Explor
             SectionTitle(listing.title ?: newsKeyTitle(listing.key), Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp))
         }
         items(listing.items, key = { "nl-" + it.key }, contentType = { "row" }) { r -> ResultRow(r, actions) }
+        // The footer says it all: a spinner or a retry while pages remain, else the end (it must not be said twice).
         listFooter(listing.hasMore || listing.loadingMore, listing.loadFailed && !listing.loadingMore, actions::newsMore)
-        if (!listing.hasMore && listing.items.isNotEmpty()) item(key = "news-list-end") { EndRow() }
         return
     }
     val shelves = ui.shelves
@@ -151,7 +151,9 @@ internal fun LazyListScope.newsHomeItems(state: ExplorerUiState, actions: Explor
         shelves == null && ui.failed -> item(key = "news-failed") { DiscoverProblem(stringResource(R.string.news_offline), { actions.newsHome(true) }) }
         shelves == null -> item(key = "news-loading") { DiscoverSpinner() }
         else -> {
-            item(key = "news-refresh", contentType = "news-refresh") { NewsRefreshRow(ui.refreshing, actions) }
+            // Only part of the page could be built: the line says so with one "Réessayer" (it takes the place of the refresh affordance), never "that's everything".
+            if (ui.partial) item(key = "news-partial", contentType = "news-partial") { NewsPartialRow(ui.refreshing, actions) }
+            else item(key = "news-refresh", contentType = "news-refresh") { NewsRefreshRow(ui.refreshing, actions) }
             shelves.forEach { shelf ->
             item(key = "news-title-" + shelf.id, contentType = "news-title") { NewsShelfTitle(shelf) { actions.newsOpenShelf(shelf) } }
             item(key = "news-row-" + shelf.id, contentType = "news-row") {
@@ -173,6 +175,21 @@ private fun NewsRefreshRow(refreshing: Boolean, actions: ExplorerActions) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
         if (refreshing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = g.amber, strokeWidth = 2.dp)
         Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(enabled = !refreshing, role = Role.Button, onClickLabel = cd) { actions.newsRefresh() }.padding(horizontal = 8.dp).semantics { contentDescription = cd }, contentAlignment = Alignment.Center) {
+            Text("↻ $label", color = if (g.dark) g.amber else g.navy, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        }
+    }
+}
+
+/** "Only part of the news could be loaded. ↻ Try again": an honest line when a source failed, with one retry (a small spinner while it runs). */
+@Composable
+private fun NewsPartialRow(refreshing: Boolean, actions: ExplorerActions) {
+    val g = grappin
+    val label = stringResource(R.string.disc_retry)
+    val note = stringResource(R.string.news_partial)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(note, color = g.muted, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        if (refreshing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = g.amber, strokeWidth = 2.dp)
+        Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(enabled = !refreshing, role = Role.Button, onClickLabel = label) { actions.newsHome(true) }.padding(horizontal = 8.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
             Text("↻ $label", color = if (g.dark) g.amber else g.navy, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
     }

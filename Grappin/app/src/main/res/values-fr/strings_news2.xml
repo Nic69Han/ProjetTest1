@@ -15,7 +15,6 @@
     <string name="news_diag_ok">OK · %1$d vidéos</string>
     <string name="news_diag_empty">A répondu sans aucune vidéo</string>
     <string name="news_diag_error">Erreur · %1$s</string>
-    <string name="news_diag_parts">(%1$d/%2$d)</string>
     <string name="news_diag_none">Rien pour l\'instant : ouvrez la page Explorer, type Actus, puis revenez ici.</string>
     <string name="news_diag_src_tv">Page YouTube TV</string>
     <string name="news_diag_src_kiosk">Pages YouTube</string>
@@ -24,4 +23,7 @@
     <string name="news_diag_src_feeds">Chaînes des éditeurs</string>
     <string name="news_diag_src_search">Thèmes YouTube</string>
     <string name="news_diag_cat">Catégorie : %1$s</string>
+    <string name="news_diag_counts">Demandés %1$d · répondus %2$d · en échec %3$d</string>
+    <string name="news_diag_net_mobile">Réseau : données mobiles</string>
+    <string name="news_diag_net_wifi">Réseau : Wi-Fi</string>
 </resources>

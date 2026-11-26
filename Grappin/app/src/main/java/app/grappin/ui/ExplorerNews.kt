@@ -66,7 +66,7 @@ internal class ExplorerNews(
             if (my != gen || read().category != c) return@launch
             // Fresh only once the whole page is in: the rows published one by one while it fills must not stand for it when the load is cut short.
             if (result == NewsLoad.FRESH || result == NewsLoad.CACHED) freshAt[c] = now()
-            write { it.copy(loading = false, refreshing = false, failed = result == NewsLoad.NOTHING && it.shelves == null, stale = result == NewsLoad.STALE) }
+            write { it.copy(loading = false, refreshing = false, failed = result == NewsLoad.NOTHING && it.shelves == null, stale = result == NewsLoad.STALE, partial = result == NewsLoad.PARTIAL) }
         }
     }
 
@@ -105,7 +105,7 @@ internal class ExplorerNews(
         if (c == read().category) return
         job?.cancel(); closeList()
         gen++
-        write { it.copy(category = c, shelves = memory[c], failed = false, stale = false, loading = false) }
+        write { it.copy(category = c, shelves = memory[c], failed = false, stale = false, loading = false, partial = false) }
         load()
     }
 

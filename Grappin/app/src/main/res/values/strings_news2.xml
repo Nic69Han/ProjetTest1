@@ -15,7 +15,6 @@
     <string name="news_diag_ok">OK · %1$d videos</string>
     <string name="news_diag_empty">Answered with no video</string>
     <string name="news_diag_error">Error · %1$s</string>
-    <string name="news_diag_parts">(%1$d/%2$d)</string>
     <string name="news_diag_none">Nothing yet: open the Explore page, News type, then come back here.</string>
     <string name="news_diag_src_tv">YouTube TV page</string>
     <string name="news_diag_src_kiosk">YouTube pages</string>
@@ -24,4 +23,7 @@
     <string name="news_diag_src_feeds">Publishers\' channels</string>
     <string name="news_diag_src_search">YouTube topics</string>
     <string name="news_diag_cat">Category: %1$s</string>
+    <string name="news_diag_counts">Asked %1$d · answered %2$d · failed %3$d</string>
+    <string name="news_diag_net_mobile">Network: mobile data</string>
+    <string name="news_diag_net_wifi">Network: Wi-Fi</string>
 </resources>

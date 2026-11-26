@@ -28,18 +28,20 @@ internal fun NewsDiagnosticSheet(onClose: () -> Unit) {
     val context = remember { NewsDiagnostics.context() }
     val text = buildString {
         append(stringResource(R.string.news_diag_intro))
-        if (context != null) append("\n\n").append(stringResource(R.string.news_diag_region, context.gl, context.hl, context.lists))
+        if (context != null && context.gl.isNotEmpty()) append("\n\n").append(stringResource(R.string.news_diag_region, context.gl, context.hl, context.lists))
+        context?.metered?.let { append('\n').append(stringResource(if (it) R.string.news_diag_net_mobile else R.string.news_diag_net_wifi)) }
         if (entries.isEmpty()) append("\n\n").append(stringResource(R.string.news_diag_none))
         for (e in entries) {
             append("\n\n").append(stringResource(e.source.diagLabelRes())).append('\n')
             val code = e.code
-            val status = when {
-                code != null -> stringResource(R.string.news_diag_error, code)
-                e.items > 0 -> stringResource(R.string.news_diag_ok, e.items)
-                else -> stringResource(R.string.news_diag_empty)
-            }
+            // What it gave and what went wrong are both told (some channels can fail while the others answer).
+            val status = buildList {
+                if (e.items > 0) add(stringResource(R.string.news_diag_ok, e.items))
+                if (code != null) add(stringResource(R.string.news_diag_error, code))
+                if (isEmpty()) add(stringResource(R.string.news_diag_empty))
+            }.joinToString(" · ")
             append(status)
-            if (e.total > 1) append(' ').append(stringResource(R.string.news_diag_parts, e.ok, e.total))
+            if (e.total > 0) append('\n').append(stringResource(R.string.news_diag_counts, e.total, e.ok, (e.total - e.ok).coerceAtLeast(0)))
             append('\n').append(stringResource(R.string.news_diag_cat, stringResource(e.category.labelRes())))
         }
     }

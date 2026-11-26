@@ -23,6 +23,8 @@ class YoutubeSearchNewsSource(
 ) : NewsSourceClient {
     override val id = NewsSourceId.YOUTUBE_SEARCH
 
+    override suspend fun reset() = breaker.success()
+
     private class Target(val category: NewsCategory, val topic: NewsTopic, val topics: NewsTopics)
 
     private suspend fun target(arg: String): Target {
