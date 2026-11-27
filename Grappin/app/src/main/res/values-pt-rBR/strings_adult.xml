@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A part of the app reached by a hidden entry. -->
+<resources>
+    <string name="adx_title">Adultos</string>
+    <string name="adx_age_title">Só para adultos</string>
+    <string name="adx_age_body">Esta seção é para adultos. Ao continuar, você declara ter 18 anos ou mais e que ver esse tipo de conteúdo é permitido onde você está.</string>
+    <string name="adx_age_yes">Tenho 18 anos ou mais</string>
+    <string name="adx_age_back">Voltar</string>
+    <string name="adx_age_note">Nada é enviado para lugar nenhum.</string>
+    <string name="adx_code_enter">Digite seu código</string>
+    <string name="adx_code_wrong">Código incorreto</string>
+    <string name="adx_code_pause">Muitas tentativas. Aguarde %1$d s.</string>
+    <string name="adx_code_cancel">Cancelar</string>
+    <string name="adx_code_delete">Apagar</string>
+    <string name="adx_code_dots">%1$d de %2$d dígitos digitados</string>
+    <string name="adx_lock">Bloquear</string>
+    <string name="adx_lock_desc">Bloquear a seção</string>
+    <string name="adx_back_desc">Voltar</string>
+    <string name="adx_search_hint">Pesquisar ou colar um link</string>
+    <string name="adx_search_desc">Pesquisar</string>
+    <string name="adx_clear_desc">Limpar</string>
+    <string name="adx_site_all">Tudo</string>
+    <string name="adx_sort_trending">Tendências</string>
+    <string name="adx_sort_new">Novidades</string>
+    <string name="adx_sort_top">Mais bem avaliados</string>
+    <string name="adx_blur">Desfocar</string>
+    <string name="adx_blur_on_desc">As prévias estão desfocadas. Toque para mostrá-las.</string>
+    <string name="adx_blur_off_desc">As prévias são exibidas. Toque para desfocá-las.</string>
+    <string name="adx_preview_hidden">Prévia oculta</string>
+    <string name="adx_kept">Guardados aqui</string>
+    <string name="adx_favorites">Favoritos</string>
+    <string name="adx_kept_empty">Nada guardado ainda. Toque em ↓ em um vídeo para guardá-lo aqui.</string>
+    <string name="adx_favs_empty">Ainda não há favoritos.</string>
+    <string name="adx_need_text">Digite uma palavra para pesquisar neste site.</string>
+    <string name="adx_site_fail">Não foi possível ler %1$s agora</string>
+    <string name="adx_retry">Tentar novamente</string>
+    <string name="adx_diag">Código %1$s</string>
+    <string name="adx_empty">Nenhum resultado.</string>
+    <string name="adx_loading">Carregando…</string>
+    <string name="adx_more">Ver mais</string>
+    <string name="adx_streaming">Em streaming</string>
+    <string name="adx_on_phone">No seu celular</string>
+    <string name="adx_play">Reproduzir</string>
+    <string name="adx_pause">Pausar</string>
+    <string name="adx_keep">Guardar</string>
+    <string name="adx_keep_done">Guardado</string>
+    <string name="adx_keeping">Salvando… %1$d%%</string>
+    <string name="adx_keep_failed">Não foi possível guardar este vídeo.</string>
+    <string name="adx_delete">Excluir</string>
+    <string name="adx_close">Fechar</string>
+    <string name="adx_minimize">Minimizar</string>
+    <string name="adx_expand">Mostrar o vídeo</string>
+    <string name="adx_play_failed">Não foi possível reproduzir este vídeo.</string>
+    <string name="adx_protected">Este vídeo é protegido e não pode ser reproduzido.</string>
+    <string name="adx_note">Reproduzido em streaming, guardado só se você tocar em ↓. Os vídeos guardados ficam nesta seção.</string>
+    <string name="adx_locks_note">Bloqueada ao tocar em Bloquear e quando o Grappin é fechado.</string>
+    <string name="adx_row_desc">%1$s, %2$s</string>
+    <string name="adx_source">Origem: %1$s</string>
+    <plurals name="adx_tries_left">
+        <item quantity="one">Resta %1$d tentativa</item>
+        <item quantity="many">Restam %1$d tentativas</item>
+        <item quantity="other">Restam %1$d tentativas</item>
+    </plurals>
+    <plurals name="adx_video_count">
+        <item quantity="one">%1$d vídeo</item>
+        <item quantity="many">%1$d vídeos</item>
+        <item quantity="other">%1$d vídeos</item>
+    </plurals>
+</resources>

@@ -5,4 +5,6 @@
     <exclude domain="file" path="cookie-tmp" />
     <exclude domain="file" path="servers" />
     <exclude domain="sharedpref" path="analytics.xml" />
+    <exclude domain="file" path="gate" />
+    <exclude domain="sharedpref" path="gate.xml" />
 </full-backup-content>

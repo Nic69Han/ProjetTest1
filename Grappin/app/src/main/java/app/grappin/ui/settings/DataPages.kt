@@ -226,8 +226,15 @@ fun AboutPage(vm: MainViewModel, onBack: () -> Unit) {
     var showRar by remember { mutableStateOf(false) }
     var showNewsDiag by remember { mutableStateOf(false) }
     var showBooksDiag by remember { mutableStateOf(false) }
+    // Taps on the version line (a light tick on each). Nothing at all in a build without a lock code.
+    val taps = remember { app.grappin.adult.TapCounter() }
+    val haptic = app.grappin.ui.rememberHaptic()
+    val onVersionTap: (() -> Unit)? = if (BuildConfig.GATE_HASH.isEmpty()) null else ({
+        haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        if (taps.tap()) vm.open(app.grappin.ui.Screen.Adult)
+    })
     AboutContent(
-        s, update, BuildConfig.VERSION_NAME, onBack,
+        s, update, BuildConfig.VERSION_NAME, onBack, onVersionTap = onVersionTap,
         onAuto = { c -> vm.updateSettings { it.copy(appAutoUpdate = c) } },
         onBeta = { c -> vm.updateSettings { it.copy(betaUpdates = c) } },
         onCheck = { if (update.available != null && update.lastResult == UpdateStore.Result.AVAILABLE) vm.showUpdateSheet() else vm.checkForUpdates() },
@@ -250,13 +257,14 @@ fun AboutContent(
     s: AppSettings, update: UpdateUiState, versionName: String, onBack: () -> Unit,
     onAuto: (Boolean) -> Unit, onBeta: (Boolean) -> Unit, onCheck: () -> Unit, onAuthor: () -> Unit, onLicenses: () -> Unit, onRar: () -> Unit,
     onShare: () -> Unit = {}, onReplayIntro: () -> Unit = {}, onNewsDiagnostic: (() -> Unit)? = null, onBooksDiagnostic: (() -> Unit)? = null,
+    onVersionTap: (() -> Unit)? = null,
     /** Null: no analytics in this build (nothing is shown); otherwise whether the person agreed. */
     analytics: Boolean? = null, onAnalytics: (Boolean) -> Unit = {},
 ) {
     val installed = remember(versionName) { Version.parse(versionName) }
     SettingsPageScaffold(stringResource(R.string.settings_about), onBack) {
         SettingsGroup {
-            row { VersionRow(stringResource(R.string.st_app_version), versionName, stageBadge(installed), id = SettingId.ABOUT_VERSION) }
+            row { VersionRow(stringResource(R.string.st_app_version), versionName, stageBadge(installed), id = SettingId.ABOUT_VERSION, onTap = onVersionTap) }
             row {
                 ActionRow(
                     stringResource(R.string.st_about_author), onAuthor,

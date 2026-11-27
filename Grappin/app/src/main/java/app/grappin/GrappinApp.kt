@@ -1,5 +1,6 @@
 package app.grappin
 
+import app.grappin.adult.AdultHub
 import app.grappin.explorer.PhoneRegion
 import app.grappin.explorer.BookRedirectGuard
 import app.grappin.explorer.PodcastEnclosures
@@ -70,7 +71,7 @@ import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-class AppContainer(app: Application) {
+class AppContainer(private val app: Application) {
     val settings = SettingsRepository(app)
     val db: AppDatabase = Room.databaseBuilder(app, AppDatabase::class.java, "grappin.db").addMigrations(*ALL_MIGRATIONS).build()
     /** Cookies of the sites the user signed in to: encrypted (Keystore), in a folder Android never backs up. */
@@ -147,6 +148,8 @@ class AppContainer(app: Application) {
         app, db, settings, fileStore, TrashManager(app), spaceProbe, engine, resolver, remote, ytdlp, post,
         playingLocation = { player.state.value.location },
     )
+    /** Created on first use only. */
+    val adult by lazy { AdultHub(app, plainClient, ytdlp) }
     private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     /** In-app updates from the public releases (check, download, verify, install). */
     val updates = UpdateManager(app, client, settings, network, updateScope)

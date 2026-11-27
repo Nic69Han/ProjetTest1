@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A part of the app reached by a hidden entry. -->
+<resources>
+    <string name="adx_title">Adult</string>
+    <string name="adx_age_title">Adults only</string>
+    <string name="adx_age_body">This section is meant for adults. By continuing, you declare that you are 18 or older and that viewing this kind of content is allowed where you are.</string>
+    <string name="adx_age_yes">I’m 18 or older</string>
+    <string name="adx_age_back">Go back</string>
+    <string name="adx_age_note">Nothing is sent anywhere.</string>
+    <string name="adx_code_enter">Enter your code</string>
+    <string name="adx_code_wrong">Wrong code</string>
+    <string name="adx_code_pause">Too many tries. Wait %1$d s.</string>
+    <string name="adx_code_cancel">Cancel</string>
+    <string name="adx_code_delete">Delete</string>
+    <string name="adx_code_dots">%1$d of %2$d digits entered</string>
+    <string name="adx_lock">Lock</string>
+    <string name="adx_lock_desc">Lock the section</string>
+    <string name="adx_back_desc">Back</string>
+    <string name="adx_search_hint">Search or paste a link</string>
+    <string name="adx_search_desc">Search</string>
+    <string name="adx_clear_desc">Clear</string>
+    <string name="adx_site_all">All</string>
+    <string name="adx_sort_trending">Trending</string>
+    <string name="adx_sort_new">New</string>
+    <string name="adx_sort_top">Top rated</string>
+    <string name="adx_blur">Blur</string>
+    <string name="adx_blur_on_desc">Previews are blurred. Tap to show them.</string>
+    <string name="adx_blur_off_desc">Previews are shown. Tap to blur them.</string>
+    <string name="adx_preview_hidden">Preview hidden</string>
+    <string name="adx_kept">Kept here</string>
+    <string name="adx_favorites">Favorites</string>
+    <string name="adx_kept_empty">Nothing kept yet. Tap ↓ on a video to keep it here.</string>
+    <string name="adx_favs_empty">No favorites yet.</string>
+    <string name="adx_need_text">Type a word to search this site.</string>
+    <string name="adx_site_fail">Cannot read %1$s right now</string>
+    <string name="adx_retry">Retry</string>
+    <string name="adx_diag">Code %1$s</string>
+    <string name="adx_empty">No result.</string>
+    <string name="adx_loading">Loading…</string>
+    <string name="adx_more">Load more</string>
+    <string name="adx_streaming">Streaming</string>
+    <string name="adx_on_phone">On your phone</string>
+    <string name="adx_play">Play</string>
+    <string name="adx_pause">Pause</string>
+    <string name="adx_keep">Keep</string>
+    <string name="adx_keep_done">Kept</string>
+    <string name="adx_keeping">Keeping… %1$d%%</string>
+    <string name="adx_keep_failed">Could not keep this video.</string>
+    <string name="adx_delete">Delete</string>
+    <string name="adx_close">Close</string>
+    <string name="adx_minimize">Minimize</string>
+    <string name="adx_expand">Show the video</string>
+    <string name="adx_play_failed">Cannot play this video.</string>
+    <string name="adx_protected">This video is protected and cannot be played.</string>
+    <string name="adx_note">Played as a stream, kept only if you tap ↓. Kept videos stay in this section.</string>
+    <string name="adx_locks_note">Locked when you tap Lock, and when Grappin is closed.</string>
+    <string name="adx_row_desc">%1$s, %2$s</string>
+    <string name="adx_source">Source: %1$s</string>
+    <plurals name="adx_tries_left">
+        <item quantity="one">%1$d try left</item>
+        <item quantity="other">%1$d tries left</item>
+    </plurals>
+    <plurals name="adx_video_count">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+</resources>

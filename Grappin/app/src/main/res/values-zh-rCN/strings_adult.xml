@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A part of the app reached by a hidden entry. -->
+<resources>
+    <string name="adx_title">成人</string>
+    <string name="adx_age_title">仅限成年人</string>
+    <string name="adx_age_body">此部分仅供成年人使用。继续即表示您声明已年满 18 岁，并且您所在地区允许查看此类内容。</string>
+    <string name="adx_age_yes">我已年满 18 岁</string>
+    <string name="adx_age_back">返回</string>
+    <string name="adx_age_note">不会向任何地方发送任何内容。</string>
+    <string name="adx_code_enter">请输入您的代码</string>
+    <string name="adx_code_wrong">代码错误</string>
+    <string name="adx_code_pause">尝试次数过多。请等待 %1$d 秒。</string>
+    <string name="adx_code_cancel">取消</string>
+    <string name="adx_code_delete">删除</string>
+    <string name="adx_code_dots">已输入 %1$d / %2$d 位</string>
+    <string name="adx_lock">锁定</string>
+    <string name="adx_lock_desc">锁定此部分</string>
+    <string name="adx_back_desc">返回</string>
+    <string name="adx_search_hint">搜索或粘贴链接</string>
+    <string name="adx_search_desc">搜索</string>
+    <string name="adx_clear_desc">清除</string>
+    <string name="adx_site_all">全部</string>
+    <string name="adx_sort_trending">热门</string>
+    <string name="adx_sort_new">最新</string>
+    <string name="adx_sort_top">评分最高</string>
+    <string name="adx_blur">模糊</string>
+    <string name="adx_blur_on_desc">预览已模糊。点按以显示。</string>
+    <string name="adx_blur_off_desc">预览已显示。点按以模糊。</string>
+    <string name="adx_preview_hidden">预览已隐藏</string>
+    <string name="adx_kept">保存在此</string>
+    <string name="adx_favorites">收藏</string>
+    <string name="adx_kept_empty">尚未保存任何内容。点按视频上的 ↓ 即可保存到此处。</string>
+    <string name="adx_favs_empty">暂无收藏。</string>
+    <string name="adx_need_text">请输入关键词以搜索此网站。</string>
+    <string name="adx_site_fail">暂时无法读取 %1$s</string>
+    <string name="adx_retry">重试</string>
+    <string name="adx_diag">代码 %1$s</string>
+    <string name="adx_empty">没有结果。</string>
+    <string name="adx_loading">正在加载…</string>
+    <string name="adx_more">加载更多</string>
+    <string name="adx_streaming">在线播放</string>
+    <string name="adx_on_phone">在您的手机上</string>
+    <string name="adx_play">播放</string>
+    <string name="adx_pause">暂停</string>
+    <string name="adx_keep">保存</string>
+    <string name="adx_keep_done">已保存</string>
+    <string name="adx_keeping">正在保存… %1$d%%</string>
+    <string name="adx_keep_failed">无法保存此视频。</string>
+    <string name="adx_delete">删除</string>
+    <string name="adx_close">关闭</string>
+    <string name="adx_minimize">最小化</string>
+    <string name="adx_expand">显示视频</string>
+    <string name="adx_play_failed">无法播放此视频。</string>
+    <string name="adx_protected">此视频受保护，无法播放。</string>
+    <string name="adx_note">以流式播放，仅在您点按 ↓ 时才会保存。保存的视频仅留在此部分。</string>
+    <string name="adx_locks_note">点按“锁定”或关闭 Grappin 时会锁定。</string>
+    <string name="adx_row_desc">%1$s，%2$s</string>
+    <string name="adx_source">来源：%1$s</string>
+    <plurals name="adx_tries_left">
+        <item quantity="other">还剩 %1$d 次机会</item>
+    </plurals>
+    <plurals name="adx_video_count">
+        <item quantity="other">%1$d 个视频</item>
+    </plurals>
+</resources>

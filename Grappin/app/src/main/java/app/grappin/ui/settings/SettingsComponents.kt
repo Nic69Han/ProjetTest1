@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import app.grappin.ui.sheetBody
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -299,10 +301,14 @@ fun ValueRow(title: String, value: String, onClick: (() -> Unit)?, id: String? =
 
 /** The version row: the full version name (wraps, never truncated) and, for a pre-release, a small stage badge ("Beta", "Alpha", "RC"). */
 @Composable
-fun VersionRow(title: String, version: String, badge: String?, id: String? = null) {
+fun VersionRow(title: String, version: String, badge: String?, id: String? = null, onTap: (() -> Unit)? = null) {
     val g = grappin
+    val tap = androidx.compose.runtime.rememberUpdatedState(onTap)
     Row(
-        Modifier.fillMaxWidth().settingTarget(id).heightIn(min = 60.dp).padding(horizontal = RowPad, vertical = 6.dp),
+        // Optional tap handler: a plain tap detector (no ripple, nothing announced).
+        Modifier.fillMaxWidth().settingTarget(id).then(
+            if (onTap == null) Modifier else Modifier.pointerInput(Unit) { detectTapGestures { tap.value?.invoke() } },
+        ).heightIn(min = 60.dp).padding(horizontal = RowPad, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RowTexts(title, version, Modifier.weight(1f).padding(end = 8.dp))

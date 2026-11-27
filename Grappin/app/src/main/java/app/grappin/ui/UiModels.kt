@@ -137,6 +137,7 @@ sealed interface Screen {
     data object LibrarySearch : Screen
     /** Moments: the suggested films and the ones already made. */
     data object Moments : Screen
+    data object Adult : Screen
 }
 
 /** One site found in a cookies.txt file, with the number of cookies it has. */

@@ -1,4 +1,5 @@
 import app.grappin.buildlogic.AppVersioning
+import app.grappin.buildlogic.GateCodeDerivation
 import java.util.Properties
 
 plugins {
@@ -47,6 +48,18 @@ val aptabaseKey: String = run {
     else { logger.warn("GRAPPIN_APTABASE_KEY ignored: not an Aptabase app key (A-EU-... / A-US-...)."); "" }
 }
 
+// Optional lock code: GRAPPIN_GATE_CODE (Gradle property or environment variable, like the Aptabase key), 4 to 8 digits. Only its PBKDF2
+// fingerprint (GateCodeDerivation) goes into BuildConfig; the plain code is never in the source, in git or in the APK. A release build
+// without a valid code gets an empty fingerprint (the lock can then never open). Debug builds fall back to 0000 when it is absent.
+val gateCode: String = run {
+    val raw = ((project.findProperty("GRAPPIN_GATE_CODE") as String?) ?: System.getenv("GRAPPIN_GATE_CODE")).orEmpty().trim()
+    if (raw.isEmpty() || GateCodeDerivation.isValidCode(raw)) raw
+    else { logger.warn("GRAPPIN_GATE_CODE ignored: it must be 4 to 8 digits."); "" }
+}
+val gateHashRelease: String = if (gateCode.isEmpty()) "" else GateCodeDerivation.derive(gateCode)
+val gateHashDebug: String = GateCodeDerivation.derive(gateCode.ifEmpty { "0000" })
+val gateLength: Int = gateCode.ifEmpty { "0000" }.length
+
 android {
     namespace = "app.grappin"
     compileSdk = 35
@@ -61,6 +74,11 @@ android {
         // Optional anonymous analytics (opt-in in the app). The Aptabase app key is never in the source: it comes from the Gradle property
         // GRAPPIN_APTABASE_KEY or the environment variable of the same name. Absent or malformed: empty, and analytics are completely off.
         buildConfigField("String", "APTABASE_KEY", "\"$aptabaseKey\"")
+        // The optional lock (see gateCode above): fingerprint, salt, iterations, number of digits. Empty fingerprint = never opens.
+        buildConfigField("String", "GATE_HASH", "\"$gateHashRelease\"")
+        buildConfigField("String", "GATE_SALT", "\"${GateCodeDerivation.SALT}\"")
+        buildConfigField("int", "GATE_ITERATIONS", "${GateCodeDerivation.ITERATIONS}")
+        buildConfigField("int", "GATE_LENGTH", "$gateLength")
         // In-app updates check the public releases of the app. Only the release build has anything to update to: the test build
         // (see "debug" below) is another app and must never offer to "update" itself to the release APK.
         buildConfigField("boolean", "UPDATES_ENABLED", "true")
@@ -90,6 +108,7 @@ android {
             applicationIdSuffix = ".test"
             manifestPlaceholders["appLabel"] = "Grappin test"
             buildConfigField("boolean", "UPDATES_ENABLED", "false")
+            buildConfigField("String", "GATE_HASH", "\"$gateHashDebug\"")
         }
         release {
             // R8 (code shrinking, obfuscation) + resource shrinking. The keep rules and the reason for each block are in
