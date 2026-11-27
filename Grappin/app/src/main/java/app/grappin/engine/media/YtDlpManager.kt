@@ -124,7 +124,10 @@ class YtDlpManager(
      * A directly playable address of the media at [url] (an HTTP file or an HLS playlist, with the headers it wants), from the engine's own
      * extraction: nothing is downloaded. Protected media are refused with [ProtectedStreamException]: never played.
      */
-    suspend fun fetchStream(url: String, audioOnly: Boolean): ResolvedStream = withContext(Dispatchers.IO) {
+    suspend fun fetchStream(url: String, audioOnly: Boolean): ResolvedStream = fetchStreams(url, audioOnly).first()
+
+    /** Like [fetchStream], with every playable choice (best first): a player refused the first can go on with the next. Never empty. */
+    suspend fun fetchStreams(url: String, audioOnly: Boolean): List<ResolvedStream> = withContext(Dispatchers.IO) {
         if (!awaitReady()) throw MediaException(MediaErrorKind.NOT_READY, failureMessage() ?: "media is not available")
         val req = YoutubeDLRequest(url).addCommands(YtDlpArgs.stream())
         val cookieFile = cookieFiles?.let { runCatching { it.create(url) }.getOrNull() }
@@ -139,9 +142,9 @@ class YtDlpManager(
         } finally {
             cookieFiles?.delete(cookieFile)
         }
-        val picked = StreamPick.parse(res.out, audioOnly, System.currentTimeMillis())
-            ?: throw MediaException(MediaErrorKind.OTHER, "nothing to play here")
-        if (picked.protectedMedia) throw ProtectedStreamException()
+        val picked = StreamPick.parseAll(res.out, audioOnly, System.currentTimeMillis())
+        if (picked.isEmpty()) throw MediaException(MediaErrorKind.OTHER, "nothing to play here")
+        if (picked.first().protectedMedia) throw ProtectedStreamException()
         picked
     }
 

@@ -122,6 +122,7 @@ data class AdultUi(
     val blur: Boolean = true,
     val view: AdultView = AdultView.LIST,
     val expanded: Boolean = false,
+    val engineUpdate: AdultEngineUpdate = AdultEngineUpdate.Idle,
 )
 
 class AdultActions(
@@ -130,8 +131,28 @@ class AdultActions(
     val onOpen: (AdultVideo) -> Unit = {}, val onPlayPause: (AdultVideo) -> Unit = {}, val onKeep: (AdultVideo) -> Unit = {},
     val onDelete: (AdultVideo) -> Unit = {}, val onFavorite: (AdultVideo) -> Unit = {}, val onRetry: () -> Unit = {}, val onMore: () -> Unit = {},
     val onView: (AdultView) -> Unit = {}, val onExpand: (Boolean) -> Unit = {}, val onStop: () -> Unit = {},
+    val onUpdateEngine: () -> Unit = {},
     val playerSurface: @Composable (Modifier) -> Unit = {},
 )
+
+/** The words for the class of a failure (never the engine's own text, which can name the page). */
+@Composable
+private fun failureWhy(f: AdultFailure): String = stringResource(when (f) {
+    AdultFailure.NOT_READY -> R.string.adx_why_not_ready
+    AdultFailure.FORMAT -> R.string.adx_why_format
+    AdultFailure.FORBIDDEN -> R.string.adx_why_forbidden
+    AdultFailure.REGION -> R.string.adx_why_region
+    AdultFailure.TIMEOUT -> R.string.adx_why_timeout
+    AdultFailure.UNSUPPORTED -> R.string.adx_why_unsupported
+    AdultFailure.NETWORK -> R.string.adx_why_network
+    AdultFailure.SECURE -> R.string.adx_why_secure
+    AdultFailure.BUSY -> R.string.adx_why_busy
+    AdultFailure.LOGIN -> R.string.adx_why_login
+    AdultFailure.NOT_FOUND -> R.string.adx_why_not_found
+    AdultFailure.SERVER -> R.string.adx_why_server
+    AdultFailure.PLAYER -> R.string.adx_why_player
+    AdultFailure.OTHER -> R.string.adx_why_other
+})
 
 /** The section's entry: the age declaration, then the code, then the section itself. Reached only through the hidden entry. */
 @Composable
@@ -325,6 +346,7 @@ private fun AdultSectionHost(hub: AdultHub, onBack: () -> Unit) {
     val now by hub.playback.now.collectAsState()
     val blur by hub.blur.collectAsState()
     val player by hub.playback.player.collectAsState()
+    val engineUpdate by hub.playback.update.collectAsState()
     var text by remember { mutableStateOf(query.text) }
     var view by remember { mutableStateOf(AdultView.LIST) }
     var expanded by remember { mutableStateOf(false) }
@@ -346,7 +368,7 @@ private fun AdultSectionHost(hub: AdultHub, onBack: () -> Unit) {
             else -> onBack()
         }
     }
-    val ui = AdultUi(text, query, feed, kept, favs, keeping, now, blur, view, expanded)
+    val ui = AdultUi(text, query, feed, kept, favs, keeping, now, blur, view, expanded, engineUpdate)
     val act = AdultActions(
         onBack = { if (view != AdultView.LIST) view = AdultView.LIST else onBack() },
         onLock = { hub.lock() }, onBlur = { hub.setBlur(it) }, onText = { text = it },
@@ -362,7 +384,7 @@ private fun AdultSectionHost(hub: AdultHub, onBack: () -> Unit) {
         onKeep = { hub.keeper.keep(it) },
         onDelete = { hub.delete(it.key) },
         onFavorite = { hub.toggleFavorite(it) },
-        onRetry = { hub.retry() }, onMore = { hub.more() }, onView = { view = it }, onExpand = { expanded = it }, onStop = { hub.playback.stop() },
+        onRetry = { hub.retry() }, onMore = { hub.more() }, onView = { view = it }, onExpand = { expanded = it }, onStop = { hub.playback.stop() }, onUpdateEngine = { hub.playback.updateEngine() },
         playerSurface = { m -> AdultPlayerSurface(player, m) },
     )
     AdultSectionContent(ui, act)
@@ -505,6 +527,7 @@ private fun AdultList(ui: AdultUi, act: AdultActions) {
             }
         }
         ui.feed.failures.forEach { (site, code) -> item(key = "fail-" + site.code) { AdultFailCard(site, code, act.onRetry) } }
+        ui.feed.degraded.forEach { site -> item(key = "deg-" + site.code) { AdultDegradedNote(site) } }
         if (rows.isEmpty()) item(key = "state") { AdultEmpty(ui) }
         itemsIndexed(rows, key = { _, v -> v.key }) { i, v ->
             AdultVideoRow(v, i, ui, act)
@@ -605,7 +628,7 @@ private fun AdultMini(now: AdultNow, ui: AdultUi, act: AdultActions, modifier: M
             Text(
                 when (val p = now.phase) {
                     AdultPhase.Loading -> stringResource(R.string.adx_loading)
-                    is AdultPhase.Failed -> stringResource(if (p.protectedMedia) R.string.adx_protected else R.string.adx_play_failed)
+                    is AdultPhase.Failed -> if (p.protectedMedia) stringResource(R.string.adx_protected) else stringResource(R.string.adx_fail_short, p.info.code)
                     is AdultPhase.Ready -> now.video.sourceLabel
                 },
                 color = g.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -627,12 +650,32 @@ private fun AdultPlayerOverlay(now: AdultNow, ui: AdultUi, act: AdultActions) {
         when (val p = now.phase) {
             AdultPhase.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(36.dp), color = g.amber)
             is AdultPhase.Failed -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(if (p.protectedMedia) R.string.adx_protected else R.string.adx_play_failed), color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(14.dp))
-                if (!p.protectedMedia) Box(
-                    Modifier.height(46.dp).clip(RoundedCornerShape(23.dp)).background(g.amber).clickable(role = Role.Button) { act.onOpen(now.video) }.padding(horizontal = 24.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(stringResource(R.string.adx_retry), color = g.onAmber, fontWeight = FontWeight.ExtraBold) }
+                if (p.protectedMedia) {
+                    Text(stringResource(R.string.adx_protected), color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
+                } else {
+                    Text(stringResource(R.string.adx_fail_line, failureWhy(p.info.reason), p.info.code), color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
+                    if (p.info.reason.connectionHint) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(R.string.adx_hint_connection), color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, textAlign = TextAlign.Center)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Box(
+                        Modifier.height(46.dp).clip(RoundedCornerShape(23.dp)).background(g.amber).clickable(role = Role.Button) { act.onOpen(now.video) }.padding(horizontal = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(stringResource(R.string.adx_retry), color = g.onAmber, fontWeight = FontWeight.ExtraBold) }
+                    Spacer(Modifier.height(10.dp))
+                    val running = ui.engineUpdate == AdultEngineUpdate.Running
+                    Box(
+                        Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.16f))
+                            .clickable(enabled = !running, role = Role.Button, onClickLabel = stringResource(R.string.adx_update_engine)) { act.onUpdateEngine() }
+                            .padding(horizontal = 20.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(stringResource(if (running) R.string.adx_update_running else R.string.adx_update_engine), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+                    if (ui.engineUpdate == AdultEngineUpdate.Done(false)) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(R.string.adx_update_failed), color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, textAlign = TextAlign.Center)
+                    }
+                }
             }
             else -> Unit
         }

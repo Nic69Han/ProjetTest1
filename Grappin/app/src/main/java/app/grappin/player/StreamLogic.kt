@@ -174,7 +174,87 @@ data class ResolvedStream(
      * cache key, so bytes of two different formats of the same page are never mixed in one cached resource.
      */
     val formatTag: String = "",
+    /**
+     * The cookies the engine says this address wants, in its own scoped form (`name=value; Domain=...; Path=/; Secure; Expires=...`, one
+     * run after the other): some CDNs refuse a request without the cookie their page handed out. See [StreamCookies].
+     */
+    val cookies: String? = null,
 )
+
+/**
+ * Reads the scoped cookies of [ResolvedStream.cookies] and builds the `Cookie` header of one request: a cookie goes only to the hosts its
+ * Domain covers (any host when it has none), over TLS when it is Secure, until it expires. Pure.
+ */
+object StreamCookies {
+    /**
+     * [domain] is the cookie's scope: with [hostOnly] the exact host only (the engine writes such a cookie's domain without a leading dot),
+     * else that host and its subdomains (written with a leading dot).
+     */
+    data class Cookie(val name: String, val value: String, val domain: String?, val path: String, val secure: Boolean, val expiresSec: Long?, val hostOnly: Boolean = false)
+
+    private val ATTRIBUTES = setOf("domain", "path", "secure", "expires", "max-age", "version", "httponly", "samesite", "comment", "priority", "partitioned")
+    /** Longest field read, most cookies kept, longest header built: what one page of a site can reasonably want. */
+    const val MAX_RAW = 16 * 1024
+    const val MAX_COOKIES = 50
+    const val MAX_HEADER = 8 * 1024
+    private val NAME = Regex("""[!#$%&'*+\-.^_`|~0-9A-Za-z]{1,256}""")
+
+    /** A value goes into a header line as it is: printable ASCII only (no CR/LF or other control, no ';'), and not too long. */
+    private fun valueOk(v: String) = v.length <= 4096 && v.all { it in ' '..'~' && it != ';' }
+
+    fun parse(raw: String?, nowSec: Long = System.currentTimeMillis() / 1000): List<Cookie> {
+        if (raw.isNullOrBlank() || raw.length > MAX_RAW) return emptyList()
+        val out = ArrayList<Cookie>()
+        var name: String? = null; var value = ""; var domain: String? = null; var hostOnly = false; var path = "/"; var secure = false; var expires: Long? = null
+        fun flush() {
+            val n = name
+            // A cookie without a scope is never sent (it would go to every host); a malformed name or value is dropped, not repaired.
+            if (n != null && domain != null && NAME.matches(n) && valueOk(value) && out.size < MAX_COOKIES) out += Cookie(n, value, domain, path, secure, expires, hostOnly)
+            name = null; value = ""; domain = null; hostOnly = false; path = "/"; secure = false; expires = null
+        }
+        for (part in raw.split(';').map { it.trim() }.filter { it.isNotEmpty() }) {
+            val eq = part.indexOf('=')
+            val key = (if (eq < 0) part else part.substring(0, eq)).trim()
+            val v = if (eq < 0) "" else part.substring(eq + 1).trim()
+            val attr = key.lowercase(Locale.ROOT)
+            if (name != null && attr in ATTRIBUTES) {
+                when (attr) {
+                    "domain" -> {
+                        val d = v.trimStart('.').trimEnd('.').lowercase(Locale.ROOT)
+                        // A scope must be a real host name with a dot ("com" or an empty one would cover far too much).
+                        domain = d.takeIf { it.contains('.') && it.all { c -> c.isLetterOrDigit() || c == '.' || c == '-' } }
+                        hostOnly = !v.startsWith(".")
+                    }
+                    "path" -> path = v.takeIf { it.startsWith("/") } ?: "/"
+                    "secure" -> secure = true
+                    "expires" -> expires = v.toLongOrNull()
+                    "max-age" -> v.toLongOrNull()?.let { expires = nowSec + it }
+                }
+            } else if (eq > 0) {
+                flush()
+                name = key; value = v
+            }
+        }
+        flush()
+        return out
+    }
+
+    /** The `Cookie` header for a request to [host][path] ([https] or not) at [nowSec]; null when no cookie applies. */
+    fun header(cookies: List<Cookie>, host: String, path: String, https: Boolean, nowSec: Long): String? {
+        val h = host.lowercase(Locale.ROOT).trimEnd('.')
+        if (h.isEmpty()) return null
+        val fit = cookies.filter { c ->
+            val d = c.domain ?: return@filter false
+            val hostOk = h == d || (!c.hostOnly && h.endsWith(".$d"))
+            hostOk && (!c.secure || https) && (c.expiresSec == null || c.expiresSec > nowSec) && pathMatches(path, c.path)
+        }
+        return fit.takeIf { it.isNotEmpty() }?.joinToString("; ") { "${it.name}=${it.value}" }?.takeIf { it.length <= MAX_HEADER }
+    }
+
+    /** RFC 6265 path-match: "/v" covers "/v" and "/v/1", never "/video". */
+    private fun pathMatches(reqPath: String, cookiePath: String): Boolean =
+        reqPath == cookiePath || (reqPath.startsWith(cookiePath) && (cookiePath.endsWith("/") || reqPath[cookiePath.length] == '/'))
+}
 
 /** Picks the stream to play from the engine's description of a media (its formats), without a second request when the page was already read. */
 object StreamPick {
@@ -209,32 +289,43 @@ object StreamPick {
      * The format to stream from a full info dict: audio only for [audioOnly] (best bitrate), else a format holding picture and sound
      * (up to [MAX_HEIGHT], a plain file before a playlist at equal height). Null when the page offers nothing playable in one piece.
      */
-    fun fromInfo(root: JSONObject, audioOnly: Boolean, now: Long): ResolvedStream? {
-        if (CandidateFilter.isProtected(root)) return ResolvedStream("", protectedMedia = true)
-        val info = firstWithFormats(root) ?: return null
-        val formats: JSONArray = info.optJSONArray("formats") ?: return directUrl(info, now)
+    fun fromInfo(root: JSONObject, audioOnly: Boolean, now: Long): ResolvedStream? = ranked(root, audioOnly, now).firstOrNull()
+
+    /**
+     * Every playable choice of [fromInfo], best first (the first one is what [fromInfo] gives): a player that is refused the first address
+     * can go on with the next. A protected media gives one protected entry; a page with nothing playable gives an empty list.
+     */
+    fun ranked(root: JSONObject, audioOnly: Boolean, now: Long): List<ResolvedStream> {
+        if (CandidateFilter.isProtected(root)) return listOf(ResolvedStream("", protectedMedia = true))
+        val info = firstWithFormats(root) ?: return emptyList()
+        val formats: JSONArray = info.optJSONArray("formats") ?: return listOfNotNull(directUrl(info, now))
         val candidates = (0 until formats.length()).mapNotNull { formats.optJSONObject(it) }.filter { usable(it) }
-        val best = if (audioOnly) {
-            candidates.filter { it.str("vcodec").let { v -> v == null || v == "none" } && it.str("acodec").let { a -> a != null && a != "none" } }
-                .maxByOrNull { (it.num("abr") ?: it.num("tbr") ?: 0.0) * 10 + if (isHttp(it.str("protocol"))) 5 else 0 }
-                // Nothing audio-only: a file with picture and sound still plays (the picture is simply not shown for a track).
-                ?: candidates.filter { hasBoth(it) }.minByOrNull { it.num("height") ?: 0.0 }
+        val ordered: List<JSONObject> = if (audioOnly) {
+            val audio = candidates.filter { it.str("vcodec").let { v -> v == null || v == "none" } && it.str("acodec").let { a -> a != null && a != "none" } }
+                .sortedByDescending { (it.num("abr") ?: it.num("tbr") ?: 0.0) * 10 + if (isHttp(it.str("protocol"))) 5 else 0 }
+            // Nothing audio-only: a file with picture and sound still plays (the picture is simply not shown for a track).
+            audio.ifEmpty { candidates.filter { hasBoth(it) }.sortedBy { it.num("height") ?: 0.0 } }
         } else {
-            candidates.filter { hasBoth(it) }.maxByOrNull { f ->
+            val both = candidates.filter { hasBoth(it) }.sortedByDescending { f ->
                 val h = (f.num("height") ?: 0.0).coerceAtMost(MAX_HEIGHT.toDouble())
                 h * 10 + (if (isHttp(f.str("protocol"))) 5 else 0) + (f.num("tbr") ?: 0.0) / 1000
-            } ?: candidates.maxByOrNull { it.num("tbr") ?: 0.0 }
-        } ?: return directUrl(info, now)
-        val url = best.str("url")!!
-        return ResolvedStream(
-            url = url,
-            headers = headersOf(best).ifEmpty { headersOf(info) },
-            hls = isHls(best.str("protocol")),
-            mimeType = null,
-            durationSec = info.num("duration")?.toLong(),
-            expiresAtMs = StreamExpiry.expiresAt(url, now),
-            formatTag = tagOf(best),
-        )
+            }
+            both + candidates.filter { c -> both.none { it === c } }.sortedByDescending { it.num("tbr") ?: 0.0 }
+        }
+        if (ordered.isEmpty()) return listOfNotNull(directUrl(info, now))
+        return ordered.map { best ->
+            val url = best.str("url")!!
+            ResolvedStream(
+                url = url,
+                headers = headersOf(best).ifEmpty { headersOf(info) },
+                hls = isHls(best.str("protocol")),
+                mimeType = null,
+                durationSec = info.num("duration")?.toLong(),
+                expiresAtMs = StreamExpiry.expiresAt(url, now),
+                formatTag = tagOf(best),
+                cookies = best.str("cookies") ?: info.str("cookies"),
+            )
+        }
     }
 
     /** "yt:<a|v>:<format id>:<ext>:<bitrate>": what makes one format differ from another of the same page. */
@@ -255,7 +346,7 @@ object StreamPick {
     /** A page that is itself one file: the dict's own address. */
     private fun directUrl(info: JSONObject, now: Long): ResolvedStream? {
         val url = info.str("url")?.takeIf { it.startsWith("http") } ?: return null
-        return ResolvedStream(url, headersOf(info), isHls(info.str("protocol")), null, info.num("duration")?.toLong(), StreamExpiry.expiresAt(url, now), formatTag = "yt:d:${info.str("format_id") ?: ""}:${info.str("ext") ?: ""}")
+        return ResolvedStream(url, headersOf(info), isHls(info.str("protocol")), null, info.num("duration")?.toLong(), StreamExpiry.expiresAt(url, now), formatTag = "yt:d:${info.str("format_id") ?: ""}:${info.str("ext") ?: ""}", cookies = info.str("cookies"))
     }
 
     private fun firstWithFormats(root: JSONObject): JSONObject? {
@@ -266,13 +357,16 @@ object StreamPick {
     }
 
     /** Parses the engine's output (one JSON document, noise around it tolerated) and picks the stream. */
-    fun parse(output: String, audioOnly: Boolean, now: Long): ResolvedStream? {
+    fun parse(output: String, audioOnly: Boolean, now: Long): ResolvedStream? = parseAll(output, audioOnly, now).firstOrNull()
+
+    /** [parse], with every choice (best first). */
+    fun parseAll(output: String, audioOnly: Boolean, now: Long): List<ResolvedStream> {
         val whole = output.trim()
-        if (whole.isEmpty()) return null
+        if (whole.isEmpty()) return emptyList()
         val root = runCatching { JSONObject(whole) }.getOrNull()
             ?: whole.lineSequence().map { it.trim() }.lastOrNull { it.startsWith("{") }?.let { runCatching { JSONObject(it) }.getOrNull() }
-            ?: return null
-        return fromInfo(root, audioOnly, now)
+            ?: return emptyList()
+        return ranked(root, audioOnly, now)
     }
 }
 

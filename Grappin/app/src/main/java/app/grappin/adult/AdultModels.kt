@@ -60,7 +60,7 @@ data class AdultQuery(val text: String = "", val sort: AdultSort = AdultSort.TRE
 /** The result of reading one page of one site. */
 sealed interface PageOutcome {
     /** [videos] may be empty: the list of this site ends here. */
-    data class Page(val videos: List<AdultVideo>) : PageOutcome
+    data class Page(val videos: List<AdultVideo>, /** Read from the site's web page because its interface did not answer with its list. */ val fallback: Boolean = false) : PageOutcome
     /** The site could not be read now; [code] is a short diagnostics code kept in memory only (never a title or an address). */
     data class Failed(val code: String) : PageOutcome
 }

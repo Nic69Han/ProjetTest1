@@ -166,6 +166,29 @@ fun AdultRow(
 @Composable
 private fun Spacer(w: Dp) = androidx.compose.foundation.layout.Spacer(Modifier.width(w))
 
+/** The plain words for the class of a list failure (never what the site's page said). */
+@Composable
+private fun readWhyText(why: AdultReadWhy, status: String?): String = when (why) {
+    AdultReadWhy.AGE -> stringResource(R.string.adx_read_age)
+    AdultReadWhy.REGION -> stringResource(R.string.adx_read_region)
+    AdultReadWhy.CHALLENGE -> stringResource(R.string.adx_read_challenge)
+    AdultReadWhy.REDIRECT -> stringResource(R.string.adx_read_redirect)
+    AdultReadWhy.EMPTY -> stringResource(R.string.adx_read_empty)
+    AdultReadWhy.HTML -> stringResource(R.string.adx_read_html)
+    AdultReadWhy.STATUS -> stringResource(R.string.adx_read_status, status.orEmpty())
+    AdultReadWhy.NETWORK -> stringResource(R.string.adx_read_network)
+    AdultReadWhy.SHAPE -> stringResource(R.string.adx_read_shape)
+}
+
+/** One line under the list: this site's usual list was refused, so what is shown comes from its web page. */
+@Composable
+fun AdultDegradedNote(site: AdultSite, modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.adx_degraded, site.label), color = grappin.muted, fontSize = 12.sp,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
+    )
+}
+
 /** "Cannot read this site right now" with its Retry and the diagnostics code (kept in memory only). */
 @Composable
 fun AdultFailCard(site: AdultSite, code: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
@@ -176,6 +199,9 @@ fun AdultFailCard(site: AdultSite, code: String, onRetry: () -> Unit, modifier: 
     ) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.adx_site_fail, site.label), color = g.onErrorSoft, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            val why = AdultReadWhy.of(code)
+            Text(readWhyText(why, AdultReadWhy.status(code)), color = g.onErrorSoft, fontSize = 12.sp)
+            if (why.tryOtherConnection) Text(stringResource(R.string.adx_hint_connection), color = g.onErrorSoft, fontSize = 12.sp)
             Text(stringResource(R.string.adx_diag, code), color = g.onErrorSoft, fontSize = 11.sp)
         }
         Box(

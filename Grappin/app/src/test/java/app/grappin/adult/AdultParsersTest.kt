@@ -67,9 +67,10 @@ class AdultParsersTest {
     }
 
     @Test fun a_changed_or_broken_answer_is_a_failure_with_a_code() {
-        assertEquals("PH-J", code(AdultParsers.pornhubJson("<html>not json</html>")))
+        assertEquals("PH-JH", code(AdultParsers.pornhubJson("<html>not json</html>")))
+        assertEquals("PH-J", code(AdultParsers.pornhubJson("not json")))
         assertEquals("PH-K", code(AdultParsers.pornhubJson("""{"other":1}""")))
-        assertEquals("RT-K", code(AdultParsers.redtubeJson("""{"code":1002}""")))
+        assertEquals("RT-K1002", code(AdultParsers.redtubeJson("""{"code":1002}""")))
         // Entries are there but none can be read: the format changed.
         assertEquals("RT-F", code(AdultParsers.redtubeJson("""{"videos":[{"video":{"x":1}},{"video":{"y":2}}]}""")))
     }
@@ -149,7 +150,7 @@ class AdultParsersTest {
 
     @Test fun a_blocked_page_and_a_tiny_page_are_told_apart() {
         val blocked = "<html><body>${filler()}<div>Please complete the CAPTCHA to continue</div></body></html>"
-        assertEquals("XH-B", code(AdultParsers.xhamsterHtml(blocked)))
+        assertEquals("XH-C", code(AdultParsers.xhamsterHtml(blocked)))
         assertEquals("XH-S", code(AdultParsers.xhamsterHtml("<html></html>")))
     }
 

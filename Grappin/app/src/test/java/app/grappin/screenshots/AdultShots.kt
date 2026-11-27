@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import app.grappin.adult.AdultActions
+import app.grappin.adult.AdultEngineUpdate
+import app.grappin.adult.AdultFailure
+import app.grappin.adult.AdultFailureInfo
 import app.grappin.adult.AdultFeedState
 import app.grappin.adult.AdultGateContent
 import app.grappin.adult.AdultNow
@@ -64,6 +67,12 @@ class AdultShots {
     @Test fun gate_code_fr() = shot(false, "fr") { AdultGateContent(4, 2, false, true, "Saisissez votre code", "", {}, {}, {}, {}) }
 
     // ---- the section
+    @Test fun section_list_blocked_fr() = shot(false, "fr") {
+        AdultSectionContent(list.copy(now = null, feed = list.feed.copy(failures = mapOf(AdultSite.PORNHUB to "PH-JG", AdultSite.XHAMSTER to "XH-H403"), degraded = setOf(AdultSite.REDTUBE))), AdultActions())
+    }
+    @Test fun section_list_age_wall_dark() = shot(true) {
+        AdultSectionContent(list.copy(now = null, feed = list.feed.copy(failures = mapOf(AdultSite.PORNHUB to "PH-JA"))), AdultActions())
+    }
     @Test fun section_list_light() = shot(false) { AdultSectionContent(list, AdultActions()) }
     @Test fun section_list_dark() = shot(true) { AdultSectionContent(list, AdultActions()) }
     @Test fun section_list_fr() = shot(false, "fr") { AdultSectionContent(list, AdultActions()) }
@@ -79,7 +88,16 @@ class AdultShots {
         AdultSectionContent(list.copy(view = AdultView.KEPT, kept = listOf(KeptVideo(rows[1], "v1.mp4", 1000, 1), KeptVideo(rows[4], "v2.mp4", 1000, 2))), AdultActions())
     }
     @Test fun section_favorites_empty_dark() = shot(true) { AdultSectionContent(list.copy(view = AdultView.FAVORITES, favorites = emptyList(), now = null), AdultActions()) }
-    @Test fun section_player_failed_dark() = shot(true) {
-        AdultSectionContent(list.copy(expanded = true, now = AdultNow(rows[2], AdultPhase.Failed(false), false)), AdultActions())
+    private fun failed(reason: AdultFailure, detail: String = "", update: AdultEngineUpdate = AdultEngineUpdate.Idle) =
+        list.copy(expanded = true, engineUpdate = update, now = AdultNow(rows[2], AdultPhase.Failed(false, AdultFailureInfo(reason, detail)), false))
+
+    @Test fun section_player_failed_dark() = shot(true) { AdultSectionContent(failed(AdultFailure.FORMAT), AdultActions()) }
+    @Test fun section_player_failed_forbidden_light() = shot(false) { AdultSectionContent(failed(AdultFailure.FORBIDDEN, "403"), AdultActions()) }
+    @Test fun section_player_failed_region_fr() = shot(false, "fr") { AdultSectionContent(failed(AdultFailure.REGION), AdultActions()) }
+    @Test fun section_player_failed_region_fr_dark() = shot(true, "fr") { AdultSectionContent(failed(AdultFailure.REGION, "451"), AdultActions()) }
+    @Test fun section_player_failed_updating_dark() = shot(true) { AdultSectionContent(failed(AdultFailure.NOT_READY, update = AdultEngineUpdate.Running), AdultActions()) }
+    @Test fun section_player_failed_update_error_fr() = shot(false, "fr") { AdultSectionContent(failed(AdultFailure.TIMEOUT, update = AdultEngineUpdate.Done(false)), AdultActions()) }
+    @Test fun section_mini_failed_fr() = shot(false, "fr") {
+        AdultSectionContent(list.copy(now = AdultNow(rows[2], AdultPhase.Failed(false, AdultFailureInfo(AdultFailure.FORBIDDEN, "474")), false)), AdultActions())
     }
 }

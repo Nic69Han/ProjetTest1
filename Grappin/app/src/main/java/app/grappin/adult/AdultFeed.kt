@@ -22,6 +22,8 @@ data class AdultFeedState(
     val needText: Set<AdultSite> = emptySet(),
     /** True once a first page was asked. */
     val started: Boolean = false,
+    /** Sites whose usual interface did not answer with its list: their rows come from the site's web page (the list says so). */
+    val degraded: Set<AdultSite> = emptySet(),
 )
 
 /**
@@ -81,12 +83,14 @@ class AdultFeed(
             sites.map { s -> s to async { sources.getValue(s).load(query, cursors.getValue(s).next) } }.map { (s, d) -> s to d.await() }
         }
         val failures = HashMap(_state.value.failures)
+        val degraded = HashSet(_state.value.degraded)
         val columns = ArrayList<List<AdultVideo>>()
         for ((site, outcome) in results) {
             val cur = cursors.getValue(site)
             when (outcome) {
                 is PageOutcome.Page -> {
                     failures.remove(site)
+                    if (outcome.fallback) degraded += site else degraded -= site
                     if (outcome.videos.isEmpty()) cur.ended = true else { cur.next++; columns += outcome.videos.take(perSite) }
                 }
                 is PageOutcome.Failed -> { failures[site] = outcome.code; diagnostics.note(outcome.code) }
@@ -95,7 +99,7 @@ class AdultFeed(
         val fresh = interleave(columns).filter { seen.add(it.key) }
         val rows = app.grappin.explorer.RowWindow.trimmed(_state.value.rows + fresh, windowRows)
         val allEnded = cursors.values.all { it.ended }
-        _state.update { it.copy(rows = rows, loading = false, failures = failures, ended = allEnded && failures.isEmpty()) }
+        _state.update { it.copy(rows = rows, loading = false, failures = failures, degraded = degraded, ended = allEnded && failures.isEmpty()) }
     }
 
     /** One video of each site in turn, so that no site fills the list alone. */

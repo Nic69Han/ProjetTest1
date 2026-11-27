@@ -5,11 +5,13 @@ import android.content.Context
 import app.grappin.BuildConfig
 import app.grappin.DeviceProfile
 import app.grappin.engine.media.YtDlpManager
+import app.grappin.engine.media.YtDlpState
 import app.grappin.explorer.ExplorerProfile
-import app.grappin.player.StreamResolver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,13 +55,18 @@ class AdultHub(
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val store = AdultStore(app.filesDir)
     private val profile: ExplorerProfile = DeviceProfile.get(app)
-    private val http = OkAdultHttp(client)
+    private val http = OkAdultHttp(client, consent = { gate.state.value.ageConfirmed })
     val feed = AdultFeed(
         AdultSite.entries.associateWith { AdultHttpSource(it, http) },
         windowRows = profile.windowRows, perSite = minOf(AdultParsers.MAX_PER_PAGE, profile.pageSize),
     )
     val keeper = AdultKeeper(store, YtDlpAdultDownloader(ytdlp), scope)
-    val playback = AdultPlayback(app, { StreamResolver({ url, audioOnly -> ytdlp.fetchStream(url, audioOnly) }, fast = { null }) }, mainScope)
+    // The engine's yt-dlp only (no other extractor): every playable choice of a page; the update is the one of the settings.
+    val playback = AdultPlayback(
+        app, { url -> ytdlp.fetchStreams(url, audioOnly = false) }, mainScope,
+        // Not cancellable: the update is shared with the settings, and a lock in the middle of it must not leave its state "running".
+        updater = { withContext(NonCancellable) { ytdlp.updateAndWait() } }, engineReady = { ytdlp.state.value is YtDlpState.Ready },
+    )
 
     private val _blur = MutableStateFlow(true)
     /** The previews are blurred (on by default each time the section is opened; the switch is inside the section). */
