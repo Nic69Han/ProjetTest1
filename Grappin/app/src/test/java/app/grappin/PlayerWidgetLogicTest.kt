@@ -45,6 +45,11 @@ class PlayerWidgetLogicTest {
         assertEquals(PlayerWidgetKind.PLAYING, m.kind); assertFalse(m.playing)
     }
 
+    @Test fun aLiveItemHidesTheHeartAndAnythingElseShowsIt() {
+        assertTrue(PlayerWidgetLogic.model(live(), null).canFavorite)
+        assertFalse(PlayerWidgetLogic.model(live().copy(canFavorite = false), null).canFavorite)
+    }
+
     @Test fun favouriteAndShuffleAreCarried() {
         val m = PlayerWidgetLogic.model(live(favorite = true, shuffle = true), null)
         assertTrue(m.favorite); assertTrue(m.shuffle)

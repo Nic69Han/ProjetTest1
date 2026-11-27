@@ -11,6 +11,8 @@ import app.grappin.data.PlaylistEntity
 import app.grappin.player.ContinuousPlayback
 import app.grappin.player.DiskScan
 import app.grappin.player.FavoriteEntry
+import app.grappin.player.FavoriteRef
+import app.grappin.player.Favorites
 import app.grappin.player.Library
 import app.grappin.player.LibraryItem
 import app.grappin.player.LibraryTabs
@@ -160,10 +162,23 @@ internal class LibraryController(
 
     private val favoriteRows: StateFlow<List<FavoriteEntity>> = c.db.playerDao().observeFavorites()
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val favoriteLocations: StateFlow<Set<String>> = favoriteRows.map { l -> l.mapTo(LinkedHashSet()) { it.location } as Set<String> }
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptySet())
-    /** The favourites, newest first; one whose file is gone stays in the list (dimmed, removable), like a playlist entry. */
-    val favoriteItems: StateFlow<List<FavoriteEntry>> = combine(library, favoriteRows) { lib, favs -> LibraryTabs.favorites(lib, favs.map { it.location }) }
+    /** Finished downloads by their address: what turns a streamed favourite into the file once it is kept (and back, for the heart of an Explorer row). */
+    private val fileByUrl: StateFlow<Map<String, String>> = completedDownloads.map { l -> Favorites.fileByUrl(l.map { it.url to it.savedUri }) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyMap())
+    /** Taps the database has not confirmed yet (true: added, false: removed): the heart flips at once, before the write. */
+    private val pendingFavorites = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    /** The favourite writes, one at a time in the order of the taps (a quick on / off ends off in the database too). */
+    private val favoriteWrites = Dispatchers.IO.limitedParallelism(1)
+    private val storedKeys: Flow<Set<String>> = favoriteRows.map { l -> l.mapTo(LinkedHashSet()) { it.location } as Set<String> }
+    /**
+     * Every favourite key, for every heart of the app (rows, players, Explorer, widget): files by location, streamed titles by "stream:<address>"
+     * ([Favorites.keyOf]); a kept title is both. Read it with [Favorites.isFavorite].
+     */
+    val favoriteLocations: StateFlow<Set<String>> = combine(storedKeys, pendingFavorites, fileByUrl) { stored, pending, files ->
+        Favorites.visibleKeys(Favorites.withPending(stored, pending), files)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptySet())
+    /** The favourites, newest first: a file, or a streamed title (cloud) until it is kept; one whose file is gone stays in the list (dimmed, removable). */
+    val favoriteItems: StateFlow<List<FavoriteEntry>> = combine(library, favoriteRows, fileByUrl) { lib, favs, files -> Favorites.entries(lib, favs, files) }
         .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val playlistRows = combine(c.db.playerDao().observePlaylists(), c.db.playerDao().observePlaylistItems(), library) { pls, items, lib -> Triple(pls, items, lib) }
@@ -371,14 +386,40 @@ internal class LibraryController(
         }
     }
 
-    fun toggleFavorite(location: String) {
-        // A streamed title is not a file: favourites only hold files.
-        if (StreamLocations.isStream(location)) return
-        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            if (location in favoriteLocations.value) c.db.playerDao().removeFavorite(location) else c.db.playerDao().addFavorite(location, System.currentTimeMillis())
+    /**
+     * The heart: adds [location] to the favourites or removes it, and the heart flips at once. A file is keyed by its location; a streamed title
+     * by its canonical address, with [ref] (what the list shows) when it is not on the phone: it is then a cloud entry of the Favourites list, and
+     * it is re-keyed to the file when it is kept. A streamed title that is already kept toggles its file. Without [ref] a streamed title cannot be
+     * stored (nothing to show), so nothing is changed.
+     */
+    fun toggleFavorite(location: String, ref: FavoriteRef? = null) {
+        // Read from the sources, not from [favoriteLocations] (computed on another thread): a second tap right after the first sees it.
+        val visible = Favorites.visibleKeys(Favorites.withPending(favoriteRows.value.mapTo(HashSet()) { it.location }, pendingFavorites.value), fileByUrl.value)
+        val t = Favorites.toggle(location, ref != null, visible, fileByUrl.value) ?: return
+        pendingFavorites.update { it + (t.key to t.on) }
+        scope.launch(favoriteWrites) {
+            val dao = c.db.playerDao()
+            runCatching {
+                if (!t.on) t.removeKeys.forEach { dao.removeFavorite(it) }
+                else if (ref != null && StreamLocations.isStream(t.key)) dao.addFavoriteRef(t.key, System.currentTimeMillis(), ref.title, ref.subtitle.ifBlank { null }, ref.thumbnailUrl, if (ref.video) "VIDEO" else "AUDIO", ref.durationMs)
+                else dao.addFavorite(t.key, System.currentTimeMillis())
+            }.onFailure { rollback(t.key, t.on) }
         }
     }
-    fun removeFavorite(location: String) { scope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().removeFavorite(location) } }
+    fun removeFavorite(location: String) {
+        val key = Favorites.canonicalKey(location, fileByUrl.value)
+        val files = fileByUrl.value
+        pendingFavorites.update { it + (key to false) }
+        scope.launch(favoriteWrites) {
+            val dao = c.db.playerDao()
+            runCatching {
+                dao.removeFavorite(location)
+                Favorites.visibleKeys(setOf(key), files).forEach { dao.removeFavorite(it) }
+            }.onFailure { rollback(key, false) }
+        }
+    }
+    /** A write failed: the heart goes back to what is stored, unless a later tap already changed it again. */
+    private fun rollback(key: String, on: Boolean) = pendingFavorites.update { m -> if (m[key] == on) m - key else m }
 
     fun playNext(item: LibraryItem) { scope.launch { c.player.playNext(item.toQueueItem()); messages.tryEmit(str(R.string.queue_added_next, item.title)) } }
     fun addToQueue(item: LibraryItem) { scope.launch { c.player.addToQueue(item.toQueueItem()); messages.tryEmit(str(R.string.queue_added, item.title)) } }
@@ -420,7 +461,7 @@ internal class LibraryController(
     }
     fun removeFavorites(locations: Collection<String>) {
         val gone = locations.toSet()
-        scope.launch(kotlinx.coroutines.Dispatchers.IO) { for (l in gone) c.db.playerDao().removeFavorite(l) }
+        for (l in gone) removeFavorite(l)
         messages.tryEmit(env.app.resources.getQuantityString(R.plurals.sel_removed_fav, gone.size, gone.size))
     }
     fun movePlaylistItem(id: Long, from: Int, to: Int) {
@@ -436,6 +477,13 @@ internal class LibraryController(
             }
         }
         refreshLibrary()
+        // A tap the database confirmed is no longer pending; a streamed favourite whose title was kept points at the file from then on.
+        scope.launch { storedKeys.collect { stored -> pendingFavorites.update { Favorites.settle(it, stored) } } }
+        scope.launch {
+            combine(favoriteRows, fileByUrl) { rows, files -> Favorites.rekeyPairs(rows, files) }.distinctUntilChanged().collect { pairs ->
+                if (pairs.isNotEmpty()) withContext(favoriteWrites) { for ((from, to) in pairs) runCatching { c.db.playerDao().rekeyFavorite(from, to) } }
+            }
+        }
         // Switching a source, a threshold or a folder on the Sources page rescans at once.
         scope.launch { c.settings.flow.map { it.phoneSources }.distinctUntilChanged().drop(1).collect { phoneScanner.invalidate(); refreshLibrary() } }
         // With every source off there is nothing to tell apart: a "Téléphone" chip left on would show an empty library.

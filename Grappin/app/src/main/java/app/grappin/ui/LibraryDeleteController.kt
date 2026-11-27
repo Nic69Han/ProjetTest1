@@ -252,6 +252,8 @@ internal class LibraryDeleteController(
         val own = targets.mapTo(HashSet()) { it.location }
         for (t in targets) app.grappin.player.WaveformStore.forget(env.app, t.location)
         releaseFromPlayer(targets)
+        // The streamed addresses these files came from (the download rows go with the files): a favourite still pointing at one goes too.
+        val streamRefs = runCatching { c.db.playerDao().urlsOfFiles(own.toList()).map { app.grappin.player.Favorites.streamKey(it) }.distinct() }.getOrDefault(emptyList())
         val gone = ArrayList<DeleteTarget>()
         for (t in targets) {
             if (viaEngine && t.downloadId != null) {
@@ -265,6 +267,7 @@ internal class LibraryDeleteController(
         for (t in gone) for (s in sidecars[t.location].orEmpty()) if (s !in own) runCatching { c.fileStore.deleteChecked(s) }
         val locations = gone.map { it.location }
         if (locations.isNotEmpty()) c.db.playerDao().forgetFiles(locations)
+        if (locations.isNotEmpty()) for (chunk in streamRefs.chunked(500)) c.db.playerDao().deleteFavorites(chunk)
         for (l in locations) runCatching { c.books.forget(l) }
         r.done += gone.size
     }

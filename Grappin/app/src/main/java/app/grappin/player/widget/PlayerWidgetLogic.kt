@@ -33,6 +33,8 @@ data class PlayerLive(
     val durationMs: Long,
     /** Identity of the cover (see [PlayerWidgetCovers]); null when the media has none. */
     val coverKey: String?,
+    /** False for a live item (a radio): the heart is not shown, a station is favourited from the app. */
+    val canFavorite: Boolean = true,
 )
 
 /** The media a tap on "resume" starts again. [resumeAtMs] is where it starts (0: from the beginning). */
@@ -58,6 +60,8 @@ data class PlayerWidgetModel(
     /** Average colour of the cover (ARGB) once it is loaded, null before and for a media without cover. */
     val coverTint: Int? = null,
     val coverReady: Boolean = false,
+    /** The heart is shown (see [PlayerLive.canFavorite]). */
+    val canFavorite: Boolean = true,
 )
 
 object PlayerWidgetLogic {
@@ -78,6 +82,7 @@ object PlayerWidgetLogic {
             totalText = if (live.durationMs > 0) formatTime(live.durationMs) else UNKNOWN_TIME,
             progress = progress(live.positionMs, live.durationMs),
             coverKey = live.coverKey,
+            canFavorite = live.canFavorite,
         )
         last != null -> PlayerWidgetModel(
             kind = PlayerWidgetKind.RESUME,

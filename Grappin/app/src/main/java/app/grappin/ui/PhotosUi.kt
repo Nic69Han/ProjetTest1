@@ -240,7 +240,7 @@ fun PhotoViewerContent(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))).navigationBarsPadding().padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
         ) {
-            ViewerButton(if (favorite) LibGlyphs.HeartFilled else LibGlyphs.Heart, stringResource(if (favorite) R.string.photos_unfavorite else R.string.photos_favorite), onFavorite, if (favorite) Color(0xFFFF6B7A) else Color.White)
+            ViewerButton(if (favorite) LibGlyphs.HeartFilled else LibGlyphs.Heart, stringResource(if (favorite) R.string.photos_unfavorite else R.string.photos_favorite), onFavorite, if (favorite) Color(0xFFFFB547) else Color.White)
             ViewerButton(LibGlyphs.Share, stringResource(R.string.action_share), onShare)
             ViewerButton(LibGlyphs.Info, stringResource(R.string.photos_info), onInfo)
             ViewerButton(LibGlyphs.Trash, stringResource(R.string.action_delete), onDelete)

@@ -142,6 +142,8 @@ interface ExplorerActions {
     fun closeRadioStation() {}
     fun loadMoreRadios() {}
     fun toggleStationFavorite(s: RadioStation) {}
+    /** The heart of a title or an episode that plays from its address: toggles its reference in the favourites (see [app.grappin.player.Favorites]). */
+    fun toggleFavorite(ref: app.grappin.player.FavoriteRef) {}
     fun openGenre(g: Genre) {}
     fun genreFilter(f: GenreFilter) {}
     /** A tap on a row, its cover or its title: streams it at once (see [ExplorerTap]); an album or a playlist opens its tracks. */
@@ -254,6 +256,7 @@ fun ExplorerScreen(vm: MainViewModel) {
     val findingNow = androidx.compose.runtime.rememberUpdatedState(state.finding)
     val ctx = LocalContext.current
     val radioFavorites by vm.discover.favorites.collectAsStateWithLifecycle()
+    val favoriteKeys by vm.favoriteLocations.collectAsStateWithLifecycle()
     val radioRecents by vm.discover.recents.collectAsStateWithLifecycle()
     val groups by vm.musicGroups.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
@@ -287,6 +290,7 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun closeRadioStation() = vm.explorerCloseRadioStation()
             override fun loadMoreRadios() = vm.explorerLoadMoreRadios()
             override fun toggleStationFavorite(s: RadioStation) = vm.discover.toggleFavorite(s)
+            override fun toggleFavorite(ref: app.grappin.player.FavoriteRef) = vm.toggleFavorite(ref.key, ref)
             override fun newsHome(retry: Boolean) = vm.explorerLoadNews(retry)
             override fun newsCategory(c: app.grappin.explorer.NewsCategory) = vm.explorerNewsCategory(c)
             override fun newsOpenShelf(shelf: app.grappin.explorer.NewsShelf) = vm.explorerOpenNewsShelf(shelf)
@@ -354,7 +358,7 @@ fun ExplorerScreen(vm: MainViewModel) {
         }
     }
     val extras = remember(groups, playlists, radioFavorites, radioRecents) { ExplorerLibraryExtras(groups.artists, groups.albums, playlists, radioFavorites, radioRecents) }
-    ExplorerContent(state, entries, actions, playback = playback, bookState = { r -> vm.explorerBookState(r, downloads, live) }, extras = extras)
+    ExplorerContent(state, entries, actions, playback = playback, bookState = { r -> vm.explorerBookState(r, downloads, live) }, extras = extras, favorites = favoriteKeys)
 }
 
 @Composable
@@ -363,6 +367,8 @@ fun ExplorerContent(
     bookState: (ExplorerResult) -> FreeBookState = { FreeBookState.Idle },
     playback: ExplorerPlayback = ExplorerPlayback.NONE,
     extras: ExplorerLibraryExtras = ExplorerLibraryExtras.EMPTY,
+    /** The favourite keys (see [app.grappin.player.Favorites]): the hearts of the rows. */
+    favorites: Set<String> = emptySet(),
 ) {
     val g = grappin
     // One pass over the library, shared by the rows: "on the phone" (a tick) or streamed (a cloud).
@@ -372,7 +378,7 @@ fun ExplorerContent(
     androidx.compose.runtime.CompositionLocalProvider(
         LocalExplorerFinding provides state.finding, LocalExplorerPlayback provides playback, LocalBookState provides bookState,
         LocalExplorerPlaybackState provides playbackState, LocalExplorerFindingState provides findingState,
-        LocalExplorerMarks provides marks, LocalRadioFavorites provides extras.radioFavorites, LocalRadioRecents provides extras.radioRecents,
+        LocalExplorerMarks provides marks, LocalRadioFavorites provides extras.radioFavorites, LocalRadioRecents provides extras.radioRecents, LocalFavoriteKeys provides favorites,
     ) {
     RadioSheets(state.radio, actions)
     // Held here, not in the list: the results keep their place while an artist or a genre page is open over them.
@@ -935,11 +941,31 @@ internal fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
             }
         }
         // A title or a video: the row's tap is the ▶, so the ▶ is not read a second time.
+        ResultHeart(r, actions)
         RowButton(LibGlyphs.Play, if (mark == ExplorerMark.PLAYING) stringResource(R.string.play_pause_cd, r.title) else play, mark = mark, readAloud = !ExplorerTap.hasCard(r)) { actions.play(r) }
         // A broadcast has no end: it is not kept.
         if (!isArtist && !r.live) RowButton(LibGlyphs.Download, keep) { actions.keep(r) }
     }
 }
+
+/** The reference a heart stores for a result that plays from its own address (a YouTube / SoundCloud / news video); null for the others (a Deezer title is matched to a source when it plays, so it has no address of its own to keep). */
+internal fun favoriteRefOf(r: ExplorerResult): app.grappin.player.FavoriteRef? {
+    if (r.type != ResultType.TRACK && r.type != ResultType.VIDEO) return null
+    // A broadcast has no end (nothing to keep); a Deezer title is matched to a source when it plays, so it has no address of its own to keep.
+    if (r.live || r.source == app.grappin.explorer.ExplorerSource.DEEZER || r.url.isBlank()) return null
+    return app.grappin.player.FavoriteRef(r.url.trim(), r.title, r.subtitle.orEmpty(), r.coverUrl, r.type == ResultType.VIDEO, (r.durationSec ?: 0) * 1000)
+}
+
+/** The heart of a result row (nothing for what has no address of its own); the same heart as every other screen. */
+@Composable
+internal fun ResultHeart(r: ExplorerResult, actions: ExplorerActions, onScrim: Boolean = false) {
+    val ref = remember(r.key) { favoriteRefOf(r) } ?: return
+    val keys = LocalFavoriteKeys.current
+    HeartButton(app.grappin.player.Favorites.isFavorite(keys, ref.key), { actions.toggleFavorite(ref) }, title = r.title, onScrim = onScrim)
+}
+
+/** The favourite keys of the app, for the hearts of the Explorer rows. */
+internal val LocalFavoriteKeys = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
 
 /** What a screen reader says a tap on the row does: "Lire <title>" for what plays ("Pause <title>" while it plays), "Ouvrir <title>" for a page. */
 @Composable

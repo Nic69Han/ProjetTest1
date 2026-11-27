@@ -13,6 +13,8 @@ import androidx.media3.common.Player
 import app.grappin.AppContainer
 import app.grappin.player.MediaKind
 import app.grappin.player.MediaTags
+import app.grappin.player.FavoriteRef
+import app.grappin.player.Favorites
 import app.grappin.player.StreamLocations
 import app.grappin.player.PlayerMediaItems
 import app.grappin.player.QueueItem
@@ -67,6 +69,8 @@ object PlayerWidgetCoordinator {
     /** Location of the media the widget shows (the heart acts on it); null when nothing is loaded. */
     @Volatile var currentLocation: String? = null
         private set
+    /** What a heart stores for the media shown when it is a streamed title (null for a file and for a live item). */
+    @Volatile private var currentRef: FavoriteRef? = null
 
     @Volatile private var player: Player? = null
 
@@ -143,15 +147,23 @@ object PlayerWidgetCoordinator {
 
     /** The heart: adds the media shown to the favourites, or removes it. */
     suspend fun toggleFavorite() {
-        val location = currentLocation?.takeIf { it.isNotEmpty() && !StreamLocations.isStream(it) } ?: return
+        val location = currentLocation?.takeIf { it.isNotEmpty() } ?: return
+        val ref = currentRef
+        // A streamed title needs what the Favourites list shows for it; a live item has none (see [PlayerLive.canFavorite]).
+        if (StreamLocations.isStream(location) && ref == null) return
+        val key = Favorites.keyOf(location)
         val dao = container.db.playerDao()
         // Read once: the database flow may already have updated [favorites] by the time the write returns.
-        val wasFavorite = location in favorites
+        val wasFavorite = key in favorites
         withContext(Dispatchers.IO) {
-            if (wasFavorite) dao.removeFavorite(location) else dao.addFavorite(location, System.currentTimeMillis())
+            when {
+                wasFavorite -> dao.removeFavorite(key)
+                ref != null -> dao.addFavoriteRef(key, System.currentTimeMillis(), ref.title, ref.subtitle.ifBlank { null }, ref.thumbnailUrl, if (ref.video) "VIDEO" else "AUDIO", ref.durationMs)
+                else -> dao.addFavorite(key, System.currentTimeMillis())
+            }
         }
         // The database flow confirms in a moment; the heart flips at once.
-        favorites = if (wasFavorite) favorites - location else favorites + location
+        favorites = if (wasFavorite) favorites - key else favorites + key
         refresh(urgent = true)
     }
 
@@ -204,8 +216,9 @@ object PlayerWidgetCoordinator {
         val p = player
         val snap = p?.let(::snapshot)
         loaded = snap != null
-        if (snap == null) { currentLocation = null; publishIdle(); return }
+        if (snap == null) { currentLocation = null; currentRef = null; publishIdle(); return }
         currentLocation = snap.location
+        currentRef = snap.ref
         val key = snap.live.coverKey
         val art = key?.let(covers::cached)
         val model = PlayerWidgetLogic.model(snap.live, null).copy(coverTint = art?.tint, coverReady = art?.bitmap != null)
@@ -219,7 +232,7 @@ object PlayerWidgetCoordinator {
         }
     }
 
-    private class Snapshot(val live: PlayerLive, val location: String, val coverBytes: ByteArray?, val coverUri: String?, val local: LocalThumb? = null)
+    private class Snapshot(val live: PlayerLive, val location: String, val coverBytes: ByteArray?, val coverUri: String?, val local: LocalThumb? = null, val ref: FavoriteRef? = null)
 
     private fun snapshot(p: Player): Snapshot? {
         val item = p.currentMediaItem ?: return null
@@ -239,19 +252,26 @@ object PlayerWidgetCoordinator {
             else -> null
         }
         val duration = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+        val isLive = itemMd.extras?.getBoolean(PlayerMediaItems.EXTRA_LIVE, false) == true
+        val title = md.title?.toString() ?: itemMd.title?.toString().orEmpty()
+        val artist = MediaTags.clean(md.artist?.toString()) ?: itemMd.artist?.toString().orEmpty()
+        val ref = if (!isLive && StreamLocations.isStream(location) && title.isNotBlank()) {
+            FavoriteRef(StreamLocations.urlOf(location), title, artist, uri?.takeIf { it.startsWith("http") }, itemMd.extras?.getBoolean(PlayerMediaItems.EXTRA_VIDEO, false) == true)
+        } else null
         val live = PlayerLive(
             title = md.title?.toString() ?: itemMd.title?.toString().orEmpty(),
             artist = MediaTags.clean(md.artist?.toString()) ?: itemMd.artist?.toString().orEmpty(),
             upNext = upNext,
             playing = p.isPlaying || (p.playWhenReady && p.playbackState == Player.STATE_BUFFERING),
-            favorite = location in favorites,
+            favorite = Favorites.isFavorite(favorites, location),
+            canFavorite = !isLive,
             shuffle = container.playerPrefs.current.shuffle,
             hasNext = nextIndex != C.INDEX_UNSET,
             positionMs = p.currentPosition.coerceAtLeast(0),
             durationMs = duration,
             coverKey = key,
         )
-        return Snapshot(live, location, bytes, uri, local)
+        return Snapshot(live, location, bytes, uri, local, ref)
     }
 
     private fun queueItemOf(item: MediaItem): QueueItem? {

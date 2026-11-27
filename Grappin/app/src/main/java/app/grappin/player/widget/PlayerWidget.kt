@@ -221,7 +221,7 @@ private fun FullPlayer(root: GlanceModifier, m: PlayerWidgetModel, cover: Bitmap
                 if (m.artist.isNotEmpty()) Text(m.artist, maxLines = 1, style = TextStyle(color = pal.muted, fontSize = 12.sp))
                 m.upNext?.let { Text(res.getString(R.string.pw_up_next, it), maxLines = 1, style = TextStyle(color = pal.muted, fontSize = 11.sp)) }
             }
-            IconButton(
+            if (m.canFavorite) IconButton(
                 if (m.favorite) R.drawable.ic_pw_heart else R.drawable.ic_pw_heart_outline, res.getString(if (m.favorite) R.string.fav_remove else R.string.fav_add),
                 if (m.favorite) pal.heart else pal.muted, 40.dp, 40.dp, 20.dp, actionRunCallback<PlayerWidgetFavoriteAction>(),
             )

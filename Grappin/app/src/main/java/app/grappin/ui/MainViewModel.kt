@@ -333,6 +333,11 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun explorerGenreFilter(f: app.grappin.explorer.GenreFilter) = explorerCtl.setGenreFilter(f)
     fun playStation(s: app.grappin.discover.RadioStation) = discover.playStation(s)
 
+    /** The heart of a live item of the player is the favourite of its station: on when the station now playing is one of the favourite radios. */
+    val liveFavorite: StateFlow<Boolean?> = kotlinx.coroutines.flow.combine(playerState, discover.favorites) { st, favs -> discover.stationOf(st)?.let { s -> favs.any { it.id == s.id } } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    fun toggleLiveFavorite() { discover.stationOf(playerState.value)?.let(discover::toggleFavorite) }
+
     /**
      * A tap on a result: exactly what pasting its link does (the same [addText]: preview, format choice, album / playlist track list, download).
      * False when the result has no address on an official host (nothing is opened).
@@ -493,10 +498,15 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     /** "Flow" of the music page, then the streaming playlists: plays a playlist that mixes files and streamed titles, from [startLocation] or shuffled. */
     fun playPlaylist(id: Long, startLocation: String? = null, shuffle: Boolean = false) {
         val p = playlists.value.firstOrNull { it.id == id } ?: return
+        playMixed(p.locations, p.items, p.name, startLocation, shuffle)
+    }
+
+    /** Plays [items] (files and streamed titles, [locations] their keys) as one queue: from [startLocation] or the first, or shuffled. */
+    fun playMixed(locations: List<String>, items: List<LibraryItem?>, from: String, startLocation: String? = null, shuffle: Boolean = false) {
         viewModelScope.launch {
             val queue = withContext(Dispatchers.IO) {
                 val plays = c.db.streamDao()
-                p.locations.zip(p.items).mapNotNull { (loc, item) ->
+                locations.zip(items).mapNotNull { (loc, item) ->
                     when {
                         item == null || !item.available -> null
                         app.grappin.player.StreamLocations.isStream(item.location) -> {
@@ -504,7 +514,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
                             val keep = plays.get(url)?.let { r ->
                                 app.grappin.player.KeepTemplate(app.grappin.data.DownloadKind.valueOf(r.dlKind), r.packageName, r.fileName, r.ytdlpOptions, r.headers, r.mimeType, r.thumbnailUrl)
                             }
-                            loc to app.grappin.player.QueueItem.streamed(app.grappin.player.StreamSpec(url, direct = false, keep = keep), item.title, item.subtitle, app.grappin.player.MediaKind.AUDIO, item.thumbnailUrl)
+                            loc to app.grappin.player.QueueItem.streamed(app.grappin.player.StreamSpec(url, direct = app.grappin.player.Favorites.isDirectAudio(url), keep = keep), item.title, item.subtitle, item.kind, item.thumbnailUrl)
                         }
                         else -> loc to item.toQueueItem()
                     }
@@ -512,7 +522,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
             }
             if (queue.isEmpty()) { messages.tryEmit(env.str(R.string.lib_nothing_to_play)); return@launch }
             val ordered = if (shuffle) queue.shuffled() else queue
-            playNow.play(ordered.map { it.second }, if (shuffle) 0 else queue.indexOfFirst { it.first == startLocation }.coerceAtLeast(0), from = p.name)
+            playNow.play(ordered.map { it.second }, if (shuffle) 0 else queue.indexOfFirst { it.first == startLocation }.coerceAtLeast(0), from = from)
         }
     }
 
@@ -540,7 +550,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun playLibraryItem(id: Long, startOver: Boolean = false) = lib.playLibraryItem(id, startOver)
     fun playAll(shuffle: Boolean) = lib.playAll(shuffle)
     fun playItems(items: List<LibraryItem?>, shuffle: Boolean = false, startId: Long? = null, from: String = "") = lib.playItems(items, shuffle, startId, from)
-    fun toggleFavorite(location: String) = lib.toggleFavorite(location)
+    fun toggleFavorite(location: String, ref: app.grappin.player.FavoriteRef? = null) = lib.toggleFavorite(location, ref)
     fun removeFavorite(location: String) = lib.removeFavorite(location)
     fun playNext(item: LibraryItem) = lib.playNext(item)
     fun addToQueue(item: LibraryItem) = lib.addToQueue(item)
@@ -845,6 +855,8 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     val mobilePrompt: StateFlow<Boolean> = _mobilePrompt.asStateFlow()
     fun answerMobile(allow: Boolean, always: Boolean) { _mobilePrompt.value = false; c.player.answerMobile(allow, always) }
     init {
+        // The favourite radios are read once at start: the heart of a live station is right on the first screen that shows it.
+        viewModelScope.launch { discover.loadFavorites() }
         viewModelScope.launch {
             c.player.streamEvents.collect { e ->
                 when (e) {

@@ -71,6 +71,9 @@ import app.grappin.R
 import app.grappin.player.PlaybackSpeeds
 import app.grappin.player.PlayerFormat
 import app.grappin.player.PlayerState
+import app.grappin.player.FavoriteRef
+import app.grappin.player.Favorites
+import app.grappin.player.StreamLocations
 import app.grappin.player.Repeat
 import app.grappin.ui.settings.ChoiceOption
 import app.grappin.ui.settings.ChoiceSheet
@@ -189,21 +192,32 @@ private fun OptionButton(
     }
 }
 
-/** The heart next to the title: adds or removes the playing item from the favourites. */
+/**
+ * The heart next to the title: adds or removes what plays from the favourites, for every kind of item. A file toggles its location; a streamed
+ * title (not on the phone yet) a reference keyed by its canonical address, which the Favourites list shows with a cloud and which follows the
+ * title when it is kept; a live station its place among the favourite radios (a station is liked, a live track has no address to keep: no heart
+ * when the station is not a known one).
+ */
 @Composable
 internal fun FavoriteButton(vm: PlayerHost, st: PlayerState, modifier: Modifier = Modifier) {
-    val g = grappin
     val favorites by vm.favoriteLocations.collectAsStateWithLifecycle()
-    val fav = st.location.isNotEmpty() && st.location in favorites
-    val label = stringResource(R.string.lib_favorites)
-    Box(
-        modifier.size(48.dp).clip(CircleShape).background(if (fav) g.errorSoft else Color.Transparent)
-            .toggleable(value = fav, enabled = st.location.isNotEmpty() && st.source == app.grappin.player.PlaySource.LOCAL, role = Role.Switch, onValueChange = { vm.toggleFavorite(st.location) })
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null, Modifier.size(24.dp), tint = if (fav) g.onErrorSoft else g.ink)
+    val live by vm.liveFavorite.collectAsStateWithLifecycle()
+    if (st.live) {
+        // null: not a station the app knows (nothing to favourite).
+        val on = live ?: return
+        HeartButton(on, { vm.toggleLiveFavorite() }, modifier, title = st.title)
+        return
     }
+    val ref = remember(st.location, st.title, st.subtitle, st.thumbnailUrl, st.isVideo, st.sourceUrl) { favoriteRefOf(st) }
+    if (st.location.isEmpty() || (st.source == app.grappin.player.PlaySource.STREAM && ref == null)) return
+    HeartButton(Favorites.isFavorite(favorites, st.location), { vm.toggleFavorite(st.location, ref) }, modifier, title = st.title)
+}
+
+/** The reference a heart stores for a streamed item of the player (null for a file: its location is enough). */
+internal fun favoriteRefOf(st: PlayerState): FavoriteRef? {
+    if (st.source != app.grappin.player.PlaySource.STREAM) return null
+    val url = st.sourceUrl.ifBlank { if (StreamLocations.isStream(st.location)) StreamLocations.urlOf(st.location) else "" }
+    return if (url.isBlank() || st.title.isBlank()) null else FavoriteRef(url, st.title, st.subtitle, st.thumbnailUrl, st.isVideo)
 }
 
 /** "Up next": the next item of the queue (or the end of it); a tap opens the queue. */

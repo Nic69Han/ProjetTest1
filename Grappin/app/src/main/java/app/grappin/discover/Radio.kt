@@ -411,6 +411,21 @@ class RadioApi(
 /** The genres offered as chips: the label is a string of the app, the tag is the directory's. */
 enum class RadioGenre(val tag: String) { JAZZ("jazz"), LOFI("lofi"), NEWS("news"), POP("pop"), ROCK("rock"), CLASSICAL("classical"), ELECTRONIC("electronic"), HIPHOP("hip hop") }
 
+/** Finds the station a live item of the player is: the heart of the player toggles that station. Pure, unit-tested. */
+object RadioMatch {
+    private fun same(a: String, b: String) = a.isNotBlank() && b.isNotBlank() && app.grappin.dupes.UrlNormalizer.normalize(a) == app.grappin.dupes.UrlNormalizer.normalize(b)
+
+    /**
+     * The station of [candidates] (most relevant first: the one just played, the favourites, the recents) whose address is [sourceUrl] (the stream
+     * address, or the one the directory gave), else the one with the name the player shows ([title]). Null when the item is not a known station.
+     */
+    fun find(sourceUrl: String, title: String, candidates: List<RadioStation>): RadioStation? {
+        candidates.firstOrNull { same(sourceUrl, it.streamUrl) || same(sourceUrl, it.rawUrl) }?.let { return it }
+        val name = title.trim().lowercase(Locale.ROOT)
+        return if (name.isEmpty()) null else candidates.firstOrNull { it.name.trim().lowercase(Locale.ROOT) == name }
+    }
+}
+
 /** The radios kept as favourites, saved on the phone (never sent anywhere); each one is kept whole so that the list opens offline. */
 class RadioFavoritesStore(private val file: File) {
     fun load(): List<RadioStation> = try {

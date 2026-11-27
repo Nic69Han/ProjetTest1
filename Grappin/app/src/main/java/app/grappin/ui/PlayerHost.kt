@@ -74,7 +74,11 @@ interface PlayerHost {
     fun playLibraryItem(id: Long, startOver: Boolean = false) {}
     fun playAll(shuffle: Boolean) {}
     fun playItems(items: List<LibraryItem?>) {}
-    fun toggleFavorite(location: String) {}
+    /** The heart of [location] (a file, or a streamed title with its [ref]); toggles, persists, and every heart of that title follows. */
+    fun toggleFavorite(location: String, ref: app.grappin.player.FavoriteRef? = null) {}
+    /** The live station now playing: true when it is a favourite radio, false when not, null when the item is not a known station (a station is liked, a live track has no address to keep). */
+    val liveFavorite: StateFlow<Boolean?> get() = NO_FLAG
+    fun toggleLiveFavorite() {}
     fun removeFavorite(location: String) {}
     fun playNext(item: LibraryItem) {}
     fun addToQueue(item: LibraryItem) {}
@@ -91,6 +95,7 @@ interface PlayerHost {
 }
 
 private val NO_DOWNLOAD: StateFlow<StreamDownload?> = kotlinx.coroutines.flow.MutableStateFlow(null)
+private val NO_FLAG: StateFlow<Boolean?> = kotlinx.coroutines.flow.MutableStateFlow(false)
 private val NO_IDS: StateFlow<Set<Long>> = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
 private val NO_TREE: StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)
 
@@ -139,7 +144,9 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override fun playLibraryItem(id: Long, startOver: Boolean) = vm.playLibraryItem(id, startOver)
     override fun playAll(shuffle: Boolean) = vm.playAll(shuffle)
     override fun playItems(items: List<LibraryItem?>) = vm.playItems(items)
-    override fun toggleFavorite(location: String) = vm.toggleFavorite(location)
+    override fun toggleFavorite(location: String, ref: app.grappin.player.FavoriteRef?) = vm.toggleFavorite(location, ref)
+    override val liveFavorite get() = vm.liveFavorite
+    override fun toggleLiveFavorite() = vm.toggleLiveFavorite()
     override fun removeFavorite(location: String) = vm.removeFavorite(location)
     override fun playNext(item: LibraryItem) = vm.playNext(item)
     override fun addToQueue(item: LibraryItem) = vm.addToQueue(item)

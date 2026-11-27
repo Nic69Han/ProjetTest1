@@ -113,16 +113,37 @@ class DiscoverController internal constructor(
     val favorites: StateFlow<List<RadioStation>> = _favorites.asStateFlow()
     @Volatile private var favoritesLoaded = false
 
-    suspend fun loadFavorites() {
+    // One writer at a time, and the file is read before the first change: a tap before the list is loaded never replaces the saved radios.
+    private val favLock = kotlinx.coroutines.sync.Mutex()
+
+    suspend fun loadFavorites() = favLock.withLock { loadFavoritesLocked() }
+
+    private suspend fun loadFavoritesLocked() {
         if (favoritesLoaded) return
         _favorites.value = withContext(Dispatchers.IO) { favStore.load() }
         favoritesLoaded = true
     }
 
+    /** The heart of a station: added at the top of the favourites or removed, the list (and every heart) updates before the file is written. */
     fun toggleFavorite(s: RadioStation) {
-        val next = RadioFavoritesStore.toggle(_favorites.value, s)
-        _favorites.value = next
-        env.scope.launch(Dispatchers.IO) { favStore.save(next) }
+        env.scope.launch {
+            favLock.withLock {
+                loadFavoritesLocked()
+                val next = RadioFavoritesStore.toggle(_favorites.value, s)
+                _favorites.value = next
+                withContext(Dispatchers.IO) { favStore.save(next) }
+            }
+        }
+    }
+
+    /** The station played last (with the address it plays from): what the heart of the player toggles when nothing else knows the station. */
+    private val _lastStation = MutableStateFlow<Pair<String, RadioStation>?>(null)
+
+    /** The station a live item of the player is (see [app.grappin.discover.RadioMatch]); null when [st] is not a known station. */
+    fun stationOf(st: app.grappin.player.PlayerState): RadioStation? {
+        if (!st.live) return null
+        val last = _lastStation.value?.second?.let { listOf(it) }.orEmpty()
+        return app.grappin.discover.RadioMatch.find(st.sourceUrl, st.title, last + _favorites.value + _recents.value)
     }
 
     suspend fun stations(q: RadioQuery): List<RadioStation> = radio.stations(q)
@@ -169,6 +190,7 @@ class DiscoverController internal constructor(
             if (url == null) { env.messages.tryEmit(env.str(R.string.radio_dead, s.name)); return@launch }
             val hint = if (s.hls) app.grappin.player.ResolvedStream(url, hls = true) else null
             val spec = StreamSpec(url, direct = true, prefetched = hint, live = true)
+            _lastStation.value = url to s
             play(listOf(QueueItem.streamed(spec, s.name, s.subtitle.ifBlank { env.str(R.string.radio_live) }, MediaKind.AUDIO, s.favicon)), 0, "")
             remember(s)
         }

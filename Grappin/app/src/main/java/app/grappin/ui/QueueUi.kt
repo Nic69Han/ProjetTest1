@@ -268,8 +268,9 @@ private fun ReadOnlyListScreen(vm: MainViewModel, host: PlayerHost, title: Strin
         ScreenTopBar(title, { vm.back() }, stringResource(R.string.pl_back))
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(pluralStringResource(R.plurals.lib_items, items.size, items.size), color = g.muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            PlaylistButton(Icons.Filled.PlayArrow, stringResource(R.string.menu_play), items.isNotEmpty()) { vm.playItems(items, shuffle = false, from = title) }
-            PlaylistButton(Icons.Filled.Shuffle, stringResource(R.string.lib_shuffle_all), items.isNotEmpty()) { vm.playItems(items, shuffle = true, from = title) }
+            // Favourites mix files and streamed titles (a cloud entry): they play like a streaming playlist.
+            PlaylistButton(Icons.Filled.PlayArrow, stringResource(R.string.menu_play), items.isNotEmpty()) { if (removable) vm.playMixed(entries.map { it.location }, entries.map { it.item }, title) else vm.playItems(items, shuffle = false, from = title) }
+            PlaylistButton(Icons.Filled.Shuffle, stringResource(R.string.lib_shuffle_all), items.isNotEmpty()) { if (removable) vm.playMixed(entries.map { it.location }, entries.map { it.item }, title, shuffle = true) else vm.playItems(items, shuffle = true, from = title) }
         }
         if (entries.isEmpty()) Text(empty, color = g.muted, modifier = Modifier.padding(24.dp))
         LazyColumn(
@@ -282,7 +283,9 @@ private fun ReadOnlyListScreen(vm: MainViewModel, host: PlayerHost, title: Strin
                     i?.title ?: e.location.substringAfterLast('/'), if (i == null) stringResource(R.string.lib_unavailable) else i.subtitle,
                     i?.thumbnailUrl, i?.kind == app.grappin.player.MediaKind.VIDEO, i != null && i.id == st.mediaId,
                     stringResource(R.string.fav_remove), local = i?.localThumb(), onRemove = if (removable) ({ vm.removeFavorite(e.location) }) else null,
-                    onClick = { if (i != null) vm.playItems(items, startId = i.id, from = title) }, handle = null, dragging = false, dimmed = i == null, playing = st.isPlaying,
+                    onClick = { if (i != null) { if (removable) vm.playMixed(entries.map { it.location }, entries.map { it.item }, title, startLocation = e.location) else vm.playItems(items, startId = i.id, from = title) } },
+                    handle = null, dragging = false, dimmed = i == null, playing = st.isPlaying,
+                    source = if (i != null && app.grappin.player.StreamLocations.isStream(i.location)) app.grappin.player.PlaySource.STREAM else null,
                     trailing = if (removable || i == null) null else ({
                         PlayerIconButton(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.pl_pick) + ": " + i.title, { pickFor = listOf(i.location) }, tint = g.muted)
                     }),

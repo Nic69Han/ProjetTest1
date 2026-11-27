@@ -396,6 +396,11 @@ private fun EpisodeRow(st: PodcastShowState, e: PodcastEpisode, actions: Explore
                 if (meta.isNotEmpty()) Text(meta, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        // An episode is liked by its audio address (the one the player streams it from); the Favourites list plays it from there.
+        val ref = remember(e.audioUrl, e.title, st.show.title, st.cover) {
+            app.grappin.explorer.PodcastHosts.audioUrl(e.audioUrl)?.let { url -> app.grappin.player.FavoriteRef(url, e.title, st.show.title, st.cover, false, (e.durationSec ?: 0) * 1000L) }
+        }
+        if (ref != null) HeartButton(app.grappin.player.Favorites.isFavorite(LocalFavoriteKeys.current, ref.key), { actions.toggleFavorite(ref) }, title = e.title)
         RowButton(LibGlyphs.Play, play, mark = mark) { actions.playEpisode(e) }
         RowButton(LibGlyphs.Download, keep) { actions.keepEpisode(e) }
     }

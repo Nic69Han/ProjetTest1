@@ -263,6 +263,8 @@ private fun NewsCard(r: ExplorerResult, actions: ExplorerActions) {
                 Text(views, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        // ♥ the video is liked by its address (a broadcast has no heart, like it has no ↓).
+        Box(Modifier.align(Alignment.TopEnd).padding(end = 44.dp)) { ResultHeart(r, actions, onScrim = true) }
         // ↓ "Garder": a broadcast has no end and cannot be kept.
         if (!r.live) Box(
             Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = keep) { actions.keep(r) }.semantics { contentDescription = keep },

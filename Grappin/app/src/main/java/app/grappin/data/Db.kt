@@ -220,6 +220,7 @@ object PruneSql {
 /** What goes when a file is deleted from the library, as constants so the JVM tests run exactly what Room runs. */
 object ForgetSql {
     const val FAVORITES_IN = "DELETE FROM favorites WHERE location IN (:locations)"
+    const val URLS_OF_FILES = "SELECT url FROM downloads WHERE savedUri IN (:locations)"
     const val PLAYLIST_ITEMS_IN = "DELETE FROM playlist_items WHERE location IN (:locations)"
 }
 
@@ -346,11 +347,21 @@ data class BookmarkEntity(
     val createdAt: Long,
 )
 
-/** v10: a favourite, identified by the file location like playlist items (it survives the download row being cleared). */
+/**
+ * v10: a favourite, identified by the file location like playlist items (it survives the download row being cleared).
+ * v17: it can also be a reference to a streamed title that is not on the phone: [location] is then "stream:<address>" and the columns below
+ * keep what the list needs to show it (a file favourite leaves them empty). When the title is kept, the row is re-keyed to the file.
+ */
 @Entity(tableName = "favorites")
 data class FavoriteEntity(
     @PrimaryKey val location: String,
     val addedAt: Long = System.currentTimeMillis(),
+    val title: String? = null,
+    val subtitle: String? = null,
+    val thumbnailUrl: String? = null,
+    /** "AUDIO" or "VIDEO" for a streamed reference; null for a file. */
+    val kind: String? = null,
+    @ColumnInfo(defaultValue = "0") val durationMs: Long = 0,
 )
 
 /**
@@ -372,6 +383,10 @@ object FavoritesSql {
     const val OBSERVE = "SELECT * FROM favorites ORDER BY addedAt DESC, location ASC"
     const val ADD = "INSERT OR IGNORE INTO favorites (location, addedAt) VALUES (:location, :addedAt)"
     const val REMOVE = "DELETE FROM favorites WHERE location = :location"
+    /** A streamed title: its reference with what the list shows (the first add keeps its date, the details are refreshed). */
+    const val ADD_REF = "INSERT OR IGNORE INTO favorites (location, addedAt, title, subtitle, thumbnailUrl, kind, durationMs) VALUES (:location, :addedAt, :title, :subtitle, :thumbnailUrl, :kind, :durationMs)"
+    /** The streamed title was kept: its favourite now points at the file (kept as it is when the file is already a favourite). */
+    const val REKEY = "UPDATE OR IGNORE favorites SET location = :to, title = NULL, subtitle = NULL, thumbnailUrl = NULL, kind = NULL, durationMs = 0 WHERE location = :from"
 }
 
 @Dao
@@ -384,6 +399,19 @@ abstract class PlayerDao {
 
     @Query(FavoritesSql.REMOVE)
     abstract suspend fun removeFavorite(location: String)
+
+    @Query(FavoritesSql.ADD_REF)
+    abstract suspend fun addFavoriteRef(location: String, addedAt: Long, title: String?, subtitle: String?, thumbnailUrl: String?, kind: String?, durationMs: Long)
+
+    @Query(FavoritesSql.REKEY)
+    abstract suspend fun rekeyFavoriteRow(from: String, to: String)
+
+    /** [from] (a "stream:" reference) becomes [to] (the file): the file keeps its own date when it was already a favourite, and the reference is dropped. */
+    @Transaction
+    open suspend fun rekeyFavorite(from: String, to: String) {
+        rekeyFavoriteRow(from, to)
+        removeFavorite(from)
+    }
 
     @Query("SELECT * FROM media_tags")
     abstract suspend fun mediaTags(): List<MediaTagsEntity>
@@ -488,6 +516,10 @@ abstract class PlayerDao {
     @Query(ForgetSql.FAVORITES_IN)
     abstract suspend fun deleteFavorites(locations: List<String>)
 
+    /** The addresses the downloads of these files came from (a favourite may still point at one of them, see [forgetFiles]). */
+    @Query(ForgetSql.URLS_OF_FILES)
+    abstract suspend fun urlsOfFiles(locations: List<String>): List<String>
+
     @Query(ForgetSql.PLAYLIST_ITEMS_IN)
     abstract suspend fun deletePlaylistItemsAt(locations: List<String>)
 
@@ -498,6 +530,9 @@ abstract class PlayerDao {
         for (chunk in locations.distinct().chunked(500)) {
             deletePlaybackStates(chunk)
             deleteFavorites(chunk)
+            // A favourite that still points at the streamed address of a deleted file goes too (it would come back as a cloud entry).
+            val refs = urlsOfFiles(chunk).map { app.grappin.player.Favorites.streamKey(it) }.distinct()
+            for (c in refs.chunked(500)) deleteFavorites(c)
             deletePlaylistItemsAt(chunk)
             deleteMediaTags(chunk)
         }
@@ -753,7 +788,7 @@ abstract class DownloadDao {
     abstract suspend fun renewSource(id: Long, url: String, headers: String?, note: String?)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class, StreamingPlaylistEntity::class, PlaylistStreamEntity::class], version = 16, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class, StreamingPlaylistEntity::class, PlaylistStreamEntity::class], version = 17, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -1023,7 +1058,25 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
     }
 }
 
+/**
+ * v16 -> v17: a favourite can be a reference to a streamed title (location "stream:<address>"): the columns that let the list show it.
+ * Existing rows are files and keep working untouched.
+ */
+val MIGRATION_16_17_SQL: List<String> = listOf(
+    "ALTER TABLE favorites ADD COLUMN title TEXT",
+    "ALTER TABLE favorites ADD COLUMN subtitle TEXT",
+    "ALTER TABLE favorites ADD COLUMN thumbnailUrl TEXT",
+    "ALTER TABLE favorites ADD COLUMN kind TEXT",
+    "ALTER TABLE favorites ADD COLUMN durationMs INTEGER NOT NULL DEFAULT 0",
+)
+
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_16_17_SQL.forEach { db.execSQL(it) }
+    }
+}
+
 /** Every migration, oldest first: the one list the app registers with Room (see GrappinApp) and the on-device migration test replays. */
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
-    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
 )
