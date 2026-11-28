@@ -440,7 +440,7 @@ class DiscoverBooksTest {
         assertEquals(FreeBookState.Idle, FreeBookState.of(book, emptyList(), emptyMap()))
         assertEquals(FreeBookState.Downloading(0f), FreeBookState.of(book, listOf(row(DownloadStatus.QUEUED)), emptyMap()))
         // The live progress wins over the row, which is only saved from time to time.
-        assertEquals(FreeBookState.Downloading(0.5f), FreeBookState.of(book, listOf(row(DownloadStatus.DOWNLOADING, got = 10, total = 1000)), mapOf(1L to LiveProgress(500, total = 1000))))
+        assertEquals(FreeBookState.Downloading(0.5f, bytes = 500), FreeBookState.of(book, listOf(row(DownloadStatus.DOWNLOADING, got = 10, total = 1000)), mapOf(1L to LiveProgress(500, total = 1000))))
         assertEquals(FreeBookState.Failed, FreeBookState.of(book, listOf(row(DownloadStatus.FAILED)), emptyMap()))
         val done = FreeBookState.of(book, listOf(row(DownloadStatus.FAILED, id = 1), row(DownloadStatus.COMPLETED, id = 2, saved = "content://x/Book.epub")), emptyMap())
         assertEquals(FreeBookState.Ready("content://x/Book.epub", "Book.epub"), done)

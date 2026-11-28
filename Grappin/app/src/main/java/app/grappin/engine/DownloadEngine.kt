@@ -246,6 +246,20 @@ class DownloadEngine(
     private val _running = MutableStateFlow(0)
     private val _waiting = MutableStateFlow(false)
     val waitingForNetwork: StateFlow<Boolean> = _waiting.asStateFlow()
+    private val _waitingWifi = MutableStateFlow(false)
+    /** True while downloads are held back only because the phone is on mobile data and "Wi-Fi only" is on (the rows say so, one tap goes on). */
+    val waitingForWifi: StateFlow<Boolean> = _waitingWifi.asStateFlow()
+    /** The person said "download on mobile data" for now: ends when the phone is back on Wi-Fi, so the next stretch on mobile data asks again. */
+    @Volatile private var mobileApproved = false
+
+    /** Downloads the person let go on mobile data one by one (a tap on a book that waits): only those, until Wi-Fi is back. In memory only. */
+    private val mobileApprovedIds: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** "Download on mobile data" on the banner: the queue goes on over mobile data until Wi-Fi is back. */
+    fun allowMobileData() { mobileApproved = true; kick() }
+
+    /** The same for the downloads [ids] only (a tap on one waiting book never lets the rest of the queue use mobile data). */
+    fun allowMobileData(ids: Collection<Long>) { if (ids.isEmpty()) return; mobileApprovedIds += ids; kick() }
 
     val overall: Flow<Overall> = combine(dao.observeAll(), _speeds, _running, _waiting, board.flow) { rows, sp, running, waiting, liveProgress ->
         val list = ProgressBoard.overlay(rows, liveProgress)
@@ -288,13 +302,29 @@ class DownloadEngine(
     private suspend fun schedule() {
         val s = settings.current
         releaseWaiting()
-        val allowed = network.isAllowed(s.wifiOnly)
+        if (network.isAllowed(true)) { mobileApproved = false; mobileApprovedIds.clear() }
+        val strict = s.wifiOnly && !mobileApproved
+        val allowed = network.isAllowed(strict)
         val queued = orderedQueue()
+        val onMobile = !allowed && strict && network.isAllowed(false)
+        // The rows the person let go on mobile data one by one: they run, the others keep waiting for Wi-Fi.
+        val approved = if (onMobile && mobileApprovedIds.isNotEmpty()) queued.filter { it.id in mobileApprovedIds } else emptyList()
+        _waitingWifi.value = onMobile && (queued.any { it.id !in mobileApprovedIds } || jobs.keys.any { it !in mobileApprovedIds })
         if (!allowed) {
-            _waiting.value = queued.isNotEmpty() || jobs.isNotEmpty()
+            val going = approved.mapTo(HashSet()) { it.id }
+            _waiting.value = queued.any { it.id !in going } || jobs.keys.any { !(onMobile && it in mobileApprovedIds) }
             if (_waiting.value) stats.onPause(PauseReason.WIFI) else stats.onResume(PauseReason.WIFI)
             // A job that is already finishing only works on the local file: the network is not needed, it must not be cancelled.
-            jobs.keys.forEach { id -> if (dao.get(id)?.status != DownloadStatus.FINISHING) { stopReason[id] = DownloadStatus.QUEUED; jobs[id]?.cancel() } }
+            jobs.keys.forEach { id ->
+                if (onMobile && id in mobileApprovedIds) return@forEach
+                if (dao.get(id)?.status != DownloadStatus.FINISHING) { stopReason[id] = DownloadStatus.QUEUED; jobs[id]?.cancel() }
+            }
+            if (approved.isNotEmpty() && !systemSuspended) launchControl.launchQueued(
+                approved.map { it.id }, s.maxParallel - jobs.size,
+                isRunning = { jobs.containsKey(it) },
+                canLaunch = { !systemSuspended && dao.get(it)?.status == DownloadStatus.QUEUED },
+                launch = { launchJob(it) },
+            )
             return
         }
         _waiting.value = false
@@ -662,16 +692,19 @@ class DownloadEngine(
                     throw FatalDownloadException(context.getString(R.string.space_err_full))
                 }
             }
-            dao.setStatus(id, DownloadStatus.DOWNLOADING, null)
+            // A file: the row says it is connecting until the first byte (a book on a server that is slow to answer is not a frozen 0 %).
+            dao.setStatus(id, DownloadStatus.DOWNLOADING, if (entity.isMedia || entity.downloadedBytes > 0) null else context.getString(R.string.dl_connecting))
             if (entity.isMedia) {
                 transferMediaWithFallback(id)
                 finishMedia(id)
                 return
             }
+            val several = SourceAlternates.of(entity.url).size > 1
             newTransfer(entity).run(
                 onRetry = { attempt, e ->
                     app.grappin.journal.JournalEvents.downloadRetry(entity.url, attempt, MAX_RETRIES, e)
-                    dao.setStatus(id, DownloadStatus.DOWNLOADING, app.grappin.remote.RemoteUrls.scrub(context.getString(R.string.dl_retry, attempt, MAX_RETRIES, e.message ?: e.javaClass.simpleName)))
+                    val note = if (several) context.getString(R.string.dl_switching) else context.getString(R.string.dl_retry, attempt, MAX_RETRIES, e.message ?: e.javaClass.simpleName)
+                    dao.setStatus(id, DownloadStatus.DOWNLOADING, app.grappin.remote.RemoteUrls.scrub(note))
                     _speeds.update { it + (id to 0L) }
                 },
                 onRestart = { _speeds.update { it + (id to 0L) } },
@@ -690,7 +723,7 @@ class DownloadEngine(
             throw e
         } catch (e: Exception) {
             withContext(NonCancellable) {
-                dao.setStatus(id, DownloadStatus.FAILED, app.grappin.remote.RemoteUrls.scrub(e.message ?: e.javaClass.simpleName))
+                dao.setStatus(id, DownloadStatus.FAILED, app.grappin.remote.RemoteUrls.scrub(failureText(e)))
                 dao.get(id)?.let {
                     stats.onFailed(it.url)
                     app.grappin.journal.JournalEvents.downloadFailed(it.url, it.isMedia, e)
@@ -1044,9 +1077,12 @@ class DownloadEngine(
             )
         }
         override suspend fun setChunkCount(n: Int) = dao.setChunkCount(id, n)
-        override suspend fun live(bytes: Long, chunks: String) = board.put(id, LiveProgress(bytes, chunks))
+        /** The size announced by the server for a row that has none: kept so that the progress shows a share, not 0 % for the whole download. */
+        @Volatile private var announced = -1L
+        override suspend fun live(bytes: Long, chunks: String) = board.put(id, LiveProgress(bytes, chunks, announced))
+        override suspend fun live(bytes: Long, chunks: String, total: Long) { announced = total; board.put(id, LiveProgress(bytes, chunks, total)) }
         override suspend fun setProgress(bytes: Long, chunks: String) {
-            dao.setProgress(id, bytes, chunks); board.put(id, LiveProgress(bytes, chunks))
+            dao.setProgress(id, bytes, chunks); board.put(id, LiveProgress(bytes, chunks, announced))
             if (expiryRenewal.due(id)) dao.get(id)?.pendingUri?.let { runCatching { withContext(Dispatchers.IO) { fileStore.renew(it) } } }
         }
         override suspend fun renewSource(url: String, headers: Map<String, String>, note: String?) =
@@ -1089,11 +1125,30 @@ class DownloadEngine(
         return PendingDestination(relDir, name, fileStore.guessMime(desired, item.mimeType))
     }
 
+    /** What the row says when a download fails: a short reason a person can read, with its code (never an address). */
+    private fun failureText(e: Exception): String {
+        val code = FailureReason.code(e)
+        val readable = when {
+            code == "TIMEOUT" -> context.getString(R.string.dl_err_timeout)
+            code == "DNS" -> context.getString(R.string.dl_err_dns)
+            code == "CONNECT" -> context.getString(R.string.dl_err_connect)
+            code == "SSL" -> context.getString(R.string.dl_err_ssl)
+            code.startsWith("HTTP_") -> return "HTTP " + code.removePrefix("HTTP_")
+            else -> return e.message ?: e.javaClass.simpleName
+        }
+        return "$readable ($code)"
+    }
+
     private fun newTransfer(item: DownloadEntity): FileTransfer {
         val id = item.id
         val statHost = app.grappin.stats.StatsAggregator.hostOf(item.url)
         return FileTransfer(
             DaoStore(id), outputFor(item), fetcher,
+            alternates = SourceAlternates::of,
+            onSwitch = { from, to, cause ->
+                app.grappin.journal.JournalEvents.downloadFailover(from, to, cause)
+                dao.setStatus(id, DownloadStatus.DOWNLOADING, context.getString(R.string.dl_switching))
+            },
             chunksFor = { if (it.isRemote) settings.current.ftpSegments else settings.current.chunks },
             beforeWrite = { limiter.acquire(it); guardTick(id) },
             onBytes = { n -> stats.addBytes(statHost, n.toLong()) },

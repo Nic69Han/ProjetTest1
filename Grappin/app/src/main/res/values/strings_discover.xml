@@ -70,4 +70,17 @@
     <string name="books_notice_saved">The catalogue is temporarily unavailable. Here is your saved copy.</string>
     <string name="books_notice_selection">The catalogue is temporarily unavailable. Here is a selection.</string>
     <string name="books_catalogue_down">The catalogue is temporarily unavailable. Try again in a moment.</string>
+    <string name="dl_connecting">Connecting…</string>
+    <string name="dl_switching">Source not answering, trying another…</string>
+    <string name="dl_err_timeout">No answer</string>
+    <string name="dl_err_dns">Server not found</string>
+    <string name="dl_err_connect">Could not connect</string>
+    <string name="dl_err_ssl">Secure connection failed</string>
+    <string name="dl_status_wifi">Waiting for Wi‑Fi</string>
+    <string name="dl_waiting_wifi">Waiting for Wi‑Fi: downloads are set to Wi‑Fi only.</string>
+    <string name="dl_use_mobile">Download on mobile data</string>
+    <string name="disc_book_wifi">Waiting for Wi‑Fi · tap to use mobile data</string>
+    <string name="disc_book_receiving">Downloading %1$s</string>
+    <string name="disc_book_failed_retry">%1$s · Retry</string>
+    <string name="disc_book_failed_why">“%1$s” couldn\'t be downloaded (%2$s).</string>
 </resources>

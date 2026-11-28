@@ -99,7 +99,7 @@ class GutenbergBookSource(
             val authors = BookNames.authors(b.authors)
             return ExplorerResult(
                 ResultType.BOOK, BookNames.title(b.title), "https://www.gutenberg.org/ebooks/${b.id}", ExplorerSource.GUTENBERG, authors.take(2).joinToString(", ").ifEmpty { null },
-                coverUrl = BookHosts.safeCover(b.coverUrl), book = BookInfo("gutenberg:${b.id}", b.languages.firstOrNull(), null, epub, authors, gutenbergId = b.id),
+                coverUrl = BookHosts.safeCover(app.grappin.discover.GutenbergMirror.coverUrl(b.id)), book = BookInfo("gutenberg:${b.id}", b.languages.firstOrNull(), null, epub, authors, gutenbergId = b.id),
             )
         }
     }

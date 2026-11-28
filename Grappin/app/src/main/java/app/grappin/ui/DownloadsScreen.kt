@@ -260,6 +260,7 @@ fun DownloadsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val view by holder.view.collectAsStateWithLifecycle()
     val speeds by vm.speeds.collectAsStateWithLifecycle()
     val waiting by vm.waitingNetwork.collectAsStateWithLifecycle()
+    val waitingWifi by vm.waitingWifi.collectAsStateWithLifecycle()
     val mediaProgress by vm.mediaProgress.collectAsStateWithLifecycle()
     val player by vm.playerState.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -289,6 +290,7 @@ fun DownloadsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     DownloadsContent(
         view, ui, speeds, waiting, mediaProgress, player.takeIf { it.loaded }?.mediaId, player.isPlaying, settings, pending, clip, lastSession, servers,
         remember(vm) { VmDownloadsActions(vm) }, modifier, freeBytes = freeBytes, guard = guard, tooBig = tooBig,
+        waitingWifi = waitingWifi, onMobileData = vm::allowMobileData,
     )
 }
 
@@ -315,7 +317,9 @@ fun DownloadsContent(
     freeBytes: Long = -1L, guard: app.grappin.space.WaitingSummary? = null,
     /** Waiting downloads that cannot fit even after freeing everything suggested, with the bytes they need. */
     tooBig: Map<Long, Long> = emptyMap(),
-) {
+    /** Queued downloads wait for Wi-Fi (mobile data and "Wi-Fi only" on): the banner offers [onMobileData]. */
+    waitingWifi: Boolean = false, onMobileData: () -> Unit = {},
+) = androidx.compose.runtime.CompositionLocalProvider(LocalWaitingWifi provides waitingWifi) {
     val g = grappin
     val haptic = rememberHaptic()
     val collapse = rememberCollapseFraction(listState)
@@ -454,10 +458,16 @@ fun DownloadsContent(
             }
             if (waiting && segment == Segment.IN_PROGRESS) {
                 item(key = "waiting") {
-                    Text(
-                        stringResource(R.string.dl_waiting_network), color = g.onErrorSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(g.errorSoft).padding(12.dp),
-                    )
+                    Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(g.errorSoft).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            stringResource(if (waitingWifi) R.string.dl_waiting_wifi else R.string.dl_waiting_network), color = g.onErrorSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                        // One tap: the queue goes on over mobile data until Wi-Fi is back.
+                        if (waitingWifi) Box(
+                            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(g.amber).clickable(role = Role.Button, onClick = onMobileData).padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(stringResource(R.string.dl_use_mobile), color = g.onAmber, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
+                    }
                 }
             }
 

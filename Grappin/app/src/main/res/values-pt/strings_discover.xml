@@ -70,4 +70,17 @@
     <string name="books_notice_saved">O catálogo está temporariamente indisponível. Aqui fica a tua cópia guardada.</string>
     <string name="books_notice_selection">O catálogo está temporariamente indisponível. Aqui fica uma seleção.</string>
     <string name="books_catalogue_down">O catálogo está temporariamente indisponível. Tenta de novo daqui a pouco.</string>
+    <string name="dl_connecting">A ligar…</string>
+    <string name="dl_switching">A fonte não responde, a tentar outra…</string>
+    <string name="dl_err_timeout">Sem resposta</string>
+    <string name="dl_err_dns">Servidor não encontrado</string>
+    <string name="dl_err_connect">Não foi possível ligar</string>
+    <string name="dl_err_ssl">Falha na ligação segura</string>
+    <string name="dl_status_wifi">A aguardar Wi‑Fi</string>
+    <string name="dl_waiting_wifi">A aguardar Wi‑Fi: as transferências estão limitadas ao Wi‑Fi.</string>
+    <string name="dl_use_mobile">Transferir com dados móveis</string>
+    <string name="disc_book_wifi">A aguardar Wi‑Fi · toque para usar dados móveis</string>
+    <string name="disc_book_receiving">A transferir %1$s</string>
+    <string name="disc_book_failed_retry">%1$s · Tentar de novo</string>
+    <string name="disc_book_failed_why">Não foi possível transferir «%1$s» (%2$s).</string>
 </resources>

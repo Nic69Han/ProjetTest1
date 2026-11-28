@@ -70,4 +70,17 @@
     <string name="books_notice_saved">El catálogo no está disponible por el momento. Aquí tienes tu copia guardada.</string>
     <string name="books_notice_selection">El catálogo no está disponible por el momento. Aquí tienes una selección.</string>
     <string name="books_catalogue_down">El catálogo no está disponible por el momento. Inténtalo de nuevo en un momento.</string>
+    <string name="dl_connecting">Conectando…</string>
+    <string name="dl_switching">La fuente no responde, probando otra…</string>
+    <string name="dl_err_timeout">Sin respuesta</string>
+    <string name="dl_err_dns">Servidor no encontrado</string>
+    <string name="dl_err_connect">No se pudo conectar</string>
+    <string name="dl_err_ssl">Falló la conexión segura</string>
+    <string name="dl_status_wifi">Esperando Wi‑Fi</string>
+    <string name="dl_waiting_wifi">Esperando Wi‑Fi: las descargas están limitadas a Wi‑Fi.</string>
+    <string name="dl_use_mobile">Descargar con datos móviles</string>
+    <string name="disc_book_wifi">Esperando Wi‑Fi · toca para usar datos móviles</string>
+    <string name="disc_book_receiving">Descargando %1$s</string>
+    <string name="disc_book_failed_retry">%1$s · Reintentar</string>
+    <string name="disc_book_failed_why">No se pudo descargar «%1$s» (%2$s).</string>
 </resources>

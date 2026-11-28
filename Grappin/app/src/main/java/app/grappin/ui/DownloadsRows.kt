@@ -180,6 +180,9 @@ private fun ThinProgress(fraction: Float?, paused: Boolean, selected: Boolean, m
     }
 }
 
+/** True while queued downloads wait only because "Wi-Fi only" is on and the phone is on mobile data. */
+val LocalWaitingWifi = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 private fun statusLabel(s: DownloadStatus): String = stringResource(
     when (s) {
@@ -214,6 +217,10 @@ fun String.nbsp(): String = replace(' ', '\u00A0')
 @Composable
 fun statusCandidates(d: DownloadEntity, mp: MediaProgress?, speed: Long, tooBigNeeded: Long? = null): List<String> {
     if (d.status == DownloadStatus.FINISHING) return listOf(stringResource(R.string.status_finishing))
+    // Held back by "Wi-Fi only" on mobile data: said as such, never a bare "Queued".
+    if (d.status == DownloadStatus.QUEUED && LocalWaitingWifi.current) return listOf(stringResource(R.string.dl_status_wifi))
+    // Before the first byte of a file: what it is doing ("Connecting…", "Source not answering, trying another…"), never a frozen 0 %.
+    if (d.status == DownloadStatus.DOWNLOADING && !d.isMedia && d.downloadedBytes <= 0) d.error?.takeIf { it.isNotBlank() }?.let { return listOf(it) }
     if (d.status == DownloadStatus.WAITING_SPACE) {
         // "Too big for this phone · needs 8.4 GB" when even freeing everything would not be enough; else
         // "Waiting for space · 41% · 1.7 GB left", shorter forms when it does not fit; never an error wording.

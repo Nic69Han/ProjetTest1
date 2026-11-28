@@ -69,6 +69,10 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         c.db.downloadDao().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val speeds = c.engine.speeds
     val waitingNetwork = c.engine.waitingForNetwork
+    /** Downloads wait only for Wi-Fi (mobile data with "Wi-Fi only" on). */
+    val waitingWifi = c.engine.waitingForWifi
+    /** "Download on mobile data": the queue goes on until Wi-Fi is back. */
+    fun allowMobileData() = c.engine.allowMobileData()
     val settings: StateFlow<AppSettings> = c.settings.flow
     val mediaProgress = c.engine.media
     val ytdlpState = c.ytdlp.state

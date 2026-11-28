@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -716,14 +717,6 @@ private fun BooksNote() {
     )
 }
 
-/** The label of the pill of a book: "Lire ›", the progress of its download, or "Réessayer". */
-@Composable
-private fun bookLabel(st: FreeBookState): String = when (st) {
-    is FreeBookState.Downloading -> stringResource(R.string.disc_book_downloading, (st.fraction * 100).toInt())
-    FreeBookState.Failed -> stringResource(R.string.disc_retry)
-    else -> stringResource(R.string.disc_book_read)
-}
-
 /** A book of the "Livres" page: portrait cover (48 x 68), title, author, "EPUB · 612 pages" and the amber "Lire ›" pill. A tap anywhere on the row reads it. */
 @Composable
 private fun BookRow(r: ExplorerResult, actions: ExplorerActions) {
@@ -744,8 +737,8 @@ private fun BookRow(r: ExplorerResult, actions: ExplorerActions) {
             if (author.isNotEmpty()) Text(author, color = g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(bookMeta(r), color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(g.amber).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-            Text(label, color = g.onAmber, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Box(Modifier.widthIn(max = 150.dp).heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(g.amber).padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+            Text(label, color = g.onAmber, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -765,11 +758,7 @@ private fun BookCard(r: ExplorerResult, actions: ExplorerActions) {
     ) {
         Box(Modifier.size(width = 104.dp, height = 150.dp)) {
             Cover(r.coverUrl, r.title, Modifier.matchParentSize(), RoundedCornerShape(10.dp))
-            if (st is FreeBookState.Downloading) {
-                Box(Modifier.matchParentSize().clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.CircularProgressIndicator(progress = { st.fraction.coerceAtLeast(0.03f) }, color = g.amber, strokeWidth = 3.dp)
-                }
-            }
+            if (st is FreeBookState.Downloading) BookBusyOverlay(st, g.amber, Modifier.matchParentSize().clip(RoundedCornerShape(10.dp)))
         }
         // A break is allowed after a hyphen ("Quatrevingt-/treize"), so a long compound word is not cut in the middle.
         Text(r.title.replace("-", "-\u200B"), color = g.ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -210,7 +210,8 @@ class DiscoverController internal constructor(
             throw app.grappin.discover.BooksUnavailable(withContext(Dispatchers.IO) { c.network.isAllowed(wifiOnly = false) })
         }
         if (r.origin == BooksOrigin.LIVE) {
-            return if (health.knownDown()) BooksResult(app.grappin.discover.BooksPage(r.page.books.map(GutenbergMirror::mirrored), r.page.next), r.origin, r.siteProblem) else r
+            // The covers come from the official mirror first (it answers while the main site is in maintenance); a cover that cannot load is a generated one.
+            return BooksResult(app.grappin.discover.BooksPage(r.page.books.map(GutenbergMirror::mirrored), r.page.next), r.origin, r.siteProblem)
         }
         // A copy or the selection: the cause is the phone's real connection now (the repository's own memory of the last failure can be stale
         // when the site was skipped during its pause). With an internet-capable network the site is the problem, without one it is the connection.
@@ -225,7 +226,7 @@ class DiscoverController internal constructor(
         runCatching { env.app.assets.open(FreeBookSeed.ASSET).bufferedReader().use { FreeBookSeed.parse(it.readText()) } }.getOrDefault(emptyMap())
     }
 
-    fun stateOf(book: FreeBook, rows: List<DownloadEntity>, live: Map<Long, app.grappin.engine.LiveProgress>): FreeBookState = FreeBookState.of(book, rows, live)
+    fun stateOf(book: FreeBook, rows: List<DownloadEntity>, live: Map<Long, app.grappin.engine.LiveProgress>): FreeBookState = FreeBookState.of(book, rows, live, c.engine.waitingForWifi.value)
 
     /**
      * Tap on a book: already on the phone, it opens; otherwise its EPUB is downloaded through the normal queue (it lands in Books) and opens in the
@@ -236,13 +237,11 @@ class DiscoverController internal constructor(
         fetchBook(
             ctx, key, book.title, book.fileName, R.string.disc_books_package, book.epubUrls,
             pick = {
-                // The site when it answers, else its official mirror (one quick probe, remembered for a few minutes).
-                val up = health.isUp()
-                val url = GutenbergMirror.epubFor(book, up)?.takeIf { EpubPick.isGutenberg(it) }
-                url?.let { BookPick(it, if (up) book.coverUrl else GutenbergMirror.coverUrl(book.id)) }
+                // The official mirror first, with no probe (it answers while the main site is in maintenance, and a probe only delays the start);
+                // the engine goes to the main site by itself when the mirror does not answer (see SourceAlternates).
+                val url = app.grappin.engine.SourceAlternates.preferred(key).takeIf { EpubPick.isGutenberg(it) }
+                url?.let { BookPick(it, GutenbergMirror.coverUrl(book.id)) }
             },
-            // A failure from the site itself: the next tap goes to the mirror without probing again.
-            onFailed = { url -> if (url == key) health.markDown() },
         )
     }
 
@@ -261,7 +260,7 @@ class DiscoverController internal constructor(
     /** Where the book of an Explorer result is: not asked for, being found or downloaded, or on the phone (the "Read ›" of its row). */
     fun explorerBookState(r: app.grappin.explorer.ExplorerResult, rows: List<DownloadEntity>, live: Map<Long, app.grappin.engine.LiveProgress>): FreeBookState {
         val info = r.book ?: return FreeBookState.Idle
-        val st = FreeBookState.ofUrls(knownUrls(info), rows, live)
+        val st = FreeBookState.ofUrls(knownUrls(info), rows, live, c.engine.waitingForWifi.value)
         return if (st is FreeBookState.Idle && info.ref in _resolving.value) FreeBookState.Downloading(0f) else st
     }
 
@@ -305,12 +304,19 @@ class DiscoverController internal constructor(
         if (!booksAsked.add(key)) return
         env.scope.launch {
             try {
-                fun stateOf(urls: List<String>) = FreeBookState.ofUrls(urls, downloads.value, c.engine.progress.value)
+                fun stateOf(urls: List<String>) = FreeBookState.ofUrls(urls, downloads.value, c.engine.progress.value, c.engine.waitingForWifi.value)
                 var state = stateOf(knownUrls)
                 if (state is FreeBookState.Ready) { app.grappin.ui.FileActions.open(appCtx, state.location, state.fileName); return@launch }
+                // A book that waits for Wi-Fi: this tap is the "download on mobile data", for this book only (the rest of the queue keeps waiting).
+                if (state is FreeBookState.Downloading && state.waitingWifi) {
+                    val rowIds = downloads.value.filter { it.url in knownUrls && it.removedAt == null && it.status == DownloadStatus.QUEUED }.map { it.id }
+                    c.engine.allowMobileData(rowIds)
+                    return@launch
+                }
                 if (state is FreeBookState.Downloading) return@launch
-                val chosen = try { pick() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
-                if (chosen == null) { env.messages.tryEmit(env.str(R.string.disc_book_failed, title)); return@launch }
+                // Never waits for ever: finding the address (a page of the Internet Archive) ends, with its reason, after 25 s.
+                val chosen = try { kotlinx.coroutines.withTimeoutOrNull(PICK_MS) { pick() } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                if (chosen == null) { env.messages.tryEmit(env.str(R.string.disc_book_failed_why, title, "NO_SOURCE")); return@launch }
                 // The address is now known: a book already on the phone (an earlier session) opens, one being downloaded is left alone.
                 state = stateOf(listOf(chosen.url))
                 if (state is FreeBookState.Ready) { app.grappin.ui.FileActions.open(appCtx, state.location, state.fileName); return@launch }
@@ -341,7 +347,7 @@ class DiscoverController internal constructor(
                 }
                 else if (end.status != DownloadStatus.CANCELED) {
                     onFailed(chosen.url)
-                    env.messages.tryEmit(env.str(R.string.disc_book_failed, title))
+                    env.messages.tryEmit(env.str(R.string.disc_book_failed_why, title, end.error?.takeIf { it.isNotBlank() } ?: end.status.name))
                 }
             } finally {
                 booksAsked.remove(key)
@@ -349,7 +355,7 @@ class DiscoverController internal constructor(
         }
     }
 
-    private companion object { const val BOOK_WAIT_MS = 20L * 60 * 1000 }
+    private companion object { const val BOOK_WAIT_MS = 20L * 60 * 1000; const val PICK_MS = 25_000L }
 
     private val booksAsked: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
 }

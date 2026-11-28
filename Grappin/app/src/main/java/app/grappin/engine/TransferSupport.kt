@@ -94,7 +94,7 @@ class HttpChunkFetcher(private val client: OkHttpClient, private val userAgent: 
     suspend fun fetch(
         url: String, headers: Map<String, String>, useRange: Boolean, start: Long, end: Long, wholeFile: Boolean,
         validator: SharedValidator, channel: FileChannel, knownTotal: Long = -1,
-        onAdopt: suspend (String) -> Unit = {}, beforeWrite: suspend (Int) -> Unit = {}, afterWrite: (Int) -> Unit = {},
+        onAdopt: suspend (String) -> Unit = {}, beforeWrite: suspend (Int) -> Unit = {}, afterWrite: (Int) -> Unit = {}, onLength: (Long) -> Unit = {},
     ) {
         val rb = Request.Builder().url(url).header("User-Agent", userAgent)
         headers.forEach { (k, v) -> rb.header(k, v) }
@@ -134,6 +134,8 @@ class HttpChunkFetcher(private val client: OkHttpClient, private val userAgent: 
                             SharedValidator.Offer.SAME -> {}
                         }
                     }
+                    // A whole file announced with its size (and not compressed on the way): the size is known before the first byte is read.
+                    if (code == 200 && resp.header("Content-Encoding") == null) resp.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 }?.let { n -> onLength(n) }
                     val body = resp.body ?: throw IOException("Empty body")
                     val buf = ByteArray(32 * 1024)
                     var pos = start
@@ -179,7 +181,7 @@ object TransferRetry {
         onRetry: suspend (attempt: Int, e: IOException) -> Unit,
         onRestart: suspend (RemoteChangedException) -> Unit,
         onRestartsExhausted: suspend () -> Unit = {},
-        backoff: suspend (attempt: Int) -> Unit = { delay(2000L shl (it - 1)) },
+        backoff: suspend (attempt: Int) -> Unit = ::defaultBackoff,
         attemptBlock: suspend () -> Unit,
     ) {
         var attempt = 0

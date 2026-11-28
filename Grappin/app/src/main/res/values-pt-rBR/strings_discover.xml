@@ -70,4 +70,17 @@
     <string name="books_notice_saved">O catálogo está temporariamente indisponível. Aqui vai a sua cópia salva.</string>
     <string name="books_notice_selection">O catálogo está temporariamente indisponível. Aqui vai uma seleção.</string>
     <string name="books_catalogue_down">O catálogo está temporariamente indisponível. Tente de novo em instantes.</string>
+    <string name="dl_connecting">Conectando…</string>
+    <string name="dl_switching">A fonte não responde, tentando outra…</string>
+    <string name="dl_err_timeout">Sem resposta</string>
+    <string name="dl_err_dns">Servidor não encontrado</string>
+    <string name="dl_err_connect">Não foi possível conectar</string>
+    <string name="dl_err_ssl">Falha na conexão segura</string>
+    <string name="dl_status_wifi">Aguardando Wi‑Fi</string>
+    <string name="dl_waiting_wifi">Aguardando Wi‑Fi: os downloads estão limitados ao Wi‑Fi.</string>
+    <string name="dl_use_mobile">Baixar com dados móveis</string>
+    <string name="disc_book_wifi">Aguardando Wi‑Fi · toque para usar dados móveis</string>
+    <string name="disc_book_receiving">Baixando %1$s</string>
+    <string name="disc_book_failed_retry">%1$s · Tentar novamente</string>
+    <string name="disc_book_failed_why">Não foi possível baixar “%1$s” (%2$s).</string>
 </resources>

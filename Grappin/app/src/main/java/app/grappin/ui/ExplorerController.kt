@@ -365,6 +365,8 @@ internal class ExplorerController(
         val was = _state.value.filter
         _state.update { it.copy(filter = f, musicSub = ExplorerKinds.subOf(f) ?: it.musicSub) }
         if (was == ExplorerFilter.BOOKS && f != ExplorerFilter.BOOKS) booksBrowser.close()
+        // A list of the Actus left open does not wait under the shelves for the next visit.
+        if (was == ExplorerFilter.NEWS && f != ExplorerFilter.NEWS) news.leave()
         // Leaving the Podcasts or the Radios page: the music and the books of a text typed there were not asked yet.
         val q = _state.value.query
         val online = _state.value.scope == ExplorerScope.ONLINE
@@ -389,6 +391,7 @@ internal class ExplorerController(
     fun setScope(scope: ExplorerScope) {
         chosenScope = scope
         if (scope == _state.value.scope) return
+        news.leave()
         _state.update { it.copy(scope = scope) }
         if (scope == ExplorerScope.ONLINE) {
             val q = _state.value.query
@@ -408,6 +411,7 @@ internal class ExplorerController(
 
     /** The Explorer opens: on a card of the home page (a type's home) or on the search field of the home page (the keyboard). */
     fun enter(e: ExplorerEntry) {
+        if (e.filter == ExplorerFilter.NEWS) news.leave()
         _state.update { it.copy(scope = e.scope, focusSearch = e.focusSearch) }
         setFilter(e.filter)
     }

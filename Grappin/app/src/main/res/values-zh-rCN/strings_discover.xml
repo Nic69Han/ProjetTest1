@@ -70,4 +70,17 @@
     <string name="books_notice_saved">目录暂时无法访问。以下是你已保存的副本。</string>
     <string name="books_notice_selection">目录暂时无法访问。以下是精选书目。</string>
     <string name="books_catalogue_down">目录暂时无法访问，请稍后再试。</string>
+    <string name="dl_connecting">正在连接…</string>
+    <string name="dl_switching">来源无响应，正在尝试其他来源…</string>
+    <string name="dl_err_timeout">无响应</string>
+    <string name="dl_err_dns">找不到服务器</string>
+    <string name="dl_err_connect">无法连接</string>
+    <string name="dl_err_ssl">安全连接失败</string>
+    <string name="dl_status_wifi">等待 Wi‑Fi</string>
+    <string name="dl_waiting_wifi">等待 Wi‑Fi：下载仅限 Wi‑Fi。</string>
+    <string name="dl_use_mobile">使用移动数据下载</string>
+    <string name="disc_book_wifi">等待 Wi‑Fi · 点按以使用移动数据</string>
+    <string name="disc_book_receiving">正在下载 %1$s</string>
+    <string name="disc_book_failed_retry">%1$s · 重试</string>
+    <string name="disc_book_failed_why">无法下载《%1$s》（%2$s）。</string>
 </resources>

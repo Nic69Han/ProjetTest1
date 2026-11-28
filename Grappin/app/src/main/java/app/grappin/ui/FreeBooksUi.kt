@@ -186,11 +186,7 @@ fun FreeBooksContent(state: FreeBooksState, actions: FreeBooksActions, modifier:
 @Composable
 private fun BookTile(b: FreeBook, st: FreeBookState, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val g = grappin
-    val label = when (st) {
-        is FreeBookState.Downloading -> stringResource(R.string.disc_book_downloading, (st.fraction * 100).toInt())
-        FreeBookState.Failed -> stringResource(R.string.disc_retry)
-        else -> stringResource(R.string.disc_book_read)
-    }
+    val label = bookLabel(st)
     val cd = stringResource(R.string.disc_book_cd, b.title, b.author, label)
     Column(
         modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = cd },
@@ -198,13 +194,15 @@ private fun BookTile(b: FreeBook, st: FreeBookState, onClick: () -> Unit, modifi
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))) {
             MediaArt(b.coverUrl, null, b.title, Modifier.fillMaxSize(), video = false, dot = false)
-            if (st is FreeBookState.Downloading) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.CircularProgressIndicator(progress = { st.fraction.coerceAtLeast(0.03f) }, color = g.amber, strokeWidth = 3.dp)
-                }
-            }
+            if (st is FreeBookState.Downloading) BookBusyOverlay(st, g.amber, Modifier.fillMaxSize())
         }
         Text(b.title, color = g.ink, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(label, color = g.amber, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.heightIn(min = 20.dp))
+        // "Read" is the call to action (amber); a book being fetched or that failed says so in a readable colour (amber on the light theme is too pale for a sentence).
+        val labelColor = when (st) {
+            is FreeBookState.Downloading -> g.ink
+            is FreeBookState.Failed, is FreeBookState.FailedWith -> if (g.dark) g.error else g.errorStrong
+            else -> g.amber
+        }
+        Text(label, color = labelColor, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.heightIn(min = 20.dp))
     }
 }

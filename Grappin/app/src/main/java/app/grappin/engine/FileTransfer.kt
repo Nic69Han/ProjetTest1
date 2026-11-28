@@ -8,6 +8,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,6 +60,8 @@ interface TransferStore {
     suspend fun setChunkCount(n: Int)
     /** Progress of every tick (a few times a second): kept in memory only, never written to the database. */
     suspend fun live(bytes: Long, chunks: String) {}
+    /** Same, with the size the server announced when the row has none (-1 = unknown). */
+    suspend fun live(bytes: Long, chunks: String, total: Long) = live(bytes, chunks)
     /** Persists the progress: at most every few seconds while running, and whenever the transfer stops (pause, failure, completion). */
     suspend fun setProgress(bytes: Long, chunks: String)
     /** The link was renewed: new URL and headers on the row, [note] says so; progress, size and validator stay. */
@@ -93,14 +97,31 @@ class FileTransfer(
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
     /** Renews an expired link (HTTP 403 / 410, or 404 once bytes were received); null = the failure stands. */
     private val refresher: LinkRefresher? = null,
-    private val backoff: suspend (Int) -> Unit = { delay(2000L shl (it - 1)) },
+    /** The addresses the same file can come from, best first (see [SourceAlternates]); one entry = no alternative. */
+    private val alternates: (String) -> List<String> = { listOf(it) },
+    /** A source that gave nothing in this time is given up for the next one (0 = no limit). */
+    private val firstByteMs: Long = FIRST_BYTE_MS,
+    /** A source was left for the next one: the address left, the one taken, and why. */
+    private val onSwitch: suspend (from: String, to: String, cause: Throwable) -> Unit = { _, _, _ -> },
+    private val backoff: suspend (Int) -> Unit = ::defaultBackoff,
 ) {
+    /** The addresses already tried since the last round of failures (a round that tried them all ends in the normal retry). */
+    private val tried = HashSet<String>()
+
     /** Set once ranged resuming was given up for this file: the size on the row may then be stale and is taken from the data. */
     private var singleStreamFallback = false
 
+    /** The size a server announced for a download whose row has none yet: shown while it runs (the row keeps no size until the end). */
+    @Volatile private var liveTotal = -1L
+
     /** Runs until the file is complete; [onRetry] is told about each retry (attempt number, cause). Throws when it cannot finish. */
     suspend fun run(onRetry: suspend (Int, IOException) -> Unit = { _, _ -> }, onRestart: suspend () -> Unit = {}) {
+        val first = store.load()
+        // With another source to go to, one more round is enough: a book is never left trying for minutes (the rows says why it failed).
+        val rounds = if (first != null && alternates(first.url).size > 1) 1 else TransferRetry.MAX_RETRIES
+        preferBestSource(first)
         TransferRetry.run(
+            maxRetries = rounds,
             bytesDone = { store.load()?.downloadedBytes ?: 0L },
             onRetry = onRetry,
             // The attempt has fully returned here (its progress write included), so what is reset below stays reset.
@@ -126,6 +147,7 @@ class FileTransfer(
 
     /** One attempt; an expired link is renewed and the attempt repeated at once (not a retry: the refresher limits how often). */
     private suspend fun attemptWithRepair() {
+        tried.clear()
         while (true) {
             try {
                 attempt()
@@ -134,9 +156,47 @@ class FileTransfer(
                 output.discard(); store.disableRanges()
                 throw e
             } catch (e: LinkExpiredException) {
-                if (!renewLink(e)) throw e
+                currentCoroutineContext().ensureActive()
+                if (!renewLink(e) && !switchSource(e)) throw e
+            } catch (e: IOException) {
+                // A pause or a cancel makes the call fail with an IOException ("Canceled"): that is never a reason to leave the source.
+                currentCoroutineContext().ensureActive()
+                // A server error, a timeout, a name that does not resolve: the next source of the same file, at once (not a retry).
+                if (e is RemoteChangedException || !switchSource(e)) throw e
             }
         }
+    }
+
+    /** A download that has not received a byte yet starts from the best source (a row of an earlier version points at the main site). */
+    private suspend fun preferBestSource(st: TransferState?) {
+        if (st == null || st.isRemote || st.downloadedBytes > 0) return
+        val best = alternates(st.url).firstOrNull() ?: return
+        if (best != st.url) { store.renewSource(best, st.headers, null); forgetSourceFacts(st) }
+    }
+
+    /**
+     * Another host's copy of the file may differ in size or validator: what the previous source said (a probed size, an ETag) is dropped so
+     * that nothing is planned, ranged or checked against it. Nothing was received (the callers make sure), so nothing is lost.
+     */
+    private suspend fun forgetSourceFacts(st: TransferState) {
+        liveTotal = -1L
+        if (st.totalBytes > 0 || st.validator != null) { output.discard(); store.restartFresh(-1) }
+    }
+
+    /**
+     * Moves the row to the next address of [alternates] that was not tried yet. Only while nothing was received (another source may differ
+     * in the file's bytes); false when there is no such address (the failure then ends the attempt and the normal retry takes over).
+     */
+    private suspend fun switchSource(cause: Throwable): Boolean {
+        if (!FailureReason.isSourceProblem(cause)) return false
+        val st = store.load() ?: return false
+        if (st.isRemote || st.downloadedBytes > 0) return false
+        tried += st.url
+        val next = alternates(st.url).firstOrNull { it !in tried } ?: return false
+        store.renewSource(next, st.headers, null)
+        forgetSourceFacts(st)
+        onSwitch(st.url, next, cause)
+        return true
     }
 
     private suspend fun renewLink(e: LinkExpiredException): Boolean {
@@ -208,16 +268,24 @@ class FileTransfer(
                         onSpeed(speed)
                     }
                     val chunks = chunkProgress()
-                    store.live(bytes, chunks)
+                    store.live(bytes, chunks, liveTotal)
                     val t = clockMs()
                     if (t - lastPersist >= persistIntervalMs) { lastPersist = t; store.setProgress(bytes, chunks) }
                 }
 
                 try {
                     coroutineScope {
+                        var dog: kotlinx.coroutines.Job? = null
                         val ticker = launch { while (true) { delay(progressIntervalMs); publish() } }
+                        // Nothing at all after the allowed time: the source is not answering. Fails this attempt, the next source is tried.
+                        // Only for a file that has another source to go to: any other download keeps the client's own timeouts (a slow server or a
+                        // tight speed limit is not a dead source, and there would be nowhere else to go).
+                        if (firstByteMs > 0 && !st.isRemote && alternates(st.url).size > 1) {
+                            val startBytes = sum(done)
+                            dog = launch { delay(firstByteMs); if (sum(done) <= startBytes) throw FirstByteTimeoutException(firstByteMs / 1000) }
+                        }
                         ranges.mapIndexed { i, r -> async { runChunk(st, rangeOk, r, i, done, channel, validator) } }.awaitAll()
-                        ticker.cancel()
+                        ticker.cancel(); dog?.cancel()
                     }
                 } finally {
                     withContext(NonCancellable) {
@@ -238,8 +306,16 @@ class FileTransfer(
         fetcher.fetch(
             st.url, st.headers, useRange, pos0, range.end, done.length() == 1, validator, channel, knownTotal = st.totalBytes,
             onAdopt = { store.setValidator(it) },
+
             beforeWrite = beforeWrite,
             afterWrite = { n -> done.addAndGet(idx, n.toLong()); onBytes(n) },
+            onLength = { if (st.totalBytes <= 0) liveTotal = it },
         )
     }
 }
+
+/** The time a source has to deliver its first byte (connecting, a server that is slow to answer, a queue on its side). */
+const val FIRST_BYTE_MS = 45_000L
+
+/** The pause before the next try: 2 s, then 4, 8, 16... */
+internal suspend fun defaultBackoff(attempt: Int) = delay(2000L shl (attempt - 1))

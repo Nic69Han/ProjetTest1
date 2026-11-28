@@ -40,4 +40,10 @@ class JournalEventsTest {
         for (good in listOf("youtube.com", "example.org", "soundcloud.com", "ERR_HTTP_403", "retries=2", "Playback error", "Catalogue ready · 70000 books")) assertTrue("$good in\n$text", good in text)
         assertEquals(JournalLevel.ERROR, lines.first { it.message.startsWith("Playback error") }.level)
     }
+
+    @Test fun the_engine_version_stays_readable_in_its_line() {
+        JournalEvents.engineReady("2026.11.24.232653")
+        val line = Journal.log.snapshot().first { it.message.startsWith("Engine ready") }
+        assertEquals("Engine ready · yt-dlp 2026.11.24.232653", line.message)
+    }
 }

@@ -38,6 +38,12 @@ object JournalEvents {
         Journal.log.log(JournalLevel.WARN, JournalTag.DL, "Retry $attempt of $max · ${JournalRedactor.domain(url)}", Journal.detail(code = code, http = http, retries = attempt, engine = engineOf(url, false)))
     }
 
+    /** A file's source did not answer before any byte: the next source of the same file takes over (domains and a code only, never an address). */
+    fun downloadFailover(from: String, to: String, error: Throwable) {
+        val (code, http) = downloadCode(false, error, error.message)
+        Journal.log.log(JournalLevel.WARN, JournalTag.DL, "Source changed · ${JournalRedactor.domain(from)} → ${JournalRedactor.domain(to)}", Journal.detail(code = code, http = http, engine = engineOf(from, false)))
+    }
+
     /** The media engine tried again after a refusal (its own update) or without the subtitles. */
     fun engineRetry(url: String, code: String, attempt: Int) =
         Journal.log.log(JournalLevel.WARN, JournalTag.DL, "Engine retry · ${JournalRedactor.domain(url)}", Journal.detail(code = code, retries = attempt, engine = "yt-dlp"))
