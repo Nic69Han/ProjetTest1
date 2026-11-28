@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -323,7 +325,11 @@ fun VersionRow(title: String, version: String, badge: String?, id: String? = nul
 
 /** A tappable row that starts an action (no value). */
 @Composable
-fun ActionRow(title: String, onClick: () -> Unit, id: String? = null, sub: String? = null, enabled: Boolean = true, onClickLabel: String? = null) {
+fun ActionRow(
+    title: String, onClick: () -> Unit, id: String? = null, sub: String? = null, enabled: Boolean = true, onClickLabel: String? = null,
+    /** A small mark before the chevron (the "BETA" of a row only beta builds show). */
+    badge: (@Composable () -> Unit)? = null,
+) {
     Row(
         Modifier.fillMaxWidth().settingTarget(id).heightIn(min = if (sub != null) 60.dp else 56.dp)
             .clickable(enabled = enabled, onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
@@ -331,6 +337,7 @@ fun ActionRow(title: String, onClick: () -> Unit, id: String? = null, sub: Strin
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RowTexts(title, sub, Modifier.weight(1f).padding(end = 8.dp).alpha(if (enabled) 1f else 0.5f))
+        if (badge != null) { badge(); Spacer(Modifier.width(10.dp)) }
         GlyphIcon(Glyphs.Chevron, grappin.muted.copy(alpha = 0.6f), 12.dp)
     }
 }

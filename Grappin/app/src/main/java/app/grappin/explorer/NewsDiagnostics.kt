@@ -22,7 +22,9 @@ object NewsDiagnostics {
     private var context: Context? = null
 
     fun record(source: NewsSourceId, category: NewsCategory, items: Int, error: Throwable?, at: Long = System.currentTimeMillis(), ok: Int = 0, total: Int = 0) {
-        synchronized(this) { last[source] = Entry(source, category, items, error?.let(::code), at, ok, total) }
+        val code = error?.let(::code)
+        synchronized(this) { last[source] = Entry(source, category, items, code, at, ok, total) }
+        app.grappin.journal.JournalEvents.news(source.name, category.name, items, code, ok, total)
     }
 
     fun locale(l: NewsLocale, lists: String, at: Long = System.currentTimeMillis()) { synchronized(this) { context = Context(l.hl, l.gl, lists, at, context?.metered) } }

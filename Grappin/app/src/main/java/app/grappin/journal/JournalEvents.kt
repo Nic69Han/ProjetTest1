@@ -1,0 +1,107 @@
+package app.grappin.journal
+
+import app.grappin.engine.plugins.MediaErrorText
+import java.util.concurrent.CancellationException
+
+/**
+ * What the existing diagnostic points of the app write to the journal. Each line is built from codes, counts and domain names: never a link, a
+ * title or a file name. The private section of the app never calls this (see the isolation tests).
+ */
+object JournalEvents {
+    private val HTTP_STATUS = Regex("""\bHTTP (?:Error )?(\d{3})\b""")
+
+    // ---- downloads ----
+
+    /** A short code for why a download failed: "ERR_HTTP_403", "ERR_PROTECTED", "ERR_TIMEOUT"... */
+    fun downloadCode(isMedia: Boolean, error: Throwable?, message: String?): Pair<String, Int?> {
+        val m = message ?: error?.message
+        HTTP_STATUS.find(m.orEmpty())?.groupValues?.get(1)?.toIntOrNull()?.let { return "ERR_HTTP_$it" to it }
+        if (isMedia) when (MediaErrorText.classify(m)) {
+            MediaErrorText.Kind.FORBIDDEN -> return "ERR_HTTP_403" to 403
+            MediaErrorText.Kind.NOT_FOUND -> return "ERR_HTTP_404" to 404
+            MediaErrorText.Kind.LOGIN -> return "ERR_LOGIN" to null
+            MediaErrorText.Kind.DRM -> return "ERR_PROTECTED" to null
+            MediaErrorText.Kind.OTHER -> {}
+        }
+        if (error is java.io.IOException) return JournalNetListener.codeOf(error) to null
+        return "ERR_" + (error?.javaClass?.simpleName?.takeIf { it.isNotEmpty() }?.take(30) ?: "FAILED") to null
+    }
+
+    fun downloadFailed(url: String, isMedia: Boolean, error: Throwable) {
+        if (error is CancellationException) return
+        val (code, http) = downloadCode(isMedia, error, error.message)
+        Journal.log.log(JournalLevel.ERROR, JournalTag.DL, "Failed · ${JournalRedactor.domain(url)}", Journal.detail(code = code, http = http, engine = engineOf(url, isMedia)))
+    }
+
+    fun downloadRetry(url: String, attempt: Int, max: Int, error: Throwable) {
+        val (code, http) = downloadCode(false, error, error.message)
+        Journal.log.log(JournalLevel.WARN, JournalTag.DL, "Retry $attempt of $max · ${JournalRedactor.domain(url)}", Journal.detail(code = code, http = http, retries = attempt, engine = engineOf(url, false)))
+    }
+
+    /** The media engine tried again after a refusal (its own update) or without the subtitles. */
+    fun engineRetry(url: String, code: String, attempt: Int) =
+        Journal.log.log(JournalLevel.WARN, JournalTag.DL, "Engine retry · ${JournalRedactor.domain(url)}", Journal.detail(code = code, retries = attempt, engine = "yt-dlp"))
+
+    fun linkFailed(url: String, message: String?) {
+        val (code, http) = downloadCode(true, null, message)
+        Journal.log.log(JournalLevel.WARN, JournalTag.DL, "Link check failed · ${JournalRedactor.domain(url)}", Journal.detail(code = code, http = http, engine = "yt-dlp"))
+    }
+
+    fun engineOf(url: String, isMedia: Boolean): String =
+        if (isMedia) "yt-dlp" else url.substringBefore("://", "").lowercase().takeIf { it in setOf("http", "https", "ftp", "ftps", "sftp", "magnet") } ?: "other"
+
+    // ---- playback ----
+
+    fun playbackError(errorCode: Int, errorCodeName: String?, stream: Boolean) {
+        val name = errorCodeName.orEmpty().removePrefix("ERROR_CODE_").ifEmpty { "UNKNOWN" }
+        val words = name.lowercase().replace('_', ' ')
+        val code = "ERR_" + name.take(40)
+        Journal.log.log(JournalLevel.ERROR, JournalTag.PLAY, "Playback error · $words ($errorCode)", Journal.detail(code = code, engine = if (stream) "stream" else "local"))
+    }
+
+    fun streamNotFound(url: String, error: Throwable) {
+        if (error is CancellationException) return
+        val (code, http) = downloadCode(true, error, error.message)
+        Journal.log.log(JournalLevel.ERROR, JournalTag.PLAY, "Stream not found · ${JournalRedactor.domain(url)}", Journal.detail(code = code, http = http, engine = "yt-dlp"))
+    }
+
+    // ---- news and free books ----
+
+    fun news(source: String, category: String, items: Int, code: String?, ok: Int, total: Int) {
+        val d = Journal.detail(code = code ?: "OK")
+        if (code == null) Journal.log.log(JournalLevel.INFO, JournalTag.NEWS, "$source · $category · $items items" + if (total > 0) " ($ok of $total answered)" else "", d)
+        else Journal.log.log(JournalLevel.WARN, JournalTag.NEWS, "$source · $category · failed" + if (total > 0) " ($ok of $total answered)" else "", d)
+    }
+
+    fun books(books: Int, code: String?, bytes: Long, ms: Long, bundled: Boolean) {
+        val src = if (bundled) "bundled copy" else "update"
+        if (code == null) Journal.log.log(JournalLevel.INFO, JournalTag.BOOKS, "Catalogue ready · $books books ($src)", Journal.detail(code = "OK", ms = ms))
+        else Journal.log.log(JournalLevel.ERROR, JournalTag.BOOKS, "Catalogue failed ($src)", Journal.detail(code = code, ms = ms))
+    }
+
+    // ---- library ----
+
+    private val lastScan = java.util.concurrent.atomic.AtomicInteger(-1)
+
+    /** A scan that found the same number of items as the last one is not worth a line (the scan runs at every change of the media collections). */
+    fun libraryScan(items: Int, ms: Long) {
+        if (lastScan.getAndSet(items) == items) return
+        Journal.log.log(JournalLevel.INFO, JournalTag.LIB, "Scan finished · $items items", Journal.detail(code = "OK", ms = ms))
+    }
+
+    fun libraryError(what: String, error: Throwable) {
+        if (error is CancellationException) return
+        Journal.log.log(JournalLevel.ERROR, JournalTag.LIB, "$what failed", Journal.detail(code = "ERR_" + (error.javaClass.simpleName.ifEmpty { "FAILED" }).take(30)))
+    }
+
+    // ---- the app ----
+
+    fun appStart(version: String, tier: String, network: String, region: String) =
+        Journal.log.log(JournalLevel.INFO, JournalTag.APP, "Start · $version · $tier · $network · $region")
+
+    fun engineReady(version: String?) =
+        Journal.log.log(JournalLevel.INFO, JournalTag.APP, "Engine ready · yt-dlp ${version ?: "unknown"}", Journal.detail(code = "OK", engine = "yt-dlp"))
+
+    fun engineFailed(error: String?) =
+        Journal.log.log(JournalLevel.ERROR, JournalTag.APP, "Engine failed", Journal.detail(code = "ERR_ENGINE"))
+}

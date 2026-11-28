@@ -122,7 +122,10 @@ object CatalogueDiagnostics {
 
     @Volatile private var last: Attempt? = null
 
-    fun record(a: Attempt) { last = a }
+    fun record(a: Attempt) {
+        last = a
+        app.grappin.journal.JournalEvents.books(a.books, a.code, a.bytes, a.ms, a.bundled)
+    }
     fun last(): Attempt? = last
     fun clear() { last = null }
 }

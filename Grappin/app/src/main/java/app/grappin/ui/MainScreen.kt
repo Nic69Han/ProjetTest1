@@ -226,6 +226,7 @@ fun MainScreen(vm: MainViewModel) {
                     Screen.Invite -> app.grappin.comfort.InviteScreen(onBack = { vm.back() })
                     Screen.Moments -> MomentsScreen(vm)
                     Screen.Adult -> app.grappin.adult.AdultScreen(vm)
+                    Screen.Journal -> JournalScreen(vm)
                 }
             }
             }

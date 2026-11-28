@@ -7,4 +7,7 @@
     <exclude domain="sharedpref" path="analytics.xml" />
     <exclude domain="file" path="gate" />
     <exclude domain="sharedpref" path="gate.xml" />
+    <!-- The debug journal (its optional copy on the phone) and its switch. -->
+    <exclude domain="file" path="journal" />
+    <exclude domain="sharedpref" path="journal.xml" />
 </full-backup-content>

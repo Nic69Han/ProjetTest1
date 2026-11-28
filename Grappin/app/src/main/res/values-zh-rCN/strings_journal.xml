@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Journal: the debug log of beta builds (stays on the phone, nothing is sent). -->
+<resources>
+    <string name="jr_title">日志</string>
+    <string name="jr_about_row_sub">调试日志 · 仅限测试版</string>
+    <string name="jr_beta_badge">测试版</string>
+    <string name="jr_logo_desc">Grappin 标志</string>
+    <string name="jr_hdr_app">应用</string>
+    <string name="jr_hdr_device">设备</string>
+    <string name="jr_hdr_perf">性能</string>
+    <string name="jr_hdr_network">网络</string>
+    <string name="jr_hdr_region">地区</string>
+    <string name="jr_net_wifi">Wi-Fi</string>
+    <string name="jr_net_mobile">移动数据</string>
+    <string name="jr_net_offline">离线</string>
+    <string name="jr_net_other">其他</string>
+    <string name="jr_privacy">不会发送任何内容：由你决定何时复制或分享。</string>
+    <string name="jr_f_all">全部</string>
+    <string name="jr_f_errors">错误</string>
+    <string name="jr_f_network">网络</string>
+    <string name="jr_f_playback">播放</string>
+    <string name="jr_f_downloads">下载</string>
+    <string name="jr_f_library">媒体库</string>
+    <string name="jr_follow">跟随</string>
+    <string name="jr_follow_on">跟随，自动滚动已开启</string>
+    <string name="jr_follow_off">跟随，自动滚动已关闭</string>
+    <string name="jr_lvl_error">错误</string>
+    <string name="jr_lvl_warn">警告</string>
+    <string name="jr_lvl_info">信息</string>
+    <string name="jr_tag_net">网络</string>
+    <string name="jr_tag_play">播放</string>
+    <string name="jr_tag_dl">下载</string>
+    <string name="jr_tag_lib">媒体库</string>
+    <string name="jr_tag_news">资讯</string>
+    <string name="jr_tag_books">图书</string>
+    <string name="jr_tag_app">应用</string>
+    <string name="jr_d_code">代码</string>
+    <string name="jr_d_http">HTTP 状态</string>
+    <string name="jr_d_duration">时长</string>
+    <string name="jr_d_retries">重试次数</string>
+    <string name="jr_d_engine">引擎</string>
+    <string name="jr_d_frames">调用栈</string>
+    <string name="jr_copy">复制</string>
+    <string name="jr_share">分享</string>
+    <string name="jr_clear">清除</string>
+    <string name="jr_copy_all">复制全部</string>
+    <string name="jr_copy_filtered">复制筛选结果</string>
+    <string name="jr_share_more">分享…</string>
+    <string name="jr_share_sub">打开系统分享面板</string>
+    <string name="jr_share_title">分享日志</string>
+    <string name="jr_copied">已复制（链接仅保留域名）</string>
+    <string name="jr_clear_title">清除日志？</string>
+    <string name="jr_clear_text">所有日志行都会被删除，包括保存在本机上的。此操作无法撤销。</string>
+    <string name="jr_empty">暂无内容</string>
+    <string name="jr_empty_sub">错误、响应缓慢和播放问题会显示在这里。</string>
+    <string name="jr_keep">崩溃后保留</string>
+    <string name="jr_keep_sub">1 MB，保存在本机</string>
+    <string name="jr_row_show">显示详情</string>
+    <string name="jr_row_hide">隐藏详情</string>
+    <plurals name="jr_lines">
+        <item quantity="other">%d 行</item>
+    </plurals>
+</resources>

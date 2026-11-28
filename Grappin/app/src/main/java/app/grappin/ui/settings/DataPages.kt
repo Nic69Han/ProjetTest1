@@ -233,8 +233,18 @@ fun AboutPage(vm: MainViewModel, onBack: () -> Unit) {
         haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
         if (taps.tap()) vm.open(app.grappin.ui.Screen.Adult)
     })
+    // Five taps on the logo within a few seconds open the journal: no counter, only one light tick on the fifth.
+    val logoTaps = remember { app.grappin.journal.TapWindow() }
+    val onLogoTap: () -> Unit = {
+        if (logoTaps.tap()) {
+            haptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            vm.open(app.grappin.ui.Screen.Journal)
+        }
+    }
     AboutContent(
         s, update, BuildConfig.VERSION_NAME, onBack, onVersionTap = onVersionTap,
+        onLogoTap = onLogoTap,
+        onJournal = if (app.grappin.journal.JournalAccess.rowVisible(BuildConfig.VERSION_NAME)) ({ vm.open(app.grappin.ui.Screen.Journal) }) else null,
         onAuto = { c -> vm.updateSettings { it.copy(appAutoUpdate = c) } },
         onBeta = { c -> vm.updateSettings { it.copy(betaUpdates = c) } },
         onCheck = { if (update.available != null && update.lastResult == UpdateStore.Result.AVAILABLE) vm.showUpdateSheet() else vm.checkForUpdates() },
@@ -258,11 +268,13 @@ fun AboutContent(
     onAuto: (Boolean) -> Unit, onBeta: (Boolean) -> Unit, onCheck: () -> Unit, onAuthor: () -> Unit, onLicenses: () -> Unit, onRar: () -> Unit,
     onShare: () -> Unit = {}, onReplayIntro: () -> Unit = {}, onNewsDiagnostic: (() -> Unit)? = null, onBooksDiagnostic: (() -> Unit)? = null,
     onVersionTap: (() -> Unit)? = null,
+    onLogoTap: (() -> Unit)? = null, onJournal: (() -> Unit)? = null,
     /** Null: no analytics in this build (nothing is shown); otherwise whether the person agreed. */
     analytics: Boolean? = null, onAnalytics: (Boolean) -> Unit = {},
 ) {
     val installed = remember(versionName) { Version.parse(versionName) }
     SettingsPageScaffold(stringResource(R.string.settings_about), onBack) {
+        AboutLogo(onLogoTap)
         SettingsGroup {
             row { VersionRow(stringResource(R.string.st_app_version), versionName, stageBadge(installed), id = SettingId.ABOUT_VERSION, onTap = onVersionTap) }
             row {
@@ -306,10 +318,11 @@ fun AboutContent(
                 row { SwitchRow(stringResource(R.string.an_switch), analytics, onAnalytics, sub = stringResource(R.string.an_switch_sub), id = SettingId.ANALYTICS) }
             }
         }
-        if (onNewsDiagnostic != null || onBooksDiagnostic != null) {
+        if (onNewsDiagnostic != null || onBooksDiagnostic != null || onJournal != null) {
             SettingsGroup {
                 if (onNewsDiagnostic != null) row { ActionRow(stringResource(R.string.news_diag_title), onNewsDiagnostic, sub = stringResource(R.string.news_diag_sub)) }
                 if (onBooksDiagnostic != null) row { ActionRow(stringResource(R.string.books_diag_title), onBooksDiagnostic, sub = stringResource(R.string.books_diag_sub)) }
+                if (onJournal != null) row { ActionRow(stringResource(R.string.jr_title), onJournal, sub = stringResource(R.string.jr_about_row_sub), badge = { BetaBadge() }) }
             }
         }
         SettingsGroup(footer = stringResource(R.string.settings_legal_notice)) {

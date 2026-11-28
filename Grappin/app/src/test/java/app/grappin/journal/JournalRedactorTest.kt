@@ -1,0 +1,120 @@
+package app.grappin.journal
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class JournalRedactorTest {
+    private fun t(s: String) = JournalRedactor.text(s)
+
+    @Test fun a_link_is_reduced_to_its_domain() {
+        assertEquals("youtube.com", JournalRedactor.domain("https://www.youtube.com/watch?v=abc123&list=PL1#t=4"))
+        assertEquals("example.co.uk", JournalRedactor.domain("http://user:secret@media.cdn.example.co.uk:8443/a/b?c=d"))
+        assertEquals("exämple.de", JournalRedactor.domain("https://Exämple.DE/päth?q=ü"))
+        assertEquals("soundcloud.com", JournalRedactor.domain("soundcloud.com/artist/track"))
+        assertEquals("googlevideo.com", JournalRedactor.domain("rr3---sn-abc.googlevideo.com"))
+    }
+
+    @Test fun addresses_of_the_network_and_local_names_become_markers() {
+        assertEquals("[ip]", JournalRedactor.domain("http://192.168.1.20:8080/x"))
+        assertEquals("[ip]", JournalRedactor.domain("http://[2001:db8::1]/x"))
+        assertEquals("[local]", JournalRedactor.domain("http://nas/x"))
+        assertEquals("[local]", JournalRedactor.domain("https://printer.local/x"))
+        assertEquals("[host]", JournalRedactor.domain(""))
+        assertEquals("[host]", JournalRedactor.domain(null))
+    }
+
+    @Test fun links_inside_a_text_keep_only_the_domain() {
+        assertEquals("Failed to read youtube.com now", t("Failed to read https://www.youtube.com/watch?v=SECRET&t=3 now"))
+        assertEquals("Moved to archive.org", t("Moved to http://archive.org/download/some-book/File%20Name.pdf?x=1"))
+        assertEquals("see example.com", t("see www.example.com/private/path"))
+        assertEquals("see example.com", t("see example.com/private/path?token=abc"))
+        // A bare domain is only a domain: it stays.
+        assertEquals("Timeout · lrclib.net", t("Timeout · lrclib.net"))
+    }
+
+    @Test fun local_schemes_are_a_file() {
+        assertEquals("open [file] failed", t("open content://media/external/audio/media/1234 failed"))
+        assertEquals("open [file] failed", t("open file:///storage/emulated/0/Music/Song.mp3 failed"))
+    }
+
+    @Test fun quoted_titles_are_removed_in_any_script() {
+        assertEquals("Cannot play [text] here", t("Cannot play \"Nuits blanches - Édition ☆\" here"))
+        assertEquals("Cannot play [text] here", t("Cannot play “La vie en rose” here"))
+        assertEquals("Cannot play [text] here", t("Cannot play «Hôtel California» here"))
+        assertEquals("Cannot play [text] here", t("Cannot play '夜に駆ける' here"))
+        // An apostrophe in a word is not a quote.
+        assertEquals("it can't be read", t("it can't be read"))
+    }
+
+    @Test fun paths_and_file_names_are_removed() {
+        assertEquals("open failed: [file]", t("open failed: /storage/emulated/0/Download/Grappin/Music/Artist/My Song.mp3"))
+        assertEquals("EACCES [file]", t("EACCES C:\\Users\\me\\Music\\My Song.mp3"))
+        assertEquals("cannot move [file].mp3 now", t("cannot move Holiday2024.MP3 now"))
+        assertEquals("[file].epub", t("Book.epub"))
+        assertEquals("[file].mp3", JournalRedactor.fileRef("Some Title.mp3"))
+        assertEquals("[file]", JournalRedactor.fileRef("README"))
+        assertEquals("[file]", JournalRedactor.fileRef(null))
+    }
+
+    @Test fun addresses_emails_tokens_and_numbers_are_removed() {
+        assertEquals("from [ip] to [ip]", t("from 10.0.0.12:5555 to 8.8.8.8"))
+        assertEquals("peer [ip] down", t("peer 2001:0db8:85a3:0000:0000:8a2e:0370:7334 down"))
+        assertEquals("peer [ip] down", t("peer fe80::1ff:fe23:4567:890a down"))
+        assertEquals("sent to [email]", t("sent to jane.doe+tag@mail.example.org"))
+        assertEquals("header Authorization=[token]", t("header Authorization=abcDEF123456"))
+        assertEquals("got Bearer [token]", t("got Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig"))
+        assertEquals("id [token] failed", t("id AbCdEf0123456789AbCdEf0123456789 failed"))
+        assertEquals("order [n] done", t("order 123456789 done"))
+        assertEquals("call [n]", t("call +33 6 12 34 56 78"))
+    }
+
+    @Test fun ordinary_numbers_and_versions_stay() {
+        assertEquals("Scan finished · 128 items", t("Scan finished · 128 items"))
+        assertEquals("Start · 1.0.0-beta.8 · HIGH · Wi-Fi · FR", t("Start · 1.0.0-beta.8 · HIGH · Wi-Fi · FR"))
+        assertEquals("yt-dlp 2026.11.20", t("yt-dlp 2026.11.20"))
+        assertEquals("at 12:41:09 code 4003", t("at 12:41:09 code 4003"))
+        assertEquals("java.net.SocketTimeoutException", t("java.net.SocketTimeoutException"))
+    }
+
+    @Test fun the_text_is_one_short_line() {
+        val out = t("a\nb\t c  " + "x".repeat(900))
+        assertFalse('\n' in out)
+        assertTrue(out.length <= JournalRedactor.MAX_MESSAGE)
+        assertTrue(out.startsWith("a b c"))
+        assertEquals("", JournalRedactor.text(null))
+        assertEquals("", t(""))
+    }
+
+    @Test fun a_failure_says_its_class_and_a_safe_message() {
+        assertEquals("IllegalStateException · bad state at [file]", JournalRedactor.failure(IllegalStateException("bad state at /data/user/0/app.grappin/files/x")))
+        assertEquals("EOFException", JournalRedactor.failure(java.io.EOFException()))
+    }
+    /** Hostile shapes: nothing of a path, query, title, name, address or secret may survive, whatever wraps it. */
+    @Test fun hostile_strings_leave_nothing_identifying() {
+        val leaks = listOf("secret", "Secret", "Artist", "Album", "Title", "Movie", "hunter2", "bob", "jean", "dupont", "def456", "PL1", "dQw4w9WgXcQ", "My", "eyJzdWIi", "晴天", "周杰伦", "دياب", "🔥", "Bob", "Smith", "api.", "cdn.", "\u202E")
+        val cases = listOf(
+            "failed (https://example.com/watch?v=abc&list=PL1)", "{\"url\":\"https://x.example.org/secret\",\"title\":\"My Title\"}",
+            "https%3A%2F%2Fexample.com%2Fsecret%2Fpath%3Fq%3D1", "https://bob:hunter2@cdn.example.com:8443/secret",
+            "bob:hunter2@cdn.example.com/secret", "data:text/plain;base64,c2VjcmV0", "file:///storage/emulated/0/Music/My Artist/My Album/01 Title.mp3 gone",
+            "open failed: /storage/emulated/0/Download/Grappin/Music/My Artist/Album/Title.flac (ENOENT)", "C:\\Users\\Bob Smith\\Music\\Title.mp3",
+            "\\\\nas\\share\\My Album\\Title.pdf", "Music/My Artist/My Album", "Cannot play 晴天 — 周杰伦", "Cannot play عمرو دياب", "Cannot play 🔥",
+            "a\u202Etxt", "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlc2lnbmF0dXJl", "Cookie: SID=secret; HSID=def456",
+            "mailto:jean.dupont@example.fr", "magnet:?xt=urn:btih:abc&dn=My+Movie", "ERROR: [youtube] dQw4w9WgXcQ: unavailable",
+            "Unable to resolve host api.cdn.example.com: no address", "example.com?q=secret", "a=secret&b=hunter2", "Cannot open \"My Title",
+            "connect [2001:db8::1]:443", "content://media/external/audio/media/1234",
+        )
+        for (c in cases) {
+            val out = t(c)
+            for (l in leaks) assertFalse("\"$l\" leaks from \"$c\": \"$out\"", l in out)
+        }
+        assertEquals("Unable to resolve host example.com: no address", t("Unable to resolve host api.cdn.example.com: no address"))
+        assertEquals("open [file] gone", t("open file:///storage/emulated/0/My Album/Title.mp3 gone"))
+    }
+
+    @Test fun the_journals_own_lines_are_unchanged() {
+        for (m in listOf("Failed · youtube.com", "Retry 2 of 3 · archive.org", "Playback error · io network connection failed (2001)", "Engine ready · yt-dlp 2026.11.20",
+            "ERR_HTTP_403", "DownloadEngine.download:123 > MainViewModel.open:7", "Crash · IllegalStateException", "okhttp3.internal.http2.Http2Connection")) assertEquals(m, t(m))
+    }
+}

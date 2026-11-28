@@ -66,6 +66,8 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import app.grappin.engine.newpipe.NewPipeHolder
+import app.grappin.journal.JournalCrash
+import app.grappin.journal.JournalNetListener
 import app.grappin.lyrics.LyricsService
 import okhttp3.OkHttpClient
 import java.io.File
@@ -104,6 +106,8 @@ class AppContainer(private val app: Application) {
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
+        // Network failures (domain name and code only) go to the journal; the clients derived from this one carry the listener too.
+        .eventListenerFactory(JournalNetListener.Factory())
         .build()
     /** The app's client without the cookie interceptor: for requests that must never carry an account (NewPipeExtractor, streaming metadata, charts, radio, free books). */
     val plainClient: OkHttpClient = client.newBuilder().apply { networkInterceptors().clear() }.build()
@@ -149,7 +153,11 @@ class AppContainer(private val app: Application) {
         playingLocation = { player.state.value.location },
     )
     /** Created on first use only. */
-    val adult by lazy { AdultHub(app, plainClient, ytdlp) }
+    val adult by lazy {
+        // From here on a crash of this process is recorded bare in the debug journal (no class, message or frame).
+        JournalCrash.markIsolated()
+        AdultHub(app, plainClient.newBuilder().eventListener(okhttp3.EventListener.NONE).build(), ytdlp)
+    }
     private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     /** In-app updates from the public releases (check, download, verify, install). */
     val updates = UpdateManager(app, client, settings, network, updateScope)
@@ -171,6 +179,8 @@ class GrappinApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // The debug journal (kept in memory, optionally in a private file): ready before anything else can fail.
+        app.grappin.journal.Journal.install(this, keepByDefault = BuildConfig.VERSION_NAME.contains("-beta"))
         container = AppContainer(this)
         container.engine.start()
         container.stats.start(
@@ -212,7 +222,22 @@ class GrappinApp : Application(), ImageLoaderFactory {
         // The player widget follows the playback service (cover, progress, favourite) for as long as the process lives.
         app.grappin.player.widget.PlayerWidgetCoordinator.start(this, container, appScope)
         // The class of this phone (RAM, cores) is read once, off the main thread, before the first picture or list needs it.
-        appScope.launch(Dispatchers.Default) { DeviceProfile.get(this@GrappinApp) }
+        appScope.launch(Dispatchers.Default) {
+            val profile = DeviceProfile.get(this@GrappinApp)
+            val country = resources.configuration.locales[0]?.country
+            app.grappin.journal.JournalEvents.appStart(
+                BuildConfig.VERSION_NAME, profile.tier.name, app.grappin.journal.JournalEnv.networkKind(this@GrappinApp),
+                app.grappin.explorer.PhoneRegion.of(this@GrappinApp, country) ?: "?",
+            )
+        }
+        // The media engine's state, once it is known (version when ready).
+        container.ytdlp.state.onEach { s ->
+            when (s) {
+                is app.grappin.engine.media.YtDlpState.Ready -> app.grappin.journal.JournalEvents.engineReady(s.version)
+                is app.grappin.engine.media.YtDlpState.Failed -> app.grappin.journal.JournalEvents.engineFailed(s.message)
+                else -> {}
+            }
+        }.launchIn(appScope)
         // Decrypts the stored accounts off the main thread so that the first request and the Accounts page do not wait for it.
         appScope.launch(Dispatchers.IO) { runCatching { container.cookies.load() }; runCatching { container.serverStore.load() } }
         // Extracts python / yt-dlp / ffmpeg on first run: off the main thread; failures are reported to the UI.

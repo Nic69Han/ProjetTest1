@@ -49,7 +49,7 @@ class PhoneScanner(
         val key = Key(s, a, generation())
         cached?.let { (k, r) -> if (key.generation >= 0 && k == key) return r }
         val rows = ArrayList<PhoneRow>()
-        for (k in PhoneKind.entries) if (s.enabled(k) && a.allows(k)) rows += runCatching { source.query(k) }.getOrDefault(emptyList())
+        for (k in PhoneKind.entries) if (s.enabled(k) && a.allows(k)) rows += runCatching { source.query(k) }.onFailure { e -> app.grappin.journal.JournalEvents.libraryError("Phone scan", e) }.getOrDefault(emptyList())
         val result = PhoneScanLogic.evaluate(rows, s, missingPermission(s, a))
         cached = key to result
         return result

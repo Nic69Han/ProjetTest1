@@ -111,6 +111,24 @@ class AdultIsolationTest {
     @Test fun no_log_line_and_no_persisted_diagnostics() =
         assertNone("logs", listOf("Log.", "println", "printStackTrace", "Timber", "NewPipeHolder", "DiagnosticBuffer", "diagnostics.write", "Logger"))
 
+    @Test fun nothing_of_the_section_reaches_the_debug_journal() {
+        assertNone("debug journal", listOf("Journal", "journal"))
+        // Its HTTP client is the shared one without the journal's listener (so no network failure of the section is ever noted).
+        val app = File(main(), "java/app/grappin/GrappinApp.kt").readText()
+        assertTrue("AdultHub(app, plainClient.newBuilder().eventListener(okhttp3.EventListener.NONE).build(), ytdlp)" in app)
+        // Opening the section turns every later crash of the process into a bare line (minified code can be inlined out of its package).
+        val lazyHub = app.substringAfter("val adult by lazy {").substringBefore("AdultHub(")
+        assertTrue("JournalCrash.markIsolated()" in lazyHub)
+        // The media engine's own code, shared with the section, writes nothing to the journal either.
+        for (f in listOf("engine/media/YtDlpManager.kt", "engine/media/YtDlpInfo.kt", "engine/media/YtDlpArgs.kt")) {
+            val t = File(main(), "java/app/grappin/$f")
+            if (t.isFile) assertFalse("$f writes to the journal", "journal" in t.readText().lowercase())
+        }
+        // Inside the journal's own package, only the crash handler knows the section's package name (to leave such a crash bare).
+        val named = File(main(), "java/app/grappin/journal").listFiles { f -> f.extension == "kt" }!!.filter { "adult" in stripComments(it.readText()).lowercase() }.map { it.name }
+        assertEquals(listOf("JournalCrash.kt"), named)
+    }
+
     @Test fun nothing_is_written_to_the_shared_storage_or_the_media_collections() =
         assertNone("shared storage", listOf("MediaStore", "getExternalFilesDir", "externalCacheDir", "DIRECTORY_DOWNLOADS", "getExternalStorage", "DocumentsContract", "TreeAccess"))
 

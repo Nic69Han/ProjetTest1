@@ -1,5 +1,6 @@
 package app.grappin.player
 
+import app.grappin.journal.JournalEvents
 import app.grappin.explorer.RadioNow
 import app.grappin.analytics.Analytics
 import app.grappin.analytics.FeatureProp
@@ -190,6 +191,7 @@ class PlayerController(
                 if (id != null && now - (refreshedAt[id] ?: -STREAM_RETRY_MS) >= STREAM_RETRY_MS) { refreshedAt[id] = now; materialize(c.currentMediaItemIndex, fresh = true); return }
             }
             val item = c.currentMediaItem
+            JournalEvents.playbackError(error.errorCode, error.errorCodeName, ex?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true)
             _errors.tryEmit(
                 PlaybackFailure(
                     title = item?.mediaMetadata?.title?.toString().orEmpty(),

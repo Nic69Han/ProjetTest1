@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Journal: the debug log of beta builds (stays on the phone, nothing is sent). -->
+<resources>
+    <string name="jr_title">Journal</string>
+    <string name="jr_about_row_sub">Journal de débogage · versions bêta uniquement</string>
+    <string name="jr_beta_badge">BÊTA</string>
+    <string name="jr_logo_desc">Logo Grappin</string>
+    <string name="jr_hdr_app">Appli</string>
+    <string name="jr_hdr_device">Appareil</string>
+    <string name="jr_hdr_perf">Performance</string>
+    <string name="jr_hdr_network">Réseau</string>
+    <string name="jr_hdr_region">Région</string>
+    <string name="jr_net_wifi">Wi-Fi</string>
+    <string name="jr_net_mobile">Mobile</string>
+    <string name="jr_net_offline">Hors ligne</string>
+    <string name="jr_net_other">Autre</string>
+    <string name="jr_privacy">Rien n’est envoyé : vous choisissez quand copier ou partager.</string>
+    <string name="jr_f_all">Tout</string>
+    <string name="jr_f_errors">Erreurs</string>
+    <string name="jr_f_network">Réseau</string>
+    <string name="jr_f_playback">Lecture</string>
+    <string name="jr_f_downloads">Téléchargements</string>
+    <string name="jr_f_library">Bibliothèque</string>
+    <string name="jr_follow">Suivre</string>
+    <string name="jr_follow_on">Suivre, défilement automatique activé</string>
+    <string name="jr_follow_off">Suivre, défilement automatique désactivé</string>
+    <string name="jr_lvl_error">Erreur</string>
+    <string name="jr_lvl_warn">Avertissement</string>
+    <string name="jr_lvl_info">Info</string>
+    <string name="jr_tag_net">Réseau</string>
+    <string name="jr_tag_play">Lecture</string>
+    <string name="jr_tag_dl">Téléchargement</string>
+    <string name="jr_tag_lib">Bibliothèque</string>
+    <string name="jr_tag_news">Actualités</string>
+    <string name="jr_tag_books">Livres</string>
+    <string name="jr_tag_app">Application</string>
+    <string name="jr_d_code">Code</string>
+    <string name="jr_d_http">Statut HTTP</string>
+    <string name="jr_d_duration">Durée</string>
+    <string name="jr_d_retries">Nouvelles tentatives</string>
+    <string name="jr_d_engine">Moteur</string>
+    <string name="jr_d_frames">Trace</string>
+    <string name="jr_copy">Copier</string>
+    <string name="jr_share">Partager</string>
+    <string name="jr_clear">Effacer</string>
+    <string name="jr_copy_all">Tout copier</string>
+    <string name="jr_copy_filtered">Copier le filtre</string>
+    <string name="jr_share_more">Partager…</string>
+    <string name="jr_share_sub">Ouvre la feuille de partage du téléphone</string>
+    <string name="jr_share_title">Partager le journal</string>
+    <string name="jr_copied">Copié (liens réduits au domaine)</string>
+    <string name="jr_clear_title">Effacer le journal ?</string>
+    <string name="jr_clear_text">Toutes les lignes sont effacées, y compris celles conservées sur ce téléphone. Cette action est irréversible.</string>
+    <string name="jr_empty">Rien à signaler</string>
+    <string name="jr_empty_sub">Les erreurs, réponses lentes et problèmes de lecture apparaîtront ici.</string>
+    <string name="jr_keep">Conserver après un plantage</string>
+    <string name="jr_keep_sub">1 Mo, sur ce téléphone</string>
+    <string name="jr_row_show">Afficher le détail</string>
+    <string name="jr_row_hide">Masquer le détail</string>
+    <plurals name="jr_lines">
+        <item quantity="one">%d ligne</item>
+        <item quantity="many">%d lignes</item>
+        <item quantity="other">%d lignes</item>
+    </plurals>
+</resources>

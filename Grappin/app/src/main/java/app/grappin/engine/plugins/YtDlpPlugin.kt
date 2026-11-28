@@ -31,8 +31,9 @@ class YtDlpPlugin : SitePlugin {
         } catch (e: CancellationException) {
             throw e
         } catch (e: MediaException) {
-            return if (e.kind == MediaErrorKind.UNSUPPORTED_URL || !isKnownMediaHostUrl(url)) PluginResult.NotHandled
-            else PluginResult.Failed(friendlyError(e.message, ctx), signInOffer(MediaErrorText.classify(e.message), url, ctx.accounts))
+            if (e.kind == MediaErrorKind.UNSUPPORTED_URL || !isKnownMediaHostUrl(url)) return PluginResult.NotHandled
+            app.grappin.journal.JournalEvents.linkFailed(url, e.message)
+            return PluginResult.Failed(friendlyError(e.message, ctx), signInOffer(MediaErrorText.classify(e.message), url, ctx.accounts))
         } catch (e: Exception) {
             // On an ordinary web page the media lookup is only a first try: any failure there just means "no media
             // here", so the normal page analysis takes over without a failure note.

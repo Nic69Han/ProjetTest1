@@ -670,6 +670,7 @@ class DownloadEngine(
             }
             newTransfer(entity).run(
                 onRetry = { attempt, e ->
+                    app.grappin.journal.JournalEvents.downloadRetry(entity.url, attempt, MAX_RETRIES, e)
                     dao.setStatus(id, DownloadStatus.DOWNLOADING, app.grappin.remote.RemoteUrls.scrub(context.getString(R.string.dl_retry, attempt, MAX_RETRIES, e.message ?: e.javaClass.simpleName)))
                     _speeds.update { it + (id to 0L) }
                 },
@@ -692,6 +693,7 @@ class DownloadEngine(
                 dao.setStatus(id, DownloadStatus.FAILED, app.grappin.remote.RemoteUrls.scrub(e.message ?: e.javaClass.simpleName))
                 dao.get(id)?.let {
                     stats.onFailed(it.url)
+                    app.grappin.journal.JournalEvents.downloadFailed(it.url, it.isMedia, e)
                     app.grappin.analytics.Analytics.downloadFailed(it.url, it.isMedia, it.fileName, e, e.message)
                 }
             }
@@ -818,6 +820,7 @@ class DownloadEngine(
                             // outdated: update it once, then retry (yt-dlp resumes thanks to --continue).
                             if (attempt == 0 && YtDlpErrors.isForbidden(e.message) && ytdlp.updateAndWait()) {
                                 attempt++
+                                app.grappin.journal.JournalEvents.engineRetry(item.url, "RETRY_AFTER_UPDATE", attempt)
                                 continue
                             }
                             // Only the subtitles failed (e.g. HTTP 429 Too Many Requests from the site): retry once
@@ -826,6 +829,7 @@ class DownloadEngine(
                                 subtitlesDropped = true
                                 attempt++
                                 request = buildRequest(opts.copy(subtitles = false))
+                                app.grappin.journal.JournalEvents.engineRetry(item.url, "RETRY_NO_SUBTITLES", attempt)
                                 diag.add("retry without subtitles")
                                 continue
                             }

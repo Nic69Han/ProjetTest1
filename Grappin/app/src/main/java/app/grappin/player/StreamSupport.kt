@@ -97,7 +97,14 @@ class StreamResolver(
             }
         }
         // A refused address (fresh) goes straight to yt-dlp: whatever the extractor gave was just rejected, ask the other engine.
-        val r = (if (fresh) null else quick(spec.url, audioOnly)) ?: fetch(spec.url, audioOnly)
+        val r = try {
+            (if (fresh) null else quick(spec.url, audioOnly)) ?: fetch(spec.url, audioOnly)
+        } catch (e: ProtectedStreamException) {
+            throw e
+        } catch (e: Exception) {
+            app.grappin.journal.JournalEvents.streamNotFound(spec.url, e)
+            throw e
+        }
         if (r.protectedMedia) throw ProtectedStreamException()
         synchronized(cache) { cache[key] = r }
         StreamHeaders.register(r.url, r.headers)

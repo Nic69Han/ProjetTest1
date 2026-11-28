@@ -145,8 +145,9 @@ class MediaScanner(private val access: () -> MediaAccess, private val source: Sc
 
     /** Every file of Download/Grappin (media or not), one row per file: what the library index lists besides the playable media. */
     fun scanRows(): List<ScanRow> = runCatching {
+        val started = System.nanoTime()
         // A failing secondary collection must not hide what the others found.
-        val groups = access().collections().map { runCatching { source.query(it) }.getOrDefault(emptyList()) }
-        ScanMerge.merge(groups)
-    }.getOrDefault(emptyList())
+        val groups = access().collections().map { runCatching { source.query(it) }.onFailure { e -> app.grappin.journal.JournalEvents.libraryError("Media collection read", e) }.getOrDefault(emptyList()) }
+        ScanMerge.merge(groups).also { app.grappin.journal.JournalEvents.libraryScan(it.size, (System.nanoTime() - started) / 1_000_000) }
+    }.onFailure { app.grappin.journal.JournalEvents.libraryError("Library scan", it) }.getOrDefault(emptyList())
 }

@@ -138,6 +138,8 @@ sealed interface Screen {
     /** Moments: the suggested films and the ones already made. */
     data object Moments : Screen
     data object Adult : Screen
+    /** The debug journal of beta builds (opened from the About page). */
+    data object Journal : Screen
 }
 
 /** One site found in a cookies.txt file, with the number of cookies it has. */
