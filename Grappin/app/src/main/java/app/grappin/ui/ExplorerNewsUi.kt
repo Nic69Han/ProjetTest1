@@ -138,6 +138,8 @@ internal fun LazyListScope.newsHomeItems(state: ExplorerUiState, actions: Explor
     val ui = state.news
     val listing = ui.listing
     if (listing != null) {
+        // The way back to the shelves is on the page (not only the back button): the list of a shelf or of a topic is never a dead end.
+        item(key = "news-list-back", contentType = "news-back") { NewsBackRow { actions.newsTopic(null) } }
         item(key = "news-list-title", contentType = "title") {
             SectionTitle(listing.title ?: newsKeyTitle(listing.key), Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp))
         }
@@ -162,6 +164,23 @@ internal fun LazyListScope.newsHomeItems(state: ExplorerUiState, actions: Explor
                 }
             }
             }
+        }
+    }
+}
+
+/** "‹ All shelves": back from a list to the shelves of the category. */
+@Composable
+private fun NewsBackRow(onBack: () -> Unit) {
+    val g = grappin
+    val label = stringResource(R.string.news_back_all)
+    val cd = stringResource(R.string.news_back_all_cd)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClickLabel = cd, onClick = onBack).padding(horizontal = 8.dp).semantics { contentDescription = cd },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            GlyphIcon(LibGlyphs.ChevronLeft, if (g.dark) g.amber else g.navy, 18.dp)
+            Text(label, color = if (g.dark) g.amber else g.navy, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
     }
 }

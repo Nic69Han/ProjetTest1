@@ -3,6 +3,8 @@
 <resources>
     <string name="news_topics_cd">Topics of this category</string>
     <string name="news_topic_all">All</string>
+    <string name="news_back_all">All shelves</string>
+    <string name="news_back_all_cd">Back to all shelves</string>
     <string name="news_shelf_latest">Latest videos</string>
     <string name="news_shelf_popular">Most viewed</string>
     <string name="news_refresh">Refresh</string>

@@ -50,6 +50,12 @@ object JournalRedactor {
     private val LONG_RUN = Regex("""[A-Za-z0-9_\-+/=]{24,}""")
     private val PHONE = Regex("""\+?\d(?:[ .\-]?\d){9,}""")
     private val LONG_DIGITS = Regex("""\d{6,}""")
+    // A dotted version: a dated one ("2026.11.24", "2026.11.24.232653": a year 20xx, a month, a day, a build) or a short one ("1.0.0", two to four numbers
+    // of up to four digits, fewer than ten digits in all: "555.123.4567" or "0612.3456.78" is a phone number, not a version). Valid addresses (IPv4) are
+    // already "[ip]" here. Tried first, on the same places as the phone number and the long digits.
+    private val DATED_VERSION = Regex("""(?<![\d.])20\d{2}\.(?:0?[1-9]|1[0-2])\.(?:0?[1-9]|[12]\d|3[01])(?:\.\d{1,6})?(?!\d|\.\d)""")
+    private val SHORT_VERSION = Regex("""(?<![\d.])\d{1,4}(?:\.\d{1,4}){1,3}(?!\d|\.\d)""")
+    private val NUMBERS = Regex("""(?<dated>${DATED_VERSION.pattern})|(?<short>${SHORT_VERSION.pattern})|(?<phone>${PHONE.pattern})|(?<digits>${LONG_DIGITS.pattern})""")
     private val SPACES = Regex("""\s+""")
 
     /** The domain name of [raw] (a link or a host name), at most the registered name: "www.example.co.uk/a?b" gives "example.co.uk". */
@@ -107,8 +113,7 @@ object JournalRedactor {
         s = FILE_NAME.replace(s) { m -> "[file]." + m.value.substringAfterLast('.').lowercase() }
         s = LONG_RUN.replace(s) { m -> if (m.value.any { it.isDigit() } || m.value.length >= 40) "[token]" else m.value }
         s = MIXED_ID.replace(s, "[token]")
-        s = PHONE.replace(s, "[n]")
-        s = LONG_DIGITS.replace(s, "[n]")
+        s = NUMBERS.replace(s) { m -> if (m.groups["dated"] != null || (m.groups["short"] != null && m.value.count(Char::isDigit) < 10)) m.value else "[n]" }
         s = NON_ASCII.replace(s, "[text]")
         s = SPACES.replace(s, " ").trim()
         return if (s.length > MAX_MESSAGE) s.substring(0, MAX_MESSAGE - 1) + "…" else s

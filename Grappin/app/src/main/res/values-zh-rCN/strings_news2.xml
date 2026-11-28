@@ -3,6 +3,8 @@
 <resources>
     <string name="news_topics_cd">此分类的主题</string>
     <string name="news_topic_all">全部</string>
+    <string name="news_back_all">全部栏目</string>
+    <string name="news_back_all_cd">返回全部栏目</string>
     <string name="news_shelf_latest">最新视频</string>
     <string name="news_shelf_popular">最多观看</string>
     <string name="news_refresh">刷新</string>

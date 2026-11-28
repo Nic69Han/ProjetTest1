@@ -327,15 +327,16 @@ class NewsRepository(
         // A saved page that is only broadcasts (an answer kept by an earlier version, or a thin one) is shown but is never "fresh": it is renewed at once.
         val whole = saved != null && !NewsQuality.thin(saved.shelves, category)
         val fresh = whole && saved != null && now() - saved.savedAt < category.ttlMs
-        if (saved != null) publish(saved.shelves, !fresh)
+        if (saved != null) { publish(saved.shelves, !fresh); logPage(app.grappin.journal.JournalNews.CACHE, category, saved.shelves, partial = false) }
         if (fresh && !force) return NewsLoad.CACHED
         if (!NewsPolicy.mayFetch(viewing, onWifi)) return if (saved != null) NewsLoad.STALE else NewsLoad.NOTHING
         val holdKey = category.id + "|" + locale.key
         if (force) synchronized(partials) { partials.remove(holdKey) }
         else synchronized(partials) { partials[holdKey]?.takeIf { now() - it.first in 0 until PARTIAL_HOLD_MS } }?.let { (_, page) ->
             // A partial page was built a moment ago: it is shown again (a whole older page wins), the network is left alone until the hold ends or the retry.
-            if (whole) return NewsLoad.STALE
+            if (whole) { app.grappin.journal.JournalNews.dropped(app.grappin.journal.JournalNews.DROP_OLDER_KEPT, category.name, page.shelves.size); return NewsLoad.STALE }
             publish(page.shelves, false)
+            logPage(app.grappin.journal.JournalNews.SAVED_PARTIAL, category, page.shelves, partial = true)
             return NewsLoad.PARTIAL
         }
         NewsDiagnostics.network(metered = !onWifi)
@@ -346,15 +347,21 @@ class NewsRepository(
         if (answer.partial) {
             // Only part of the page could be built: it is never kept as the answer (it would be served as fresh for minutes), and a whole older page wins.
             synchronized(partials) { partials[holdKey] = now() to answer }
-            if (whole) return NewsLoad.STALE
+            if (whole) { app.grappin.journal.JournalNews.dropped(app.grappin.journal.JournalNews.DROP_OLDER_KEPT, category.name, answer.shelves.size); return NewsLoad.STALE }
             publish(answer.shelves, false)
+            logPage(app.grappin.journal.JournalNews.NETWORK, category, answer.shelves, partial = true)
             return NewsLoad.PARTIAL
         }
         synchronized(partials) { partials.remove(holdKey) }
         withContext(Dispatchers.IO) { store.save(category, locale, NewsCacheCodec.Snapshot(now(), answer.from, answer.shelves)) }
         publish(answer.shelves, false)
+        logPage(app.grappin.journal.JournalNews.NETWORK, category, answer.shelves, partial = false)
         return NewsLoad.FRESH
     }
+
+    /** One line (and the shelves' counts) per page put on screen: where it came from, what it holds. Shelf ids and counts only. */
+    private fun logPage(origin: String, category: NewsCategory, shelves: List<NewsShelf>, partial: Boolean) =
+        app.grappin.journal.JournalNews.page(origin, category.name, shelves.map { it.id to it.items.size }, partial)
 
     /** The shelves of the sources for [category]; [progress] sees the partial page each time a row arrives. Null when nothing answered. */
     suspend fun ask(category: NewsCategory, locale: NewsLocale, progress: ((NewsPage) -> Unit)? = null): NewsPage? {

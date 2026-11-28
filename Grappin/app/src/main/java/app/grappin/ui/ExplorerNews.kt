@@ -10,6 +10,7 @@ import app.grappin.explorer.NewsLocale
 import app.grappin.explorer.NewsRepository
 import app.grappin.explorer.NewsShelf
 import app.grappin.explorer.NewsUi
+import app.grappin.journal.JournalNews
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,16 +58,28 @@ internal class ExplorerNews(
         val my = ++gen
         write { it.copy(failed = false, loading = it.shelves == null, refreshing = it.shelves != null) }
         job = scope.launch {
+            var error: String? = null
+            // The rows of an answer arrive one by one: an answer that is not shown is written once, not once per row.
+            var droppedLogged = false
             val result = try {
                 val wifi = withContext(Dispatchers.IO) { onWifi() }
                 repo.load(c, locale, viewing = true, onWifi = wifi, force = retry) { shelves, stale ->
                     if (my == gen && read().category == c) { memory[c] = shelves; write { it.copy(shelves = shelves, stale = stale, failed = false) } }
+                    else if (!droppedLogged) { droppedLogged = true; JournalNews.dropped(if (my != gen) JournalNews.DROP_NEWER_REQUEST else JournalNews.DROP_CATEGORY_LEFT, c.name, shelves.size) }
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { NewsLoad.NOTHING }
-            if (my != gen || read().category != c) return@launch
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                JournalNews.dropped(JournalNews.DROP_CANCELLED, c.name, 0)
+                throw e
+            } catch (e: Exception) { error = e.javaClass.simpleName.ifEmpty { "error" }.take(32); NewsLoad.NOTHING }
+            if (my != gen || read().category != c) {
+                if (!droppedLogged) JournalNews.dropped(if (my != gen) JournalNews.DROP_NEWER_REQUEST else JournalNews.DROP_CATEGORY_LEFT, c.name, 0)
+                return@launch
+            }
             // Fresh only once the whole page is in: the rows published one by one while it fills must not stand for it when the load is cut short.
             if (result == NewsLoad.FRESH || result == NewsLoad.CACHED) freshAt[c] = now()
             write { it.copy(loading = false, refreshing = false, failed = result == NewsLoad.NOTHING && it.shelves == null, stale = result == NewsLoad.STALE, partial = result == NewsLoad.PARTIAL) }
+            val cur = read()
+            JournalNews.loaded(error?.let { "ERROR_$it" } ?: result.name, c.name, cur.shelves?.size ?: 0, cur.listing != null)
         }
     }
 
@@ -79,18 +92,26 @@ internal class ExplorerNews(
         }
     }
 
-    /** A chip of the topic row (null: "Tout", the shelves of the category): a topic opens its own infinite list at once. */
+    /**
+     * A chip of the topic row (null: "Tout", the shelves of the category): a topic opens its own infinite list at once. The chip already chosen is a
+     * way back: a second tap on it returns to the shelves, like "Tout".
+     */
     fun setTopic(id: String?) {
         val c = read().category
         val topic = read().topics.find(c, id)
         if (id != null && topic == null) return
+        if (topic != null && read().topic == topic.id && read().listing != null) { setTopic(null); return }
+        // "Tout" while the shelves are already on screen (no list, no topic): nothing to leave, a load in flight is not cut short.
+        if (topic == null && read().listing == null && read().topic == null) { load(); return }
         job?.cancel(); gen++
+        val wasOpen = read().listing != null
         closeList()
         write { it.copy(refreshing = false) }
-        if (topic == null) { load(); return }
+        if (topic == null) { if (wasOpen) JournalNews.listingClosed("chip", c.name); load(); return }
         listGen++
         val label = read().topics.label(topic, locale.lang)
         write { it.copy(topic = topic.id, listing = NewsListing(label, null, emptyList(), NewsMore(NewsSourceId.YOUTUBE_SEARCH, "${c.id}/${topic.id}", page = 0))) }
+        JournalNews.listingOpened(JournalNews.TOPIC, c.name, topic.id, null, 0)
         loadMore()
     }
 
@@ -100,12 +121,16 @@ internal class ExplorerNews(
         if (l == null) load(retry = true) else if (read().topic != null) setTopic(read().topic)
     }
 
-    /** A chip of the second row. The shelves of the category come at once when they are known, the network renews them. */
+    /** A chip of the second row. The shelves of the category come at once when they are known, the network renews them. The chip already chosen is a way back to its shelves. */
     fun setCategory(c: NewsCategory) {
-        if (c == read().category) return
+        if (c == read().category) {
+            if (read().listing != null) { closeList(); JournalNews.listingClosed("chip", c.name); load() }
+            return
+        }
         job?.cancel(); closeList()
         gen++
-        write { it.copy(category = c, shelves = memory[c], failed = false, stale = false, loading = false, partial = false) }
+        // [refreshing] too: the renewal of the category left was cut short, and nothing else would clear its spinner (and the disabled "Actualiser") when this one is fresh.
+        write { it.copy(category = c, shelves = memory[c], failed = false, stale = false, loading = false, refreshing = false, partial = false) }
         load()
     }
 
@@ -113,16 +138,26 @@ internal class ExplorerNews(
 
     fun openShelf(shelf: NewsShelf) {
         moreJob?.cancel(); listGen++; emptyPages = 0
-        write { it.copy(listing = NewsListing(shelf.title, shelf.key, shelf.items.distinctBy { it.url }, shelf.more)) }
+        val items = shelf.items.distinctBy { it.url }
+        write { it.copy(listing = NewsListing(shelf.title, shelf.key, items, shelf.more, shelfId = shelf.id)) }
+        JournalNews.listingOpened(JournalNews.SEE_ALL, read().category.name, null, shelf.id, items.size)
     }
 
     /** True when a list was open (and is now closed): the caller keeps its own back for the next press. */
     fun closeListing(): Boolean {
         if (read().listing == null) return false
         closeList()
+        JournalNews.listingClosed("back", read().category.name)
         // A chip's list stopped the shelves' load: they are asked again (nothing is asked when they are already in and fresh).
         load()
         return true
+    }
+
+    /** The page is left (another type, the other side of the toggle): a list left open does not wait for the person under the shelves. Nothing is asked here. */
+    fun leave() {
+        if (read().listing == null && read().topic == null) return
+        closeList()
+        JournalNews.listingClosed("left", read().category.name)
     }
 
     private fun closeList() {

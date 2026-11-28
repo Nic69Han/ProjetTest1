@@ -160,6 +160,8 @@ data class NewsListing(
     val more: NewsMore?,
     val loadingMore: Boolean = false,
     val loadFailed: Boolean = false,
+    /** The shelf it was opened from ("Tout voir"); null for the list of a topic chip. */
+    val shelfId: String? = null,
 ) {
     val hasMore: Boolean get() = more != null
 }

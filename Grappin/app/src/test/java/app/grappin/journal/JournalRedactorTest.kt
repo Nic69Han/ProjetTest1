@@ -70,6 +70,29 @@ class JournalRedactorTest {
         assertEquals("call [n]", t("call +33 6 12 34 56 78"))
     }
 
+    @Test fun a_dotted_version_stays_readable_but_long_ids_and_phone_numbers_go() {
+        assertEquals("Engine ready · yt-dlp 2026.11.24.232653", t("Engine ready · yt-dlp 2026.11.24.232653"))
+        assertEquals("yt-dlp 2026.11.24", t("yt-dlp 2026.11.24"))
+        assertEquals("version 2025.06.30.081233.", t("version 2025.06.30.081233."))
+        assertEquals("order [n] done", t("order 123456789 done"))
+        assertEquals("call [n]", t("call 0612345678"))
+        assertEquals("call [n]", t("call 06 12 34 56 78"))
+        assertEquals("id [n] and 2026.11.24.232653", t("id 987654321012 and 2026.11.24.232653"))
+        assertEquals("[n] then 1.2.3", t("1234567890123 then 1.2.3"))
+    }
+
+    @Test fun phone_numbers_and_addresses_written_with_dots_are_never_taken_for_versions() {
+        assertEquals("call [n]", t("call 555.123.4567"))
+        assertEquals("call [n]", t("call 0612.3456.78"))
+        assertTrue(t("call 06.12.34.56.78").let { !it.contains("12.34") && !it.contains("34.56") })
+        assertEquals("host [ip]", t("host 192.168.1.10"))
+        assertEquals("host [ip] down", t("host 10.0.0.1:8080 down"))
+        assertEquals("peer [ip]", t("peer fe80::1"))
+        assertEquals("v [n]", t("v 192.168.001.010"))
+        assertEquals("build 2026.11.24.232653 · app 1.0.0", t("build 2026.11.24.232653 · app 1.0.0"))
+        assertEquals("x 12.[n]", t("x 12.123456"))
+    }
+
     @Test fun ordinary_numbers_and_versions_stay() {
         assertEquals("Scan finished · 128 items", t("Scan finished · 128 items"))
         assertEquals("Start · 1.0.0-beta.8 · HIGH · Wi-Fi · FR", t("Start · 1.0.0-beta.8 · HIGH · Wi-Fi · FR"))

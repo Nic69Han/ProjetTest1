@@ -3,6 +3,8 @@
 <resources>
     <string name="news_topics_cd">Thèmes de cette catégorie</string>
     <string name="news_topic_all">Tout</string>
+    <string name="news_back_all">Toutes les sections</string>
+    <string name="news_back_all_cd">Revenir à toutes les sections</string>
     <string name="news_shelf_latest">Dernières vidéos</string>
     <string name="news_shelf_popular">Les plus vues</string>
     <string name="news_refresh">Actualiser</string>
