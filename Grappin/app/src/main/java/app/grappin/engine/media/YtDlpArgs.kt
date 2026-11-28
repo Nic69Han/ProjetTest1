@@ -102,6 +102,9 @@ object YtDlpArgs {
     /** Makes a run use the Netscape cookies file at [path] (a temporary file the caller deletes afterwards). */
     fun cookies(path: String): List<String> = listOf("--cookies", path)
 
+    /** Makes a run present itself with exactly [userAgent] (the one the person's browser had when its cookies were given). */
+    fun userAgent(userAgent: String): List<String> = listOf("--user-agent", userAgent)
+
     /** Arguments of the metadata query (playlist aware, no download). */
     fun info(maxEntries: Int): List<String> =
         listOf("--dump-single-json", "--flat-playlist", "--no-warnings", "--skip-download",

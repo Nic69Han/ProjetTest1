@@ -39,6 +39,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -124,6 +126,8 @@ data class AdultUi(
     val expanded: Boolean = false,
     val engineUpdate: AdultEngineUpdate = AdultEngineUpdate.Idle,
     val engineReset: AdultEngineReset = AdultEngineReset.Idle,
+    /** The session of the section's browser, if one is used (only whether, and for which sites). */
+    val session: AdultSessionState = AdultSessionState(),
 )
 
 class AdultActions(
@@ -133,6 +137,8 @@ class AdultActions(
     val onDelete: (AdultVideo) -> Unit = {}, val onFavorite: (AdultVideo) -> Unit = {}, val onRetry: () -> Unit = {}, val onMore: () -> Unit = {},
     val onView: (AdultView) -> Unit = {}, val onExpand: (Boolean) -> Unit = {}, val onStop: () -> Unit = {},
     val onUpdateEngine: () -> Unit = {}, val onResetEngine: () -> Unit = {},
+    /** Opens the section's browser for a site, on the page of the video that failed (or the site's home). */
+    val onBrowser: (AdultSite, String?) -> Unit = { _, _ -> }, val onEraseSession: () -> Unit = {},
     val playerSurface: @Composable (Modifier) -> Unit = {},
 )
 
@@ -350,6 +356,8 @@ private fun AdultSectionHost(hub: AdultHub, onBack: () -> Unit) {
     val player by hub.playback.player.collectAsState()
     val engineUpdate by hub.playback.update.collectAsState()
     val engineReset by hub.playback.reset.collectAsState()
+    val session by hub.session.state.collectAsState()
+    val web by hub.web.collectAsState()
     var text by remember { mutableStateOf(query.text) }
     var view by remember { mutableStateOf(AdultView.LIST) }
     var expanded by remember { mutableStateOf(false) }
@@ -364,14 +372,14 @@ private fun AdultSectionHost(hub: AdultHub, onBack: () -> Unit) {
         onDispose { owner.lifecycle.removeObserver(o) }
     }
     LaunchedEffect(now == null) { if (now == null) expanded = false }
-    BackHandler {
+    BackHandler(enabled = web == null) {
         when {
             expanded -> expanded = false
             view != AdultView.LIST -> view = AdultView.LIST
             else -> onBack()
         }
     }
-    val ui = AdultUi(text, query, feed, kept, favs, keeping, now, blur, view, expanded, engineUpdate, engineReset)
+    val ui = AdultUi(text, query, feed, kept, favs, keeping, now, blur, view, expanded, engineUpdate, engineReset, session)
     val act = AdultActions(
         onBack = { if (view != AdultView.LIST) view = AdultView.LIST else onBack() },
         onLock = { hub.lock() }, onBlur = { hub.setBlur(it) }, onText = { text = it },
@@ -388,9 +396,13 @@ private fun AdultSectionHost(hub: AdultHub, onBack: () -> Unit) {
         onDelete = { hub.delete(it.key) },
         onFavorite = { hub.toggleFavorite(it) },
         onRetry = { hub.retry() }, onMore = { hub.more() }, onView = { view = it }, onExpand = { expanded = it }, onStop = { hub.playback.stop() }, onUpdateEngine = { hub.playback.updateEngine() }, onResetEngine = { hub.playback.resetEngine() },
+        onBrowser = { site, page -> hub.openBrowser(site, page) }, onEraseSession = { hub.eraseSession() },
         playerSurface = { m -> AdultPlayerSurface(player, m) },
     )
-    AdultSectionContent(ui, act)
+    // While the browser covers the section, what is under it is out of reach of a screen reader too (its touches already are).
+    Box(Modifier.fillMaxSize().then(if (web != null) Modifier.clearAndSetSemantics { } else Modifier)) { AdultSectionContent(ui, act) }
+    // The browser covers the section (inside its secure window); the lock or the close of the browser takes it away.
+    web?.let { t -> key(t) { AdultWebScreen(t, hub.webFlag, onClose = { hub.closeBrowser(t) }, onUse = { site, cookies, ua -> hub.useSession(site, cookies, ua) }) } }
 }
 
 /** The section itself, from plain data. */
@@ -529,7 +541,14 @@ private fun AdultList(ui: AdultUi, act: AdultActions) {
                 GlyphIcon(app.grappin.ui.settings.Glyphs.Chevron, g.muted, 12.dp)
             }
         }
-        ui.feed.failures.forEach { (site, code) -> item(key = "fail-" + site.code) { AdultFailCard(site, code, act.onRetry) } }
+        if (ui.session.active) item(key = "session") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) { AdultSessionChip(act.onEraseSession) }
+        }
+        ui.feed.failures.forEach { (site, code) ->
+            item(key = "fail-" + site.code) {
+                AdultFailCard(site, code, act.onRetry, sessionActive = site in ui.session.sites, onBrowser = { act.onBrowser(site, null) }, onErase = act.onEraseSession)
+            }
+        }
         ui.feed.degraded.forEach { site -> item(key = "deg-" + site.code) { AdultDegradedNote(site) } }
         if (rows.isEmpty()) item(key = "state") { AdultEmpty(ui) }
         itemsIndexed(rows, key = { _, v -> v.key }) { i, v ->
@@ -664,10 +683,16 @@ private fun AdultPlayerOverlay(now: AdultNow, ui: AdultUi, act: AdultActions) {
                         Text(stringResource(R.string.adx_hint_connection), color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
                     Spacer(Modifier.height(16.dp))
+                    val site = now.video.site
+                    // With a way into the browser, it is the amber one and Retry is the quiet one.
                     Box(
-                        Modifier.height(46.dp).clip(RoundedCornerShape(23.dp)).background(g.amber).clickable(role = Role.Button) { act.onOpen(now.video) }.padding(horizontal = 24.dp),
+                        Modifier.height(46.dp).clip(RoundedCornerShape(23.dp)).background(if (site != null) Color.White.copy(alpha = 0.16f) else g.amber).clickable(role = Role.Button) { act.onOpen(now.video) }.padding(horizontal = 24.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(stringResource(R.string.adx_retry), color = g.onAmber, fontWeight = FontWeight.ExtraBold) }
+                    ) { Text(stringResource(R.string.adx_retry), color = if (site != null) Color.White else g.onAmber, fontWeight = FontWeight.ExtraBold) }
+                    if (site != null) {
+                        Spacer(Modifier.height(10.dp))
+                        AdultBrowserButton({ act.onBrowser(site, now.video.pageUrl) })
+                    }
                     Spacer(Modifier.height(10.dp))
                     val running = ui.engineUpdate == AdultEngineUpdate.Running
                     Box(

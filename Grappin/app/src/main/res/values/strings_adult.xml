@@ -102,4 +102,37 @@
         <item quantity="one">%1$d video</item>
         <item quantity="other">%1$d videos</item>
     </plurals>
+    <string name="adx_web_open">Open in Grappin browser</string>
+    <string name="adx_web_close_desc">Close the browser</string>
+    <string name="adx_web_address_desc">Address: %1$s</string>
+    <string name="adx_web_reload_desc">Reload</string>
+    <string name="adx_web_shield">Ads &amp; popups blocked</string>
+    <string name="adx_web_blocker_on_desc">Ads and popups blocker: on. Tap to turn it off</string>
+    <string name="adx_web_blocker_off_desc">Ads and popups blocker: off. Tap to turn it on</string>
+    <string name="adx_web_hint">Complete what the site asks, then tap Done</string>
+    <string name="adx_web_done">Done</string>
+    <string name="adx_web_view_desc">Page of the site</string>
+    <string name="adx_web_use_title">Use this session for the lists and videos</string>
+    <string name="adx_web_use_body">Only this site’s cookies. Nothing goes into Accounts.</string>
+    <string name="adx_web_use_memory">The session stays in memory and is erased when you lock the section</string>
+    <string name="adx_web_use_yes">Use this session</string>
+    <string name="adx_web_keep_browsing">Keep browsing</string>
+    <string name="adx_web_other_title">Open another site?</string>
+    <string name="adx_web_other_body">This link leads to %1$s. Continue only if the page you are on asked for it.</string>
+    <string name="adx_web_other_yes">Open</string>
+    <string name="adx_web_other_no">Stay here</string>
+    <string name="adx_web_session_active">Session active</string>
+    <string name="adx_web_erase">Erase</string>
+    <string name="adx_web_erase_desc">Erase the session</string>
+    <string name="adx_web_still_title">This site still refuses the connection</string>
+    <string name="adx_web_still_body">Even with your session, the site did not give its list. Some sites refuse certain countries, networks or devices. Grappin does not change that.</string>
+    <string name="adx_web_still_code">%1$s · session active</string>
+    <string name="adx_web_erase_session">Erase session</string>
+    <string name="adx_web_still_again">You can still open the site in Grappin browser again, if it asks for something new.</string>
+    <string name="adx_web_failed_note">In the browser, you do what the site asks yourself. Grappin does not answer for you.</string>
+    <string name="adx_web_gone">The page stopped working. Close the browser and try again.</string>
+    <plurals name="adx_web_blocked">
+        <item quantity="one">%1$d blocked</item>
+        <item quantity="other">%1$d blocked</item>
+    </plurals>
 </resources>

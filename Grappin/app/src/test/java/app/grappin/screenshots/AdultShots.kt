@@ -1,6 +1,18 @@
 package app.grappin.screenshots
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import app.grappin.adult.AdultActions
@@ -13,6 +25,11 @@ import app.grappin.adult.AdultGateContent
 import app.grappin.adult.AdultNow
 import app.grappin.adult.AdultPhase
 import app.grappin.adult.AdultQuery
+import app.grappin.adult.AdultSessionState
+import app.grappin.adult.AdultWebActions
+import app.grappin.adult.AdultWebContent
+import app.grappin.adult.AdultWebSheet
+import app.grappin.adult.AdultWebUi
 import app.grappin.adult.AdultSectionContent
 import app.grappin.adult.AdultSite
 import app.grappin.adult.AdultUi
@@ -117,4 +134,34 @@ class AdultShots {
     @Test fun section_mini_failed_fr() = shot(false, "fr") {
         AdultSectionContent(list.copy(now = AdultNow(rows[2], AdultPhase.Failed(false, AdultFailureInfo(AdultFailure.FORBIDDEN, stage = 'C', number = 474, tried = 2)), false)), AdultActions())
     }
+
+    // ---- the browser (the page itself cannot be drawn here: a neutral placeholder stands for it)
+    private val webFail = list.copy(now = null, feed = list.feed.copy(failures = mapOf(AdultSite.XHAMSTER to "XH-L · «Title» · 0/212 · 200")))
+    @Test fun web_list_failure_dark() = shot(true) { AdultSectionContent(webFail, AdultActions()) }
+    @Test fun web_list_failure_light() = shot(false) { AdultSectionContent(webFail, AdultActions()) }
+    @Test fun web_list_failure_fr() = shot(false, "fr") { AdultSectionContent(webFail, AdultActions()) }
+    @Test fun web_list_session_dark() = shot(true) { AdultSectionContent(list.copy(now = null, feed = list.feed.copy(failures = emptyMap()), session = AdultSessionState(setOf(AdultSite.XHAMSTER))), AdultActions()) }
+    @Test fun web_list_session_fr() = shot(false, "fr") { AdultSectionContent(list.copy(now = null, feed = list.feed.copy(failures = emptyMap()), session = AdultSessionState(setOf(AdultSite.XHAMSTER))), AdultActions()) }
+    private val still = list.copy(now = null, feed = list.feed.copy(failures = mapOf(AdultSite.XHAMSTER to "XH-H403")), session = AdultSessionState(setOf(AdultSite.XHAMSTER)))
+    @Test fun web_still_refuses_dark() = shot(true) { AdultSectionContent(still, AdultActions()) }
+    @Test fun web_still_refuses_light_fr() = shot(false, "fr") { AdultSectionContent(still, AdultActions()) }
+    @Test fun web_player_failed_dark() = shot(true) { AdultSectionContent(failed(AdultFailure.FORBIDDEN, 'P', 403), AdultActions()) }
+    @Test fun web_player_failed_fr() = shot(false, "fr") { AdultSectionContent(failed(AdultFailure.FORBIDDEN, 'P', 403), AdultActions()) }
+
+    @Composable
+    private fun PagePlaceholder(m: Modifier) {
+        Box(m.background(Color(0xFF12141B))) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(4) { i -> Box(Modifier.fillMaxWidth().height(if (i == 0) 150.dp else 56.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF262A36))) }
+            }
+        }
+    }
+    @Composable private fun web(ui: AdultWebUi) = AdultWebContent(ui, AdultWebActions()) { m -> PagePlaceholder(m) }
+    @Test fun web_browser_dark() = shot(true) { web(AdultWebUi("www.example-site.com", 0, 14, true)) }
+    @Test fun web_browser_light() = shot(false) { web(AdultWebUi("www.example-site.com", 40, 14, true)) }
+    @Test fun web_browser_off_fr() = shot(false, "fr") { web(AdultWebUi("www.example-site.com", 0, 0, false)) }
+    @Test fun web_use_session_dark() = shot(true) { web(AdultWebUi("www.example-site.com", 0, 21, true, AdultWebSheet.UseSession)) }
+    @Test fun web_use_session_light_fr() = shot(false, "fr") { web(AdultWebUi("www.example-site.com", 0, 21, true, AdultWebSheet.UseSession)) }
+    @Test fun web_other_site_dark() = shot(true) { web(AdultWebUi("www.example-site.com", 0, 3, true, AdultWebSheet.OtherSite("example.org", "https://x.example.org/"))) }
+    @Test fun web_other_site_fr() = shot(false, "fr") { web(AdultWebUi("www.example-site.com", 0, 3, true, AdultWebSheet.OtherSite("example.org", "https://x.example.org/"))) }
 }

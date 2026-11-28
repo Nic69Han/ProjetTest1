@@ -622,7 +622,7 @@ class AdultPlaybackTest {
 
     @Test fun the_section_finds_addresses_with_the_engines_yt_dlp_only() {
         val hub = source("AdultHub.kt")
-        assertTrue("ytdlp.fetchStreams(url, audioOnly = false)" in hub)
+        assertTrue("ytdlp.fetchStreams(url, audioOnly = false, session = sessionFiles.runFor(url))" in hub)
         assertFalse("StreamResolver" in hub || "NewPipe" in hub)
         assertTrue("ytdlp.updateAndWait()" in hub)
     }

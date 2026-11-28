@@ -154,14 +154,131 @@ class AdultIsolationTest {
     @Test fun the_shared_stream_services_and_caches_are_not_used() =
         assertNone("stream caches", listOf("streamCache", "StreamCache", "streamKeeper", "container.streamResolver", "StreamHeaders", "StreamServices", "NewPipe"))
 
-    @Test fun only_the_age_flag_is_kept_in_the_preferences() {
+    @Test fun only_the_age_flag_and_the_browser_flag_are_kept_in_the_preferences() {
         val users = adultSources().filter { (_, t) -> "getSharedPreferences" in t || "SharedPreferences" in t }
-        assertEquals(listOf("AdultHub.kt"), users.map { it.first })
-        val text = users[0].second
-        assertEquals(1, Regex("getSharedPreferences").findAll(text).count())
-        assertEquals(1, Regex("""putBoolean\(""").findAll(text).count())
-        assertFalse("putString" in text)
+        // The age answer (the hub) and the one boolean of the browser (a different small file, in the same excluded private preferences).
+        assertEquals(listOf("AdultHub.kt", "AdultWebState.kt"), users.map { it.first })
+        for ((name, text) in users) {
+            assertEquals(name, 1, Regex("getSharedPreferences").findAll(text).count())
+            assertEquals(name, 1, Regex("""putBoolean\(""").findAll(text).count())
+            for (w in listOf("putString", "putInt", "putLong", "putStringSet")) assertFalse("$name $w", w in text)
+            assertTrue(name, "getSharedPreferences(\"gate\"" in text)
+        }
         assertEquals("adultAgeConfirmed", PrefsAgeFlag.KEY)
+        // A neutral key name, and nothing else is ever written under it.
+        assertEquals("webDirty", AdultWebFlag.KEY)
+    }
+
+    // ---------------------------------------------------------------- the section's own browser
+
+    private val browserFiles = listOf("AdultWebScreen.kt", "AdultWebView.kt", "AdultWebPurge.kt")
+
+    @Test fun the_web_view_and_the_cookie_store_of_the_system_are_used_only_by_the_three_browser_files() {
+        val tokens = listOf("WebView", "CookieManager", "WebStorage", "WebSettings", "WebChromeClient", "WebResourceRe", "android.webkit")
+        val users = adultSources().filter { (_, t) -> tokens.any { it in t } }.map { it.first }
+        assertEquals(browserFiles.sorted(), users.sorted())
+        // Everything else of the package (the rules, the session, the jar, the strings of the screen) is plain Kotlin or Compose.
+        for ((name, text) in adultSources()) if (name !in browserFiles) assertFalse("$name touches the web classes", "android.webkit" in text)
+    }
+
+    @Test fun the_browser_never_touches_the_accounts_store_or_their_cookies_files() {
+        assertNone("accounts store", listOf("CookieStore", "MediaCookieFiles", "CookieInterceptor", "container.cookies", "cookieFiles", "SignInScreen", "saveSignIn", "wipeBrowserData"))
+        // The helpers it reuses are the pure ones (the model, the rules, the file format, the temporary file), never the store.
+        val reused = adultSources().filter { (_, t) -> "app.grappin.accounts." in t }
+        for ((name, text) in reused) {
+            val imports = Regex("""import app\.grappin\.accounts\.(\w+)""").findAll(text).map { it.groupValues[1] }.toSet()
+            assertTrue("$name: $imports", imports.all { it in setOf("Sites", "StoredCookie", "CookieRules", "CookieTempFiles", "NetscapeCookies") })
+        }
+        // A run of the engine that has a session of the section never reads the accounts' cookies.
+        val manager = File(main(), "java/app/grappin/engine/media/YtDlpManager.kt").readText()
+        assertTrue("val cookieFile = if (session != null) null else cookieFiles" in manager)
+        assertTrue("session?.let { runCatching { it.done() } }" in manager)
+        // Both of the section's runs (the lookup of a page, the keeping of a video) are given one.
+        val hub = adultSources().first { it.first == "AdultHub.kt" }.second
+        assertTrue("session = sessionFiles.runFor(url)" in hub)
+        assertTrue("YtDlpAdultDownloader(ytdlp, sessionFiles::runFor)" in hub)
+    }
+
+    @Test fun the_browser_is_only_reached_inside_the_secure_section_and_nowhere_else() {
+        val callers = adultSources().filter { (n, t) -> n != "AdultWebScreen.kt" && "AdultWebScreen(" in t }.map { it.first }
+        assertEquals(listOf("AdultUi.kt"), callers)
+        val ui = adultSources().first { it.first == "AdultUi.kt" }.second
+        // It is drawn inside the section's host, itself under the screen that sets the secure flag; it sets or clears no flag of its own.
+        assertTrue("AdultWebScreen(t, hub.webFlag" in ui.substringAfter("private fun AdultSectionHost("))
+        assertEquals(1, Regex("""SecureWindow\(\)""").findAll(ui.replace("fun SecureWindow()", "")).count())
+        for (f in browserFiles + "AdultWebParts.kt") assertFalse("$f", "FLAG_SECURE" in adultSources().first { it.first == f }.second || "SecureWindow" in adultSources().first { it.first == f }.second)
+        // While it is open, the section under it is hidden from a screen reader (its touches are swallowed by the browser's root).
+        assertTrue("Modifier.fillMaxSize().then(if (web != null) Modifier.clearAndSetSemantics { } else Modifier)" in ui.substringAfter("private fun AdultSectionHost("))
+        // No camera, microphone or location can ever be granted to a page: the app does not even hold those permissions.
+        val manifest = File(main(), "AndroidManifest.xml").readText()
+        for (p in listOf("CAMERA", "RECORD_AUDIO", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "MODIFY_AUDIO_SETTINGS")) assertFalse(p, "android.permission.$p\"" in manifest)
+        // The browser's sheets are drawn in the page (a dialog or a sheet window would not be covered by the flag).
+        val parts = adultSources().first { it.first == "AdultWebParts.kt" }.second
+        for (w in listOf("AlertDialog", "ModalBottomSheet", "Dialog(", "DropdownMenu", "Popup(", "Toast", "Snackbar")) assertFalse("$w in the browser's parts", w in parts)
+    }
+
+    @Test fun the_browser_window_is_hardened_the_way_it_is_documented() {
+        val v = adultSources().first { it.first == "AdultWebView.kt" }.second
+        for (needle in listOf(
+            "javaScriptEnabled = true", "domStorageEnabled = true", "allowFileAccess = false", "allowContentAccess = false", "allowFileAccessFromFileURLs = false",
+            "allowUniversalAccessFromFileURLs = false", "setGeolocationEnabled(false)", "setSupportMultipleWindows(false)", "javaScriptCanOpenWindowsAutomatically = false",
+            "MIXED_CONTENT_NEVER_ALLOW", "safeBrowsingEnabled = false", "setWebContentsDebuggingEnabled(false)", "setAcceptThirdPartyCookies(web, false)",
+            "setDownloadListener { _, _, _, _, _ -> }", "saveFormData = false", "IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS", "builtInZoomControls = false",
+            "override fun onCreateWindow", "guard.onPopup(); return false", "request.deny()", "callback.invoke(origin, false, false)", "callback.onReceiveValue(null); return true",
+            "handler.cancel()", "request.cancel()", "override fun onConsoleMessage", "cb.onGone(); return true", "WebResourceResponse(\"text/plain\", \"utf-8\", 204",
+        )) assertTrue(needle, needle in v)
+        // No bridge to the page, no script of ours, no way out to another app, no debugging.
+        for (bad in listOf("addJavascriptInterface", "evaluateJavascript", "loadUrl(\"javascript", "setWebContentsDebuggingEnabled(true)", "startActivity", "Intent(", "MIXED_CONTENT_ALWAYS_ALLOW", "MIXED_CONTENT_COMPATIBILITY_MODE", "handler.proceed", "setUserAgentString", "userAgentString =")) assertFalse(bad, bad in v)
+        // The screen keeps no file from the page, reads cookies only for the four sites' names, and never writes the full address anywhere.
+        val screen = adultSources().first { it.first == "AdultWebScreen.kt" }.second
+        assertFalse("evaluateJavascript" in screen || "addJavascriptInterface" in screen || "startActivity" in screen)
+        assertTrue("AdultWebHosts.readHosts(site, visited)" in screen)
+        assertTrue("fun create(context: Context, guard: AdultWebGuard" in v)
+    }
+
+    @Test fun the_cleaning_runs_at_every_exit_and_is_selective() {
+        val screen = adultSources().first { it.first == "AdultWebScreen.kt" }.second
+        val dispose = screen.substringAfter("onDispose {").substringBefore("\n    }\n")
+        assertTrue("AdultWebPurge.closed(ctx.applicationContext, guard.visited, flag)" in dispose)
+        // Whatever took the screen away, the browser is closed (never shown again on a page whose stores were just cleaned).
+        assertTrue("onClose()" in dispose)
+        // The view is released by its AndroidView (cache, history, forms, then destroy), once out of the composition.
+        assertTrue("onRelease = { w -> AdultWebPurge.release(w) }" in screen)
+        assertTrue("AdultWebPurge.opened(flag)" in screen)
+        val purge = adultSources().first { it.first == "AdultWebPurge.kt" }.second
+        assertTrue("flag.dirty = true" in purge)
+        // A cleaning that ends while a browser is open (or that did not reach the store) leaves the flag for the next start.
+        assertTrue("if (cleaned && open.get() == 0) flag.dirty = false" in purge)
+        // The storage of the origins and the saved web logins are used on the main thread; the cookies off it.
+        assertTrue(Regex("""withContext\(Dispatchers\.Main\) \{\s*runCatching \{ val ws = WebStorage""").containsMatchIn(purge))
+        // The browser's first page is shown only on an opening of the hub; a late close of an older opening changes nothing.
+        val hubText = adultSources().first { it.first == "AdultHub.kt" }.second
+        assertTrue("_web.compareAndSet(target, null)" in hubText)
+        assertTrue("onClose = { hub.closeBrowser(t) }" in adultSources().first { it.first == "AdultUi.kt" }.second)
+        // Never the whole store of the system's view: the accounts' sign-in shares it.
+        assertFalse("removeAllCookies" in purge)
+        assertFalse("deleteAllData" in purge)
+        assertTrue("AdultPurgePlan.expiries(h, read)" in purge)
+        assertTrue("ws.deleteOrigin(o)" in purge)
+        assertTrue("AdultPurgePlan.origins(hosts)" in purge)
+        // At lock and at "Erase" (and at the next start when the flag says so).
+        val hub = adultSources().first { it.first == "AdultHub.kt" }.second
+        assertTrue("{ session.clear() }" in hub && "{ sessionFiles.sweepAll() }" in hub && "{ _web.value = null }" in hub)
+        assertTrue("AdultWebPurge.purgeStoresLater(app, webFlag)" in hub)
+        assertTrue("fun eraseSession()" in hub)
+        val app = File(main(), "java/app/grappin/GrappinApp.kt").readText()
+        assertTrue("app.grappin.adult.AdultWebPurge.purgeAtStart(this)" in app)
+        assertTrue("AdultWebStart.run({ flag.dirty }" in purge)
+    }
+
+    @Test fun the_browser_has_no_journal_no_analytics_and_no_log_and_its_names_are_neutral() {
+        // (the generic tests above already read every file of the package: these are the new files by name)
+        for (f in browserFiles + listOf("AdultWebRules.kt", "AdultWebSession.kt", "AdultWebState.kt", "AdultWebParts.kt")) {
+            val t = adultSources().first { it.first == f }.second
+            for (w in listOf("Journal", "journal", "Analytics", "Log.", "println", "Timber", "Logger", "printStackTrace")) assertFalse("$f $w", w in t)
+        }
+        // The pages are never kept: no file is written by the browser's files but the temporary cookies file of a run.
+        for (f in browserFiles) assertFalse(f, "writeText" in adultSources().first { it.first == f }.second)
     }
 
     @Test fun the_thumbnails_are_never_cached_on_the_disk_and_the_blur_comes_before_anything_keeps_them() {

@@ -95,21 +95,40 @@ object AdultParsers {
     /** Result page of the third site: the cards are the links to its video pages (`/watch/<number>/...`). */
     fun youpornHtml(html: String, baseUrl: String = "https://www.youporn.com/", page: Int = 1, meta: AdultResponse? = null, typed: String = ""): PageOutcome =
         htmlPage(html, baseUrl, AdultSite.YOUPORN, page, meta, typed) { uri ->
-            Regex("""^/watch/(\d{3,})(?:/.*)?$""").find(uri.rawPath ?: "")?.groupValues?.get(1)?.let { it to "https://" + uri.host + uri.rawPath }
+            YP_WATCH.find(uri.rawPath ?: "")?.groupValues?.get(1)?.let { it to "https://" + canonicalHost(AdultSite.YOUPORN, uri.host) + "/watch/" + it + (uri.rawPath ?: "").substringAfter("/watch/$it") }
         }
 
     /** The first site's own web page of results: the cards are the links `/view_video.php?viewkey=<key>` (the key is the video's address). */
     fun pornhubHtml(html: String, baseUrl: String = "https://www.pornhub.com/", page: Int = 1, meta: AdultResponse? = null, typed: String = ""): PageOutcome =
         htmlPage(html, baseUrl, AdultSite.PORNHUB, page, meta, typed) { uri ->
-            if (uri.rawPath != "/view_video.php") null
-            else Regex("""(?:^|&)viewkey=([A-Za-z0-9]{6,})""").find(uri.rawQuery ?: "")?.groupValues?.get(1)?.let { it to "https://" + uri.host + "/view_video.php?viewkey=" + it }
+            if (!PH_VIEW.matches(uri.rawPath ?: "")) null
+            else Regex("""(?:^|&)viewkey=([A-Za-z0-9]{6,})""").find(uri.rawQuery ?: "")?.groupValues?.get(1)?.let { it to "https://" + canonicalHost(AdultSite.PORNHUB, uri.host) + "/view_video.php?viewkey=" + it }
         }
 
     /** Result page of the fourth site: the cards are the links to its video pages (`/videos/<words>-<code>`). */
     fun xhamsterHtml(html: String, baseUrl: String = "https://xhamster.com/", page: Int = 1, meta: AdultResponse? = null, typed: String = ""): PageOutcome =
         htmlPage(html, baseUrl, AdultSite.XHAMSTER, page, meta, typed) { uri ->
-            Regex("""^/videos/[^/]+-([A-Za-z0-9]{3,})/?$""").find(uri.rawPath ?: "")?.groupValues?.get(1)?.let { it to "https://" + uri.host + uri.rawPath }
+            XH_VIDEO.find(uri.rawPath ?: "")?.let { m -> m.groupValues[2] to "https://" + canonicalHost(AdultSite.XHAMSTER, uri.host) + "/videos/" + m.groupValues[1] }
         }
+
+    /** An optional language segment of a path: `/fr`, `/pt-br` (two letters, or two and two). */
+    private const val LANG = """(?:/[a-zA-Z]{2}(?:-[a-zA-Z]{2})?)?"""
+    private val YP_WATCH = Regex("""^$LANG/watch/(\d{3,})(?:/.*)?$""")
+    private val PH_VIEW = Regex("""^$LANG/view_video\.php$""")
+    /** Group 1: `<slug>-<code>` (the language segment left out), group 2: the code. */
+    private val XH_VIDEO = Regex("""^$LANG/videos/([^/]+-([A-Za-z0-9]{3,}))/?$""")
+
+    /**
+     * The host a video is kept under: the site's own name or its `www` form as the page wrote it, and the site's usual host for a locale
+     * or mobile subdomain (`fr.`, `m.`, `pt-br.`), so that a video has one key whatever the connection's language puts in its address.
+     */
+    internal fun canonicalHost(site: AdultSite, host: String): String {
+        val h = host.lowercase(java.util.Locale.ROOT).trimEnd('.')
+        val base = site.hosts.firstOrNull { h == it || h.endsWith(".$it") } ?: return h
+        if (h == base || h == "www.$base") return h
+        val label = h.removeSuffix(".$base")
+        return if (base == site.hosts.first() && Regex("""^(?:[a-z]{2}(?:-[a-z]{2})?|m|mobile|www\.[a-z]{2})$""").matches(label)) AdultWebHosts.home(site).removePrefix("https://").trimEnd('/') else h
+    }
 
     private fun htmlPage(html: String, baseUrl: String, site: AdultSite, page: Int, meta: AdultResponse?, typed: String, idOf: (URI) -> Pair<String, String>?): PageOutcome {
         val fail = { why: String -> PageOutcome.Failed(site.code + "-" + why) }
@@ -141,7 +160,7 @@ object AdultParsers {
                 // A large page full of links with no card in it: the site's markup changed, not a wall.
                 else -> if (anchors >= SHAPE_ANCHORS) "F" else "L"
             }
-            return fail(letter + AdultShape.signature(html, anchors, 0, meta?.status, typed))
+            return fail(letter + AdultShape.signature(html, anchors, 0, meta?.status, typed, AdultShape.anchorShapes(doc.select("a[href]").map { it.absUrl("href") }, site)))
         }
         val out = ArrayList<AdultVideo>()
         for ((key, entry) in groups) {
@@ -218,9 +237,9 @@ internal object AdultState {
     private const val MAX_NODES = 200_000
     private const val MAX_DEPTH = 64
     private val URL_KEYS = listOf("pageURL", "pageUrl", "page_url", "url", "link", "href", "videoUrl")
-    private val TITLE_KEYS = listOf("title", "titleLocalized", "name", "label")
+    private val TITLE_KEYS = listOf("title", "titleLocalized", "name", "label", "videoTitle", "titleText", "caption")
     private val THUMB_KEYS = listOf("thumbURL", "thumbUrl", "thumb", "thumbnail", "thumbnailUrl", "imageURL", "imageUrl", "image", "poster", "previewThumb")
-    private val DURATION_KEYS = listOf("duration", "durationSeconds", "length")
+    private val DURATION_KEYS = listOf("duration", "durationSeconds", "durationFormatted", "length", "lengthSeconds")
 
     fun videos(doc: org.jsoup.nodes.Document, site: AdultSite, idOf: (URI) -> Pair<String, String>?): List<AdultVideo> {
         val blobs = ArrayList<String>()
@@ -253,8 +272,10 @@ internal object AdultState {
     }
 
     private fun asVideo(o: JSONObject, site: AdultSite, idOf: (URI) -> Pair<String, String>?): AdultVideo? {
-        for (k in URL_KEYS) {
-            val raw = o.optString(k).takeIf { it.isNotBlank() } ?: continue
+        // The usual names first, then any string of the object that is an address of a video page of the site (the key names change).
+        val keys = URL_KEYS + o.keys().asSequence().filter { it !in URL_KEYS }.take(40).toList()
+        for (k in keys) {
+            val raw = (o.opt(k) as? String)?.takeIf { it.length in 8..400 && (it.startsWith("/") || it.startsWith("https:")) } ?: continue
             val abs = (if (raw.startsWith("/")) "https://" + site.hosts.first() + raw else raw.replace("\\/", "/"))
             val uri = runCatching { URI(abs) }.getOrNull() ?: continue
             if (uri.scheme != "https" || uri.host == null || !site.ownsHost(uri.host)) continue

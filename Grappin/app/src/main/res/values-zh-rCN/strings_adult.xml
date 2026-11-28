@@ -100,4 +100,36 @@
     <plurals name="adx_video_count">
         <item quantity="other">%1$d 个视频</item>
     </plurals>
+    <string name="adx_web_open">在 Grappin 浏览器中打开</string>
+    <string name="adx_web_close_desc">关闭浏览器</string>
+    <string name="adx_web_address_desc">网址：%1$s</string>
+    <string name="adx_web_reload_desc">重新加载</string>
+    <string name="adx_web_shield">已拦截广告和弹窗</string>
+    <string name="adx_web_blocker_on_desc">广告和弹窗拦截：已开启。点按关闭</string>
+    <string name="adx_web_blocker_off_desc">广告和弹窗拦截：已关闭。点按开启</string>
+    <string name="adx_web_hint">完成网站要求的步骤，然后点按“完成”</string>
+    <string name="adx_web_done">完成</string>
+    <string name="adx_web_view_desc">网站页面</string>
+    <string name="adx_web_use_title">将此会话用于列表和视频</string>
+    <string name="adx_web_use_body">仅限此网站的 Cookie。不会添加到账号中。</string>
+    <string name="adx_web_use_memory">会话保留在内存中，锁定此区域时会被清除</string>
+    <string name="adx_web_use_yes">使用此会话</string>
+    <string name="adx_web_keep_browsing">继续浏览</string>
+    <string name="adx_web_other_title">打开另一个网站？</string>
+    <string name="adx_web_other_body">此链接指向 %1$s。仅当当前页面要求时才继续。</string>
+    <string name="adx_web_other_yes">打开</string>
+    <string name="adx_web_other_no">留在此处</string>
+    <string name="adx_web_session_active">会话已启用</string>
+    <string name="adx_web_erase">清除</string>
+    <string name="adx_web_erase_desc">清除会话</string>
+    <string name="adx_web_still_title">此网站仍拒绝连接</string>
+    <string name="adx_web_still_body">即使使用了你的会话，网站仍未提供列表。有些网站会拒绝某些国家、网络或设备。Grappin 无法更改这一点。</string>
+    <string name="adx_web_still_code">%1$s · 会话已启用</string>
+    <string name="adx_web_erase_session">清除会话</string>
+    <string name="adx_web_still_again">如果网站提出新的要求，你仍可以再次在 Grappin 浏览器中打开它。</string>
+    <string name="adx_web_failed_note">在浏览器中，网站要求的步骤由你自己完成。Grappin 不会替你操作。</string>
+    <string name="adx_web_gone">页面已停止响应。请关闭浏览器后重试。</string>
+    <plurals name="adx_web_blocked">
+        <item quantity="other">已拦截 %1$d 个</item>
+    </plurals>
 </resources>

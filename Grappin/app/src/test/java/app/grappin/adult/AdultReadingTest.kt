@@ -160,12 +160,16 @@ class AdultReadingTest {
 
     @Test fun the_flag_is_read_from_the_in_app_confirmation_per_hop_and_no_other_cookie_is_sent() {
         val http = source("AdultSources.kt")
-        assertTrue("AdultConsent.cookieFor(AdultSite.ofHost(req.url.host), consent())" in http)
-        assertTrue("CookieJar.NO_COOKIES" in http)
-        // Without the flag (or on a hop to a site that has none) a Cookie header is removed, never carried from an earlier hop.
-        assertTrue("else b.removeHeader(\"Cookie\")" in http)
+        // The jar of the list requests holds the flag and the session's cookies: asked again at every hop, nothing a site sends is kept.
+        assertTrue(".cookieJar(AdultSessionJar(session, consent))" in http)
+        assertFalse("CookieJar.NO_COOKIES" in http)
+        val jar = source("AdultWebSession.kt")
+        assertTrue("AdultConsent.cookieFor(AdultSite.ofHost(url.host), consent())" in jar)
+        assertTrue("if (!AdultHttpRules.allowed(url)) return emptyList()" in jar)
+        assertTrue("override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) = Unit" in jar)
         assertTrue("networkInterceptors().clear()" in http)
-        assertEquals(1, Regex("""\.header\("Cookie"""").findAll(http).count())
+        // No header is written by hand any more: the cookies reach the request through the jar only.
+        assertEquals(0, Regex("""\.header\("Cookie"""").findAll(http).count())
         assertTrue("consent = { gate.state.value.ageConfirmed }" in source("AdultHub.kt"))
         // The default is "not confirmed": a source built without the flag sends nothing.
         assertTrue("consent: () -> Boolean = { false }" in http)
@@ -229,8 +233,9 @@ class AdultReadingTest {
             "<script>var a=1;</script><script>var b=2;</script>${tags(30)}${prose(150)}<a href=\"https://elsewhere.example.invalid/x\">y</a></body></html>"
         val code = xhCode(html)
         assertTrue(code, code.startsWith("XH-F · «Some Page Title» · «Welcome here» · 0/31 · f1 i1 s2 · J0 · 200 · "))
-        assertTrue(code, Regex(""" · \d+k$""").containsMatchIn(code))
-        assertFalse(code.contains("http") || code.contains("elsewhere") || code.contains("/x"))
+        // the size, then the shapes of the paths of the page's own links (structure only: no word, no host)
+        assertTrue(code, Regex(""" · \d+k · (/[x9_/-]+ ×\d+)(, /[x9_/-]+ ×\d+)*$""").containsMatchIn(code))
+        assertFalse(code.contains("http") || code.contains("elsewhere"))
         // a title that holds the typed word is dropped; so is any word of it
         val typedTitle = "<html><head><title>Results for blue sky</title></head><body><h1>Blue things</h1>${tags(30)}${prose(150)}</body></html>"
         val c2 = xhCode(typedTitle, typed = "blue sky")

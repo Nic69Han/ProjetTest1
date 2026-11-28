@@ -182,6 +182,8 @@ class GrappinApp : Application(), ImageLoaderFactory {
         // The debug journal (kept in memory, optionally in a private file): ready before anything else can fail.
         app.grappin.journal.Journal.install(this, keepByDefault = BuildConfig.VERSION_NAME.contains("-beta"))
         container = AppContainer(this)
+        // Once, and only when the last use of an in-app browser may not have been cleaned (nothing loads otherwise).
+        app.grappin.adult.AdultWebPurge.purgeAtStart(this)
         container.engine.start()
         container.stats.start(
             appScope,

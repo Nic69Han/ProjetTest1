@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.io.File
 
 /** The age answer, in a small private preferences file (the flag `adultAgeConfirmed`). */
 class PrefsAgeFlag(private val context: Context) : AgeFlag {
@@ -55,15 +56,20 @@ class AdultHub(
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val store = AdultStore(app.filesDir)
     private val profile: ExplorerProfile = DeviceProfile.get(app)
-    private val http = OkAdultHttp(client, consent = { gate.state.value.ageConfirmed })
+    /** The session of the section's browser: memory only, erased with the lock. */
+    val session = AdultWebSession()
+    val webFlag = AdultWebFlag(app)
+    /** The cookies file of a run of the engine (the section's private folder), made from the session and deleted right after the run. */
+    private val sessionFiles = AdultSessionFiles(File(store.dir, "web-tmp"), session)
+    private val http = OkAdultHttp(client, consent = { gate.state.value.ageConfirmed }, session = session)
     val feed = AdultFeed(
         AdultSite.entries.associateWith { AdultHttpSource(it, http) },
         windowRows = profile.windowRows, perSite = minOf(AdultParsers.MAX_PER_PAGE, profile.pageSize),
     )
-    val keeper = AdultKeeper(store, YtDlpAdultDownloader(ytdlp), scope)
+    val keeper = AdultKeeper(store, YtDlpAdultDownloader(ytdlp, sessionFiles::runFor), scope)
     // The engine's yt-dlp only (no other extractor): every playable choice of a page; the update is the one of the settings.
     val playback = AdultPlayback(
-        app, { url -> ytdlp.fetchStreams(url, audioOnly = false) }, mainScope,
+        app, { url -> withContext(Dispatchers.IO) { ytdlp.fetchStreams(url, audioOnly = false, session = sessionFiles.runFor(url)) } }, mainScope,
         // Not cancellable: the update is shared with the settings, and a lock in the middle of it must not leave its state "running".
         updater = { withContext(NonCancellable) { ytdlp.updateAndWait() } }, engineReady = { ytdlp.state.value is YtDlpState.Ready },
         resetter = { withContext(NonCancellable) { ytdlp.reinitialize() } },
@@ -81,7 +87,37 @@ class AdultHub(
     private val _query = MutableStateFlow(AdultQuery())
     val query: StateFlow<AdultQuery> = _query.asStateFlow()
 
-    init { scope.launch { store.load() } }
+    init { scope.launch { store.load(); sessionFiles.sweepAll() } }
+
+    private val _web = MutableStateFlow<AdultWebTarget?>(null)
+    /** The page the section's browser is open on (null = closed). */
+    val web: StateFlow<AdultWebTarget?> = _web.asStateFlow()
+    @Volatile private var webUsed = false
+
+    /** Opens the browser for [site] on its [pageUrl] (when it is the site's own https page) or on its home. What plays is paused. */
+    fun openBrowser(site: AdultSite, pageUrl: String? = null) {
+        val url = AdultWebHosts.startUrl(site, pageUrl)
+        if (!AdultWebHosts.isStartAllowed(url, site)) return
+        mainScope.launch { playback.pause() }
+        webUsed = true
+        _web.value = AdultWebTarget(site, url)
+    }
+
+    /** Closes the browser; with [target], only when that very opening is the one shown (a late close of an older one changes nothing). */
+    fun closeBrowser(target: AdultWebTarget? = null) { if (target == null) _web.value = null else _web.compareAndSet(target, null) }
+
+    /** "Done" and the person's yes: the cookies of the site and the browser's user agent are kept in memory, and the list reads again. */
+    fun useSession(site: AdultSite, cookies: List<app.grappin.accounts.StoredCookie>, userAgent: String?) {
+        session.set(site, cookies, userAgent)
+        search(_query.value)
+    }
+
+    /** The "Erase" chip: the session, its temporary files and what the browser left in the system's store. */
+    fun eraseSession() {
+        session.clear()
+        scope.launch(Dispatchers.IO) { sessionFiles.sweepAll() }
+        if (webUsed) AdultWebPurge.purgeStoresLater(app, webFlag)
+    }
 
     /** Reads the first page of [q] (a pasted link is shown as one row instead of being searched). */
     fun search(q: AdultQuery) {
@@ -104,6 +140,11 @@ class AdultHub(
         { feed.clear() },
         { AdultDiagnostics.clear() },
         { _query.value = AdultQuery(); _blur.value = true },
+        // The browser closes (its screen cleans what it left), the session and its temporary files are gone.
+        { _web.value = null },
+        { session.clear() },
+        { sessionFiles.sweepAll() },
+        { if (webUsed) AdultWebPurge.purgeStoresLater(app, webFlag) },
         // The pictures that were decoded for the section (a preview shown without the blur is among them) leave the memory.
         { coil.Coil.imageLoader(app).memoryCache?.clear() },
     ))

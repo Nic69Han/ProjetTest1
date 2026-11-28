@@ -4,7 +4,6 @@ import app.grappin.explorer.RequestThrottle
 import app.grappin.streaming.BoundedBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -24,38 +23,43 @@ interface AdultHttp {
 }
 
 /**
- * Plain access: a desktop browser's User-Agent, no cookie kept (nothing is stored between two requests), no account, nothing sent but the
- * address (which carries only the typed word and the page number). Only the hosts of the four sites are reachable, redirects included.
+ * Plain access: a desktop browser's User-Agent (the browser's own once a session is used), no cookie kept (nothing a site sends is stored),
+ * no account, nothing sent but the address (which carries only the typed word and the page number) and, toward the four sites only, the
+ * cookies of the session the person built in the section's browser plus the click-through flag. Only the hosts of the four sites are
+ * reachable, redirects included.
  */
 class OkAdultHttp(
     client: OkHttpClient,
     private val maxBytes: Long = MAX_BYTES,
     /** The person confirmed "18 or older" in the app: only then the sites' own click-through flag is sent (see [AdultConsent]). */
-    private val consent: () -> Boolean = { false },
+    consent: () -> Boolean = { false },
+    /** The session of the section's browser (memory only); none = no session. */
+    private val session: AdultWebSession = AdultWebSession(),
 ) : AdultHttp {
     private val http = client.newBuilder()
         // The shared client's interceptors (accounts' cookies, guards of other features) have no place here: only this class's own.
         .apply { interceptors().clear(); networkInterceptors().clear() }
-        .cookieJar(CookieJar.NO_COOKIES)
+        // In memory, limited to the four sites' hosts, asked again at every hop; saves nothing a site sends.
+        .cookieJar(AdultSessionJar(session, consent))
         // Never an HTTP cache on the disk, whatever the shared client may get one day.
         .cache(null)
         .connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
         .addNetworkInterceptor { chain ->
             // Every hop (redirects included): TLS only, and only the hosts of the four sites.
             if (!AdultHttpRules.allowed(chain.request().url)) throw IOException("host not allowed")
-            val req = chain.request()
-            // Per hop, so that a redirect never carries the flag to another site. No other cookie is ever sent.
-            val cookie = AdultConsent.cookieFor(AdultSite.ofHost(req.url.host), consent())
-            chain.proceed(req.newBuilder().also { b -> if (cookie != null) b.header("Cookie", cookie) else b.removeHeader("Cookie") }.build())
+            chain.proceed(chain.request())
         }
         .build()
+
+    /** The string every request of the section presents: the browser's own while a session is used, else a plain desktop one. */
+    fun userAgent(): String = session.userAgent() ?: USER_AGENT
 
     override suspend fun get(url: String, json: Boolean): String = fetch(url, json).body
 
     // The body is decoded by the client itself (it asks for gzip on its own and undoes it); a type, a BOM or a charset are read by BoundedBody.
     override suspend fun fetch(url: String, json: Boolean): AdultResponse = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url)
-            .header("User-Agent", USER_AGENT)
+            .header("User-Agent", userAgent())
             .header("Accept", if (json) "application/json, text/plain;q=0.9, */*;q=0.5" else "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5")
             .header("Accept-Language", "en-US,en;q=0.9")
             .build()

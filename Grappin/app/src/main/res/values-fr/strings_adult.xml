@@ -104,4 +104,38 @@
         <item quantity="many">%1$d vidéos</item>
         <item quantity="other">%1$d vidéos</item>
     </plurals>
+    <string name="adx_web_open">Ouvrir dans le navigateur Grappin</string>
+    <string name="adx_web_close_desc">Fermer le navigateur</string>
+    <string name="adx_web_address_desc">Adresse : %1$s</string>
+    <string name="adx_web_reload_desc">Recharger</string>
+    <string name="adx_web_shield">Pubs &amp; fenêtres bloquées</string>
+    <string name="adx_web_blocker_on_desc">Bloqueur de pubs et de fenêtres : activé. Touchez pour le désactiver</string>
+    <string name="adx_web_blocker_off_desc">Bloqueur de pubs et de fenêtres : désactivé. Touchez pour l’activer</string>
+    <string name="adx_web_hint">Faites ce que le site demande, puis touchez Terminé</string>
+    <string name="adx_web_done">Terminé</string>
+    <string name="adx_web_view_desc">Page du site</string>
+    <string name="adx_web_use_title">Utiliser cette session pour les listes et les vidéos</string>
+    <string name="adx_web_use_body">Uniquement les cookies de ce site. Rien n’est ajouté à Comptes.</string>
+    <string name="adx_web_use_memory">La session reste en mémoire et s’efface quand vous verrouillez la section</string>
+    <string name="adx_web_use_yes">Utiliser cette session</string>
+    <string name="adx_web_keep_browsing">Continuer à naviguer</string>
+    <string name="adx_web_other_title">Ouvrir un autre site ?</string>
+    <string name="adx_web_other_body">Ce lien mène à %1$s. Continuez seulement si la page où vous êtes l’a demandé.</string>
+    <string name="adx_web_other_yes">Ouvrir</string>
+    <string name="adx_web_other_no">Rester ici</string>
+    <string name="adx_web_session_active">Session active</string>
+    <string name="adx_web_erase">Effacer</string>
+    <string name="adx_web_erase_desc">Effacer la session</string>
+    <string name="adx_web_still_title">Ce site refuse toujours la connexion</string>
+    <string name="adx_web_still_body">Même avec votre session, le site n’a pas donné sa liste. Certains sites refusent des pays, des réseaux ou des appareils. Grappin n’y change rien.</string>
+    <string name="adx_web_still_code">%1$s · session active</string>
+    <string name="adx_web_erase_session">Effacer la session</string>
+    <string name="adx_web_still_again">Vous pouvez encore rouvrir le site dans le navigateur Grappin, s’il demande autre chose.</string>
+    <string name="adx_web_failed_note">Dans le navigateur, vous faites vous-même ce que le site demande. Grappin ne répond pas à votre place.</string>
+    <string name="adx_web_gone">La page ne répond plus. Fermez le navigateur et réessayez.</string>
+    <plurals name="adx_web_blocked">
+        <item quantity="one">%1$d bloqué</item>
+        <item quantity="many">%1$d bloqués</item>
+        <item quantity="other">%1$d bloqués</item>
+    </plurals>
 </resources>

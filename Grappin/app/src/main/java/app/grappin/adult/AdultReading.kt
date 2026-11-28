@@ -185,7 +185,7 @@ object AdultShape {
     }
 
     /** The text after the code: starts with " · ". */
-    fun signature(html: String, anchors: Int, videoLinks: Int, status: Int?, typed: String = ""): String {
+    fun signature(html: String, anchors: Int, videoLinks: Int, status: Int?, typed: String = "", shapes: String = ""): String {
         val title = clean(first(html, "title"), typed)
         // The page's own first-level heading only (a lower one can be the title of a card the reader did not recognise).
         val head = clean(first(html, "h1"), typed)
@@ -199,6 +199,42 @@ object AdultShape {
             append(" · J").append(if (state) 1 else 0)
             if (status != null) append(" · ").append(status)
             append(" · ").append((html.length + 1023) / 1024).append('k')
+            if (shapes.isNotEmpty()) append(" · ").append(shapes)
         }
     }
+
+    /** The shape of a path: letters become `x`, digits `9`, `/` `-` `_` stay, anything else is dropped; 24 characters at most. Structure only. */
+    internal fun shapeOf(path: String): String = buildString {
+        for (c in path) {
+            if (length >= SHAPE_MAX) break
+            when {
+                c == '/' || c == '-' || c == '_' -> append(c)
+                c.isDigit() -> append('9')
+                c.isLetter() -> append('x')
+            }
+        }
+    }
+
+    /**
+     * The [TOP] most frequent shapes of the paths of the page's links that point to the site itself, with their counts ("/xx/xxxxxx/xxxx-xxxx9 ×48,
+     * /xxxxx/x ×12"): it tells how the site writes its video addresses without a single real word, a query or a host.
+     */
+    fun anchorShapes(absoluteLinks: List<String>, site: AdultSite): String {
+        val counts = HashMap<String, Int>()
+        for (abs in absoluteLinks) {
+            val uri = runCatching { java.net.URI(abs) }.getOrNull() ?: continue
+            if (uri.scheme != "https" || uri.host == null || !site.ownsHost(uri.host)) continue
+            val shape = shapeOf(uri.rawPath.orEmpty())
+            if (shape.length < 2) continue
+            counts[shape] = (counts[shape] ?: 0) + 1
+        }
+        return counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).take(TOP)
+            .joinToString(", ") { "${it.key} ×${it.value}" }
+    }
+
+    private const val SHAPE_MAX = 24
+    private const val TOP = 4
 }
+
+/** The shape of a path, for the tests and the signature (see [AdultShape.shapeOf]). */
+internal object AdultAnchorShape { fun of(path: String): String = AdultShape.shapeOf(path) }

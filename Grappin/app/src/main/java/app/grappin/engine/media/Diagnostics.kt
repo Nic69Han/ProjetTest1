@@ -30,6 +30,8 @@ object Diagnostics {
     private val COOKIE_FILE_LINE = Regex("""(?i)^\s*(?:#HttpOnly_)?[^\s\t]+\t(?:TRUE|FALSE)\t[^\t]*\t(?:TRUE|FALSE)\t\d+\t[^\t]*(?:\t.*)?$""")
     // "--cookies /path/to/file" and "Loading cookies from ..." style mentions: the path says nothing useful and the file is temporary
     private val COOKIES_ARG = Regex("""(?i)(--cookies(?:-from-browser)?)(\s+|=)\S+""")
+    // "--user-agent <the whole string>": the string carries spaces and the device model, and it is tied to a session's cookies
+    private val USER_AGENT_ARG = Regex("""(?i)(--user-agent)(\s+|=)[^\r\n]*""")
     // key=value / key: value pairs whose key names a secret
     private val SECRET_PAIR = Regex(
         """(?i)\b([a-z_-]*(?:token|pot|sig|signature|key|secret|password|passwd|session|sid|auth|cookie|visitor|data_sync_id|bearer)[a-z_-]*)\s*([=:])\s*("[^"]*"|'[^']*'|[^\s&;,"']+)""",
@@ -49,6 +51,7 @@ object Diagnostics {
         var s = app.grappin.remote.RemoteUrls.scrub(ANSI.replace(raw, "")).trim()
         if (COOKIE_FILE_LINE.matches(s)) return "<cookie line removed>"
         s = COOKIES_ARG.replace(s) { "${it.groupValues[1]} <removed>" }
+        s = USER_AGENT_ARG.replace(s) { "${it.groupValues[1]} <removed>" }
         s = HEADER.replace(s) { "${it.groupValues[1]}: <removed>" }
         // URLs: keep scheme, host and path, drop query and fragment
         s = URL.replace(s) { m ->

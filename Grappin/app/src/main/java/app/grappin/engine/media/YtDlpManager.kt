@@ -39,6 +39,12 @@ sealed interface UpdateState {
     data class Error(val message: String) : UpdateState
 }
 
+/**
+ * What a caller that has cookies of its own gives to one run: the extra arguments (its cookies file, its user agent) and what to do once the
+ * run is over, whatever its end ([done] deletes the temporary file). A run that has one never reads the accounts' cookies.
+ */
+class RunSession(val args: List<String>, val done: () -> Unit = {})
+
 class MediaException(val kind: MediaErrorKind, message: String) : Exception(message)
 
 /** What the grabber needs from yt-dlp (kept as an interface so plugins stay free of Android classes). */
@@ -155,10 +161,20 @@ class YtDlpManager(
     suspend fun fetchStream(url: String, audioOnly: Boolean): ResolvedStream = fetchStreams(url, audioOnly).first()
 
     /** Like [fetchStream], with every playable choice (best first): a player refused the first can go on with the next. Never empty. */
-    suspend fun fetchStreams(url: String, audioOnly: Boolean): List<ResolvedStream> = withContext(Dispatchers.IO) {
+    suspend fun fetchStreams(url: String, audioOnly: Boolean, session: RunSession? = null): List<ResolvedStream> =
+        try {
+            withContext(Dispatchers.IO) { fetchStreamsOnce(url, audioOnly, session) }
+        } finally {
+            // Whatever the end (not ready, cancelled, failed, even cancelled before the run started): the caller's temporary file goes.
+            session?.let { runCatching { it.done() } }
+        }
+
+    private suspend fun fetchStreamsOnce(url: String, audioOnly: Boolean, session: RunSession?): List<ResolvedStream> {
         if (!awaitReady()) throw MediaException(MediaErrorKind.NOT_READY, failureMessage() ?: "media is not available")
         val req = YoutubeDLRequest(url).addCommands(YtDlpArgs.stream())
-        val cookieFile = cookieFiles?.let { runCatching { it.create(url) }.getOrNull() }
+        // With a session of the caller, only its own cookies and user agent are used: the accounts' cookies are not read.
+        val cookieFile = if (session != null) null else cookieFiles?.let { runCatching { it.create(url) }.getOrNull() }
+        if (session != null) req.addCommands(session.args)
         cookieFile?.let { req.addCommands(YtDlpArgs.cookies(it.absolutePath)) }
         val res: YoutubeDLResponse = try {
             killOnCancel("stream-${pid.incrementAndGet()}") { id -> YoutubeDL.getInstance().execute(req, id) }
@@ -173,7 +189,7 @@ class YtDlpManager(
         val picked = StreamPick.parseAll(res.out, audioOnly, System.currentTimeMillis())
         if (picked.isEmpty()) throw MediaException(MediaErrorKind.OTHER, "nothing to play here")
         if (picked.first().protectedMedia) throw ProtectedStreamException()
-        picked
+        return picked
     }
 
     /**

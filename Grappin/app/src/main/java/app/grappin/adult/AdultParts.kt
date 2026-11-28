@@ -190,26 +190,55 @@ fun AdultDegradedNote(site: AdultSite, modifier: Modifier = Modifier) {
     )
 }
 
-/** "Cannot read this site right now" with its Retry and the diagnostics code (kept in memory only). */
+/**
+ * "Cannot read this site right now" with its Retry, the way into the section's browser and the diagnostics code (kept in memory only).
+ * While a session is used for this site the card says that the site still refuses, with the code and "session active", and offers
+ * Retry and Erase; no way round is suggested.
+ */
 @Composable
-fun AdultFailCard(site: AdultSite, code: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+fun AdultFailCard(
+    site: AdultSite, code: String, onRetry: () -> Unit, modifier: Modifier = Modifier,
+    sessionActive: Boolean = false, onBrowser: (() -> Unit)? = null, onErase: () -> Unit = {},
+) {
     val g = grappin
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(g.errorSoft).padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(g.errorSoft).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Column(Modifier.weight(1f)) {
+        val why = AdultReadWhy.of(code)
+        val diag = stringResource(R.string.adx_diag, code)
+        if (sessionActive) {
+            Text(stringResource(R.string.adx_web_still_title), color = g.onErrorSoft, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Text(stringResource(R.string.adx_web_still_body), color = g.onErrorSoft, fontSize = 12.sp)
+            AdultCodeBadge(code, color = g.onErrorSoft, compact = true, display = stringResource(R.string.adx_web_still_code, diag), modifier = Modifier.fillMaxWidth())
+        } else {
             Text(stringResource(R.string.adx_site_fail, site.label), color = g.onErrorSoft, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-            val why = AdultReadWhy.of(code)
             Text(readWhyText(why, AdultReadWhy.status(code)), color = g.onErrorSoft, fontSize = 12.sp)
             if (why.tryOtherConnection) Text(stringResource(R.string.adx_hint_connection), color = g.onErrorSoft, fontSize = 12.sp)
             // The code (and the structure signature that may follow it): readable, and a long press copies it, and only it.
-            AdultCodeBadge(code, color = g.onErrorSoft, compact = true, display = stringResource(R.string.adx_diag, code), modifier = Modifier.fillMaxWidth())
+            AdultCodeBadge(code, color = g.onErrorSoft, compact = true, display = diag, modifier = Modifier.fillMaxWidth())
         }
-        Box(
-            Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(g.errorStrong).clickable(role = Role.Button, onClick = onRetry).padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text(stringResource(R.string.adx_retry), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(g.errorStrong).clickable(role = Role.Button, onClick = onRetry).padding(horizontal = 18.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(stringResource(R.string.adx_retry), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+            if (sessionActive) {
+                Box(
+                    Modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(g.errorStrong).clickable(role = Role.Button, onClick = onErase).padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(stringResource(R.string.adx_web_erase_session), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+            } else if (onBrowser != null) {
+                AdultBrowserButton(onBrowser, Modifier.weight(1f))
+            }
+        }
+        if (onBrowser != null) {
+            Text(
+                stringResource(if (sessionActive) R.string.adx_web_still_again else R.string.adx_web_failed_note), color = g.onErrorSoft, fontSize = 12.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            if (sessionActive) AdultBrowserButton(onBrowser, Modifier.fillMaxWidth().padding(top = 6.dp), quiet = true)
+        }
     }
 }
 

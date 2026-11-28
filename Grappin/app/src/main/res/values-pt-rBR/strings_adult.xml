@@ -104,4 +104,38 @@
         <item quantity="many">%1$d vídeos</item>
         <item quantity="other">%1$d vídeos</item>
     </plurals>
+    <string name="adx_web_open">Abrir no navegador do Grappin</string>
+    <string name="adx_web_close_desc">Fechar o navegador</string>
+    <string name="adx_web_address_desc">Endereço: %1$s</string>
+    <string name="adx_web_reload_desc">Recarregar</string>
+    <string name="adx_web_shield">Anúncios e janelas bloqueados</string>
+    <string name="adx_web_blocker_on_desc">Bloqueador de anúncios e janelas: ativado. Toque para desativar</string>
+    <string name="adx_web_blocker_off_desc">Bloqueador de anúncios e janelas: desativado. Toque para ativar</string>
+    <string name="adx_web_hint">Faça o que o site pede e toque em Concluído</string>
+    <string name="adx_web_done">Concluído</string>
+    <string name="adx_web_view_desc">Página do site</string>
+    <string name="adx_web_use_title">Usar esta sessão para as listas e os vídeos</string>
+    <string name="adx_web_use_body">Só os cookies deste site. Nada vai para Contas.</string>
+    <string name="adx_web_use_memory">A sessão fica na memória e é apagada quando você bloqueia a seção</string>
+    <string name="adx_web_use_yes">Usar esta sessão</string>
+    <string name="adx_web_keep_browsing">Continuar navegando</string>
+    <string name="adx_web_other_title">Abrir outro site?</string>
+    <string name="adx_web_other_body">Este link leva a %1$s. Continue só se a página em que você está pediu isso.</string>
+    <string name="adx_web_other_yes">Abrir</string>
+    <string name="adx_web_other_no">Ficar aqui</string>
+    <string name="adx_web_session_active">Sessão ativa</string>
+    <string name="adx_web_erase">Apagar</string>
+    <string name="adx_web_erase_desc">Apagar a sessão</string>
+    <string name="adx_web_still_title">Este site continua recusando a conexão</string>
+    <string name="adx_web_still_body">Mesmo com a sua sessão, o site não deu a lista. Alguns sites recusam certos países, redes ou aparelhos. O Grappin não muda isso.</string>
+    <string name="adx_web_still_code">%1$s · sessão ativa</string>
+    <string name="adx_web_erase_session">Apagar a sessão</string>
+    <string name="adx_web_still_again">Você ainda pode reabrir o site no navegador do Grappin, se ele pedir algo novo.</string>
+    <string name="adx_web_failed_note">No navegador, é você quem faz o que o site pede. O Grappin não responde por você.</string>
+    <string name="adx_web_gone">A página parou de responder. Feche o navegador e tente de novo.</string>
+    <plurals name="adx_web_blocked">
+        <item quantity="one">%1$d bloqueado</item>
+        <item quantity="many">%1$d bloqueados</item>
+        <item quantity="other">%1$d bloqueados</item>
+    </plurals>
 </resources>
