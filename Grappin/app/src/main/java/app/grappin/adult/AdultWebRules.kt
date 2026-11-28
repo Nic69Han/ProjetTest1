@@ -240,7 +240,7 @@ object AdultPurgePlan {
  * What the browser is opened for: a site of the section and the https page to start on (always one of that site's own). Each opening is its
  * own object (compared by identity, not a data class), so that the late close of one opening never closes a newer one on the same page.
  */
-class AdultWebTarget(val site: AdultSite, val url: String)
+class AdultWebTarget(val site: AdultSite, val url: String, /** Opened to watch one video: "Done" shows only the video (see [AdultVideoFlow]). */ val video: Boolean = false)
 
 /** The one boolean of the browser: set when it opens, cleared once its cleaning ran. At the start of the process it decides whether to clean again. */
 object AdultWebStart {

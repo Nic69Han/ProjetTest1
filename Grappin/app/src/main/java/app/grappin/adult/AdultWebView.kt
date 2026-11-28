@@ -26,6 +26,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.ByteArrayInputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** What the browser's window tells the screen. */
 class AdultWebCallbacks(
@@ -36,6 +37,12 @@ class AdultWebCallbacks(
     val onConfirm: (domain: String, url: String) -> Unit,
     /** The page's process died: the screen closes the browser. */
     val onGone: () -> Unit,
+    /** A browser opened for a video may show the page's player on the whole screen; any other one refuses it. */
+    val fullscreenAllowed: () -> Boolean = { false },
+    /** The page's player asks for the whole screen: the view to show and the way to tell it that it was hidden. */
+    val onShowCustom: (View, WebChromeClient.CustomViewCallback) -> Unit = { _, cb -> cb.onCustomViewHidden() },
+    /** The page's player leaves the whole screen by itself. */
+    val onHideCustom: () -> Unit = {},
 )
 
 /** The window of the section's browser, hardened. Nothing here leaves the section: no script of ours, no bridge, no download, no sensor. */
@@ -84,6 +91,39 @@ object AdultWebView {
         web.webChromeClient = Chrome(guard, cb)
         return web
     }
+
+    /**
+     * The only scripts of the browser (fixed text of [AdultVideoScript], nothing of the page or the person in it): video only on or off
+     * (the answer says whether a video with its metadata is there), and the pause. Main thread; the answer comes back on it.
+     */
+    fun videoOnly(web: WebView, on: Boolean, found: (Boolean) -> Unit = {}) {
+        web.evaluateJavascript(if (on) AdultVideoScript.ON else AdultVideoScript.OFF) { r -> found(on && AdultVideoScript.found(r)) }
+    }
+
+    fun pauseVideo(web: WebView) { web.evaluateJavascript(AdultVideoScript.PAUSE, null) }
+
+    /**
+     * Whether this browser paused the web engine's timers. They are shared by every web view of the process (the accounts' sign-in window
+     * too), and a destroyed view ignores the call that would set them going again: so they are given back only through a live view, and
+     * exactly once for each pause.
+     */
+    private val timersHeld = AtomicBoolean(false)
+
+    /** Applies the steps of [AdultVideoLifecycle] to the view (main thread). A step that fails never stops the next one. */
+    fun apply(web: WebView, steps: List<AdultVideoStep>) {
+        for (step in steps) runCatching {
+            when (step) {
+                AdultVideoStep.PAUSE_VIDEO -> pauseVideo(web)
+                AdultVideoStep.FREEZE_VIEW -> { web.onPause(); if (timersHeld.compareAndSet(false, true)) web.pauseTimers() }
+                AdultVideoStep.THAW_VIEW -> { web.onResume(); releaseTimers(web) }
+                AdultVideoStep.RELEASE_TIMERS -> releaseTimers(web)
+                AdultVideoStep.NONE -> Unit
+            }
+        }
+    }
+
+    /** The timers go again if this browser paused them (call it on a view that is not destroyed yet). */
+    fun releaseTimers(web: WebView) { if (timersHeld.compareAndSet(true, false)) runCatching { web.resumeTimers() } }
 
     private fun hostOf(url: String?): String? = url?.toHttpUrlOrNull()?.host
 
@@ -138,7 +178,11 @@ object AdultWebView {
         override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean { result.cancel(); return true }
         override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean { result.cancel(); return true }
         override fun onJsBeforeUnload(view: WebView, url: String?, message: String?, result: JsResult): Boolean { result.cancel(); return true }
-        override fun onShowCustomView(view: View?, callback: CustomViewCallback?) { callback?.onCustomViewHidden() }
+        // The page's player on the whole screen: only for a browser opened for a video, drawn by the screen (inside the secure window).
+        override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+            if (view != null && callback != null && cb.fullscreenAllowed()) cb.onShowCustom(view, callback) else callback?.onCustomViewHidden()
+        }
+        override fun onHideCustomView() = cb.onHideCustom()
 
         // What the page writes to its console stays out of the system's log.
         override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean = true

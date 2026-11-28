@@ -129,6 +129,19 @@
     <string name="adx_web_still_again">如果网站提出新的要求，你仍可以再次在 Grappin 浏览器中打开它。</string>
     <string name="adx_web_failed_note">在浏览器中，网站要求的步骤由你自己完成。Grappin 不会替你操作。</string>
     <string name="adx_web_gone">页面已停止响应。请关闭浏览器后重试。</string>
+    <string name="adx_web_watch">在 Grappin 浏览器中观看</string>
+    <string name="adx_web_watch_switch">在浏览器中观看视频</string>
+    <string name="adx_web_watch_on_desc">在浏览器中观看视频：已开启。点按可关闭</string>
+    <string name="adx_web_watch_off_desc">在浏览器中观看视频：已关闭。点按可开启</string>
+    <string name="adx_web_mode_video">仅视频</string>
+    <string name="adx_web_mode_full">整页</string>
+    <string name="adx_web_mode_to_full_desc">切换到整页</string>
+    <string name="adx_web_mode_to_video_desc">切换到仅视频</string>
+    <string name="adx_web_watch_hint">完成网站要求的步骤，然后点按“显示视频”</string>
+    <string name="adx_web_show_video">显示视频</string>
+    <string name="adx_web_video_note">正在浏览器中观看：不会保存在手机上</string>
+    <string name="adx_web_no_video">此页面未找到视频。请尝试播放，或切换到整页。</string>
+    <string name="adx_web_video_desc">页面视频</string>
     <plurals name="adx_web_blocked">
         <item quantity="other">已拦截 %1$d 个</item>
     </plurals>

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,8 @@ import app.grappin.adult.AdultNow
 import app.grappin.adult.AdultPhase
 import app.grappin.adult.AdultQuery
 import app.grappin.adult.AdultSessionState
+import app.grappin.adult.AdultVideoUi
+import app.grappin.adult.AdultViewMode
 import app.grappin.adult.AdultWebActions
 import app.grappin.adult.AdultWebContent
 import app.grappin.adult.AdultWebSheet
@@ -157,6 +160,25 @@ class AdultShots {
         }
     }
     @Composable private fun web(ui: AdultWebUi) = AdultWebContent(ui, AdultWebActions()) { m -> PagePlaceholder(m) }
+    private fun vid(mode: AdultViewMode, found: Boolean = false, noVideo: Boolean = false) = AdultWebUi("www.example-site.com", 0, 6, true, video = AdultVideoUi(mode, found = found, noVideo = noVideo))
+    @Composable private fun VideoPlaceholder(m: Modifier) {
+        Box(m.background(Color.Black), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxWidth().height(210.dp).background(Color(0xFF1B1E29))) }
+    }
+    @Composable private fun watching(ui: AdultWebUi) = AdultWebContent(ui, AdultWebActions()) { m -> if (ui.video?.mode == AdultViewMode.VIDEO) VideoPlaceholder(m) else PagePlaceholder(m) }
+    @Test fun web_watch_full_dark() = shot(true) { watching(vid(AdultViewMode.FULL)) }
+    @Test fun web_watch_full_light_fr() = shot(false, "fr") { watching(vid(AdultViewMode.FULL)) }
+    @Test fun web_watch_video_dark() = shot(true) { watching(vid(AdultViewMode.VIDEO, found = true)) }
+    @Test fun web_watch_video_light() = shot(false) { watching(vid(AdultViewMode.VIDEO, found = true)) }
+    @Test fun web_watch_video_fr() = shot(false, "fr") { watching(vid(AdultViewMode.VIDEO, found = true)) }
+    @Test fun web_watch_none_dark() = shot(true) { watching(vid(AdultViewMode.VIDEO, noVideo = true)) }
+    @Test fun web_watch_none_fr() = shot(false, "fr") { watching(vid(AdultViewMode.VIDEO, noVideo = true)) }
+    @Test fun web_watch_list_switch_on_dark() = shot(true) { AdultSectionContent(list.copy(now = null, watch = true, feed = list.feed.copy(failures = emptyMap())), AdultActions()) }
+    @Test fun web_watch_list_switch_off_light_fr() = shot(false, "fr") { AdultSectionContent(list.copy(now = null, feed = list.feed.copy(failures = emptyMap())), AdultActions()) }
+    private fun failedOwn(stage: Char) = failed(AdultFailure.FORBIDDEN, stage, 403).let { u -> u.copy(now = u.now!!.copy(video = u.now!!.video.copy(pageUrl = "https://www.youporn.com/watch/1234567/some-title/"))) }
+    @Test fun web_watch_failure_overlay_dark() = shot(true) { AdultSectionContent(failedOwn('P'), AdultActions()) }
+    @Test fun web_watch_failure_overlay_fr() = shot(false, "fr") { AdultSectionContent(failedOwn('P'), AdultActions()) }
+    @Test fun web_watch_failure_overlay_media_dark() = shot(true) { AdultSectionContent(failedOwn('C'), AdultActions()) }
+
     @Test fun web_browser_dark() = shot(true) { web(AdultWebUi("www.example-site.com", 0, 14, true)) }
     @Test fun web_browser_light() = shot(false) { web(AdultWebUi("www.example-site.com", 40, 14, true)) }
     @Test fun web_browser_off_fr() = shot(false, "fr") { web(AdultWebUi("www.example-site.com", 0, 0, false)) }

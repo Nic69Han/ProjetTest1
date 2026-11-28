@@ -69,11 +69,15 @@ data class AdultWebUi(
     val blocker: Boolean = true,
     val sheet: AdultWebSheet = AdultWebSheet.None,
     val busy: Boolean = false,
+    /** Set for a browser opened to watch a video (null: the usual browser of a list's failure). */
+    val video: AdultVideoUi? = null,
 )
 
 class AdultWebActions(
     val onClose: () -> Unit = {}, val onReload: () -> Unit = {}, val onBlocker: (Boolean) -> Unit = {}, val onDone: () -> Unit = {},
     val onUse: () -> Unit = {}, val onKeepBrowsing: () -> Unit = {}, val onOpenOther: (String) -> Unit = {}, val onStay: () -> Unit = {},
+    /** The top-bar switch "Video only / Full page" (a browser opened for a video only). */
+    val onToggleMode: () -> Unit = {},
 )
 
 /** The browser's screen around the page: top bar, shield row, [page], hint and "Done" at the bottom, and its sheets. Stateless. */
@@ -94,23 +98,42 @@ fun AdultWebContent(ui: AdultWebUi, act: AdultWebActions, page: @Composable (Mod
                     Spacer(Modifier.width(7.dp))
                     Text(ui.domain, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (ui.video != null) AdultModeToggle(ui.video.mode, act.onToggleMode)
                 AdultRound(LibGlyphs.Retry, stringResource(R.string.adx_web_reload_desc), act.onReload, 46.dp)
             }
             AdultShieldRow(ui.blocked, ui.blocker, act.onBlocker, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             Box(Modifier.fillMaxWidth().height(3.dp)) {
                 if (ui.progress in 1..99) LinearProgressIndicator(progress = { ui.progress / 100f }, Modifier.fillMaxWidth(), color = g.amber, trackColor = Color.Transparent)
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) { page(Modifier.fillMaxSize()) }
-            Row(
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                page(Modifier.fillMaxSize())
+                if (ui.video?.noVideo == true && ui.video.mode == AdultViewMode.VIDEO && !ui.video.found) {
+                    Text(
+                        stringResource(R.string.adx_web_no_video), color = g.ink, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).clip(RoundedCornerShape(16.dp)).background(g.card).padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
+            }
+            val videoOnly = ui.video?.mode == AdultViewMode.VIDEO
+            if (videoOnly) {
+                Row(
+                    Modifier.fillMaxWidth().background(g.ground)
+                        .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    GlyphIcon(AdultGlyphs.Lock, g.muted, 14.dp)
+                    Text(stringResource(R.string.adx_web_video_note), color = g.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
+                }
+            } else Row(
                 Modifier.fillMaxWidth().background(g.ground)
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(stringResource(R.string.adx_web_hint), color = g.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
+                Text(stringResource(if (ui.video != null) R.string.adx_web_watch_hint else R.string.adx_web_hint), color = g.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
                 Box(
                     Modifier.height(50.dp).clip(RoundedCornerShape(25.dp)).background(g.amber).clickable(role = Role.Button, onClick = act.onDone).padding(horizontal = 28.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(stringResource(R.string.adx_web_done), color = g.onAmber, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
+                ) { Text(stringResource(if (ui.video != null) R.string.adx_web_show_video else R.string.adx_web_done), color = g.onAmber, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
             }
         }
         when (val s = ui.sheet) {
@@ -118,6 +141,36 @@ fun AdultWebContent(ui: AdultWebUi, act: AdultWebActions, page: @Composable (Mod
             AdultWebSheet.UseSession -> AdultUseSessionSheet(ui.busy, act)
             is AdultWebSheet.OtherSite -> AdultOtherSiteSheet(s, act)
         }
+    }
+}
+
+/** The top-bar switch of a browser opened for a video: shows the mode in use, a tap goes to the other one. */
+@Composable
+fun AdultModeToggle(mode: AdultViewMode, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val g = grappin
+    val video = mode == AdultViewMode.VIDEO
+    val desc = stringResource(if (video) R.string.adx_web_mode_to_full_desc else R.string.adx_web_mode_to_video_desc)
+    Box(
+        modifier.height(46.dp).clip(RoundedCornerShape(23.dp)).background(if (video) g.amber else g.card)
+            .clickable(role = Role.Switch, onClickLabel = desc, onClick = onToggle).semantics { contentDescription = desc }.padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(stringResource(if (video) R.string.adx_web_mode_video else R.string.adx_web_mode_full), color = if (video) g.onAmber else g.ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+    }
+}
+
+/** The switch of the section's header: a tap on a video opens it in the browser, video only. */
+@Composable
+fun AdultWatchSwitch(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val g = grappin
+    val desc = stringResource(if (on) R.string.adx_web_watch_on_desc else R.string.adx_web_watch_off_desc)
+    Row(
+        modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) g.chipSelected else g.chip)
+            .clickable(role = Role.Switch, onClickLabel = desc) { onChange(!on) }.semantics { contentDescription = desc }.padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        GlyphIcon(AdultWebGlyphs.Globe, if (on) g.onChipSelected else g.onChip, 16.dp)
+        Text(stringResource(R.string.adx_web_watch_switch), color = if (on) g.onChipSelected else g.onChip, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -227,13 +280,13 @@ fun AdultSessionChip(onErase: () -> Unit, modifier: Modifier = Modifier) {
 
 /** The amber "Open in Grappin browser" button (a quiet one with an amber label when [quiet]). */
 @Composable
-fun AdultBrowserButton(onClick: () -> Unit, modifier: Modifier = Modifier, quiet: Boolean = false) {
+fun AdultBrowserButton(onClick: () -> Unit, modifier: Modifier = Modifier, quiet: Boolean = false, @androidx.annotation.StringRes label: Int = R.string.adx_web_open) {
     val g = grappin
     Row(
         modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(if (quiet) g.surface2 else g.amber).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
     ) {
         GlyphIcon(AdultWebGlyphs.Globe, if (quiet) g.amber else g.onAmber, 18.dp)
-        Text(stringResource(R.string.adx_web_open), color = if (quiet) g.amber else g.onAmber, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, lineHeight = 17.sp, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(stringResource(label), color = if (quiet) g.amber else g.onAmber, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, lineHeight = 17.sp, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
     }
 }

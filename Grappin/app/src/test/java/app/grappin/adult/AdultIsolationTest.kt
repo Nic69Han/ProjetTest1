@@ -167,6 +167,44 @@ class AdultIsolationTest {
         assertEquals("adultAgeConfirmed", PrefsAgeFlag.KEY)
         // A neutral key name, and nothing else is ever written under it.
         assertEquals("webDirty", AdultWebFlag.KEY)
+        // The one setting of the browser ("watch videos in the browser"), off by default, in the same excluded file: a neutral key, a plain boolean.
+        assertEquals("webWatch", AdultWebFlag.WATCH_KEY)
+        val state = adultSources().first { it.first == "AdultWebState.kt" }.second
+        assertTrue("getBoolean(key, false)" in state)
+    }
+
+    @Test fun the_only_script_the_browser_evaluates_is_the_reviewed_constant_of_the_video_mode() {
+        val calls = adultSources().flatMap { (n, t) -> Regex("""evaluateJavascript\((.*)""").findAll(t).map { n to it.groupValues[1].trim() }.toList() }
+        // Only the browser's window class evaluates anything, and only these two fixed texts (nothing of the page, the address or the person is put in).
+        assertEquals(setOf("AdultWebView.kt"), calls.map { it.first }.toSet())
+        assertEquals(
+            setOf("AdultVideoScript.PAUSE, null) }", "if (on) AdultVideoScript.ON else AdultVideoScript.OFF) { r -> found(on && AdultVideoScript.found(r)) }"),
+            calls.map { it.second }.toSet(),
+        )
+        assertEquals(2, calls.size)
+        // The script text lives in one plain Kotlin file with no web class; no other file of the section holds script text.
+        val holders = adultSources().filter { (_, t) -> "MutationObserver" in t || "querySelectorAll" in t }.map { it.first }
+        assertEquals(listOf("AdultWebVideo.kt"), holders)
+        val video = adultSources().first { it.first == "AdultWebVideo.kt" }.second
+        assertFalse("android.webkit" in video || "addJavascriptInterface" in video)
+        // No page text ever reaches a script: the calls have no string template.
+        val view = adultSources().first { it.first == "AdultWebView.kt" }.second
+        assertFalse("evaluateJavascript(\"" in view || "evaluateJavascript(\"\"\"" in view || "evaluateJavascript(\$" in view)
+    }
+
+    @Test fun the_video_mode_closes_pauses_and_stays_out_of_the_system_s_media_surfaces() {
+        val screen = adultSources().first { it.first == "AdultWebScreen.kt" }.second
+        // At every exit: the video is paused first (the dispose runs for the person, the lock and the end of the activity).
+        assertTrue("AdultWebView.apply(w, AdultVideoLifecycle.onClose())" in screen)
+        assertTrue("AdultVideoLifecycle.on(e)" in screen)
+        // Full screen is drawn in the secure window by the screen itself; no flag of the window is touched but the orientation and the bars.
+        assertTrue("onShowCustom" in screen && "keepScreenOn = true" in screen)
+        assertFalse("FLAG_SECURE" in screen || "clearFlags" in screen || "addFlags" in screen || "setFlags" in screen)
+        val view = adultSources().first { it.first == "AdultWebView.kt" }.second
+        assertTrue("mediaPlaybackRequiresUserGesture = true" in view)
+        assertTrue("if (view != null && callback != null && cb.fullscreenAllowed())" in view)
+        // Nothing that publishes what plays: no session, no notification, no foreground service (the generic tests read every file; the entry of the manifest too).
+        for (w in listOf("MediaSession", "MediaStyle", "AudioManager", "PictureInPicture", "enterPictureInPicture")) assertFalse(w, w in screen || w in view)
     }
 
     // ---------------------------------------------------------------- the section's own browser
@@ -228,7 +266,7 @@ class AdultIsolationTest {
             "handler.cancel()", "request.cancel()", "override fun onConsoleMessage", "cb.onGone(); return true", "WebResourceResponse(\"text/plain\", \"utf-8\", 204",
         )) assertTrue(needle, needle in v)
         // No bridge to the page, no script of ours, no way out to another app, no debugging.
-        for (bad in listOf("addJavascriptInterface", "evaluateJavascript", "loadUrl(\"javascript", "setWebContentsDebuggingEnabled(true)", "startActivity", "Intent(", "MIXED_CONTENT_ALWAYS_ALLOW", "MIXED_CONTENT_COMPATIBILITY_MODE", "handler.proceed", "setUserAgentString", "userAgentString =")) assertFalse(bad, bad in v)
+        for (bad in listOf("addJavascriptInterface", "loadUrl(\"javascript", "setWebContentsDebuggingEnabled(true)", "startActivity", "Intent(", "MIXED_CONTENT_ALWAYS_ALLOW", "MIXED_CONTENT_COMPATIBILITY_MODE", "handler.proceed", "setUserAgentString", "userAgentString =")) assertFalse(bad, bad in v)
         // The screen keeps no file from the page, reads cookies only for the four sites' names, and never writes the full address anywhere.
         val screen = adultSources().first { it.first == "AdultWebScreen.kt" }.second
         assertFalse("evaluateJavascript" in screen || "addJavascriptInterface" in screen || "startActivity" in screen)
@@ -243,7 +281,8 @@ class AdultIsolationTest {
         // Whatever took the screen away, the browser is closed (never shown again on a page whose stores were just cleaned).
         assertTrue("onClose()" in dispose)
         // The view is released by its AndroidView (cache, history, forms, then destroy), once out of the composition.
-        assertTrue("onRelease = { w -> AdultWebPurge.release(w) }" in screen)
+        val release = screen.substringAfter("onRelease = { w ->").substringBefore("\n            },")
+        assertTrue(release.trimEnd().endsWith("AdultWebPurge.release(w)"))
         assertTrue("AdultWebPurge.opened(flag)" in screen)
         val purge = adultSources().first { it.first == "AdultWebPurge.kt" }.second
         assertTrue("flag.dirty = true" in purge)

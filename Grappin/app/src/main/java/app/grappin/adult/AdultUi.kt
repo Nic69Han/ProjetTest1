@@ -128,6 +128,8 @@ data class AdultUi(
     val engineReset: AdultEngineReset = AdultEngineReset.Idle,
     /** The session of the section's browser, if one is used (only whether, and for which sites). */
     val session: AdultSessionState = AdultSessionState(),
+    /** The switch "Watch videos in the browser". */
+    val watch: Boolean = false,
 )
 
 class AdultActions(
@@ -139,6 +141,8 @@ class AdultActions(
     val onUpdateEngine: () -> Unit = {}, val onResetEngine: () -> Unit = {},
     /** Opens the section's browser for a site, on the page of the video that failed (or the site's home). */
     val onBrowser: (AdultSite, String?) -> Unit = { _, _ -> }, val onEraseSession: () -> Unit = {},
+    /** Opens the browser on a video's page to watch only the video (the failure's button). */
+    val onWatch: (AdultSite, String?) -> Unit = { _, _ -> }, val onWatchSwitch: (Boolean) -> Unit = {},
     val playerSurface: @Composable (Modifier) -> Unit = {},
 )
 
@@ -358,6 +362,7 @@ private fun AdultSectionHost(hub: AdultHub, onBack: () -> Unit) {
     val engineReset by hub.playback.reset.collectAsState()
     val session by hub.session.state.collectAsState()
     val web by hub.web.collectAsState()
+    val watch by hub.watch.collectAsState()
     var text by remember { mutableStateOf(query.text) }
     var view by remember { mutableStateOf(AdultView.LIST) }
     var expanded by remember { mutableStateOf(false) }
@@ -379,7 +384,7 @@ private fun AdultSectionHost(hub: AdultHub, onBack: () -> Unit) {
             else -> onBack()
         }
     }
-    val ui = AdultUi(text, query, feed, kept, favs, keeping, now, blur, view, expanded, engineUpdate, engineReset, session)
+    val ui = AdultUi(text, query, feed, kept, favs, keeping, now, blur, view, expanded, engineUpdate, engineReset, session, watch)
     val act = AdultActions(
         onBack = { if (view != AdultView.LIST) view = AdultView.LIST else onBack() },
         onLock = { hub.lock() }, onBlur = { hub.setBlur(it) }, onText = { text = it },
@@ -390,13 +395,14 @@ private fun AdultSectionHost(hub: AdultHub, onBack: () -> Unit) {
         },
         onSites = { hub.search(query.copy(text = text.trim(), sites = it)) },
         onSort = { hub.search(query.copy(text = text.trim(), sort = it)) },
-        onOpen = { v -> expanded = true; hub.playback.play(v, hub.store.keptOf(v.key)?.let { hub.store.fileOf(it) }) },
-        onPlayPause = { v -> if (now?.video?.key == v.key) hub.playback.toggle() else hub.playback.play(v, hub.store.keptOf(v.key)?.let { hub.store.fileOf(it) }) },
+        // With the switch on, a video that is not on the phone opens in the browser (video only) instead of going through the engine.
+        onOpen = { v -> if (watch && hub.store.keptOf(v.key) == null && hub.watchInBrowser(v.site, v.pageUrl)) Unit else { expanded = true; hub.playback.play(v, hub.store.keptOf(v.key)?.let { hub.store.fileOf(it) }) } },
+        onPlayPause = { v -> if (now?.video?.key == v.key) hub.playback.toggle() else if (watch && hub.store.keptOf(v.key) == null && hub.watchInBrowser(v.site, v.pageUrl)) Unit else hub.playback.play(v, hub.store.keptOf(v.key)?.let { hub.store.fileOf(it) }) },
         onKeep = { hub.keeper.keep(it) },
         onDelete = { hub.delete(it.key) },
         onFavorite = { hub.toggleFavorite(it) },
         onRetry = { hub.retry() }, onMore = { hub.more() }, onView = { view = it }, onExpand = { expanded = it }, onStop = { hub.playback.stop() }, onUpdateEngine = { hub.playback.updateEngine() }, onResetEngine = { hub.playback.resetEngine() },
-        onBrowser = { site, page -> hub.openBrowser(site, page) }, onEraseSession = { hub.eraseSession() },
+        onBrowser = { site, page -> hub.openBrowser(site, page) }, onWatch = { site, page -> hub.watchInBrowser(site, page) }, onWatchSwitch = { hub.setWatch(it) }, onEraseSession = { hub.eraseSession() },
         playerSurface = { m -> AdultPlayerSurface(player, m) },
     )
     // While the browser covers the section, what is under it is out of reach of a screen reader too (its touches already are).
@@ -412,6 +418,7 @@ fun AdultSectionContent(ui: AdultUi, act: AdultActions) {
     Box(Modifier.fillMaxSize().background(g.ground)) {
         Column(Modifier.fillMaxSize()) {
             AdultTopBar(ui, act)
+            if (ui.view == AdultView.LIST) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp)) { AdultWatchSwitch(ui.watch, act.onWatchSwitch) }
             when (ui.view) {
                 AdultView.LIST -> AdultList(ui, act)
                 AdultView.KEPT -> AdultKeptList(ui, act, favorites = false)
@@ -685,13 +692,16 @@ private fun AdultPlayerOverlay(now: AdultNow, ui: AdultUi, act: AdultActions) {
                     Spacer(Modifier.height(16.dp))
                     val site = now.video.site
                     // With a way into the browser, it is the amber one and Retry is the quiet one.
+                    // A refusal of the page (stage P) leads to watching it in the browser, video only: the amber button. Other failures keep the usual one.
+                    val watchable = AdultWatch.offered(p.info, site) && AdultWatch.startUrl(site, now.video.pageUrl) != null
                     Box(
                         Modifier.height(46.dp).clip(RoundedCornerShape(23.dp)).background(if (site != null) Color.White.copy(alpha = 0.16f) else g.amber).clickable(role = Role.Button) { act.onOpen(now.video) }.padding(horizontal = 24.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(stringResource(R.string.adx_retry), color = if (site != null) Color.White else g.onAmber, fontWeight = FontWeight.ExtraBold) }
                     if (site != null) {
                         Spacer(Modifier.height(10.dp))
-                        AdultBrowserButton({ act.onBrowser(site, now.video.pageUrl) })
+                        if (watchable) AdultBrowserButton({ act.onWatch(site, now.video.pageUrl) }, label = R.string.adx_web_watch)
+                        else AdultBrowserButton({ act.onBrowser(site, now.video.pageUrl) })
                     }
                     Spacer(Modifier.height(10.dp))
                     val running = ui.engineUpdate == AdultEngineUpdate.Running

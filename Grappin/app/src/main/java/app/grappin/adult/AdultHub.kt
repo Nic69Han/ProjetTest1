@@ -103,6 +103,24 @@ class AdultHub(
         _web.value = AdultWebTarget(site, url)
     }
 
+    private val _watch = MutableStateFlow(webFlag.watch)
+    /** The switch "Watch videos in the browser" (a person's setting, off by default). */
+    val watch: StateFlow<Boolean> = _watch.asStateFlow()
+    fun setWatch(on: Boolean) { _watch.value = on; webFlag.watch = on }
+
+    /**
+     * Opens the browser on the video's own page to watch only the video (no yt-dlp, nothing kept). False when the video has no page of its
+     * site's own to open (the caller then plays the usual way).
+     */
+    fun watchInBrowser(site: AdultSite?, pageUrl: String?): Boolean {
+        val url = AdultWatch.startUrl(site, pageUrl) ?: return false
+        if (site == null || !AdultWebHosts.isStartAllowed(url, site)) return false
+        mainScope.launch { playback.pause() }
+        webUsed = true
+        _web.value = AdultWebTarget(site, url, video = true)
+        return true
+    }
+
     /** Closes the browser; with [target], only when that very opening is the one shown (a late close of an older one changes nothing). */
     fun closeBrowser(target: AdultWebTarget? = null) { if (target == null) _web.value = null else _web.compareAndSet(target, null) }
 
