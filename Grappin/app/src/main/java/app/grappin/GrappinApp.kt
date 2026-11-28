@@ -1,5 +1,6 @@
 package app.grappin
 
+import app.grappin.tempspace.TempBooks
 import app.grappin.adult.AdultHub
 import app.grappin.explorer.PhoneRegion
 import app.grappin.explorer.BookRedirectGuard
@@ -142,6 +143,10 @@ class AppContainer(private val app: Application) {
     /** The temporary cache of what is played from the network (limit from the Player settings, never taking the downloads' space). */
     val streamCache = StreamCache(app, { playerPrefs.current.streamCacheMb }, { settings.current.keepFreeBytes }, spaceProbe)
     val streamKeeper = StreamKeeper(db.streamDao(), db.downloadDao(), { engine.kick() })
+    /** Text books read straight from the network ("☁ Read"): temporary copies in the private cache, kept only by "↓ Keep" (see app.grappin.tempspace). */
+    val tempBooks = TempBooks(
+        app, plainClient, db.downloadDao(), db.bookDao(), fileStore, { playerPrefs.current.streamCacheMb }, { settings.current.keepFreeBytes }, { spaceProbe.freeBytes() }, { engine.kick() },
+    )
     val streamResolver = StreamResolver({ url, audioOnly -> ytdlp.fetchStream(url, audioOnly) })
     val player = PlayerController(
         app, playerPrefs, db.playerDao(),

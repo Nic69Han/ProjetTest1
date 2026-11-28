@@ -142,6 +142,8 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
 
     // ---- the controllers (see the class comment)
     private val lib = LibraryController(env, downloads, packageRows)
+    /** Audiobooks: the Explorer's audio side, the page of a reading, playing, keeping and bookmarks. */
+    val audiobooks = AudiobookController(env, downloads, lib.libraryAll) { ref -> toggleFavorite(ref.key, ref) }
     private val accountCtl = AccountsController(env, open = ::open, openAccountsSettings = { navigate(DeepLinks.accountsSettings()) })
     private val playNow = PlayNowController(env, downloads)
     private val streaming = StreamingController(
@@ -153,7 +155,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         showDownloadsTab = { _tab.value = Tab.DOWNLOADS }, warnPlainFtp = accountCtl::warnPlainFtp, onStreamLinks = streaming::add,
         onPlay = playNow::play,
     )
-    private val libIndex = LibraryIndexController(env, downloads, lib.library, lib.scanRows, refresh = lib::refreshLibrary)
+    private val libIndex = LibraryIndexController(env, downloads, lib.libraryAll, lib.scanRows, refresh = lib::refreshLibrary)
     private val related = RelatedController(libIndex.entries, viewModelScope)
     /** "Aussi dans ta bibliothèque": what the library holds that goes with [locations]. */
     fun relatedTo(locations: List<String>) = related.relatedTo(locations)
@@ -164,6 +166,8 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     }
     /** "Découvrir": charts, radio, free books. */
     val discover = DiscoverController(env, downloads, libIndex.entries, streaming, playNow::play)
+    /** "☁ Read" and "↓ Keep" of the text books, and the temporary space page. */
+    val tempSpace = TempSpaceController(env, discover, audiobooks, downloads)
     private val explorerCtl = ExplorerController(env, freeBooks = { l, u, force -> discover.freeBooks(l, u, force) }, radioStations = { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }, radioQuery = { q -> discover.stations(q) }, radioCatalog = discover.radioCatalog, localBooks = discover.catalogue, siteHealth = discover.siteHealth, catalogueProgress = discover.catalogue.progress)
     /** The running downloads' progress (the bar of a free book being fetched). */
     val discoverProgress = c.engine.progress
@@ -176,7 +180,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     )
     /** The home page's content, built off the main thread. */
     val home = HomeController(app, libIndex.entries, libIndex.counts, lib.positions, resumeBook.poster, resumeBook.theme, playerState, moments.data, moments.render, viewModelScope)
-    private val deleter = LibraryDeleteController(env, entries = { libIndex.entries.value }, items = { lib.library.value }, scanRows = { lib.scanRows.value }, playingLocation = { playerState.value.takeIf { it.loaded }?.location?.takeIf { it.isNotEmpty() } }, refreshLibrary = lib::refreshLibrary)
+    private val deleter = LibraryDeleteController(env, entries = { libIndex.entries.value }, items = { lib.libraryAll.value }, scanRows = { lib.scanRows.value }, playingLocation = { playerState.value.takeIf { it.loaded }?.location?.takeIf { it.isNotEmpty() } }, refreshLibrary = lib::refreshLibrary)
     private val space = SpaceController(env, downloads, packageRows, settings, lib.positions, lib.favoriteLocations, refreshLibrary = lib::refreshLibrary)
     private val backup = BackupController(env)
     private val ytdlp = YtDlpController(env)
@@ -323,14 +327,18 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     }
 
     /** A tap on a free book: its EPUB is downloaded and opens in the reader (see [DiscoverController.getExplorerBook]); never the paste flow. */
-    fun explorerOpenBook(ctx: android.content.Context, r: app.grappin.explorer.ExplorerResult) = discover.getExplorerBook(ctx, r)
+    /** A tap on a text book: one already on the phone opens in the reader; any other opens its page ("☁ Read" from a temporary copy, or "Keep"). */
+    fun explorerOpenBook(ctx: android.content.Context, r: app.grappin.explorer.ExplorerResult) {
+        if (discover.explorerBookState(r, downloads.value, c.engine.progress.value) is app.grappin.discover.FreeBookState.Ready) discover.getExplorerBook(ctx, r)
+        else open(Screen.BookPage(r))
+    }
     fun explorerBookState(r: app.grappin.explorer.ExplorerResult, rows: List<app.grappin.data.DownloadEntity>, live: Map<Long, app.grappin.engine.LiveProgress>) = discover.explorerBookState(r, rows, live)
     fun explorerLoadGenres() = explorerCtl.loadGenres()
     fun explorerLoadBooksHome(retry: Boolean = false) = explorerCtl.loadBooksHome(retry)
     fun explorerOpenBookCategory(c: app.grappin.explorer.BookCategory) = explorerCtl.openBookCategory(c)
     fun explorerRetryBookCategory() = explorerCtl.retryBookCategory()
     fun explorerRetryCatalogue() = explorerCtl.retryCatalogue()
-    fun explorerCloseBookCategory(): Boolean = explorerCtl.closeBookCategory()
+    fun explorerCloseBookCategory(): Boolean = explorerCtl.closeBookCategory() || audiobooks.closeSubject()
     fun explorerLoadMoreBookCategory() = explorerCtl.loadMoreBookCategory()
     fun explorerOpenGenre(g: app.grappin.explorer.Genre) = explorerCtl.openGenre(g)
     fun explorerCloseGenre(): Boolean = explorerCtl.closeGenre()
@@ -581,6 +589,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
      */
     fun openEntry(ctx: android.content.Context, e: app.grappin.library.LibraryEntry) {
         when {
+            e.audiobook -> { audiobooks.playKept(e); expandPlayer() }
             e.isPlayable -> {
                 val st = playerState.value
                 if (st.loaded && st.mediaId == e.mediaId) { if (!st.isPlaying) playerToggle(); expandPlayer(); return }
@@ -808,6 +817,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun removeQueueItem(index: Int) = c.player.removeQueueItem(index)
     fun clearQueue() = c.player.clearQueue()
     fun jumpToQueueItem(index: Int) = c.player.jumpTo(index)
+    fun playerSkipBook(deltaMs: Long) = c.player.skipBook(deltaMs)
     fun selectSubtitle(o: TrackOption?) = c.player.selectText(o)
     fun selectAudioTrack(o: TrackOption) = c.player.selectAudio(o)
 
@@ -832,12 +842,12 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun playerSeekToIndex(index: Int) = c.player.seekToIndex(index)
     fun playerSeekTo(ms: Long) = c.player.seekTo(ms)
     fun playerSkip(deltaMs: Long) = c.player.skip(deltaMs)
-    fun playerSetSpeed(s: Float) = c.player.setSpeed(s)
+    fun playerSetSpeed(s: Float) { if (playerState.value.audiobook != null) audiobooks.rememberSpeed(s); c.player.setSpeed(s) }
     fun playerCycleRepeat() = c.player.cycleRepeat()
     fun playerToggleShuffle() = c.player.toggleShuffle()
     fun playerSetSleep(o: SleepOption) = c.player.setSleep(o)
     fun playerStop() { c.player.stop(); _playerExpanded.value = false }
-    fun playerKeep() = c.player.keepCurrent()
+    fun playerKeep() { if (playerState.value.audiobook != null) audiobooks.keepPlaying() else c.player.keepCurrent() }
 
     // ---- the playback cache (Settings > Player, Space page)
     private val _playCacheBytes = MutableStateFlow(0L)

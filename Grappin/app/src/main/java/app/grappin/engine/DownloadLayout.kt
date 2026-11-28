@@ -14,6 +14,7 @@ import app.grappin.library.LibraryType
  *     Podcasts/<Show>/
  *     Images/<Gallery or source>/     (Images/ for a single picture)
  *     Books/  Documents/  Archives/  Other/
+ *     Books/Audiobooks/<Author>/<Title>/NN - <chapter>.mp3   the readings that were kept (listed as books, never as music)
  *     Moments/                    the films Grappin makes of the person's photos and clips (videos; never moved by the layout migration)
  *
  * An archive that is extracted keeps its own structure: Archives/<archive name>/<files of the archive>.
@@ -148,7 +149,9 @@ object DownloadLayout {
         if (rest.isEmpty()) return ""
         return when (segs[0]) {
             LayoutFolders.MUSIC -> if (rest.size >= 2) rest[0] + " / " + rest[1] else rest[0]
-            LayoutFolders.BOOKS, LayoutFolders.DOCUMENTS, LayoutFolders.OTHER -> ""
+            // A kept audiobook: Books/Audiobooks/<Author>/<Title> is the group "Audiobooks / Author / Title" (the library lists it as one book, not as music).
+            LayoutFolders.BOOKS -> if (rest.size >= 3 && rest[0] == app.grappin.audiobooks.AudiobookLayout.FOLDER) app.grappin.audiobooks.AudiobookKeys.GROUP_PREFIX + rest[1] + " / " + rest[2] else ""
+            LayoutFolders.DOCUMENTS, LayoutFolders.OTHER -> ""
             else -> rest[0]
         }
     }

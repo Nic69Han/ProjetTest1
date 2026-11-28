@@ -128,11 +128,19 @@ internal class LibraryController(
     private val tagResolver = TagResolver(application, c.db.playerDao())
 
     /** Every playable file: completed downloads (with availability) plus media files still on disk. Unfiltered. */
-    val library: StateFlow<List<LibraryItem>> = combine(completedDownloads, _scan, _tags) { done, scan, tags ->
+    val libraryAll: StateFlow<List<LibraryItem>> = combine(completedDownloads, _scan, _tags) { done, scan, tags ->
         val here = scan.locations
         val fromDb = Library.fromDownloads(done, scan.durations, tags) { l -> l in here || PlaybackFiles.exists(application, l) }
         Library.merge(fromDb, Library.fromDisk(scan.media, fromDb.map { it.location }.toSet(), tags))
     }.flowOn(kotlinx.coroutines.Dispatchers.IO).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * Every playable file that is music, a podcast or a video: the chapters of the kept audiobooks are left out here (they are listed with the books,
+     * see [libraryAll] and [app.grappin.audiobooks.AudiobookEntries]), so they never reach the music lists, the shuffles, the Flow, the Moments nor
+     * the continuous playback.
+     */
+    val library: StateFlow<List<LibraryItem>> = libraryAll.map { l -> if (l.any { it.audiobook }) l.filter { !it.audiobook } else l }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val positions: StateFlow<Map<String, PlaybackStateEntity>> = c.db.playerDao().observeStates()
         .map { l -> l.associateBy { it.location } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
@@ -163,7 +171,7 @@ internal class LibraryController(
     private val favoriteRows: StateFlow<List<FavoriteEntity>> = c.db.playerDao().observeFavorites()
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
     /** Finished downloads by their address: what turns a streamed favourite into the file once it is kept (and back, for the heart of an Explorer row). */
-    private val fileByUrl: StateFlow<Map<String, String>> = completedDownloads.map { l -> Favorites.fileByUrl(l.map { it.url to it.savedUri }) }
+    private val fileByUrl: StateFlow<Map<String, String>> = completedDownloads.map { l -> Favorites.fileByUrl(l.map { it.url to it.savedUri } + app.grappin.audiobooks.AudiobookKeep.favoriteFiles(l)) }
         .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptyMap())
     /** Taps the database has not confirmed yet (true: added, false: removed): the heart flips at once, before the write. */
     private val pendingFavorites = MutableStateFlow<Map<String, Boolean>>(emptyMap())
@@ -178,7 +186,7 @@ internal class LibraryController(
         Favorites.visibleKeys(Favorites.withPending(stored, pending), files)
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptySet())
     /** The favourites, newest first: a file, or a streamed title (cloud) until it is kept; one whose file is gone stays in the list (dimmed, removable). */
-    val favoriteItems: StateFlow<List<FavoriteEntry>> = combine(library, favoriteRows, fileByUrl) { lib, favs, files -> Favorites.entries(lib, favs, files) }
+    val favoriteItems: StateFlow<List<FavoriteEntry>> = combine(libraryAll, favoriteRows, fileByUrl) { lib, favs, files -> Favorites.entries(lib, favs, files) }
         .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val playlistRows = combine(c.db.playerDao().observePlaylists(), c.db.playerDao().observePlaylistItems(), library) { pls, items, lib -> Triple(pls, items, lib) }

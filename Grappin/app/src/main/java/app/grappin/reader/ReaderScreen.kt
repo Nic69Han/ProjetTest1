@@ -33,6 +33,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Bookmark
@@ -180,6 +185,10 @@ private fun BookView(vm: ReaderViewModel, book: OpenBook, settings: ReaderSettin
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bookmarkIds = remember(bookmarks, position) { BookmarkMatch.idsAt(bookmarks, position?.locator) }
+    val keep by vm.keep.collectAsStateWithLifecycle()
+    // "Kept · title, in Books": said once for a few seconds, then the pill is gone (the book is in the library).
+    val kept = keep as? KeepUi.Kept
+    androidx.compose.runtime.LaunchedEffect(kept) { if (kept != null) { kotlinx.coroutines.delay(3500); vm.keptShown() } }
 
     BackHandler(enabled = panel == Panel.SEARCH) { panel = Panel.NONE; vm.clearSearch() }
     BackHandler(enabled = panel == Panel.NONE, onBack = onClose)
@@ -204,8 +213,10 @@ private fun BookView(vm: ReaderViewModel, book: OpenBook, settings: ReaderSettin
                     onBack = onClose,
                     onBookmark = { if (bookmarkIds.isEmpty()) vm.addBookmark() else bookmarkIds.forEach(vm::deleteBookmark) },
                     onText = { panel = Panel.TEXT }, onSearch = { panel = Panel.SEARCH },
+                    keep = keep, onKeep = vm::keepBook,
                 )
             }
+            if (kept != null) KeptLine(pal, topInset, kept.title)
             Column(Modifier.align(Alignment.BottomCenter)) {
                 AnimatedVisibility(chrome && miniShown, enter = fadeIn(), exit = fadeOut()) {
                     MiniPlayerBar(pal, player)
@@ -304,6 +315,7 @@ private fun BarButton(icon: ImageVector, description: String, tint: Color, onCli
 private fun TopBar(
     pal: ReaderPalette, topInset: androidx.compose.ui.unit.Dp, title: String, chapter: String?, bookmarked: Boolean, canSearch: Boolean,
     onBack: () -> Unit, onBookmark: () -> Unit, onText: () -> Unit, onSearch: () -> Unit,
+    keep: KeepUi = KeepUi.None, onKeep: () -> Unit = {},
 ) {
     Row(
         Modifier.fillMaxWidth().background(pal.bg).height(TopBarHeight + topInset).padding(top = topInset).padding(horizontal = 4.dp),
@@ -316,6 +328,7 @@ private fun TopBar(
                 Text(chapter, color = pal.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        KeepPill(pal, keep, onKeep)
         BarButton(
             if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
             stringResource(if (bookmarked) R.string.reader_bookmark_remove else R.string.reader_bookmark_add), if (bookmarked) pal.amber else pal.text, onBookmark,
@@ -394,5 +407,38 @@ private fun MiniPlayerBar(pal: ReaderPalette, player: app.grappin.player.PlayerC
             stringResource(if (st.isPlaying) R.string.player_pause else R.string.player_play), pal.text, player::toggle,
         )
         BarButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), if (st.hasNext) pal.text else pal.muted.copy(alpha = 0.5f)) { if (st.hasNext) player.next() }
+    }
+}
+
+
+/** The discreet amber pill of a temporary copy: "↓ Keep". Only an offer (or a retry) is tappable; while it is being kept it says so. */
+@Composable
+internal fun KeepPill(pal: ReaderPalette, keep: KeepUi, onKeep: () -> Unit) {
+    if (keep == KeepUi.None || keep is KeepUi.Kept) return
+    val cd = stringResource(R.string.tmp_keep_cd)
+    val label = stringResource(if (keep == KeepUi.Busy) R.string.tmp_keeping else R.string.tmp_keep)
+    // On a light page (paper, sepia) the amber is darkened so that the pill's text stays readable.
+    val ink = if (pal.bg.luminance() > 0.5f) Color(0xFF9A6200) else pal.amber
+    Row(
+        Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp).padding(vertical = 7.dp).clip(RoundedCornerShape(17.dp)).border(1.5.dp, ink, RoundedCornerShape(17.dp)).background(ink.copy(alpha = 0.08f))
+            .clickable(enabled = keep != KeepUi.Busy, role = Role.Button, onClickLabel = cd, onClick = onKeep).padding(horizontal = 10.dp).semantics { contentDescription = cd },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(Icons.Filled.Download, null, Modifier.size(15.dp), tint = ink)
+        Text(label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+    }
+}
+
+/** "Kept · title, in Books": the confirmation under the top bar. */
+@Composable
+internal fun KeptLine(pal: ReaderPalette, topInset: androidx.compose.ui.unit.Dp, title: String) {
+    Box(Modifier.fillMaxWidth().padding(top = TopBarHeight + topInset + 6.dp, start = 16.dp, end = 16.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(pal.sheet).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = Color(0xFF6FD99A))
+            Text(stringResource(R.string.tmp_kept, title), color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
     }
 }

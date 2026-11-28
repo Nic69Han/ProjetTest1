@@ -92,7 +92,25 @@ interface PlayerHost {
     /** The person picked the Download/Grappin folder (books and documents of an earlier install) / whether that access is there. */
     fun onTreePicked(uri: android.net.Uri) {}
     val treeGranted: kotlinx.coroutines.flow.StateFlow<Boolean> get() = NO_TREE
+
+    // ---- audiobooks (the chapter now playing is a book's: see PlayerState.audiobook)
+    /** The bookmarks of a book. */
+    fun audiobookBookmarks(bookId: String): kotlinx.coroutines.flow.Flow<List<app.grappin.data.AudioBookmarkEntity>> = kotlinx.coroutines.flow.flowOf(emptyList())
+    fun audiobookAddBookmark() {}
+    fun audiobookDeleteBookmark(id: Long) {}
+    fun audiobookGoTo(bm: app.grappin.data.AudioBookmarkEntity) {}
+    /** The book that was just started again where it was left (its player says "resumed where you left off"). */
+    val audiobookResumedId: StateFlow<String?> get() = NO_RESUMED
+    /** The books that are whole on the phone (their "Keep" is done). */
+    val audiobookKeptIds: StateFlow<Set<String>> get() = NO_IDS_STR
+    /** The ±30 s buttons: across the chapters of the book. */
+    fun playerSkipBook(deltaMs: Long) {}
+    /** A tap on a chapter of the book's list: it plays from its start. */
+    fun playerJumpTo(index: Int) {}
 }
+
+private val NO_RESUMED: StateFlow<String?> = kotlinx.coroutines.flow.MutableStateFlow(null)
+private val NO_IDS_STR: StateFlow<Set<String>> = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
 
 private val NO_DOWNLOAD: StateFlow<StreamDownload?> = kotlinx.coroutines.flow.MutableStateFlow(null)
 private val NO_FLAG: StateFlow<Boolean?> = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -157,4 +175,12 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override fun findExistingFiles() = vm.findExistingFiles()
     override fun onTreePicked(uri: android.net.Uri) = vm.onTreePicked(uri)
     override val treeGranted: kotlinx.coroutines.flow.StateFlow<Boolean> get() = vm.treeGranted
+    override fun audiobookBookmarks(bookId: String) = vm.audiobooks.bookmarks(bookId)
+    override fun audiobookAddBookmark() = vm.audiobooks.addBookmark()
+    override fun audiobookDeleteBookmark(id: Long) = vm.audiobooks.deleteBookmark(id)
+    override fun audiobookGoTo(bm: app.grappin.data.AudioBookmarkEntity) = vm.audiobooks.goTo(bm)
+    override val audiobookResumedId get() = vm.audiobooks.resumedId
+    override val audiobookKeptIds get() = vm.audiobooks.keptIds
+    override fun playerSkipBook(deltaMs: Long) = vm.playerSkipBook(deltaMs)
+    override fun playerJumpTo(index: Int) = vm.jumpToQueueItem(index)
 }

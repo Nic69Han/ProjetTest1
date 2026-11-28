@@ -75,6 +75,8 @@ internal class LibraryDeleteController(
     }
     private enum class Report { DELETED, HIDDEN, PHONE_DELETED }
     private var run: Run? = null
+    /** The audiobooks of the selection: once their files are deleted, their resume place and bookmarks go too. */
+    @Volatile private var forgetBooks: Set<String> = emptySet()
 
     /** "Supprimer" was chosen on these files: works out the plan and shows the first sheet. */
     fun begin(locations: Collection<String>) {
@@ -83,7 +85,12 @@ internal class LibraryDeleteController(
             val byLocation = HashMap<String, DeleteTarget>()
             for (i in items()) byLocation[i.location] = DeleteTarget(i.location, i.title, i.fileName, -1L, i.origin, i.id.takeIf { it > 0 }, i.id)
             for (e in entries()) byLocation[e.location] = DeleteTarget(e.location, e.title, e.fileName, e.sizeBytes, e.origin, e.downloadId, e.mediaId)
-            val plan = BatchDelete.plan(locations, { byLocation[it] }, playingLocation())
+            // An audiobook is one entry of the library but many files: deleting it deletes every chapter (and forgets where it was left).
+            val all = entries()
+            val books = all.filter { it.audiobook && it.location in locations }
+            forgetBooks = books.mapNotNull { it.bookKey }.toSet()
+            val expanded = LinkedHashSet<String>().also { out -> for (l in locations) { val b = books.firstOrNull { it.location == l }; if (b != null) out += b.parts else out += l } }
+            val plan = BatchDelete.plan(expanded, { byLocation[it] }, playingLocation())
             if (plan.isEmpty) { messages.tryEmit(str(R.string.del_nothing)); return@launch }
             _flow.value = when (plan.steps.first()) { DeleteStep.GRAPPIN -> DeleteFlow.Confirm(plan); DeleteStep.PHONE -> DeleteFlow.Phone(plan) }
         }
@@ -190,6 +197,10 @@ internal class LibraryDeleteController(
             else -> str(R.string.del_partial, o.done, o.failed) + (o.cause?.let { " " + str(causeText(it)) } ?: "")
         }
         messages.tryEmit(text)
+        if (r.report == Report.DELETED && o.failed == 0 && o.done > 0 && forgetBooks.isNotEmpty()) {
+            val keys = forgetBooks; forgetBooks = emptySet()
+            runCatching { withContext(Dispatchers.IO) { for (k in keys) c.db.audiobookDao().forget(k) } }
+        }
         // The files of the phone come next (after the files of Grappin): their own sheet.
         val next = if (r.report == Report.DELETED) BatchDelete.next(r.plan, DeleteStep.GRAPPIN) else null
         busy = false

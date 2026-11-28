@@ -788,7 +788,7 @@ abstract class DownloadDao {
     abstract suspend fun renewSource(id: Long, url: String, headers: String?, note: String?)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class, StreamingPlaylistEntity::class, PlaylistStreamEntity::class], version = 17, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class, StreamingPlaylistEntity::class, PlaylistStreamEntity::class, AudiobookStateEntity::class, AudioBookmarkEntity::class], version = 18, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -797,6 +797,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun sessionDao(): SessionDao
     abstract fun bookDao(): BookDao
     abstract fun streamDao(): StreamPlayDao
+    abstract fun audiobookDao(): AudiobookDao
 }
 
 /** v1 -> v2: per-download extra request headers (nullable, existing rows keep working untouched). */
@@ -1076,7 +1077,105 @@ val MIGRATION_16_17 = object : Migration(16, 17) {
     }
 }
 
+/**
+ * v18: the audiobooks. [AudiobookStateEntity] remembers each book that was started (what it is, and where it was left: the chapter, 0-based, and
+ * the position in it); [AudioBookmarkEntity] is a bookmark of a book (a place, with an optional note). Both are keyed by the book's item, or by its
+ * folder when only the disk knows the book. Nothing existing is touched.
+ */
+@Entity(tableName = "audiobook_state")
+data class AudiobookStateEntity(
+    @PrimaryKey val bookId: String,
+    val title: String,
+    val author: String?,
+    val narrator: String?,
+    val coverUrl: String?,
+    val language: String?,
+    @ColumnInfo(defaultValue = "0") val chapterCount: Int = 0,
+    @ColumnInfo(defaultValue = "0") val totalMs: Long = 0,
+    @ColumnInfo(defaultValue = "0") val chapterIndex: Int = 0,
+    @ColumnInfo(defaultValue = "0") val positionMs: Long = 0,
+    /** Where the person is in the whole book (the length of the chapters before + the position in this one): the "2 h 10 left" of the lists. */
+    @ColumnInfo(defaultValue = "0") val doneMs: Long = 0,
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
+)
+
+@Entity(tableName = "audio_bookmarks", indices = [Index("bookId")])
+data class AudioBookmarkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bookId: String,
+    val chapterIndex: Int,
+    val positionMs: Long,
+    val createdAt: Long,
+    val note: String? = null,
+)
+
+object AudiobookSql {
+    const val BEGIN = "INSERT INTO audiobook_state (bookId, title, author, narrator, coverUrl, language, chapterCount, totalMs, chapterIndex, positionMs, doneMs, updatedAt) " +
+        "VALUES (:bookId, :title, :author, :narrator, :coverUrl, :language, :chapterCount, :totalMs, 0, 0, 0, :now) " +
+        "ON CONFLICT(bookId) DO UPDATE SET title = :title, author = :author, narrator = :narrator, coverUrl = :coverUrl, language = :language, " +
+        "chapterCount = :chapterCount, totalMs = :totalMs, updatedAt = :now"
+    const val SAVE_POSITION = "UPDATE audiobook_state SET chapterIndex = :chapterIndex, positionMs = :positionMs, doneMs = :doneMs, updatedAt = :now WHERE bookId = :bookId"
+    const val STATE_OF = "SELECT * FROM audiobook_state WHERE bookId = :bookId"
+    const val OBSERVE_STATES = "SELECT * FROM audiobook_state ORDER BY updatedAt DESC"
+    const val DELETE_STATE = "DELETE FROM audiobook_state WHERE bookId = :bookId"
+    const val ADD_BOOKMARK = "INSERT INTO audio_bookmarks (bookId, chapterIndex, positionMs, createdAt, note) VALUES (:bookId, :chapterIndex, :positionMs, :createdAt, :note)"
+    const val OBSERVE_BOOKMARKS = "SELECT * FROM audio_bookmarks WHERE bookId = :bookId ORDER BY chapterIndex, positionMs, id"
+    const val DELETE_BOOKMARK = "DELETE FROM audio_bookmarks WHERE id = :id"
+    const val DELETE_BOOKMARKS = "DELETE FROM audio_bookmarks WHERE bookId = :bookId"
+    const val SET_NOTE = "UPDATE audio_bookmarks SET note = :note WHERE id = :id"
+}
+
+@Dao
+abstract class AudiobookDao {
+    @Query(AudiobookSql.BEGIN)
+    abstract suspend fun begin(bookId: String, title: String, author: String?, narrator: String?, coverUrl: String?, language: String?, chapterCount: Int, totalMs: Long, now: Long)
+
+    @Query(AudiobookSql.SAVE_POSITION)
+    abstract suspend fun savePosition(bookId: String, chapterIndex: Int, positionMs: Long, doneMs: Long, now: Long)
+
+    @Query(AudiobookSql.STATE_OF)
+    abstract suspend fun stateOf(bookId: String): AudiobookStateEntity?
+
+    @Query(AudiobookSql.OBSERVE_STATES)
+    abstract fun observeStates(): Flow<List<AudiobookStateEntity>>
+
+    @Query(AudiobookSql.DELETE_STATE)
+    abstract suspend fun deleteState(bookId: String)
+
+    @Query(AudiobookSql.ADD_BOOKMARK)
+    abstract suspend fun addBookmark(bookId: String, chapterIndex: Int, positionMs: Long, createdAt: Long, note: String?)
+
+    @Query(AudiobookSql.OBSERVE_BOOKMARKS)
+    abstract fun observeBookmarks(bookId: String): Flow<List<AudioBookmarkEntity>>
+
+    @Query(AudiobookSql.DELETE_BOOKMARK)
+    abstract suspend fun deleteBookmark(id: Long)
+
+    @Query(AudiobookSql.DELETE_BOOKMARKS)
+    abstract suspend fun deleteBookmarks(bookId: String)
+
+    @Query(AudiobookSql.SET_NOTE)
+    abstract suspend fun setNote(id: Long, note: String?)
+
+    /** A book that is forgotten (its files were deleted): its place and its bookmarks go together. */
+    @androidx.room.Transaction
+    open suspend fun forget(bookId: String) { deleteState(bookId); deleteBookmarks(bookId) }
+}
+
+/** v17 -> v18: the audiobooks' resume place and bookmarks. Nothing existing is touched. */
+val MIGRATION_17_18_SQL: List<String> = listOf(
+    "CREATE TABLE IF NOT EXISTS audiobook_state (bookId TEXT NOT NULL, title TEXT NOT NULL, author TEXT, narrator TEXT, coverUrl TEXT, language TEXT, chapterCount INTEGER NOT NULL DEFAULT 0, totalMs INTEGER NOT NULL DEFAULT 0, chapterIndex INTEGER NOT NULL DEFAULT 0, positionMs INTEGER NOT NULL DEFAULT 0, doneMs INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(bookId))",
+    "CREATE TABLE IF NOT EXISTS audio_bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, bookId TEXT NOT NULL, chapterIndex INTEGER NOT NULL, positionMs INTEGER NOT NULL, createdAt INTEGER NOT NULL, note TEXT)",
+    "CREATE INDEX IF NOT EXISTS index_audio_bookmarks_bookId ON audio_bookmarks (bookId)",
+)
+
+val MIGRATION_17_18 = object : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_17_18_SQL.forEach { db.execSQL(it) }
+    }
+}
+
 /** Every migration, oldest first: the one list the app registers with Room (see GrappinApp) and the on-device migration test replays. */
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
-    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18,
 )

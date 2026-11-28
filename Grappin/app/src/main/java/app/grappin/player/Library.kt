@@ -30,6 +30,10 @@ data class LibraryItem(
     val albumArtist: String? = null,
     /** Saved by Grappin, or a file of the phone added by the phone scan. */
     val origin: app.grappin.phone.Origin = app.grappin.phone.Origin.GRAPPIN,
+    /** A chapter of a kept audiobook: listed with the books (one entry per book), never with the music, the Moments or the shuffles. */
+    val audiobook: Boolean = false,
+    /** The book a chapter belongs to (its item for a download, its folder for a file found on the disk); null for anything else. */
+    val bookKey: String? = null,
 ) {
     /** What the player shows under the title: the artist when known, else the package, so the list, the mini-player and the full player agree. */
     val subtitle: String get() = artist ?: packageName
@@ -118,6 +122,7 @@ object Library {
                 thumbnailUrl = d.thumbnailUrl, addedAt = d.completedAt ?: d.createdAt, durationMs = durations[q.location] ?: 0L,
                 position = d.position, available = available(q.location),
                 artist = tags[q.location]?.artist, album = tags[q.location]?.album, albumArtist = tags[q.location]?.albumArtist,
+                audiobook = app.grappin.audiobooks.AudiobookKeys.isAudiobook(d.mediaKey), bookKey = app.grappin.audiobooks.AudiobookKeys.bookIdOf(d.mediaKey),
             )
         }
 
@@ -132,6 +137,8 @@ object Library {
                 durationMs = f.durationMs, position = 0, available = true,
                 artist = tags[f.location]?.artist ?: MediaTags.clean(f.artist), album = tags[f.location]?.album ?: MediaTags.clean(f.album),
                 albumArtist = tags[f.location]?.albumArtist ?: MediaTags.clean(f.albumArtist), origin = f.origin,
+                audiobook = app.grappin.audiobooks.AudiobookKeys.isGroup(f.folder),
+                bookKey = f.folder.takeIf { app.grappin.audiobooks.AudiobookKeys.isGroup(it) }?.let(app.grappin.audiobooks.AudiobookKeys::diskBookKey),
             )
         }
 

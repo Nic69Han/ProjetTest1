@@ -945,7 +945,8 @@ class DownloadEngine(
     private fun saveLyrics(item: DownloadEntity, relDir: String, saved: Saved) {
         val svc = lyrics ?: return
         if (!settings.current.mediaLyrics || app.grappin.player.MediaKinds.of(saved.name, item.mimeType) != app.grappin.player.MediaKind.AUDIO) return
-        if (app.grappin.library.PodcastKeys.isPodcast(item.mediaKey)) return
+        // A podcast episode and a chapter of a book are not songs: no lyrics are asked for them (nothing is sent about them).
+        if (app.grappin.library.PodcastKeys.isPodcast(item.mediaKey) || app.grappin.audiobooks.AudiobookKeys.isAudiobook(item.mediaKey)) return
         val tags = MediaOptionsCodec.fromJson(item.ytdlpOptions).tags
         scope.launch {
             try {

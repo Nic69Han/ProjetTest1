@@ -67,6 +67,15 @@ data class SearchState(
     val truncated: Boolean = false,
 )
 
+/** The "↓ Keep" of a temporary copy (a book opened straight from the network): offered, being kept, kept, or it failed. Never automatic. */
+sealed interface KeepUi {
+    data object None : KeepUi
+    data object Offer : KeepUi
+    data object Busy : KeepUi
+    data class Kept(val title: String) : KeepUi
+    data object Failed : KeepUi
+}
+
 /**
  * The state of the reader screen: opens the book, follows the position (saved as the user reads), the bookmarks and the search.
  * Lives as long as the reader activity, through rotations.
@@ -81,6 +90,13 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     val position: StateFlow<ReadingPosition?> = _position.asStateFlow()
     private val _search = MutableStateFlow(SearchState())
     val search: StateFlow<SearchState> = _search.asStateFlow()
+
+    private val _keep = MutableStateFlow<KeepUi>(KeepUi.None)
+    /** What the "↓ Keep" pill shows: only a temporary copy has one. */
+    val keep: StateFlow<KeepUi> = _keep.asStateFlow()
+    private var tempKey: String? = null
+    /** Once the copy is kept, the place in the book is saved under the library file, not under the temporary one. */
+    private var saveAs: String? = null
 
     private var current: OpenBook? = null
     private var lastSaved: Locator? = null
@@ -99,6 +115,14 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         closeBook()
         _state.value = ReaderState.Loading
         openJob = viewModelScope.launch {
+            // A temporary copy (a book read without downloading) gets the "↓ Keep" pill and is protected from the cleanup while it is open. The index
+            // is read off the main thread; once marked open, the mark is always taken back (by closeBook, or here when the opening was cancelled).
+            val key = withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { c.tempBooks.store.keyOfPath(location)?.takeIf { k -> c.tempBooks.store.get(k) != null }?.also { k -> c.tempBooks.opened(k) } }.getOrNull()
+            }
+            if (!isActive) { key?.let { c.tempBooks.closed(it) }; return@launch }
+            tempKey = key; saveAs = null
+            _keep.value = if (key != null) KeepUi.Offer else KeepUi.None
             // Opened off the main thread. The opening itself is not cancellable, so that a publication opened for a job cancelled in
             // the meantime (another book asked for, screen closed) is closed here instead of being lost. An exception from the file
             // access (a content:// grant that is gone, a file:// without storage access) shows as an unreadable book, not a crash.
@@ -161,7 +185,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun persist(book: OpenBook, l: Locator) {
         lastSaved = l
-        c.books.saveAsync(book.location, l, book.title)
+        c.books.saveAsync(saveAs ?: book.location, l, book.title)
     }
 
     /** The screen goes to the background or closes: save the exact position now. */
@@ -211,11 +235,35 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearSearch() { searchJob?.cancel(); _search.value = SearchState() }
 
+    /** "↓ Keep": the temporary copy goes into Books (the same way a downloaded book does). Nothing keeps a book by itself. */
+    fun keepBook() {
+        val key = tempKey ?: return
+        if (_keep.value != KeepUi.Offer && _keep.value != KeepUi.Failed) return
+        _keep.value = KeepUi.Busy
+        c.books.scopeLaunch {
+            val r = withContext(NonCancellable) { c.tempBooks.keeper.keep(key) }
+            _keep.value = when (r) {
+                is app.grappin.tempspace.KeepResult.Kept -> { saveAs = r.location; KeepUi.Kept(r.title) }
+                is app.grappin.tempspace.KeepResult.Already -> { saveAs = r.location; KeepUi.Kept(r.title) }
+                else -> KeepUi.Failed
+            }
+        }
+    }
+
+    /** The "Kept" line was shown: the pill goes away (the book is in the library now). */
+    fun keptShown() { if (_keep.value is KeepUi.Kept) _keep.value = KeepUi.None }
+
     private fun closeBook() {
         openJob?.cancel(); searchJob?.cancel(); saveJob?.cancel()
         flush()
         current?.publication?.close()
         current = null; lastSaved = null; _position.value = null; _search.value = SearchState()
+        tempKey?.let { k ->
+            c.tempBooks.closed(k)
+            // A copy that was kept while open is removed now that it is closed; the files nobody knows go too (never one that is open).
+            c.books.scopeLaunch { withContext(Dispatchers.IO) { runCatching { c.tempBooks.store.sweep(c.tempBooks.openKeys()) } } }
+        }
+        tempKey = null; saveAs = null; _keep.value = KeepUi.None
     }
 
     override fun onCleared() { closeBook() }

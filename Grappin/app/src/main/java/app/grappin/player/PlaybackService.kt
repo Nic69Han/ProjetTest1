@@ -96,6 +96,7 @@ class PlaybackService : MediaSessionService() {
         alive = true
         watchLocalArtwork(player, facade)
         watchLiveTitle(player, facade)
+        watchAudiobook(player)
         audioMode = VideoAudioModeCoordinator(this, player, facade, container.playerPrefs, scope!!, { getString(R.string.player_audio_mode) }) {
             session?.let { s -> onUpdateNotification(s, false) }
         }.also { it.start() }
@@ -159,6 +160,40 @@ class PlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) { if (facade.liveTitle?.first != mediaItem?.mediaId) set(null) }
             override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_IDLE || state == Player.STATE_ENDED) set(null) }
         })
+    }
+
+    /**
+     * A chapter of an audiobook is spoken word: another app's short sound pauses it instead of being talked over, and the notification, the lock
+     * screen and the headset get the -30 s / +30 s buttons next to play and pause. Any other item gets the usual settings back. Main thread.
+     */
+    @OptIn(UnstableApi::class)
+    private fun watchAudiobook(player: ExoPlayer) {
+        var book = false
+        val layout = listOf(
+            androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_SKIP_BACK_30)
+                .setSessionCommand(SessionCommand(CMD_SKIP_BACK, Bundle.EMPTY)).setDisplayName(getString(R.string.ab_back30_cd)).build(),
+            androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_SKIP_FORWARD_30)
+                .setSessionCommand(SessionCommand(CMD_SKIP_FORWARD, Bundle.EMPTY)).setDisplayName(getString(R.string.ab_forward30_cd)).build(),
+        )
+        val check = {
+            val now = PlayerMediaItems.tagOf(player.currentMediaItem?.mediaMetadata) != null
+            if (now != book) {
+                book = now
+                player.setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(if (now) C.AUDIO_CONTENT_TYPE_SPEECH else C.AUDIO_CONTENT_TYPE_UNKNOWN).build(), /* handleAudioFocus = */ true,
+                )
+                session?.setCustomLayout(if (now) layout else emptyList())
+                // A book's next chapter is often streamed: the Wi-Fi stays awake with the screen off while a book plays; the usual lock otherwise.
+                player.setWakeMode(if (now) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
+                // The book's own speed never stays on what plays after it (a title queued behind the book, a queue replaced without the app).
+                if (!now) (application as app.grappin.GrappinApp).container.playerPrefs.current.defaultSpeed.let { s -> if (player.playbackParameters.speed != s) player.setPlaybackSpeed(s) }
+            }
+        }
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = check()
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = check()
+        })
+        check()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -244,7 +279,7 @@ class PlaybackService : MediaSessionService() {
 
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-                .add(SessionCommand(CMD_PAUSE_AT_END, Bundle.EMPTY)).build()
+                .add(SessionCommand(CMD_PAUSE_AT_END, Bundle.EMPTY)).add(SessionCommand(CMD_SKIP_BACK, Bundle.EMPTY)).add(SessionCommand(CMD_SKIP_FORWARD, Bundle.EMPTY)).build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands).build()
         }
 
@@ -253,6 +288,11 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<SessionResult> {
             if (customCommand.customAction == CMD_PAUSE_AT_END) {
                 ((session.player as? AudioModePlayer)?.wrappedPlayer as? ExoPlayer)?.pauseAtEndOfMediaItems = args.getBoolean(KEY_ENABLED, false)
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            if (customCommand.customAction == CMD_SKIP_BACK || customCommand.customAction == CMD_SKIP_FORWARD) {
+                val delta = if (customCommand.customAction == CMD_SKIP_BACK) -app.grappin.audiobooks.AudiobookSkip.BACK_MS else app.grappin.audiobooks.AudiobookSkip.FORWARD_MS
+                app.grappin.audiobooks.AudiobookPlayerOps.skip(session.player, delta)
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
@@ -264,6 +304,9 @@ class PlaybackService : MediaSessionService() {
         /** Sleep timer "end of track": makes the player pause when the current item ends. */
         const val CMD_PAUSE_AT_END = "app.grappin.player.PAUSE_AT_END"
         const val KEY_ENABLED = "enabled"
+        /** The -30 s / +30 s buttons of an audiobook (notification, lock screen, the app's player). */
+        const val CMD_SKIP_BACK = "app.grappin.player.SKIP_BACK_30"
+        const val CMD_SKIP_FORWARD = "app.grappin.player.SKIP_FORWARD_30"
         /** The instant notification of [stopWithNothingToPlay] (removed at once; distinct from Media3's 1001). */
         private const val NOTIF_NOTHING_TO_PLAY = 7301
 

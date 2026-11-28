@@ -255,7 +255,7 @@ internal fun SleepSheet(vm: PlayerHost, onDismissed: () -> Unit) {
         stringResource(R.string.player_sleep),
         buildList {
             add(ChoiceOption(stringResource(R.string.player_sleep_off), !sleep.active) { vm.playerSetSleep(SleepOption.OFF); onDismissed() })
-            for (o in listOf(SleepOption.MIN_15, SleepOption.MIN_30, SleepOption.MIN_60))
+            for (o in listOf(SleepOption.MIN_15, SleepOption.MIN_30, SleepOption.MIN_45, SleepOption.MIN_60))
                 add(ChoiceOption(stringResource(R.string.player_sleep_minutes, o.minutes), false) { vm.playerSetSleep(o); onDismissed() })
             add(ChoiceOption(stringResource(R.string.player_sleep_end), sleep.endOfTrack) { vm.playerSetSleep(SleepOption.END_OF_TRACK); onDismissed() })
         },
@@ -323,13 +323,15 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(st.title, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (st.live) LiveBadge()
+                else if (st.audiobook != null) AudiobookMiniLine(vm, st.audiobook!!, st.source == PlaySource.STREAM)
                 else if (st.source == PlaySource.STREAM) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     SourceBadge(PlaySource.STREAM)
                 }
                 else if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (st.source == PlaySource.STREAM && !st.live && dl == null && !preparing) PlayerIconButton(Icons.Filled.Download, stringResource(R.string.stream_keep_cd, st.title), { vm.playerKeep() }, tint = g.amber, size = MiniButton)
-            PlayerIconButton(
+            if (st.audiobook != null) SkipButton(30, false, stringResource(R.string.ab_back30_cd), st.loaded && !preparing, g.ink, MiniButton, 26.dp) { vm.playerSkipBook(-app.grappin.audiobooks.AudiobookSkip.BACK_MS) }
+            else PlayerIconButton(
                 Icons.Filled.SkipPrevious, stringResource(R.string.player_previous), { vm.playerPrevious() }, enabled = st.loaded && !preparing,
                 size = MiniButton, iconSize = 24.dp,
             )
@@ -344,7 +346,8 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
                 )
                 if (buffering && st.playWhenReady) androidx.compose.material3.CircularProgressIndicator(Modifier.size(MiniButton - 4.dp), color = g.amber, strokeWidth = 2.dp)
             }
-            PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), { vm.playerNext() }, enabled = st.hasNext && !preparing, size = MiniButton, iconSize = 24.dp)
+            if (st.audiobook != null) SkipButton(30, true, stringResource(R.string.ab_forward30_cd), st.loaded && !preparing, g.ink, MiniButton, 26.dp) { vm.playerSkipBook(app.grappin.audiobooks.AudiobookSkip.FORWARD_MS) }
+            else PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), { vm.playerNext() }, enabled = st.hasNext && !preparing, size = MiniButton, iconSize = 24.dp)
             Box {
                 PlayerIconButton(Icons.Filled.MoreVert, stringResource(R.string.player_more), { menu = true }, enabled = !preparing, size = MiniButton)
                 DropdownMenu(menu, { menu = false }) {
@@ -488,7 +491,12 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 val landscape = maxWidth > maxHeight
                 if (!st.isVideo) {
-                    GrappinTheme(ThemeMode.DARK) { MusicPage(vm, st, dl, landscape, maxWidth, maxHeight, onCollapse) { c -> tint = c } }
+                    GrappinTheme(ThemeMode.DARK) {
+                        // A chapter of a book has its own page (±30 s, speed, sleep timer, chapters, bookmarks); everything else the music page.
+                        val book = st.audiobook
+                        if (book != null) AudiobookPage(vm, st, book, landscape, maxWidth, maxHeight, onCollapse) { c -> tint = c }
+                        else MusicPage(vm, st, dl, landscape, maxWidth, maxHeight, onCollapse) { c -> tint = c }
+                    }
                     return@BoxWithConstraints
                 }
                 val header: @Composable () -> Unit = {

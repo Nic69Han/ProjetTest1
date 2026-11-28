@@ -75,6 +75,8 @@ fun BooksScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val books = remember(entries) { entries.filter { it.type == LibraryType.BOOKS } }
     var filter by rememberSaveable { mutableStateOf(BookFilter.ALL) }
     var sheet by remember { mutableStateOf<LibraryEntry?>(null) }
+    val states by vm.audiobooks.states.collectAsStateWithLifecycle()
+    val left = remember(states) { { e: LibraryEntry -> states[e.bookKey]?.let { s -> (e.durationMs.takeIf { it > 0 } ?: s.totalMs) - s.doneMs } } }
     val actions = remember(vm, ctx) {
         object : ShelfActions {
             override fun back() { vm.libraryBack() }
@@ -86,14 +88,19 @@ fun BooksScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     }
     // The page counts of the PDFs and their covers are read in the background, once.
     androidx.compose.runtime.LaunchedEffect(books) { vm.ensurePdfInfo(books.filter { it.isPdf }) }
-    BooksContent(books, filter, { filter = it }, actions, modifier)
+    BooksContent(books, filter, { filter = it }, actions, modifier, audioLeftMs = left)
     sheet?.let { e -> EntrySheet(vm, e, onDismiss = { sheet = null }) }
 }
 
 /** The shelf drawn from plain data: "Continuer", then the whole library as a grid of covers. */
 @Composable
-fun BooksContent(books: List<LibraryEntry>, filter: BookFilter, onFilter: (BookFilter) -> Unit, actions: ShelfActions, modifier: Modifier = Modifier) {
+fun BooksContent(
+    books: List<LibraryEntry>, filter: BookFilter, onFilter: (BookFilter) -> Unit, actions: ShelfActions, modifier: Modifier = Modifier,
+    /** What is left to hear of an audiobook (ms), when it was started. */
+    audioLeftMs: (LibraryEntry) -> Long? = { null },
+) {
     val g = grappin
+    val hasAudio = remember(books) { books.any { it.audiobook } }
     val shown = remember(books, filter) { BooksLogic.apply(books, filter) }
     val reading = remember(books) { BooksLogic.continueReading(books) }
     RegisterSelectable { shown.map { it.location } }
@@ -104,8 +111,11 @@ fun BooksContent(books: List<LibraryEntry>, filter: BookFilter, onFilter: (BookF
         item(key = "header") { LibraryHeader(stringResource(R.string.lib_type_books), actions::search, actions::settings, Modifier.padding(horizontal = 20.dp), onBack = actions::back) }
         item(key = "filters") {
             FilterPills(
-                listOf(
-                    BookFilter.ALL to stringResource(R.string.books_all), BookFilter.IN_PROGRESS to stringResource(R.string.books_in_progress),
+                listOfNotNull(
+                    BookFilter.ALL to stringResource(R.string.books_all),
+                    // Text and Audio tell the two kinds apart (only when there are audiobooks).
+                    if (hasAudio) BookFilter.TEXT to stringResource(R.string.ab_lib_text) else null, if (hasAudio) BookFilter.AUDIO to stringResource(R.string.ab_lib_audio) else null,
+                    BookFilter.IN_PROGRESS to stringResource(R.string.books_in_progress),
                     BookFilter.COMICS to stringResource(R.string.books_comics), BookFilter.TO_READ to stringResource(R.string.books_to_read),
                     BookFilter.FINISHED to stringResource(R.string.books_finished),
                 ),
@@ -140,8 +150,9 @@ fun BooksContent(books: List<LibraryEntry>, filter: BookFilter, onFilter: (BookF
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (b in row) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        BookCover(b, actions, Modifier.fillMaxWidth().aspectRatio(106f / 156f))
-                        Text(bookCaption(b), color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (b.audiobook) AudiobookCover(b, actions, Modifier.fillMaxWidth().aspectRatio(1f))
+                        else BookCover(b, actions, Modifier.fillMaxWidth().aspectRatio(106f / 156f))
+                        Text(if (b.audiobook) audioCaption(b, audioLeftMs(b)) else bookCaption(b), color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 repeat(3 - row.size) { Box(Modifier.weight(1f)) }
@@ -150,12 +161,39 @@ fun BooksContent(books: List<LibraryEntry>, filter: BookFilter, onFilter: (BookF
     }
 }
 
+/** "Audio · 2 h 10 left" once started, else "Audio · 17 h 42" (its whole length). */
+@Composable
+private fun audioCaption(b: LibraryEntry, leftMs: Long?): String {
+    val text = when {
+        leftMs != null && leftMs > 0 && leftMs < b.durationMs.coerceAtLeast(leftMs) -> stringResource(R.string.ab_lib_left, app.grappin.player.PlayerFormat.hoursMinutes(leftMs))
+        b.durationMs > 0 -> app.grappin.player.PlayerFormat.hoursMinutes(b.durationMs)
+        else -> stringResource(R.string.ab_badge_cd)
+    }
+    // The headphone badge of the cover already says "audiobook": the caption is the time only (it fits the narrow column in every language).
+    return text
+}
+
 @Composable
 private fun bookCaption(b: LibraryEntry): String = when {
     b.bookProgress >= app.grappin.library.HomeLogic.FINISHED_AT -> stringResource(R.string.books_done)
     b.bookProgress > 0f -> stringResource(R.string.books_percent_read, (b.bookProgress * 100).toInt())
     b.sizeBytes > 0 -> Format.size(b.sizeBytes)
     else -> b.folder
+}
+
+/** An audiobook: a square cover with the headphone badge; a tap plays it where it was left. */
+@Composable
+fun AudiobookCover(b: LibraryEntry, actions: ShelfActions, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(10.dp)
+    val ids = remember(b.location) { listOf(b.location) }
+    val desc = stringResource(R.string.ab_open_cd, b.title, b.artist.orEmpty())
+    EntryArt(
+        b,
+        modifier.shadow(6.dp, shape).pickable(
+            ids, onClickLabel = stringResource(R.string.ab_play_cd, b.title), onLongClickLabel = stringResource(R.string.entry_more), onLongClick = { actions.more(b) }, onClick = { actions.open(b) },
+        ).semantics(mergeDescendants = true) { contentDescription = desc }.selectMark(ids, shape),
+        shape,
+    ) { HeadphoneBadge(Modifier.align(Alignment.BottomEnd).padding(5.dp), 24) }
 }
 
 /** A book cover: the cover picture or a generated one with the title, the format on its corner, the reading progress along its foot. */

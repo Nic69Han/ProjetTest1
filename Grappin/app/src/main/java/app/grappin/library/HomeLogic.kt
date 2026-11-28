@@ -79,7 +79,8 @@ object HomeLogic {
 /** Which reading state a book is in. */
 enum class ReadState { NEW, READING, DONE }
 
-enum class BookFilter { ALL, IN_PROGRESS, COMICS, TO_READ, FINISHED }
+/** [TEXT] and [AUDIO] tell the text books from the audiobooks; the reading states and the comics only concern the text books. */
+enum class BookFilter { ALL, TEXT, AUDIO, IN_PROGRESS, COMICS, TO_READ, FINISHED }
 
 /** The Livres shelf. Pure, unit-tested. */
 object BooksLogic {
@@ -91,18 +92,20 @@ object BooksLogic {
 
     fun apply(books: List<LibraryEntry>, f: BookFilter): List<LibraryEntry> = when (f) {
         BookFilter.ALL -> books
-        BookFilter.IN_PROGRESS -> books.filter { state(it) == ReadState.READING }
-        BookFilter.COMICS -> books.filter { FileClassifier.isComic(it.fileName) }
-        BookFilter.TO_READ -> books.filter { state(it) == ReadState.NEW }
-        BookFilter.FINISHED -> books.filter { state(it) == ReadState.DONE }
+        BookFilter.TEXT -> books.filter { !it.audiobook }
+        BookFilter.AUDIO -> books.filter { it.audiobook }
+        BookFilter.IN_PROGRESS -> books.filter { !it.audiobook && state(it) == ReadState.READING }
+        BookFilter.COMICS -> books.filter { !it.audiobook && FileClassifier.isComic(it.fileName) }
+        BookFilter.TO_READ -> books.filter { !it.audiobook && state(it) == ReadState.NEW }
+        BookFilter.FINISHED -> books.filter { !it.audiobook && state(it) == ReadState.DONE }
     }
 
     /** "Continuer": the books in progress, the one read last first. */
     fun continueReading(books: List<LibraryEntry>): List<LibraryEntry> =
-        books.filter { state(it) == ReadState.READING }.sortedByDescending { it.bookUpdatedAt }
+        books.filter { !it.audiobook && state(it) == ReadState.READING }.sortedByDescending { it.bookUpdatedAt }
 
     /** What opens a book: Grappin's reader for an EPUB, the phone's other apps for everything else (PDF, comics, FB2, Kindle). */
-    fun opensInReader(e: LibraryEntry): Boolean = e.extension == "epub"
+    fun opensInReader(e: LibraryEntry): Boolean = !e.audiobook && e.extension == "epub"
 }
 
 enum class DocFilter { ALL, PDF, TEXT, SLIDES, SHEETS }

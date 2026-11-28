@@ -196,7 +196,7 @@ fun MainScreen(vm: MainViewModel) {
         if (top != null) {
             BackHandler { vm.back() }
             // The Découvrir pages keep the mini-player: what is started there (a chart, a radio) is seen and controlled at once.
-            val discoverPage = top == Screen.Search || top == Screen.Charts || top == Screen.Radio || top == Screen.FreeBooks
+            val discoverPage = top == Screen.Search || top == Screen.Charts || top == Screen.Radio || top == Screen.FreeBooks || top is Screen.Audiobook || top is Screen.BookPage || top == Screen.TempSpace
             val pageHaze = remember { HazeState() }
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             ProvideBottomInset(if (discoverPage) navBottom + miniExtra else navBottom) {
@@ -227,6 +227,9 @@ fun MainScreen(vm: MainViewModel) {
                     Screen.Moments -> MomentsScreen(vm)
                     Screen.Adult -> app.grappin.adult.AdultScreen(vm)
                     Screen.Journal -> JournalScreen(vm)
+                    is Screen.Audiobook -> AudiobookScreen(vm, top.id)
+                    is Screen.BookPage -> BookPageScreen(vm, top.book)
+                    Screen.TempSpace -> TempSpaceScreen(vm)
                 }
             }
             }

@@ -33,12 +33,19 @@ data class LibraryEntry(
     val bookUpdatedAt: Long = 0,
     /** Saved by Grappin, or a file of the phone added by the phone scan (never moved, renamed nor deleted without the person asking). */
     val origin: app.grappin.phone.Origin = app.grappin.phone.Origin.GRAPPIN,
+    /** A kept audiobook (type [LibraryType.BOOKS]): one entry for the whole book, [location] is its first chapter, [parts] are all the chapters in reading order. */
+    val audiobook: Boolean = false,
+    val parts: List<String> = emptyList(),
+    /** The item of the book (or its folder when only the disk knows it): what its resume place and bookmarks are kept under. */
+    val bookKey: String? = null,
+    /** The chapters' download ids and media ids, in reading order (to play the book). */
+    val partIds: List<Long> = emptyList(),
 ) {
     val extension: String get() = FileClassifier.extensionOf(fileName)
     /** "EPUB", "PDF"... */
     val format: String get() = FileClassifier.formatLabel(fileName)
     val isPdf: Boolean get() = FileClassifier.isPdf(fileName)
-    val isPlayable: Boolean get() = type.isAudioVideo && mediaId != null
+    val isPlayable: Boolean get() = (type.isAudioVideo || audiobook) && mediaId != null
     /** "4K" from 2 160 pixels of height. */
     val is4k: Boolean get() = height >= 2160
 }

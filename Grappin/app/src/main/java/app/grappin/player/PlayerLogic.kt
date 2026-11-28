@@ -62,7 +62,7 @@ enum class Repeat {
     fun next(): Repeat = when (this) { OFF -> ALL; ALL -> ONE; ONE -> OFF }
 }
 
-enum class SleepOption(val minutes: Int) { OFF(0), MIN_15(15), MIN_30(30), MIN_60(60), END_OF_TRACK(0) }
+enum class SleepOption(val minutes: Int) { OFF(0), MIN_15(15), MIN_30(30), MIN_45(45), MIN_60(60), END_OF_TRACK(0) }
 
 /** Sleep timer state: a deadline in elapsed-realtime milliseconds, or "stop when the current track ends". */
 data class SleepTimer(val deadlineMs: Long? = null, val endOfTrack: Boolean = false) {

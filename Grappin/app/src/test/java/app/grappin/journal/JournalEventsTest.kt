@@ -46,4 +46,17 @@ class JournalEventsTest {
         val line = Journal.log.snapshot().first { it.message.startsWith("Engine ready") }
         assertEquals("Engine ready · yt-dlp 2026.11.24.232653", line.message)
     }
+
+    @Test fun audiobookAndTemporaryCopyLinesCarryADomainAndACodeNeverATitle() {
+        val before = Journal.log.size
+        JournalEvents.audiobookFailed("https://archive.org/advancedsearch.php?q=les+miserables&rows=50", java.io.IOException("HTTP 503"))
+        JournalEvents.audiobookFailed("https://archive.org/metadata/secret_reading_id", java.net.SocketTimeoutException("x"))
+        JournalEvents.audiobookTransfer("https://archive.org/download/secret_reading_id/01_chapter_title.mp3", "PLAY")
+        JournalEvents.tempCopyFailed("https://archive.org/download/secret_book/Secret Title.epub", "HTTP_503")
+        val lines = Journal.log.snapshot().take(Journal.log.size - before)
+        assertEquals(4, lines.size)
+        val text = JournalText.report(null, lines)
+        for (bad in listOf("secret_reading_id", "secret_book", "Secret Title", "chapter_title", "les+miserables", "miserables", "://", "?", "rows=")) assertFalse("$bad in\n$text", bad in text)
+        for (good in listOf("archive.org", "ERR_HTTP_503", "ERR_TIMEOUT", "ERR_HTTP_503", "Audiobook source failed", "Temporary copy failed", "code=")) assertTrue("$good in\n$text", good in text)
+    }
 }

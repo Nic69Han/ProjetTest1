@@ -24,6 +24,9 @@ fun PlayerPage(vm: MainViewModel, onBack: () -> Unit) {
     var seekSheet by remember { mutableStateOf(false) }
     var eqSheet by remember { mutableStateOf(false) }
     var cacheSheet by remember { mutableStateOf(false) }
+    // The temporary copies of books (opened without downloading): what they take, the page to keep or delete them, and "Clear".
+    val temp by vm.tempSpace.state.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.tempSpace.refresh() }
     SettingsPageScaffold(stringResource(R.string.tab_player), onBack) {
         SettingsGroup(header = stringResource(R.string.st_sec_playback)) {
             row {
@@ -83,6 +86,8 @@ fun PlayerPage(vm: MainViewModel, onBack: () -> Unit) {
                 )
             }
             row { ValueRow(stringResource(R.string.st_stream_cache), cacheLabel(p.streamCacheMb), { cacheSheet = true }, id = SettingId.PLAYER_STREAM_CACHE, sub = stringResource(R.string.st_stream_cache_sub)) }
+            row { ValueRow(stringResource(R.string.st_tmp_space), stringResource(R.string.st_tmp_space_value, app.grappin.util.Format.size(temp.usedBytes)), { vm.open(app.grappin.ui.Screen.TempSpace) }, sub = stringResource(R.string.st_tmp_space_sub)) }
+            row { ActionRow(stringResource(R.string.tmp_clear), { vm.tempSpace.clear() }) }
         }
         ResetSectionButton({ vm.updatePlayerPrefs(PlayerPrefsReset::page) })
     }

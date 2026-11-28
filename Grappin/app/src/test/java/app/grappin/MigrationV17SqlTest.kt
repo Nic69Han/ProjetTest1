@@ -41,8 +41,8 @@ class MigrationV17SqlTest {
     private fun locations() = c.createStatement().use { st -> st.executeQuery("SELECT location FROM favorites ORDER BY location").use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } } }
 
     @Test fun migrationIsRegisteredLast() {
-        val last = ALL_MIGRATIONS.maxByOrNull { it.endVersion }!!
-        assertEquals(16, last.startVersion); assertEquals(17, last.endVersion)
+        val step = ALL_MIGRATIONS.single { it.endVersion == 17 } // later versions add their own step after it (see MigrationV18SqlTest)
+        assertEquals(16, step.startVersion)
     }
 
     @Test fun existingFavouritesSurviveAsFiles() {

@@ -86,7 +86,8 @@ fun LibraryGridScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             override fun openCategory(t: LibraryType) = vm.openCategory(t)
         }
     }
-    LibraryGridContent(counts, recent, positions, actions, modifier, latest)
+    val audioBooks = remember(entries) { entries.count { it.audiobook } }
+    LibraryGridContent(counts, recent, positions, actions, modifier, latest, audioBooks)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -94,6 +95,8 @@ fun LibraryGridScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 fun LibraryGridContent(
     counts: Map<LibraryType, Int>, recent: List<LibraryEntry>, positions: Map<String, PlaybackStateEntity>, actions: GridActions, modifier: Modifier = Modifier,
     latest: Map<LibraryType, List<LibraryEntry>> = emptyMap(),
+    /** How many of the Books are audiobooks (the small headphone count of the Books tile). */
+    audioBooks: Int = 0,
 ) {
     LazyColumn(
         modifier.fillMaxSize(),
@@ -106,7 +109,7 @@ fun LibraryGridContent(
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (row in shown.chunked(2)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        for (t in row) TypeTile(t, counts[t] ?: 0, latest[t].orEmpty(), { actions.openCategory(t) }, Modifier.weight(1f))
+                        for (t in row) TypeTile(t, counts[t] ?: 0, latest[t].orEmpty(), { actions.openCategory(t) }, Modifier.weight(1f), audioCount = audioBooks)
                         if (row.size == 1) Box(Modifier.weight(1f))
                     }
                 }
@@ -131,7 +134,7 @@ fun LibraryGridContent(
 
 /** A tile of the Bibliothèque: the three newest covers of the type fanned out, the count (top right), the type symbol and name (bottom). */
 @Composable
-private fun TypeTile(t: LibraryType, count: Int, latest: List<LibraryEntry>, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun TypeTile(t: LibraryType, count: Int, latest: List<LibraryEntry>, onClick: () -> Unit, modifier: Modifier = Modifier, audioCount: Int = 0) {
     val g = grappin
     val c = typeColors(t)
     val label = stringResource(typeLabel(t))
@@ -152,7 +155,22 @@ private fun TypeTile(t: LibraryType, count: Int, latest: List<LibraryEntry>, onC
                     .shadow(6.dp, shape, clip = false).clip(shape),
             ) { key(e.location) { EntryArt(e, Modifier.fillMaxSize(), shape, book = e.type == LibraryType.BOOKS) } }
         }
-        if (!empty) Text(count.toString(), color = if (g.dark) g.amber else Color(0xFF9A6200), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp))
+        if (!empty) {
+            // The Books tile counts the text books, and the audiobooks apart with a small headphone.
+            val audio = if (t == LibraryType.BOOKS) audioCount else 0
+            val text = count - audio
+            Row(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val tint = if (g.dark) g.amber else Color(0xFF9A6200)
+                if (audio > 0) {
+                    val cd = pluralStringResource(R.plurals.ab_lib_tile_audio, audio, audio)
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { contentDescription = cd }) {
+                        GlyphIcon(AudioGlyphs.Headphones, tint, 12.dp)
+                        Text(audio.toString(), color = tint, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    }
+                }
+                if (text > 0 || audio == 0) Text(text.toString(), color = tint, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            }
+        }
         Row(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             GlyphIcon(LibGlyphs.of(t), c.accent.copy(alpha = if (empty) 0.6f else 1f), 16.dp)
             Text(label, color = g.ink.copy(alpha = if (empty) 0.6f else 1f), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -206,7 +224,7 @@ private fun RecentGridTile(e: LibraryEntry, saved: PlaybackStateEntity?, actions
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         EntryArt(e, Modifier.fillMaxWidth().aspectRatio(1f).selectMark(ids, RoundedCornerShape(14.dp)), RoundedCornerShape(14.dp)) {
-            TypeCorner(e.type, Modifier.align(Alignment.TopStart).padding(7.dp))
+            if (e.audiobook) HeadphoneBadge(Modifier.align(Alignment.BottomEnd).padding(6.dp), 24) else TypeCorner(e.type, Modifier.align(Alignment.TopStart).padding(7.dp))
             if (fraction > 0f) CoverProgress(fraction)
         }
         Text(e.title, color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

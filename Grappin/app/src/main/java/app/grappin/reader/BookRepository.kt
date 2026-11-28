@@ -51,6 +51,9 @@ class BookRepository(cacheDir: File, private val dao: BookDao, private val opene
         dao.saveState(location, BookLocators.encode(locator), BookLocators.progressOf(locator), title, now)
     }
 
+    /** Runs [block] on the repository's own scope: it outlives the reader screen (a keep that is under way is not cut when the reader closes). */
+    fun scopeLaunch(block: suspend () -> Unit) { scope.launch { runCatching { block() } } }
+
     /** Saves without waiting, on the repository's own scope: it outlives the reader screen, so the last position is not lost when it closes. */
     fun saveAsync(location: String, locator: Locator, title: String?) {
         scope.launch(Dispatchers.IO) { runCatching { save(location, locator, title) } }

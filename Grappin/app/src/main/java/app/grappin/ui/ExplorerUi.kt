@@ -359,7 +359,29 @@ fun ExplorerScreen(vm: MainViewModel) {
         }
     }
     val extras = remember(groups, playlists, radioFavorites, radioRecents) { ExplorerLibraryExtras(groups.artists, groups.albums, playlists, radioFavorites, radioRecents) }
-    ExplorerContent(state, entries, actions, playback = playback, bookState = { r -> vm.explorerBookState(r, downloads, live) }, extras = extras, favorites = favoriteKeys)
+    // The audio side of the Books page: the free readings, what plays now, what is kept.
+    val audioState by vm.audiobooks.state.collectAsStateWithLifecycle()
+    val kept by vm.audiobooks.keptIds.collectAsStateWithLifecycle()
+    val keptHits by vm.audiobooks.keptHits.collectAsStateWithLifecycle()
+    val now by vm.playerState.collectAsStateWithLifecycle()
+    val audioActions = remember(vm) {
+        object : AudioActions {
+            override fun mode(m: BooksMode) = vm.audiobooks.setMode(m)
+            override fun sync(query: String, language: String) = vm.audiobooks.sync(query, language)
+            override fun subject(s: app.grappin.audiobooks.AudioSubject) = vm.audiobooks.openSubject(s)
+            override fun retry() = vm.audiobooks.retry()
+            override fun more() = vm.audiobooks.loadMore()
+            override fun open(work: app.grappin.audiobooks.AudioWork) { vm.audiobooks.remember(work); vm.audiobooks.openPage(work.best.id, work.best); vm.open(Screen.Audiobook(work.best.id)) }
+            override fun toggle(hit: app.grappin.audiobooks.AudioHit) = vm.audiobooks.toggleHit(hit)
+            override fun keep(hit: app.grappin.audiobooks.AudioHit) = vm.audiobooks.keepHit(hit)
+            override fun heart(hit: app.grappin.audiobooks.AudioHit) = vm.audiobooks.toggleFavorite(vm.audiobooks.favoriteRef(hit))
+            override fun openBooks() { vm.back(); vm.openCategory(app.grappin.library.LibraryType.BOOKS) }
+        }
+    }
+    val audio = remember(audioState, now.audiobook?.bookId, now.isPlaying, kept, keptHits, audioActions) {
+        AudioUi(audioState, audioActions, now.audiobook?.bookId, now.isPlaying, kept, keptHits)
+    }
+    ExplorerContent(state, entries, actions, playback = playback, bookState = { r -> vm.explorerBookState(r, downloads, live) }, extras = extras, favorites = favoriteKeys, audio = audio)
 }
 
 @Composable
@@ -370,6 +392,8 @@ fun ExplorerContent(
     extras: ExplorerLibraryExtras = ExplorerLibraryExtras.EMPTY,
     /** The favourite keys (see [app.grappin.player.Favorites]): the hearts of the rows. */
     favorites: Set<String> = emptySet(),
+    /** The audio side of the Books page (the audiobooks): its state and what its buttons do. */
+    audio: AudioUi = AudioUi(),
 ) {
     val g = grappin
     // One pass over the library, shared by the rows: "on the phone" (a tick) or streamed (a cloud).
@@ -380,6 +404,7 @@ fun ExplorerContent(
         LocalExplorerFinding provides state.finding, LocalExplorerPlayback provides playback, LocalBookState provides bookState,
         LocalExplorerPlaybackState provides playbackState, LocalExplorerFindingState provides findingState,
         LocalExplorerMarks provides marks, LocalRadioFavorites provides extras.radioFavorites, LocalRadioRecents provides extras.radioRecents, LocalFavoriteKeys provides favorites,
+        LocalAudio provides audio,
     ) {
     RadioSheets(state.radio, actions)
     // Held here, not in the list: the results keep their place while an artist or a genre page is open over them.
@@ -461,13 +486,21 @@ private fun ExplorerHome(state: ExplorerUiState, actions: ExplorerActions, list:
     state.news.listing.let { l -> ScrollEndEffect(list, state.lookahead, l?.loadingMore == true, l?.items) { if (kind == ExplorerHomeKind.NEWS && l != null && !l.loadFailed) actions.newsMore() } }
     // The books of the home are asked when that page is shown (once per language), never before.
     if (kind == ExplorerHomeKind.BOOKS) LaunchedEffect(state.bookLanguage) { actions.booksHome(false) }
+    // The audio side of the Books: its shelves (or the list of a text) are asked when it is shown, once per language.
+    val audio = LocalAudio.current
+    val audioOn = kind == ExplorerHomeKind.BOOKS && audio.state.mode == BooksMode.AUDIO
+    if (kind == ExplorerHomeKind.BOOKS) LaunchedEffect(audio.state.mode, state.bookLanguage, state.query) { audio.actions.sync(state.query, state.bookLanguage) }
+    ScrollEndEffect(list, state.lookahead, audio.state.loadingMore, audio.state.works) { if (audioOn && audio.state.listing && audio.state.hasMore && !audio.state.failed) audio.actions.more() }
     ScrollEndEffect(list, state.lookahead, ui.loadingMore, ui.shows) { if (kind == ExplorerHomeKind.PODCASTS && ui.category != null && !ui.loadFailed) actions.loadMorePodcasts() }
     ScrollEndEffect(list, state.lookahead, bh.loadingMore, bh.books) { if (kind == ExplorerHomeKind.BOOKS && bh.category != null && bh.books != null && !bh.failed) actions.loadMoreBookCategory() }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
         item(key = "chips", contentType = "chips") { ExplorerHeader(state, actions) }
         when (kind) {
             ExplorerHomeKind.PODCASTS -> podcastHomeItems(ui, actions)
-            ExplorerHomeKind.BOOKS -> booksHomeItems(state, actions)
+            ExplorerHomeKind.BOOKS -> {
+                audioModeChips(audio.state.mode, audio.actions::mode)
+                if (audioOn) audioItems(audio, state.bookLanguage, actions::bookLanguage) else booksHomeItems(state, actions)
+            }
             ExplorerHomeKind.RADIOS -> radioHomeItems(state, actions)
             ExplorerHomeKind.NEWS -> newsHomeItems(state, actions)
             ExplorerHomeKind.GENRES -> {
@@ -561,6 +594,10 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
     // Not after a load that failed everywhere: the footer's retry asks again (no request after request while offline).
     val loadFailed = state.loadFailed
     ScrollEndEffect(listState, state.lookahead, state.loadingMore, state.paged) { if (!loadFailed) actions.loadMore() }
+    val audio = LocalAudio.current
+    val audioOn = state.filter == ExplorerFilter.BOOKS && audio.state.mode == BooksMode.AUDIO
+    if (state.filter == ExplorerFilter.BOOKS) LaunchedEffect(audio.state.mode, state.bookLanguage, state.query) { audio.actions.sync(state.query, state.bookLanguage) }
+    ScrollEndEffect(listState, state.lookahead, audio.state.loadingMore, audio.state.works) { if (audioOn && audio.state.listing && audio.state.hasMore && !audio.state.failed) audio.actions.more() }
     val podcasts = state.podcast
     ScrollEndEffect(listState, state.lookahead, podcasts.loadingMore, podcasts.shows) { if (state.filter == ExplorerFilter.PODCASTS && !podcasts.loadFailed) actions.loadMorePodcasts() }
     val radios = state.radio
@@ -576,7 +613,8 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
             return@LazyColumn
         }
         if (state.filter == ExplorerFilter.BOOKS) {
-            bookItems(state, books, actions)
+            audioModeChips(audio.state.mode, audio.actions::mode)
+            if (audioOn) audioItems(audio, state.bookLanguage, actions::bookLanguage) else bookItems(state, books, actions)
             return@LazyColumn
         }
         if (best != null) item(key = "best") { BestCard(best, actions, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp)) }
@@ -667,6 +705,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.booksHomeItems(state:
             }
         }
     }
+    item(key = "audio-entry") { AudiobooksEntry() }
     item(key = "bcat-grid-title") { SectionTitle(stringResource(R.string.ex_books_categories), Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)) }
     items(app.grappin.explorer.BookCategories.ALL.chunked(3), key = { row -> "bcats-" + row.first().id }, contentType = { "genres" }) { row ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

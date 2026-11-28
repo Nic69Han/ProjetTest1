@@ -45,10 +45,13 @@ object LibraryIndex {
 
         val out = ArrayList<LibraryEntry>()
         val seen = HashSet<String>()
+        // The chapters of the kept audiobooks: listed once per book (below), never as music.
+        val chapters = ArrayList<LibraryItem>()
 
         // Playable files first: the player's own library knows their availability, durations, tags and covers.
         for (i in media) {
             if (!i.available || !seen.add(i.location)) continue
+            if (i.audiobook) { chapters += i; continue }
             val d = dlByLocation[i.location]
             val row = rowByLocation[i.location]
             val type = when (i.kind) {
@@ -63,6 +66,12 @@ object LibraryIndex {
                 hasSubtitles = type == LibraryType.VIDEOS && SubtitleMatcher.match(i.fileName, subtitles).isNotEmpty(), origin = i.origin,
             )
         }
+
+        if (chapters.isNotEmpty()) out += app.grappin.audiobooks.AudiobookEntries.aggregate(
+            chapters,
+            sizes = chapters.associate { it.location to (rowByLocation[it.location]?.sizeBytes?.takeIf { s -> s > 0 } ?: dlByLocation[it.location]?.totalBytes?.takeIf { s -> s > 0 } ?: 0L) },
+            downloadIds = chapters.mapNotNull { c -> dlByLocation[c.location]?.let { c.location to it.id } }.toMap(),
+        )
 
         // The other completed downloads.
         for (d in done) {
@@ -102,7 +111,11 @@ object LibraryIndex {
 
     fun baseName(fileName: String): String = fileName.substringBeforeLast('.', fileName).ifBlank { fileName }
 
+    /** One count per type. An audiobook is one book (its chapters are not counted): the Books count is the text books and the audiobooks together. */
     fun counts(entries: List<LibraryEntry>): Map<LibraryType, Int> = LibraryType.entries.associateWith { t -> entries.count { it.type == t } }
+
+    /** The audiobooks among the books (the small headphone count of the Books tile). */
+    fun audiobookCount(entries: List<LibraryEntry>): Int = entries.count { it.audiobook }
 
     fun of(entries: List<LibraryEntry>, type: LibraryType): List<LibraryEntry> = entries.filter { it.type == type }
 }

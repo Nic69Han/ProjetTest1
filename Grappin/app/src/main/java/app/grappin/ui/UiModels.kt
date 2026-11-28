@@ -140,6 +140,12 @@ sealed interface Screen {
     data object Adult : Screen
     /** The debug journal of beta builds (opened from the About page). */
     data object Journal : Screen
+    /** The page of a free reading (an audiobook) of the Explorer: cover, readers, chapters, keep. */
+    data class Audiobook(val id: String) : Screen
+    /** The page of a text book of the Explorer: "Read" (a temporary copy) and "Keep". */
+    data class BookPage(val book: app.grappin.explorer.ExplorerResult) : Screen
+    /** The temporary space: the copies of books opened without downloading, to keep or delete. */
+    data object TempSpace : Screen
 }
 
 /** One site found in a cookies.txt file, with the number of cookies it has. */

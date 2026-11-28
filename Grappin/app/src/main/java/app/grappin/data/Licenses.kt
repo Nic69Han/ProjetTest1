@@ -46,6 +46,7 @@ object Licenses {
         LicenseEntry("Radio Browser (community directory of radio stations: data)", "Open data, public API", "https://www.radio-browser.info"),
         LicenseEntry("Project Gutenberg (public-domain books and catalogue; a copy of its catalogue list, public-domain data, is included in the app)", "Public domain / public catalogue", "https://www.gutenberg.org"),
         LicenseEntry("Internet Archive (texts free to read and copy: search data and files)", "Public domain / open licences, public API", "https://archive.org"),
+        LicenseEntry("LibriVox (free audiobook readings, public domain) and the Internet Archive audio collection that hosts them: search data and audio files", "Public domain recordings, public API", "https://librivox.org"),
         LicenseEntry("Standard Ebooks (public-domain editions and catalogue)", "Public domain / public catalogue", "https://standardebooks.org"),
         LicenseEntry("Wikisource (free texts and its EPUB export)", "Public domain / CC BY-SA, public API", "https://wikisource.org"),
         LicenseEntry("Open Library (book catalogue: search data)", "Open data, public API", "https://openlibrary.org"),

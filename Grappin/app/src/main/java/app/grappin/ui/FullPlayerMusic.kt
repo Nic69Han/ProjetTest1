@@ -272,11 +272,11 @@ private fun rememberLongForm(vm: PlayerHost, st: PlayerState): Boolean {
 
 /** A circular-arrow skip button with its number of seconds in the middle ([forward]: the arrow is mirrored). */
 @Composable
-private fun SkipButton(seconds: Long, forward: Boolean, cd: String, enabled: Boolean, tint: Color, onClick: () -> Unit) {
+internal fun SkipButton(seconds: Long, forward: Boolean, cd: String, enabled: Boolean, tint: Color, size: Dp = 48.dp, iconSize: Dp = 32.dp, onClick: () -> Unit) {
     Box(contentAlignment = Alignment.Center) {
         PlayerIconButton(
             Icons.Filled.Replay, cd, onClick, Modifier.graphicsLayer { if (forward) scaleX = -1f },
-            tint = tint, enabled = enabled, size = 48.dp, iconSize = 32.dp,
+            tint = tint, enabled = enabled, size = size, iconSize = iconSize,
         )
         Text(
             seconds.toString(), color = tint.copy(alpha = if (enabled) 1f else 0.38f), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold,

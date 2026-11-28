@@ -241,6 +241,32 @@ class StreamCache(
         (before - c.cacheSpace).coerceAtLeast(0L)
     }
 
+    /**
+     * What the temporary cache holds of each audiobook that was streamed: the bytes by book (the item name read from the chapter's address). Only the
+     * chapters of readings (archive.org/download/<item>/...) count; the other cached streams are not listed.
+     */
+    suspend fun audiobookBytes(): Map<String, Long> = withContext(Dispatchers.IO) {
+        if (opened == null && !dir.exists()) return@withContext emptyMap()
+        val c = cache()
+        val out = HashMap<String, Long>()
+        for (k in c.keys.toList()) {
+            val id = AUDIO_KEY.find(k)?.groupValues?.get(1) ?: continue
+            out[id] = (out[id] ?: 0L) + c.getCachedSpans(k).sumOf { it.length }
+        }
+        out
+    }
+
+    /** Removes the cached chapters of one audiobook (the "Delete" of the temporary space). Returns the bytes freed. */
+    suspend fun forgetAudiobook(id: String): Long = withContext(Dispatchers.IO) {
+        if (opened == null && !dir.exists()) return@withContext 0L
+        val c = cache()
+        val before = c.cacheSpace
+        c.keys.toList().filter { AUDIO_KEY.find(it)?.groupValues?.get(1) == id }.forEach { runCatching { c.removeResource(it) } }
+        (before - c.cacheSpace).coerceAtLeast(0L)
+    }
+
+    private companion object { val AUDIO_KEY = Regex("archive\\.org/download/([A-Za-z0-9][A-Za-z0-9._-]*)/") }
+
     /** "Clear": everything goes. Returns the bytes freed. */
     suspend fun clear(): Long = withContext(Dispatchers.IO) {
         if (opened == null && !dir.exists()) return@withContext 0L

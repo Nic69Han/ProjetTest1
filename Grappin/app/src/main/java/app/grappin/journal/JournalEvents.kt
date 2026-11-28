@@ -85,6 +85,23 @@ object JournalEvents {
         else Journal.log.log(JournalLevel.ERROR, JournalTag.BOOKS, "Catalogue failed ($src)", Journal.detail(code = code, ms = ms))
     }
 
+    // ---- audiobooks and temporary copies of books (a domain and a code: never a title, a name or an address) ----
+
+    /** A search, a shelf or the chapters of a reading could not be read. */
+    fun audiobookFailed(url: String, error: Throwable) {
+        if (error is CancellationException) return
+        val (code, http) = downloadCode(false, error, error.message)
+        Journal.log.log(JournalLevel.WARN, JournalTag.BOOKS, "Audiobook source failed · ${JournalRedactor.domain(url)}", Journal.detail(code = code, http = http, engine = engineOf(url, false)))
+    }
+
+    /** The audio of a reading could not be played or its chapters not kept. */
+    fun audiobookTransfer(url: String, code: String) =
+        Journal.log.log(JournalLevel.WARN, JournalTag.BOOKS, "Audiobook transfer failed · ${JournalRedactor.domain(url)}", Journal.detail(code = code, engine = engineOf(url, false)))
+
+    /** The temporary copy of a book ("Read") could not be made: [code] is the short failure code ("HTTP_503", "TIMEOUT"). */
+    fun tempCopyFailed(url: String, code: String) =
+        Journal.log.log(JournalLevel.WARN, JournalTag.BOOKS, "Temporary copy failed · ${JournalRedactor.domain(url)}", Journal.detail(code = "ERR_$code", engine = engineOf(url, false)))
+
     // ---- library ----
 
     private val lastScan = java.util.concurrent.atomic.AtomicInteger(-1)

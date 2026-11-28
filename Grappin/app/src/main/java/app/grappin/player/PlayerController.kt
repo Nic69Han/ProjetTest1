@@ -1,5 +1,6 @@
 package app.grappin.player
 
+import app.grappin.audiobooks.AudiobookPlayerOps
 import app.grappin.journal.JournalEvents
 import app.grappin.explorer.RadioNow
 import app.grappin.analytics.Analytics
@@ -80,6 +81,8 @@ data class PlayerState(
     val playWhenReady: Boolean = false,
     /** The queue played to its end (nothing plays until a tap starts it again). */
     val ended: Boolean = false,
+    /** The chapter of an audiobook that plays (the player then shows the book's controls); null for anything else. */
+    val audiobook: app.grappin.audiobooks.AudiobookTag? = null,
 ) {
     /** True when the play / pause button shows "pause": it plays, or it is about to (a stream buffering after a tap). */
     val showsPause: Boolean get() = isPlaying || (buffering && playWhenReady)
@@ -286,6 +289,7 @@ class PlayerController(
             live = isLive, liveTrack = liveTrack,
             playWhenReady = c.playWhenReady,
             ended = c.playbackState == Player.STATE_ENDED,
+            audiobook = PlayerMediaItems.tagOf(itemMd),
             videoAspect = c.videoSize.let { v -> if (v.width > 0 && v.height > 0) v.width * v.pixelWidthHeightRatio / v.height else 0f },
         )
         if (next != _state.value) _state.value = next
@@ -340,6 +344,8 @@ class PlayerController(
      */
     private fun trimPlayed() {
         val c = controller ?: return
+        // The chapters behind an audiobook's current one stay: "previous chapter" and the -30 s button reach them.
+        if (PlayerMediaItems.tagOf(c.currentMediaItem?.mediaMetadata) != null) return
         val n = Retention.queueTrimCount(c.currentMediaItemIndex)
         if (n > 0) { c.removeMediaItems(0, n); pruneStreamState() }
     }
@@ -393,6 +399,10 @@ class PlayerController(
         val c = controller ?: return
         val loc = c.currentMediaItem?.mediaMetadata?.extras?.getString(EXTRA_LOCATION) ?: return
         val pos = c.currentPosition
+        // A book's place is kept per book (chapter and position), a streamed chapter included.
+        PlayerMediaItems.tagOf(c.currentMediaItem?.mediaMetadata)?.let { tag ->
+            if (force || ResumeRules.shouldSave(if (lastSavedFor == loc) lastSavedPos else null, pos)) audiobookPosition(tag, pos)
+        }
         if (!force && !ResumeRules.shouldSave(if (lastSavedFor == loc) lastSavedPos else null, pos)) return
         lastSavedFor = loc; lastSavedPos = pos
         persist(loc, pos, c.duration.takeIf { it > 0 } ?: curDuration)
@@ -405,6 +415,8 @@ class PlayerController(
     private fun maybeContinue() {
         val c = controller ?: return
         val n = c.mediaItemCount
+        // The end of a book is the end: the library never goes on after it.
+        if (PlayerMediaItems.tagOf(c.currentMediaItem?.mediaMetadata) != null) return
         if (!prefs.current.continuous || c.repeatMode != Player.REPEAT_MODE_OFF || n == 0 || c.currentMediaItemIndex != n - 1) return
         // A live radio has no end: the library is never appended after it.
         if (c.getMediaItemAt(n - 1).mediaMetadata.extras?.getBoolean(PlayerMediaItems.EXTRA_LIVE, false) == true) return
@@ -438,7 +450,8 @@ class PlayerController(
         if (current == queue.items.map { it.id.toString() }) c.seekTo(queue.startIndex, startPositionMs)
         else {
             c.setMediaItems(queue.items.map { if (first != null && it.id == start?.id) first else mediaItem(it) }, queue.startIndex, startPositionMs)
-            c.setPlaybackSpeed(prefs.current.defaultSpeed)
+            // A book keeps its own speed (the pitch stays: the player's speed never changes it).
+            c.setPlaybackSpeed(if (start?.audiobook != null) audiobookSpeed() else prefs.current.defaultSpeed)
             pruneStreamState()
         }
         playingFrom = queue.from
@@ -498,6 +511,9 @@ class PlayerController(
     fun moveQueueItem(from: Int, to: Int) { controller?.let { if (from in 0 until it.mediaItemCount && to in 0 until it.mediaItemCount) it.moveMediaItem(from, to) } }
     fun removeQueueItem(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount) { it.removeMediaItem(index); pruneStreamState() } } }
     /** Moves to queue entry [index] at its start, keeping the playing / paused state. */
+    /** A place of a book: chapter [index] (0-based) at [positionMs], playing from there. */
+    fun seekToPlace(index: Int, positionMs: Long) { controller?.let { if (index in 0 until it.mediaItemCount) { it.seekTo(index, positionMs.coerceAtLeast(0)); it.prepare(); it.play() } } }
+
     fun seekToIndex(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount && index != it.currentMediaItemIndex) it.seekTo(index, 0) } }
     fun jumpTo(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount) { it.seekTo(index, 0); it.prepare(); it.play() } } }
     /**
@@ -594,7 +610,8 @@ class PlayerController(
             armedId = if (stream) id else null
             if (stream) {
                 Analytics.feature(FeatureProp.STREAM_PLAY)
-                streamItems[id ?: 0L]?.takeIf { it.stream?.live != true }?.let { q -> scope.launch { runCatching { streams?.keeper?.noteStarted(q) } } }
+                // A chapter of a book is never counted as "played to the end" (nothing is kept by itself: only a tap on Keep keeps a book).
+                streamItems[id ?: 0L]?.takeIf { it.stream?.live != true && it.audiobook == null }?.let { q -> scope.launch { runCatching { streams?.keeper?.noteStarted(q) } } }
             }
         }
         val cur = c.currentMediaItemIndex
@@ -614,7 +631,8 @@ class PlayerController(
         scope.launch {
             try {
                 if (gate() != GateDecision.ALLOW) {
-                    controller?.let { cc -> if (ids(cc).indexOf(id) == cc.currentMediaItemIndex) { _events.tryEmit(StreamEvent.Info(R.string.stream_wifi_blocked)); skipBroken(cc) } }
+                    // A chapter of a book waits where it is (the next chapters are streamed too: skipping them would lose the place in the book).
+                    controller?.let { cc -> if (ids(cc).indexOf(id) == cc.currentMediaItemIndex) { _events.tryEmit(StreamEvent.Info(R.string.stream_wifi_blocked)); if (q.audiobook != null) cc.pause() else skipBroken(cc) } }
                     return@launch
                 }
                 val resolved = resolveItem(q, fresh)
@@ -640,6 +658,18 @@ class PlayerController(
         }
     }
 
+    /** Where the place of the book is written (set by the app: the audiobooks' table). Called off the hot path: at most every few seconds and at every pause. */
+    var audiobookPosition: (app.grappin.audiobooks.AudiobookTag, Long) -> Unit = { _, _ -> }
+    /** The speed a book starts at (its last choice). */
+    var audiobookSpeed: () -> Float = { 1f }
+
+    /** The ±30 s buttons of the book: across chapters (see [app.grappin.audiobooks.AudiobookSkip]). */
+    fun skipBook(deltaMs: Long) {
+        val c = controller ?: return
+        AudiobookPlayerOps.skip(c, deltaMs)
+        updateProgress(c)
+    }
+
     private fun skipBroken(c: MediaController) { if (c.hasNextMediaItem()) { c.seekToNextMediaItem(); c.prepare(); c.play() } }
 
     /**
@@ -657,7 +687,10 @@ class PlayerController(
             if (!switching.add(id)) continue
             scope.launch {
                 try {
-                    val item = QueueBuilder.toItem(local) ?: return@launch
+                    val plain = QueueBuilder.toItem(local) ?: return@launch
+                    // A chapter that is kept goes on as the same chapter of the same book (its title, its cover, its place in the book), from the file.
+                    val book = streamItems[id]?.audiobook
+                    val item = if (book != null) streamItems[id]!!.copy(id = plain.id, location = plain.location, stream = null) else plain
                     if (!kotlinx.coroutines.withContext(Dispatchers.IO) { PlaybackFiles.exists(app, item.location) }) return@launch
                     val cc = controller ?: return@launch
                     val idx = ids(cc).indexOf(id)
@@ -679,7 +712,7 @@ class PlayerController(
 
     private fun completed(id: Long?) {
         val q = streamItems[id ?: return] ?: return
-        if (q.stream?.live == true) return
+        if (q.stream?.live == true || q.audiobook != null) return
         val url = q.stream?.url ?: return
         val keeper = streams?.keeper ?: return
         scope.launch {

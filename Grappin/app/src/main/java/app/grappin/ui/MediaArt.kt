@@ -25,7 +25,7 @@ import app.grappin.player.MediaKinds
 
 /** The picture a file of the library can be given from the file itself (null for what is not on the phone). */
 fun LibraryEntry.localThumb(): LocalThumb? =
-    if (type.isAudioVideo) LocalThumb.of(location, MediaKinds.of(fileName, mime) == MediaKind.VIDEO) else null
+    if (type.isAudioVideo || audiobook) LocalThumb.of(location, MediaKinds.of(fileName, mime) == MediaKind.VIDEO) else null
 
 fun LibraryItem.localThumb(): LocalThumb? = LocalThumb.of(location, kind == MediaKind.VIDEO)
 

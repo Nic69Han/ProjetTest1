@@ -44,6 +44,8 @@ data class QueueItem(
     val subtitles: List<SideCar> = emptyList(),
     /** Set for an item played from the network (its [location] is then "stream:<address>"); null for a file on the phone. */
     val stream: StreamSpec? = null,
+    /** Set on a chapter of an audiobook (streamed or kept): the player then shows the book's controls and keeps its place. */
+    val audiobook: app.grappin.audiobooks.AudiobookTag? = null,
 ) {
     val source: PlaySource get() = if (stream != null || StreamLocations.isStream(location)) PlaySource.STREAM else PlaySource.LOCAL
 
