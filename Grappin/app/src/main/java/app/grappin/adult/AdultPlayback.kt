@@ -40,6 +40,7 @@ class AdultPlayback(
     scope: CoroutineScope,
     updater: suspend () -> Boolean = { false },
     engineReady: () -> Boolean = { true },
+    resetter: suspend () -> Boolean = { true },
 ) {
     private var exo: ExoPlayer? = null
     private val _player = MutableStateFlow<Player?>(null)
@@ -50,7 +51,7 @@ class AdultPlayback(
         override fun start(stream: ResolvedStream) = begin(itemOf(stream), stream)
         override fun startFile(file: File) = begin(MediaItem.fromUri(Uri.fromFile(file)), null)
         override fun release() = dispose()
-    }, scope, updater, engineReady)
+    }, scope, updater, engineReady, resetter = resetter)
 
     val now: StateFlow<AdultNow?> = flow.now
     /** The state of "update the playing engine" (shown on a failed video). */
@@ -59,6 +60,9 @@ class AdultPlayback(
     fun play(v: AdultVideo, file: File?) = flow.play(v, file)
     fun retry() = flow.retry()
     fun updateEngine() = flow.updateEngine()
+    /** The state of "reset the playing engine" (shown on a video that failed twice the same way). */
+    val reset: StateFlow<AdultEngineReset> = flow.reset
+    fun resetEngine() = flow.resetEngine()
 
     private fun begin(item: MediaItem, stream: ResolvedStream?) {
         dispose()

@@ -84,14 +84,18 @@ class AdultFeedTest {
         assertEquals(1, f.state.value.rows.size)
     }
 
-    @Test fun the_sites_that_need_a_word_wait_for_one_and_the_others_list() = runBlocking {
+    @Test fun every_site_lists_without_a_word_and_a_new_start_asks_again() = runBlocking {
         val yp = Fake(AdultSite.YOUPORN, 1)
         val ph = Fake(AdultSite.PORNHUB, 1)
         val f = feed(yp, ph)
         f.start(AdultQuery(""))
-        assertEquals(0, yp.calls)
-        assertEquals(setOf(AdultSite.YOUPORN), f.state.value.needText)
-        assertTrue(f.state.value.rows.all { it.site == AdultSite.PORNHUB })
+        assertEquals(1, yp.calls)
+        assertTrue(f.state.value.needText.isEmpty())
+        assertTrue(f.state.value.rows.any { it.site == AdultSite.YOUPORN })
+        // A refresh of the same list is read again from the site, never from what was kept.
+        f.start(AdultQuery(""))
+        assertEquals(2, yp.calls)
+        assertEquals(2, ph.calls)
     }
 
     @Test fun only_the_chosen_sites_are_asked() = runBlocking {

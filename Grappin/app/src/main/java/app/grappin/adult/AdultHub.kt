@@ -66,6 +66,7 @@ class AdultHub(
         app, { url -> ytdlp.fetchStreams(url, audioOnly = false) }, mainScope,
         // Not cancellable: the update is shared with the settings, and a lock in the middle of it must not leave its state "running".
         updater = { withContext(NonCancellable) { ytdlp.updateAndWait() } }, engineReady = { ytdlp.state.value is YtDlpState.Ready },
+        resetter = { withContext(NonCancellable) { ytdlp.reinitialize() } },
     )
 
     private val _blur = MutableStateFlow(true)

@@ -8,7 +8,7 @@ import org.junit.Test
 /** The readers of the four sites, over small made-up documents with neutral titles (nothing real is kept in the tests). */
 class AdultParsersTest {
     private fun page(o: PageOutcome) = (o as PageOutcome.Page).videos
-    private fun code(o: PageOutcome) = (o as PageOutcome.Failed).code
+    private fun code(o: PageOutcome) = (o as PageOutcome.Failed).code.substringBefore(' ')
 
     // ------------------------------------------------------------ JSON
 

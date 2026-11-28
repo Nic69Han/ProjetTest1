@@ -47,12 +47,31 @@ class AdultIsolationTest {
         assertNone("widgets", listOf("Glance", "AppWidget", "PlayerWidget", "WidgetPublisher", "GrappinTileService", "ComfortCoordinator"))
 
     @Test fun nothing_is_shared_sent_or_opened_with_another_app() =
-        assertNone("share and open-with", listOf("FileProvider", "ACTION_SEND", "ACTION_VIEW", "createChooser", "ExternalOpen", "ShareApp", "startActivity", "setPrimaryClip", "setText("))
+        assertNone("share and open-with", listOf("FileProvider", "ACTION_SEND", "ACTION_VIEW", "createChooser", "ExternalOpen", "ShareApp", "startActivity", "setText("))
 
     @Test fun the_clipboard_is_only_ever_emptied_of_a_link_pasted_here() {
-        val users = adultSources().filter { (_, t) -> "ClipboardManager" in t || "primaryClip" in t }
-        assertEquals(listOf("AdultUi.kt"), users.map { it.first })
-        assertTrue("clearPrimaryClip()" in users[0].second)
+        // Every way in to the clipboard (the platform service, Compose's old and new clipboard, a clip entry), not only the usual one.
+        val tokens = listOf("ClipboardManager", "primaryClip", "PrimaryClip", "LocalClipboard", "ClipEntry", "CLIPBOARD_SERVICE", "ClipData")
+        val users = adultSources().filter { (_, t) -> tokens.any { it in t } }
+        assertEquals(listOf("AdultCodeCopy.kt", "AdultUi.kt"), users.map { it.first }.sorted())
+        assertTrue("clearPrimaryClip()" in users.first { it.first == "AdultUi.kt" }.second)
+        assertFalse("setPrimaryClip" in users.first { it.first == "AdultUi.kt" }.second)
+    }
+
+    @Test fun the_only_write_to_the_clipboard_is_the_failure_code_flagged_sensitive() {
+        val writers = adultSources().filter { (_, t) -> "setPrimaryClip" in t || "setClipEntry" in t || "ClipData" in t || ".setText(" in t }
+        assertEquals(listOf("AdultCodeCopy.kt"), writers.map { it.first })
+        val t = writers[0].second
+        assertEquals(1, Regex("""setPrimaryClip""").findAll(t).count())
+        assertTrue("IS_SENSITIVE" in t)
+        assertTrue("newPlainText(\"\", code)" in t)
+        assertTrue("android.content.extra.IS_SENSITIVE" in t)
+        // what is copied is the code made of the shown line without the page's own words
+        assertTrue("val code = clipText(shown)" in t)
+        // called from the failure screen with the code and from nowhere else
+        val callers = adultSources().filter { (n, tx) -> n != "AdultCodeCopy.kt" && "AdultCodeCopy" in tx }
+        assertTrue(callers.isEmpty())
+        assertTrue("AdultCodeBadge(p.info.code)" in adultSources().first { it.first == "AdultUi.kt" }.second)
     }
 
     @Test fun the_search_field_asks_the_keyboard_not_to_learn() {

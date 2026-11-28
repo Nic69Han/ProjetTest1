@@ -70,7 +70,7 @@ class AdultPlaybackTest {
     }
 
     @Test fun player_errors_and_statuses_map_to_a_class_with_the_status_as_detail() {
-        assertEquals("M3-474", AdultFailures.ofPlayer(2004, status = 474).code)
+        assertEquals("M3-C474", AdultFailures.ofPlayer(2004, status = 474).code)
         assertEquals(AdultFailure.FORBIDDEN, AdultFailures.ofStatus(403).reason)
         assertEquals(AdultFailure.NOT_FOUND, AdultFailures.ofStatus(410).reason)
         assertEquals(AdultFailure.REGION, AdultFailures.ofStatus(451).reason)
@@ -81,13 +81,261 @@ class AdultPlaybackTest {
         assertEquals(AdultFailure.FORMAT, AdultFailures.ofPlayer(4005).reason)
         assertEquals(AdultFailure.FORMAT, AdultFailures.ofPlayer(3003).reason)
         assertEquals(AdultFailure.SECURE, AdultFailures.ofPlayer(2001, tls = true).reason)
-        assertEquals("M13-P1000", AdultFailures.ofPlayer(1000).code)
+        assertEquals("M13-C1000", AdultFailures.ofPlayer(1000).code)
     }
 
     @Test fun a_code_never_carries_an_address_or_a_title() {
         val infos = AdultFailure.entries.map { AdultFailureInfo(it) } + AdultFailures.ofStatus(403) + AdultFailures.ofPlayer(2004, 474)
-        for (i in infos) assertTrue(i.code, Regex("""M\d{1,2}(-[A-Za-z0-9]{1,30})?""").matches(i.code))
+        for (i in infos) assertTrue(i.code, Regex("""M\d{1,2}(-[A-Za-z0-9]{1,30})?(x\d)?""").matches(i.code))
         assertEquals(AdultFailure.entries.size, AdultFailure.entries.map { it.code }.toSet().size)
+    }
+
+    // ---------------------------------------------------------------- the stage and the number of a code
+
+    @Test fun the_pages_errors_carry_the_stage_P_and_the_http_status() {
+        fun c(m: String) = AdultFailures.ofPage(m).code
+        assertEquals("M3-P403", c("ERROR: Unable to download webpage: HTTP Error 403: Forbidden"))
+        assertEquals("M3-P403", c("ERROR: [site] 1: Forbidden"))
+        assertEquals("M3-P401", c("ERROR: Unable to download webpage: HTTP Error 401: Unauthorized"))
+        assertEquals("M4-P451", c("ERROR: Unable to download webpage: HTTP error 451: Unavailable For Legal Reasons"))
+        assertEquals("M4-P451", c("ERROR: Unavailable For Legal Reasons"))
+        assertEquals("M4-P", c("ERROR: This content is geo restricted"))
+        assertEquals("M9-P429", c("ERROR: Unable to download webpage: HTTP Error 429: Too Many Requests"))
+        assertEquals("M11-P404", c("ERROR: Unable to download webpage: HTTP Error 404: Not Found"))
+        assertEquals("M12-P503", c("ERROR: HTTP Error 503: Service Unavailable"))
+        assertEquals("M10-P", c("ERROR: Sign in to confirm your age"))
+        assertEquals("M2-P", c("ERROR: Requested format is not available"))
+        assertEquals("M0-P418", c("ERROR: HTTP Error 418: teapot"))
+        assertEquals("M0-P", c("ERROR: something we have never seen"))
+        // the last status named wins
+        assertEquals("M11-P404", c("ERROR: HTTP Error 403: Forbidden\nERROR: Unable to download webpage: HTTP Error 404: Not Found"))
+    }
+
+    @Test fun a_thrown_engine_error_is_a_page_failure_and_other_throwables_too() {
+        assertEquals("M3-P403", AdultFailures.ofThrowable(MediaException(MediaErrorKind.OTHER, "HTTP Error 403: Forbidden")).code)
+        assertEquals("M6-P", AdultFailures.ofThrowable(MediaException(MediaErrorKind.UNSUPPORTED_URL, "x")).code)
+        assertEquals("M1", AdultFailures.ofThrowable(MediaException(MediaErrorKind.NOT_READY, "x")).code)
+        assertEquals("M5-P", AdultFailures.ofThrowable(SocketTimeoutException("x")).code)
+        assertEquals("M7-P", AdultFailures.ofThrowable(UnknownHostException("x")).code)
+        assertEquals("M0-P-IllegalArgumentException", AdultFailures.ofThrowable(IllegalArgumentException("boom")).code)
+    }
+
+    @Test fun the_players_errors_carry_the_stage_C_and_the_status_or_its_own_code() {
+        assertEquals("M3-C403", AdultFailures.ofPlayer(2004, status = 403).code)
+        assertEquals("M3-C474", AdultFailures.ofPlayer(2004, status = 474).code)
+        assertEquals("M4-C451", AdultFailures.ofPlayer(2004, status = 451).code)
+        assertEquals("M9-C429", AdultFailures.ofPlayer(2004, status = 429).code)
+        assertEquals("M3-C401", AdultFailures.ofPlayer(2004, status = 401).code)
+        assertEquals("M11-C404", AdultFailures.ofPlayer(2004, status = 404).code)
+        assertEquals("M12-C502", AdultFailures.ofPlayer(2004, status = 502).code)
+        assertEquals("M7-C2001", AdultFailures.ofPlayer(2001).code)
+        assertEquals("M2-C3003", AdultFailures.ofPlayer(3003).code)
+        assertEquals("M8-C", AdultFailures.ofPlayer(2001, tls = true).code)
+        assertEquals("M13-C", AdultFailures.ofPlayer(5000).code)
+    }
+
+    @Test fun the_suffix_format_and_the_count_of_choices() {
+        assertEquals("M3", AdultFailureInfo(AdultFailure.FORBIDDEN).code)
+        assertEquals("M3-P403", AdultFailureInfo(AdultFailure.FORBIDDEN, stage = 'P', number = 403).code)
+        assertEquals("M3-C403x2", AdultFailureInfo(AdultFailure.FORBIDDEN, stage = 'C', number = 403, tried = 2).code)
+        assertEquals("M3-C403", AdultFailureInfo(AdultFailure.FORBIDDEN, stage = 'C', number = 403, tried = 1).code)
+        assertEquals("M5x2", AdultFailureInfo(AdultFailure.TIMEOUT, tried = 2).code)
+        assertEquals("M13-BIOException", AdultFailureInfo(AdultFailure.PLAYER, "BIOException").code)
+    }
+
+    @Test fun a_chain_that_keeps_failing_the_same_way_keeps_its_stage_and_counts_the_choices() = runTest {
+        val sink = Sink()
+        val f = flow(sink, { listOf(s("https://a/720.mp4"), s("https://b/720.m3u8", hls = true)) })
+        f.play(video, null); runCurrent()
+        f.onPlayerError(AdultFailures.ofPlayer(2004, 403))
+        f.onPlayerError(AdultFailures.ofPlayer(2004, 403))
+        assertEquals("M3-C403x2", failedOf(f).info.code)
+    }
+
+    @Test fun a_chain_that_ends_on_a_timeout_after_a_refusal_is_a_mixed_chain() = runTest {
+        val sink = Sink()
+        val f = flow(sink, { listOf(s("https://a/720.mp4"), s("https://b/720.m3u8", hls = true)) })
+        f.play(video, null); runCurrent()
+        f.onPlayerError(AdultFailures.ofPlayer(2004, 403))
+        advanceTimeBy(501)
+        assertEquals("M5-Sx2", failedOf(f).info.code)
+    }
+
+    @Test fun a_single_choice_has_no_counter_and_a_page_failure_none_either() = runTest {
+        val f = flow(Sink(), { listOf(s("https://a/720.mp4")) })
+        f.play(video, null); runCurrent()
+        f.onPlayerError(AdultFailures.ofPlayer(2004, 403))
+        assertEquals("M3-C403", failedOf(f).info.code)
+        val g = flow(Sink(), { throw MediaException(MediaErrorKind.OTHER, "HTTP Error 451: Unavailable For Legal Reasons") })
+        g.play(video, null); runCurrent()
+        assertEquals("M4-P451", failedOf(g).info.code)
+    }
+
+    @Test fun a_code_never_holds_the_text_of_the_error_whatever_it_says() {
+        val dirty = "ERROR: [site] abcdef: Unable to download webpage: HTTP Error 403: Forbidden (caused by https://secret.example.invalid/watch?v=TitleOfTheVideo)"
+        val code = AdultFailures.ofPage(dirty).code
+        assertEquals("M3-P403", code)
+        for (bad in listOf("secret", "example", "http", "Title", "abcdef", "/", ".", " ")) assertFalse(bad, code.contains(bad, ignoreCase = true))
+        val t = AdultFailures.ofThrowable(IllegalStateException("https://secret.example.invalid/x?t=Title", null), engineReady = true).code
+        assertFalse(t, t.contains("secret") || t.contains("Title") || t.contains("/"))
+    }
+
+    // ---------------------------------------------------------------- fresh state, spacing, one fresh retry, reset
+
+    @Test fun a_page_refusal_is_asked_again_once_from_scratch_after_two_seconds_before_it_is_shown() = runTest {
+        var calls = 0
+        val sink = Sink()
+        val f = flow(sink, { calls++; if (calls == 1) throw MediaException(MediaErrorKind.OTHER, "HTTP Error 403: Forbidden") else listOf(s("https://fresh/$calls.mp4")) }, fresh = true)
+        f.play(video, null); runCurrent()
+        assertEquals(AdultPhase.Loading, f.now.value!!.phase)       // no error shown yet
+        advanceTimeBy(1_900); assertEquals(1, calls)
+        advanceTimeBy(200); runCurrent()
+        assertEquals(2, calls)
+        assertEquals(listOf("https://fresh/2.mp4"), sink.started)
+    }
+
+    @Test fun the_fresh_retry_happens_once_then_the_error_with_its_stage_is_shown() = runTest {
+        var calls = 0
+        val f = flow(Sink(), { calls++; throw MediaException(MediaErrorKind.OTHER, "HTTP Error 403: Forbidden") }, fresh = true)
+        f.play(video, null); runCurrent(); advanceTimeBy(2_100); runCurrent()
+        assertEquals(2, calls)
+        assertEquals("M3-P403", failedOf(f).info.code)
+    }
+
+    @Test fun no_fresh_retry_for_a_country_a_sign_in_or_a_gone_video() = runTest {
+        for (m in listOf("This content is geo restricted", "Sign in to confirm your age", "HTTP Error 404: Not Found", "Unsupported URL: x")) {
+            var calls = 0
+            val f = flow(Sink(), { calls++; throw MediaException(MediaErrorKind.OTHER, m) }, fresh = true)
+            f.play(video, null); runCurrent()
+            assertEquals(m, 1, calls)
+            assertTrue(m, f.now.value!!.phase is AdultPhase.Failed)
+        }
+    }
+
+    @Test fun addresses_refused_after_they_were_found_are_found_again_once() = runTest {
+        var calls = 0
+        val sink = Sink()
+        val f = flow(sink, { calls++; listOf(s("https://old$calls/a.mp4")) }, fresh = true)
+        f.play(video, null); runCurrent()
+        f.onPlayerError(AdultFailures.ofPlayer(2004, 403))          // the signed address is refused
+        assertEquals(AdultPhase.Loading, f.now.value!!.phase)
+        advanceTimeBy(2_100); runCurrent()
+        assertEquals(listOf("https://old1/a.mp4", "https://old2/a.mp4"), sink.started)   // found again, not reused
+        f.onPlayerError(AdultFailures.ofPlayer(2004, 403))
+        assertEquals("M3-C403", failedOf(f).info.code)               // once only
+        assertEquals(2, calls)
+    }
+
+    @Test fun two_resolutions_are_never_started_closer_than_the_spacing() = runTest {
+        val starts = ArrayList<Long>()
+        val f = flow(Sink(), { starts += testScheduler.currentTime; listOf(s("https://a/1.mp4")) }, spacing = 1_500)
+        f.play(video, null); runCurrent()
+        f.play(video, null); runCurrent()
+        assertEquals(1, starts.size)
+        advanceTimeBy(1_600); runCurrent()
+        assertEquals(2, starts.size)
+        assertTrue(starts[1] - starts[0] >= 1_500)
+    }
+
+    @Test fun retry_resolves_again_from_scratch_and_the_choices_of_the_last_video_never_reach_the_next() = runTest {
+        var calls = 0
+        val sink = Sink()
+        val f = flow(sink, { url -> calls++; listOf(s("https://a/$calls-1.mp4"), s("https://b/$calls-2.m3u8", hls = true)) })
+        f.play(video, null); runCurrent()
+        f.onPlayerError(AdultFailures.ofPlayer(2004, 410))                // second choice started
+        f.play(video.copy(id = "v2"), null); runCurrent()                  // another video: its own resolution
+        assertEquals(2, calls)
+        assertEquals("https://a/2-1.mp4", sink.started.last())
+        f.onPlayerError(AdultFailures.ofPlayer(2004, 410))
+        f.onPlayerError(AdultFailures.ofPlayer(2004, 410))
+        assertEquals("M11-C410x2", failedOf(f).info.code)  // counted for this video alone
+        f.retry(); runCurrent()
+        assertEquals(3, calls)
+        assertEquals("https://a/3-1.mp4", sink.started.last())
+    }
+
+    @Test fun the_same_code_twice_in_a_row_is_marked_repeated_and_a_picture_clears_it() = runTest {
+        val f = flow(Sink(), { throw MediaException(MediaErrorKind.OTHER, "Requested format is not available") })
+        f.play(video, null); runCurrent()
+        assertFalse(failedOf(f).repeated)
+        f.retry(); runCurrent()
+        assertTrue(failedOf(f).repeated)
+        f.retry(); runCurrent()
+        assertTrue(failedOf(f).repeated)
+        val g = flow(Sink(), { listOf(s("https://a/1.mp4")) })
+        g.play(video, null); runCurrent()
+        g.onPlayerError(AdultFailures.ofPlayer(2004, 410)); assertFalse(failedOf(g).repeated)
+        g.retry(); runCurrent(); g.onPlayerState(true, false)
+        g.onPlayerError(AdultFailures.ofPlayer(2004, 410))
+        assertFalse(failedOf(g).repeated)                                  // a picture in between: not the same failure in a row
+    }
+
+    @Test fun resetting_the_engine_forgets_the_state_and_plays_the_video_again() = runTest {
+        var calls = 0
+        var resets = 0
+        val sink = Sink()
+        val f = flow(sink, { calls++; if (calls <= 2) throw MediaException(MediaErrorKind.OTHER, "Requested format is not available") else listOf(s("https://a/ok.mp4")) },
+            resetter = { resets++; true })
+        f.play(video, null); runCurrent(); f.retry(); runCurrent()
+        assertTrue(failedOf(f).repeated)
+        f.resetEngine()
+        assertEquals(AdultEngineReset.Running, f.reset.value)
+        runCurrent()
+        assertEquals(1, resets)
+        // the video was played again: the finished reset is not offered any more until a new repeated failure
+        assertEquals(AdultEngineReset.Idle, f.reset.value)
+        assertEquals(listOf("https://a/ok.mp4"), sink.started)
+        assertEquals(3, calls)
+    }
+
+    @Test fun a_retry_tapped_during_a_reset_is_not_played_a_second_time_when_the_reset_ends() = runTest {
+        var calls = 0
+        val sink = Sink()
+        val gate = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        val f = flow(sink, { calls++; if (calls <= 2) throw MediaException(MediaErrorKind.OTHER, "Requested format is not available") else listOf(s("https://a/$calls.mp4")) },
+            resetter = { gate.await() })
+        f.play(video, null); runCurrent(); f.retry(); runCurrent()
+        f.resetEngine(); runCurrent()
+        f.retry(); runCurrent()                       // the person did not wait
+        assertEquals(listOf("https://a/3.mp4"), sink.started)
+        gate.complete(true); runCurrent()
+        assertEquals(3, calls)                        // no second start over the one already playing
+        assertEquals(listOf("https://a/3.mp4"), sink.started)
+    }
+
+    @Test fun a_lock_during_a_reset_leaves_nothing_running() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        var calls = 0
+        val f = flow(Sink(), { calls++; throw MediaException(MediaErrorKind.OTHER, "Requested format is not available") }, resetter = { gate.await() })
+        f.play(video, null); runCurrent()
+        f.resetEngine(); runCurrent()
+        f.reset()
+        gate.complete(true); runCurrent()
+        assertEquals(AdultEngineReset.Idle, f.reset.value)
+        assertEquals(null, f.now.value)
+        assertEquals(1, calls)
+        // and a new reset can be asked later
+        f.play(video, null); runCurrent(); f.resetEngine()
+        assertEquals(AdultEngineReset.Running, f.reset.value)
+    }
+
+    @Test fun a_reset_that_fails_says_so_and_does_not_play() = runTest {
+        val sink = Sink()
+        val f = flow(sink, { throw MediaException(MediaErrorKind.OTHER, "Requested format is not available") }, resetter = { false })
+        f.play(video, null); runCurrent()
+        f.resetEngine(); runCurrent()
+        assertEquals(AdultEngineReset.Done(false), f.reset.value)
+        assertTrue(f.now.value!!.phase is AdultPhase.Failed)
+        f.reset()
+        assertEquals(AdultEngineReset.Idle, f.reset.value)
+    }
+
+    @Test fun a_lock_forgets_the_last_code_too() = runTest {
+        val f = flow(Sink(), { throw MediaException(MediaErrorKind.OTHER, "Requested format is not available") })
+        f.play(video, null); runCurrent()
+        f.reset()
+        f.play(video, null); runCurrent()
+        assertFalse(failedOf(f).repeated)
     }
 
     // ---------------------------------------------------------------- the choices and the headers of a stream
@@ -155,8 +403,13 @@ class AdultPlaybackTest {
     private val video = AdultVideo(AdultSite.PORNHUB, "v1", "Video", "", 60, null, "https://example.invalid/page")
     private fun s(url: String, hls: Boolean = false) = ResolvedStream(url, hls = hls)
 
-    private fun TestScope.flow(sink: Sink, resolve: suspend (String) -> List<ResolvedStream>, updater: suspend () -> Boolean = { true }, ready: () -> Boolean = { true }) =
-        AdultPlayFlow(resolve, sink, CoroutineScope(StandardTestDispatcher(testScheduler)), updater, ready, resolveTimeoutMs = 1_000, startTimeoutMs = 500)
+    private fun TestScope.flow(
+        sink: Sink, resolve: suspend (String) -> List<ResolvedStream>, updater: suspend () -> Boolean = { true }, ready: () -> Boolean = { true },
+        fresh: Boolean = false, spacing: Long = 0, resetter: suspend () -> Boolean = { true },
+    ) = AdultPlayFlow(
+        resolve, sink, CoroutineScope(StandardTestDispatcher(testScheduler)), updater, ready, resolveTimeoutMs = 1_000, startTimeoutMs = 500,
+        resetter = resetter, freshRetry = fresh, freshRetryDelayMs = 2_000, resolveSpacingMs = spacing, clock = { testScheduler.currentTime },
+    )
 
     private fun failedOf(f: AdultPlayFlow) = (f.now.value!!.phase as AdultPhase.Failed)
 
@@ -223,7 +476,7 @@ class AdultPlaybackTest {
         assertEquals(AdultPhase.Loading, f.now.value!!.phase)
         runCurrent()
         assertEquals(AdultFailure.FORBIDDEN, failedOf(f).info.reason)
-        assertEquals("M3", failedOf(f).info.code)
+        assertEquals("M3-P403", failedOf(f).info.code)
         f.retry()
         assertEquals(AdultPhase.Loading, f.now.value!!.phase)
         runCurrent()
@@ -242,7 +495,7 @@ class AdultPlaybackTest {
         f.onPlayerError(AdultFailures.ofPlayer(2004, 474))
         assertEquals(listOf("https://a/720.mp4", "https://b/720.m3u8", "https://a/1080.mp4"), sink.started)
         f.onPlayerError(AdultFailures.ofPlayer(2004, 474))
-        assertEquals("M3-474", failedOf(f).info.code)
+        assertEquals("M3-S474x3", failedOf(f).info.code)   // three choices, failing in different ways: the chain ("S")
     }
 
     @Test fun a_region_refusal_does_not_try_the_other_choices() = runTest {
@@ -339,7 +592,7 @@ class AdultPlaybackTest {
     @Test fun an_unexpected_exception_shows_its_kind_and_never_its_text() = runTest {
         val f = flow(Sink(), { throw NullPointerException("https://example.invalid/secret-title") })
         f.play(video, null); runCurrent()
-        assertEquals("M0-NullPointerException", failedOf(f).info.code)
+        assertEquals("M0-P-NullPointerException", failedOf(f).info.code)
         assertFalse(failedOf(f).info.code.contains("secret"))
     }
 

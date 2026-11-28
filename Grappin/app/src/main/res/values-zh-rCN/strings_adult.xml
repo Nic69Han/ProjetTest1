@@ -51,11 +51,15 @@
     <string name="adx_minimize">最小化</string>
     <string name="adx_expand">显示视频</string>
     <string name="adx_play_failed">无法播放此视频。</string>
-    <string name="adx_fail_line">无法播放 — %1$s（%2$s）</string>
+    <string name="adx_fail_line">无法播放 — %1$s</string>
     <string name="adx_fail_short">无法播放（%1$s）</string>
     <string name="adx_why_not_ready">播放引擎未就绪</string>
     <string name="adx_why_format">没有可用的格式</string>
     <string name="adx_why_forbidden">网站拒绝了请求</string>
+    <string name="adx_why_forbidden_page">网站页面拒绝了请求</string>
+    <string name="adx_why_forbidden_media">视频服务器拒绝了请求</string>
+    <string name="adx_code_copy_hint">长按代码即可复制</string>
+    <string name="adx_code_copy">复制代码</string>
     <string name="adx_why_region">该网站拒绝你所在的国家或地区</string>
     <string name="adx_why_timeout">超时</string>
     <string name="adx_why_unsupported">无法识别该链接</string>
@@ -69,6 +73,9 @@
     <string name="adx_why_other">未知错误</string>
     <string name="adx_hint_connection">试试其他网络连接：在 Wi-Fi 与移动数据之间切换。</string>
     <string name="adx_update_engine">更新播放引擎</string>
+    <string name="adx_reset_engine">重置播放引擎</string>
+    <string name="adx_reset_running">正在重置…</string>
+    <string name="adx_reset_failed">重置失败。请检查网络连接后重试。</string>
     <string name="adx_update_running">正在更新…</string>
     <string name="adx_read_age">该网站显示的是年龄验证页面，而不是列表。</string>
     <string name="adx_read_region">该网站显示了拦截页面：可能拒绝你所在的国家或地区。</string>
@@ -78,6 +85,7 @@
     <string name="adx_read_html">该网站返回的是网页，而不是列表。</string>
     <string name="adx_read_status">该网站拒绝了请求（状态 %1$s）。</string>
     <string name="adx_read_network">无法连接到该网站。</string>
+    <string name="adx_read_notice">该网站显示的是提示页或入口页，而不是列表。</string>
     <string name="adx_read_shape">该网站的响应格式不符合预期。</string>
     <string name="adx_degraded">%1$s 的常规列表被拒绝：当前列表来自其网页。</string>
     <string name="adx_update_failed">更新失败。请检查网络连接。</string>

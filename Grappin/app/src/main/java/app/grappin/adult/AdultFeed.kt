@@ -93,7 +93,7 @@ class AdultFeed(
                     if (outcome.fallback) degraded += site else degraded -= site
                     if (outcome.videos.isEmpty()) cur.ended = true else { cur.next++; columns += outcome.videos.take(perSite) }
                 }
-                is PageOutcome.Failed -> { failures[site] = outcome.code; diagnostics.note(outcome.code) }
+                is PageOutcome.Failed -> { failures[site] = outcome.code; diagnostics.note(outcome.code.substringBefore(' ')) }
             }
         }
         val fresh = interleave(columns).filter { seen.add(it.key) }

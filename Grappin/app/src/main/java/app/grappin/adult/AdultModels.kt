@@ -15,8 +15,8 @@ enum class AdultSite(val label: String, val code: String, val hosts: List<String
     /** Searched by an answer in JSON (the two public interfaces), as opposed to the reading of a result page. */
     val hasApi: Boolean get() = this == PORNHUB || this == REDTUBE
 
-    /** Needs a typed word: these two have no list without a search that is worth reading. */
-    val needsText: Boolean get() = !hasApi
+    /** No site needs a typed word any more: the two result-page sites list their own pages (newest, most viewed, top rated) without one. */
+    val needsText: Boolean get() = false
 
     fun ownsHost(host: String): Boolean {
         val h = host.lowercase(Locale.ROOT).trimEnd('.')

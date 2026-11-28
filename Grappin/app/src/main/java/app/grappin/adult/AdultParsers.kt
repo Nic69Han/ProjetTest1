@@ -17,6 +17,8 @@ object AdultParsers {
     const val MAX_PER_PAGE = 60
 
     private const val MAX_TITLE = 160
+    /** A page with this many links and no video card is a changed layout. */
+    private const val SHAPE_ANCHORS = 20
 
     private fun httpsOrNull(raw: String?, site: AdultSite): String? {
         val u = raw?.trim()?.takeIf { it.startsWith("https://") } ?: return null
@@ -91,30 +93,30 @@ object AdultParsers {
     // ------------------------------------------------------------ result pages
 
     /** Result page of the third site: the cards are the links to its video pages (`/watch/<number>/...`). */
-    fun youpornHtml(html: String, baseUrl: String = "https://www.youporn.com/", page: Int = 1, meta: AdultResponse? = null): PageOutcome =
-        htmlPage(html, baseUrl, AdultSite.YOUPORN, page, meta) { uri ->
+    fun youpornHtml(html: String, baseUrl: String = "https://www.youporn.com/", page: Int = 1, meta: AdultResponse? = null, typed: String = ""): PageOutcome =
+        htmlPage(html, baseUrl, AdultSite.YOUPORN, page, meta, typed) { uri ->
             Regex("""^/watch/(\d{3,})(?:/.*)?$""").find(uri.rawPath ?: "")?.groupValues?.get(1)?.let { it to "https://" + uri.host + uri.rawPath }
         }
 
     /** The first site's own web page of results: the cards are the links `/view_video.php?viewkey=<key>` (the key is the video's address). */
-    fun pornhubHtml(html: String, baseUrl: String = "https://www.pornhub.com/", page: Int = 1, meta: AdultResponse? = null): PageOutcome =
-        htmlPage(html, baseUrl, AdultSite.PORNHUB, page, meta) { uri ->
+    fun pornhubHtml(html: String, baseUrl: String = "https://www.pornhub.com/", page: Int = 1, meta: AdultResponse? = null, typed: String = ""): PageOutcome =
+        htmlPage(html, baseUrl, AdultSite.PORNHUB, page, meta, typed) { uri ->
             if (uri.rawPath != "/view_video.php") null
             else Regex("""(?:^|&)viewkey=([A-Za-z0-9]{6,})""").find(uri.rawQuery ?: "")?.groupValues?.get(1)?.let { it to "https://" + uri.host + "/view_video.php?viewkey=" + it }
         }
 
     /** Result page of the fourth site: the cards are the links to its video pages (`/videos/<words>-<code>`). */
-    fun xhamsterHtml(html: String, baseUrl: String = "https://xhamster.com/", page: Int = 1, meta: AdultResponse? = null): PageOutcome =
-        htmlPage(html, baseUrl, AdultSite.XHAMSTER, page, meta) { uri ->
+    fun xhamsterHtml(html: String, baseUrl: String = "https://xhamster.com/", page: Int = 1, meta: AdultResponse? = null, typed: String = ""): PageOutcome =
+        htmlPage(html, baseUrl, AdultSite.XHAMSTER, page, meta, typed) { uri ->
             Regex("""^/videos/[^/]+-([A-Za-z0-9]{3,})/?$""").find(uri.rawPath ?: "")?.groupValues?.get(1)?.let { it to "https://" + uri.host + uri.rawPath }
         }
 
-    private fun htmlPage(html: String, baseUrl: String, site: AdultSite, page: Int, meta: AdultResponse?, idOf: (URI) -> Pair<String, String>?): PageOutcome {
+    private fun htmlPage(html: String, baseUrl: String, site: AdultSite, page: Int, meta: AdultResponse?, typed: String, idOf: (URI) -> Pair<String, String>?): PageOutcome {
         val fail = { why: String -> PageOutcome.Failed(site.code + "-" + why) }
         val kind by lazy { AdultBodies.classify((meta ?: AdultResponse(html)).copy(body = html), site) }
         if (html.length < 500) {
             // Too short to be a list: nothing at all, a verification / block / challenge notice, or just short.
-            return fail(when (kind) { AdultBody.EMPTY -> "E"; AdultBody.AGE -> "A"; AdultBody.REGION -> "G"; AdultBody.CHALLENGE -> "C"; AdultBody.REDIRECT -> "R"; else -> "S" })
+            return fail(when (kind) { AdultBody.EMPTY -> "E"; AdultBody.AGE -> "A"; AdultBody.REGION -> "G"; AdultBody.CHALLENGE -> "C"; AdultBody.REDIRECT -> "R"; AdultBody.NOTICE -> "I"; else -> "S" })
         }
         val doc = try { Jsoup.parse(html, baseUrl) } catch (_: Exception) { return fail("P") }
         // (canonical address) -> (id, anchors that point to it)
@@ -128,9 +130,18 @@ object AdultParsers {
             groups.getOrPut(key) { id to ArrayList() }.second.add(a)
         }
         if (groups.isEmpty()) {
+            // The cards may come as the page's own data (a script shell): the same links, read from that state when it holds videos.
+            val fromState = AdultState.videos(doc, site, idOf)
+            if (fromState.isNotEmpty()) return PageOutcome.Page(fromState.take(MAX_PER_PAGE))
             // A later page with nothing is simply the end of the list; the first one is a page we cannot read (or a blocked one).
             if (page > 1) return PageOutcome.Page(emptyList())
-            return fail(when (kind) { AdultBody.AGE -> "A"; AdultBody.REGION -> "G"; AdultBody.CHALLENGE -> "C"; AdultBody.REDIRECT -> "R"; else -> "L" })
+            val anchors = doc.select("a[href]").size
+            val letter = when (kind) {
+                AdultBody.AGE -> "A"; AdultBody.REGION -> "G"; AdultBody.CHALLENGE -> "C"; AdultBody.REDIRECT -> "R"; AdultBody.NOTICE -> "I"
+                // A large page full of links with no card in it: the site's markup changed, not a wall.
+                else -> if (anchors >= SHAPE_ANCHORS) "F" else "L"
+            }
+            return fail(letter + AdultShape.signature(html, anchors, 0, meta?.status, typed))
         }
         val out = ArrayList<AdultVideo>()
         for ((key, entry) in groups) {
@@ -194,5 +205,92 @@ object AdultParsers {
         card.selectFirst("[data-uploader-name]")?.attr("data-uploader-name")?.let { clean(it).takeIf { s -> s.isNotEmpty() }?.let { s -> return s } }
         val el = card.selectFirst("[class*=uploader], [class*=username], [class*=usernameWrap]")
         return clean(el?.text())
+    }
+}
+
+/**
+ * Cards carried by the page's own data instead of its markup (a script shell): `window.initials = {...}`, a JSON script or a structured
+ * data script. Structure only: every object that holds an address of a video page of the site (the same address rule as the links) gives
+ * a video, with the title, picture and duration that sit next to it. Pure, bounded, nothing else of the data is read.
+ */
+internal object AdultState {
+    private const val MAX_BLOB = 3_000_000
+    private const val MAX_NODES = 200_000
+    private const val MAX_DEPTH = 64
+    private val URL_KEYS = listOf("pageURL", "pageUrl", "page_url", "url", "link", "href", "videoUrl")
+    private val TITLE_KEYS = listOf("title", "titleLocalized", "name", "label")
+    private val THUMB_KEYS = listOf("thumbURL", "thumbUrl", "thumb", "thumbnail", "thumbnailUrl", "imageURL", "imageUrl", "image", "poster", "previewThumb")
+    private val DURATION_KEYS = listOf("duration", "durationSeconds", "length")
+
+    fun videos(doc: org.jsoup.nodes.Document, site: AdultSite, idOf: (URI) -> Pair<String, String>?): List<AdultVideo> {
+        val blobs = ArrayList<String>()
+        var total = 0
+        for (sc in doc.select("script")) {
+            val data = sc.data()
+            if (data.isEmpty() || data.length > MAX_BLOB) continue
+            val type = sc.attr("type").lowercase(java.util.Locale.ROOT)
+            val blob = if (type == "application/json" || type == "application/ld+json") data
+                else Regex("""window\.initials\s*=\s*""").find(data)?.let { m -> balanced(data, m.range.last + 1) }
+            // Bounded in size for the whole page, and in depth before the (recursive) parser and the walk below ever see it.
+            if (blob == null || total + blob.length > MAX_BLOB || !shallow(blob)) continue
+            total += blob.length
+            blobs += blob
+        }
+        val out = LinkedHashMap<String, AdultVideo>()
+        var nodes = 0
+        fun walk(x: Any?, depth: Int) {
+            if (nodes++ > MAX_NODES || depth > MAX_DEPTH || out.size >= AdultParsers.MAX_PER_PAGE) return
+            when (x) {
+                is JSONObject -> {
+                    asVideo(x, site, idOf)?.let { out.putIfAbsent(it.pageUrl, it) }
+                    val it = x.keys(); while (it.hasNext()) walk(x.opt(it.next()), depth + 1)
+                }
+                is JSONArray -> for (i in 0 until x.length()) walk(x.opt(i), depth + 1)
+            }
+        }
+        for (b in blobs) { val j = runCatching { org.json.JSONTokener(b).nextValue() }.getOrNull() ?: continue; walk(j, 0) }
+        return out.values.toList()
+    }
+
+    private fun asVideo(o: JSONObject, site: AdultSite, idOf: (URI) -> Pair<String, String>?): AdultVideo? {
+        for (k in URL_KEYS) {
+            val raw = o.optString(k).takeIf { it.isNotBlank() } ?: continue
+            val abs = (if (raw.startsWith("/")) "https://" + site.hosts.first() + raw else raw.replace("\\/", "/"))
+            val uri = runCatching { URI(abs) }.getOrNull() ?: continue
+            if (uri.scheme != "https" || uri.host == null || !site.ownsHost(uri.host)) continue
+            val (id, key) = idOf(uri) ?: continue
+            val title = TITLE_KEYS.firstNotNullOfOrNull { t -> o.optString(t).replace(Regex("""\s+"""), " ").trim().takeIf { it.length >= 2 } }?.take(160) ?: return null
+            val thumb = THUMB_KEYS.firstNotNullOfOrNull { t -> o.optString(t).takeIf { it.isNotBlank() }?.let { v -> (if (v.startsWith("//")) "https:$v" else v.replace("\\/", "/")).takeIf { u -> u.startsWith("https://") && runCatching { URI(u).host }.getOrNull()?.let { h -> AdultParsers.isPublicName(h.lowercase()) } == true } } }
+            val d = DURATION_KEYS.firstNotNullOfOrNull { t -> o.opt(t) }
+            val secs = when (d) { is Number -> d.toInt().coerceIn(0, 86_400); is String -> AdultTime.seconds(d); else -> 0 }
+            return AdultVideo(site, id, title, "", secs, thumb, key)
+        }
+        return null
+    }
+
+    /** True when [s] never nests deeper than [MAX_DEPTH] (strings respected): a hostile `[[[[...` would overflow the recursive parser. */
+    private fun shallow(s: String): Boolean {
+        var depth = 0; var inStr = false; var esc = false
+        for (c in s) {
+            if (inStr) { if (esc) esc = false else if (c == '\\') esc = true else if (c == '"') inStr = false }
+            else when (c) { '"' -> inStr = true; '{', '[' -> if (++depth > MAX_DEPTH) return false; '}', ']' -> depth-- }
+        }
+        return true
+    }
+
+    /** The balanced `{...}` or `[...]` that starts at or after [from] (strings and escapes respected); null when it does not close. */
+    private fun balanced(s: String, from: Int): String? {
+        var i = from
+        while (i < s.length && s[i] != '{' && s[i] != '[') { if (!s[i].isWhitespace()) return null; i++ }
+        if (i >= s.length) return null
+        val start = i
+        var depth = 0; var inStr = false; var esc = false
+        while (i < s.length && i - start < MAX_BLOB) {
+            val c = s[i]
+            if (inStr) { if (esc) esc = false else if (c == '\\') esc = true else if (c == '"') inStr = false }
+            else when (c) { '"' -> inStr = true; '{', '[' -> depth++; '}', ']' -> { depth--; if (depth == 0) return s.substring(start, i + 1) } }
+            i++
+        }
+        return null
     }
 }

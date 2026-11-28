@@ -51,11 +51,15 @@
     <string name="adx_minimize">Minimize</string>
     <string name="adx_expand">Show the video</string>
     <string name="adx_play_failed">Cannot play this video.</string>
-    <string name="adx_fail_line">Cannot play — %1$s (%2$s)</string>
+    <string name="adx_fail_line">Cannot play — %1$s</string>
     <string name="adx_fail_short">Cannot play (%1$s)</string>
     <string name="adx_why_not_ready">engine not ready</string>
     <string name="adx_why_format">no format available</string>
     <string name="adx_why_forbidden">the site refuses the request</string>
+    <string name="adx_why_forbidden_page">the site\'s page refuses the request</string>
+    <string name="adx_why_forbidden_media">the video server refuses the request</string>
+    <string name="adx_code_copy_hint">Press and hold the code to copy it</string>
+    <string name="adx_code_copy">Copy the code</string>
     <string name="adx_why_region">this site refuses your country</string>
     <string name="adx_why_timeout">timed out</string>
     <string name="adx_why_unsupported">link not recognized</string>
@@ -69,6 +73,9 @@
     <string name="adx_why_other">unknown error</string>
     <string name="adx_hint_connection">Try another connection: switch between Wi-Fi and mobile data.</string>
     <string name="adx_update_engine">Update the playing engine</string>
+    <string name="adx_reset_engine">Reset the playing engine</string>
+    <string name="adx_reset_running">Resetting…</string>
+    <string name="adx_reset_failed">Reset failed. Check your connection and try again.</string>
     <string name="adx_update_running">Updating…</string>
     <string name="adx_read_age">The site shows an age-verification page instead of the list.</string>
     <string name="adx_read_region">The site shows a block page: it probably refuses your country.</string>
@@ -78,6 +85,7 @@
     <string name="adx_read_html">The site sent a web page instead of the list.</string>
     <string name="adx_read_status">The site refused the request (status %1$s).</string>
     <string name="adx_read_network">No connection to the site.</string>
+    <string name="adx_read_notice">The site shows a notice or an entry page instead of the list.</string>
     <string name="adx_read_shape">The site’s answer is not in the shape expected.</string>
     <string name="adx_degraded">%1$s’s usual list was refused: this one comes from its web page.</string>
     <string name="adx_update_failed">Update failed. Check your connection.</string>

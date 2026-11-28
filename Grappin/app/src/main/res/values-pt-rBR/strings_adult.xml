@@ -51,11 +51,15 @@
     <string name="adx_minimize">Minimizar</string>
     <string name="adx_expand">Mostrar o vídeo</string>
     <string name="adx_play_failed">Não foi possível reproduzir este vídeo.</string>
-    <string name="adx_fail_line">Não foi possível reproduzir — %1$s (%2$s)</string>
+    <string name="adx_fail_line">Não foi possível reproduzir — %1$s</string>
     <string name="adx_fail_short">Não foi possível reproduzir (%1$s)</string>
     <string name="adx_why_not_ready">mecanismo não está pronto</string>
     <string name="adx_why_format">formato indisponível</string>
     <string name="adx_why_forbidden">o site recusa o pedido</string>
+    <string name="adx_why_forbidden_page">a página do site recusa o pedido</string>
+    <string name="adx_why_forbidden_media">o servidor do vídeo recusa o pedido</string>
+    <string name="adx_code_copy_hint">Mantenha o código pressionado para copiá-lo</string>
+    <string name="adx_code_copy">Copiar o código</string>
     <string name="adx_why_region">este site recusa o seu país</string>
     <string name="adx_why_timeout">tempo esgotado</string>
     <string name="adx_why_unsupported">link não reconhecido</string>
@@ -69,6 +73,9 @@
     <string name="adx_why_other">erro desconhecido</string>
     <string name="adx_hint_connection">Tente outra conexão: alterne entre Wi-Fi e dados móveis.</string>
     <string name="adx_update_engine">Atualizar o mecanismo de reprodução</string>
+    <string name="adx_reset_engine">Reiniciar o mecanismo de reprodução</string>
+    <string name="adx_reset_running">Reiniciando…</string>
+    <string name="adx_reset_failed">Falha ao reiniciar. Verifique sua conexão e tente novamente.</string>
     <string name="adx_update_running">Atualizando…</string>
     <string name="adx_read_age">O site mostra uma página de verificação de idade em vez da lista.</string>
     <string name="adx_read_region">O site mostra uma página de bloqueio: provavelmente recusa o seu país.</string>
@@ -78,6 +85,7 @@
     <string name="adx_read_html">O site enviou uma página web em vez da lista.</string>
     <string name="adx_read_status">O site recusou o pedido (status %1$s).</string>
     <string name="adx_read_network">Sem conexão com o site.</string>
+    <string name="adx_read_notice">O site mostra um aviso ou uma página de entrada em vez da lista.</string>
     <string name="adx_read_shape">A resposta do site não tem o formato esperado.</string>
     <string name="adx_degraded">A lista habitual de %1$s foi recusada: esta vem da página web dele.</string>
     <string name="adx_update_failed">Não foi possível atualizar. Verifique sua conexão.</string>

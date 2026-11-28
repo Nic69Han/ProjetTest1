@@ -58,10 +58,31 @@ class AdultSourcesTest {
         assertEquals(PageOutcome.Failed("PH-J"), load(AdultSite.PORNHUB) { "nope" })
     }
 
-    @Test fun the_two_sites_without_a_list_do_not_ask_without_a_word() = runBlocking {
-        val http = Http { error("must not be called") }
-        assertEquals(PageOutcome.Page(emptyList()), AdultHttpSource(AdultSite.YOUPORN, http).load(AdultQuery(""), 1))
-        assertEquals("", http.lastUrl)
+    @Test fun the_two_result_page_sites_list_their_own_pages_without_a_word() = runBlocking {
+        val http = Http { "<html></html>" }
+        AdultHttpSource(AdultSite.YOUPORN, http).load(AdultQuery("", AdultSort.NEW), 1)
+        assertEquals("https://www.youporn.com/browse/time/", http.lastUrl)
+        AdultHttpSource(AdultSite.XHAMSTER, http).load(AdultQuery("", AdultSort.NEW), 2)
+        assertEquals("https://xhamster.com/newest/2", http.lastUrl)
+        assertFalse(AdultSite.entries.any { it.needsText })
+    }
+
+    @Test fun the_three_orders_map_to_the_listing_pages_and_a_word_means_a_search() {
+        fun yp(sort: AdultSort, page: Int = 1, text: String = "") = AdultUrls.youporn(AdultQuery(text, sort), page)
+        fun xh(sort: AdultSort, page: Int = 1, text: String = "") = AdultUrls.xhamster(AdultQuery(text, sort), page)
+        assertEquals("https://www.youporn.com/most_viewed/", yp(AdultSort.TRENDING))
+        assertEquals("https://www.youporn.com/browse/time/", yp(AdultSort.NEW))
+        assertEquals("https://www.youporn.com/top_rated/", yp(AdultSort.TOP))
+        assertEquals("https://www.youporn.com/top_rated/?page=3", yp(AdultSort.TOP, 3))
+        assertEquals("https://xhamster.com/best/weekly", xh(AdultSort.TRENDING))
+        assertEquals("https://xhamster.com/newest", xh(AdultSort.NEW))
+        assertEquals("https://xhamster.com/best", xh(AdultSort.TOP))
+        assertEquals("https://xhamster.com/newest/4", xh(AdultSort.NEW, 4))
+        // A typed word is a search whatever the order is, as before.
+        assertEquals("https://www.youporn.com/search/?query=two%20words&page=2", yp(AdultSort.NEW, 2, "two words"))
+        assertEquals("https://xhamster.com/search/word?page=2", xh(AdultSort.TOP, 2, "word"))
+        // Nothing of the three orders names a word, and no listing address holds a typed text.
+        for (s in AdultSort.entries) assertFalse(yp(s).contains("query") || xh(s).contains("search"))
     }
 
     @Test fun the_http_client_reaches_only_the_four_sites_and_keeps_no_cookie() = runBlocking {

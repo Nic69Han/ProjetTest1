@@ -120,13 +120,25 @@ object AdultUrls {
         if (page > 1) addQueryParameter("page", page.toString())
     }.build().toString()
 
-    fun youporn(q: AdultQuery, page: Int): String = builder("www.youporn.com").addPathSegments("search/").apply {
-        addQueryParameter("query", q.text.trim())
+    /** The site's own listing page that is closest to each order, when no word is typed (page numbers go in `?page=`). */
+    internal fun youpornListing(sort: AdultSort): String = when (sort) { AdultSort.TRENDING -> "most_viewed/"; AdultSort.NEW -> "browse/time/"; AdultSort.TOP -> "top_rated/" }
+
+    /** The same for the fourth site (page numbers go in the path: `newest/2`). */
+    internal fun xhamsterListing(sort: AdultSort): String = when (sort) { AdultSort.TRENDING -> "best/weekly"; AdultSort.NEW -> "newest"; AdultSort.TOP -> "best" }
+
+    fun youporn(q: AdultQuery, page: Int): String = builder("www.youporn.com").apply {
+        if (q.isEmpty) addPathSegments(youpornListing(q.sort)) else { addPathSegments("search/"); addQueryParameter("query", q.text.trim()) }
         if (page > 1) addQueryParameter("page", page.toString())
     }.build().toString()
 
-    fun xhamster(q: AdultQuery, page: Int): String = builder("xhamster.com").addPathSegment("search").addPathSegment(q.text.trim()).apply {
-        if (page > 1) addQueryParameter("page", page.toString())
+    fun xhamster(q: AdultQuery, page: Int): String = builder("xhamster.com").apply {
+        if (q.isEmpty) {
+            addPathSegments(xhamsterListing(q.sort))
+            if (page > 1) addPathSegment(page.toString())
+        } else {
+            addPathSegment("search"); addPathSegment(q.text.trim())
+            if (page > 1) addQueryParameter("page", page.toString())
+        }
     }.build().toString()
 }
 
@@ -137,7 +149,6 @@ class AdultHttpSource(
     private val throttle: RequestThrottle = RequestThrottle(maxConcurrent = 1, maxPerWindow = 2, windowMs = 3_000),
 ) : AdultSource {
     override suspend fun load(query: AdultQuery, page: Int): PageOutcome {
-        if (site.needsText && query.isEmpty) return PageOutcome.Page(emptyList())
         val url = when (site) {
             AdultSite.PORNHUB -> AdultUrls.pornhub(query, page)
             AdultSite.REDTUBE -> AdultUrls.redtube(query, page)
@@ -148,14 +159,14 @@ class AdultHttpSource(
             when (site) {
                 AdultSite.PORNHUB -> AdultParsers.pornhubJson(resp.body, resp)
                 AdultSite.REDTUBE -> AdultParsers.redtubeJson(resp.body, resp)
-                AdultSite.YOUPORN -> AdultParsers.youpornHtml(resp.body, page = page, meta = resp)
-                AdultSite.XHAMSTER -> AdultParsers.xhamsterHtml(resp.body, page = page, meta = resp)
+                AdultSite.YOUPORN -> AdultParsers.youpornHtml(resp.body, page = page, meta = resp, typed = query.text)
+                AdultSite.XHAMSTER -> AdultParsers.xhamsterHtml(resp.body, page = page, meta = resp, typed = query.text)
             }
         }
         // The usual interface of the first site answered with something that is not its list: the site's own web page of results is read
         // instead (and the list says so). A block, verification or challenge page there is reported as it is, never worked around.
         if (site == AdultSite.PORNHUB && first is PageOutcome.Failed && first.code.startsWith("PH-J")) {
-            val alt = readOnce(AdultUrls.pornhubPage(query, page), false) { AdultParsers.pornhubHtml(it.body, page = page, meta = it) }
+            val alt = readOnce(AdultUrls.pornhubPage(query, page), false) { AdultParsers.pornhubHtml(it.body, page = page, meta = it, typed = query.text) }
             if (alt is PageOutcome.Page && alt.videos.isNotEmpty()) return alt.copy(fallback = true)
         }
         return first

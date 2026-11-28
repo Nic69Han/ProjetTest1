@@ -69,11 +69,15 @@ class YtDlpManager(
         private set
     @Volatile private var started = false
     private val updateMutex = kotlinx.coroutines.sync.Mutex()
+    private val reinitMutex = kotlinx.coroutines.sync.Mutex()
+    /** What the first initialisation was asked to do once ready (kept for a later [reinitialize] of a failed engine). */
+    @Volatile private var onReadyHook: () -> Unit = {}
 
     /** Called once from Application.onCreate; all the heavy work runs on a background thread. */
     fun initAsync(onReady: () -> Unit = {}) {
         if (started) return
         started = true
+        onReadyHook = onReady
         scope.launch {
             try {
                 YoutubeDL.getInstance().init(app)
@@ -86,6 +90,30 @@ class YtDlpManager(
                 _state.value = YtDlpState.Failed(e.message ?: e.javaClass.simpleName)
             }
         }
+    }
+
+    /**
+     * Checks the engine and brings it back when it is down (the "reset" of the playing section): a failed initialisation is run again,
+     * a ready engine is asked for its version (a real call, so a broken one shows). True when it answers.
+     */
+    suspend fun reinitialize(): Boolean = withContext(Dispatchers.IO) {
+        // Only a FAILED engine is set up again (nothing can be running on it then); a ready one is never touched, whatever else uses it.
+        reinitMutex.withLock {
+            if (_state.value is YtDlpState.Failed) {
+                started = false
+                _state.value = YtDlpState.Initializing
+                initAsync(onReadyHook)
+            }
+        }
+        if (!awaitReady()) return@withContext false
+        // Never in the middle of an update (its files are being replaced): waits for its end. Downloads run in their own processes.
+        val v = updateMutex.withLock {
+            currentVersion().also { v ->
+                val s = _state.value
+                if (v != null && s is YtDlpState.Ready && s.version == null) _state.value = YtDlpState.Ready(v)
+            }
+        }
+        v != null
     }
 
     private fun currentVersion(): String? =

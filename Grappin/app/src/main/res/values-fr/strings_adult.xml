@@ -51,11 +51,15 @@
     <string name="adx_minimize">Réduire</string>
     <string name="adx_expand">Afficher la vidéo</string>
     <string name="adx_play_failed">Impossible de lire cette vidéo.</string>
-    <string name="adx_fail_line">Lecture impossible — %1$s (%2$s)</string>
+    <string name="adx_fail_line">Lecture impossible — %1$s</string>
     <string name="adx_fail_short">Lecture impossible (%1$s)</string>
     <string name="adx_why_not_ready">moteur non prêt</string>
     <string name="adx_why_format">format indisponible</string>
     <string name="adx_why_forbidden">le site refuse la demande</string>
+    <string name="adx_why_forbidden_page">la page du site refuse la demande</string>
+    <string name="adx_why_forbidden_media">le serveur de la vidéo refuse la demande</string>
+    <string name="adx_code_copy_hint">Appui long sur le code pour le copier</string>
+    <string name="adx_code_copy">Copier le code</string>
     <string name="adx_why_region">ce site refuse votre pays</string>
     <string name="adx_why_timeout">délai dépassé</string>
     <string name="adx_why_unsupported">lien non reconnu</string>
@@ -69,6 +73,9 @@
     <string name="adx_why_other">erreur inconnue</string>
     <string name="adx_hint_connection">Essayez une autre connexion : passez du Wi-Fi aux données mobiles (ou l’inverse).</string>
     <string name="adx_update_engine">Mettre à jour le moteur de lecture</string>
+    <string name="adx_reset_engine">Réinitialiser le moteur de lecture</string>
+    <string name="adx_reset_running">Réinitialisation…</string>
+    <string name="adx_reset_failed">Échec de la réinitialisation. Vérifiez votre connexion et réessayez.</string>
     <string name="adx_update_running">Mise à jour…</string>
     <string name="adx_read_age">Le site affiche une page de vérification d’âge au lieu de la liste.</string>
     <string name="adx_read_region">Le site renvoie une page de blocage : probablement refusé dans votre pays.</string>
@@ -78,6 +85,7 @@
     <string name="adx_read_html">Le site a renvoyé une page web au lieu de la liste.</string>
     <string name="adx_read_status">Le site a refusé la demande (statut %1$s).</string>
     <string name="adx_read_network">Pas de connexion au site.</string>
+    <string name="adx_read_notice">Le site affiche un avis ou une page d’entrée à la place de la liste.</string>
     <string name="adx_read_shape">La réponse du site n’a pas la forme attendue.</string>
     <string name="adx_degraded">La liste habituelle de %1$s a été refusée : celle-ci vient de sa page web.</string>
     <string name="adx_update_failed">Mise à jour impossible. Vérifiez votre connexion.</string>

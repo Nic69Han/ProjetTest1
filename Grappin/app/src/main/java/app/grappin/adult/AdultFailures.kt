@@ -46,10 +46,27 @@ enum class AdultFailure(val code: String) {
     val connectionHint: Boolean get() = this == REGION || this == FORBIDDEN || this == SECURE || this == NETWORK || this == TIMEOUT || this == NOT_FOUND
 }
 
-/** What the section shows for a failed playback: the class, and a detail such as the HTTP status the CDN answered (a number only). */
-data class AdultFailureInfo(val reason: AdultFailure, val detail: String = "") {
-    /** "M3" or "M3-474": short, neutral, safe to show. */
-    val code: String get() = if (detail.isEmpty()) reason.code else "${reason.code}-$detail"
+/**
+ * What the section shows for a failed playback: the class, WHERE it failed, and numbers only (never an address, a title or the engine's text).
+ *
+ * [stage]: 'P' the page, found by the engine (the site's own page refused or blocked), 'C' the media request of the player (the video
+ * server), 'S' the chain of fallback choices after several were tried and they failed in different ways; null when it does not apply.
+ * [number]: the HTTP status when one is known, else the player's own error code. [detail]: a class name of an unexpected exception.
+ * [tried]: how many choices were started (only shown when more than one).
+ */
+data class AdultFailureInfo(
+    val reason: AdultFailure,
+    val detail: String = "",
+    val stage: Char? = null,
+    val number: Int? = null,
+    val tried: Int = 0,
+) {
+    /** "M3", "M3-P403", "M4-P451", "M3-C474", "M3-C403x2": short, neutral, safe to show and to copy. */
+    val code: String get() {
+        val where = buildString { stage?.let { append(it) }; number?.let { append(it) } }
+        val parts = listOf(where, detail).filter { it.isNotEmpty() }
+        return reason.code + (if (parts.isEmpty()) "" else "-" + parts.joinToString("-")) + (if (tried > 1) "x$tried" else "")
+    }
 }
 
 /** The mapping from what the engine, the network and the player say to an [AdultFailure]. Pure. */
@@ -66,8 +83,9 @@ object AdultFailures {
             rx(m, """Unsupported URL""") -> AdultFailure.UNSUPPORTED
             rx(m, """Requested format is not available|No video formats found|no (?:playable|suitable) formats?|nothing to play here|Unable to extract .*(?:format|video url|player)""") -> AdultFailure.FORMAT
             rx(m, """HTTP Error 429|Too Many Requests|\b429\b""") -> AdultFailure.BUSY
-            YtDlpErrors.isForbidden(m) -> AdultFailure.FORBIDDEN
-            rx(m, """HTTP Error 401|Sign in|Log ?in required|login required|account|members.only|registered users|private video""") -> AdultFailure.LOGIN
+            YtDlpErrors.isForbidden(m) || rx(m, """HTTP Error 40[37]|\bForbidden\b""") -> AdultFailure.FORBIDDEN
+            rx(m, """Sign in|Log ?in required|login required|account|members.only|registered users|private video""") -> AdultFailure.LOGIN
+            rx(m, """HTTP Error 401""") -> AdultFailure.FORBIDDEN
             rx(m, """HTTP Error 4(?:04|10)|\b404:? Not Found|\b410:? Gone|Video unavailable|has been removed|no longer available|does not exist|not found""") -> AdultFailure.NOT_FOUND
             rx(m, """HTTP Error 5\d\d""") -> AdultFailure.SERVER
             rx(m, """SSL|TLS|certificate|handshake|CERTIFICATE_VERIFY_FAILED|EOF occurred in violation""") -> AdultFailure.SECURE
@@ -77,17 +95,45 @@ object AdultFailures {
         }
     }
 
+    /**
+     * The HTTP status named by the engine's text ("HTTP Error 403: Forbidden", "HTTP error 451", "Unable to download webpage: HTTP Error
+     * 429"), the last one when there are several; the status words alone count too ("Forbidden" is 403). Digits only: nothing else leaves it.
+     */
+    fun statusOfEngineMessage(message: String?): Int? {
+        val m = message?.takeIf { it.isNotBlank() } ?: return null
+        Regex("""HTTP Error (\d{3})""", RegexOption.IGNORE_CASE).findAll(m).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
+            ?.takeIf { it in 100..599 }?.let { return it }
+        return when {
+            rx(m, """\bForbidden\b""") -> 403
+            rx(m, """Too Many Requests""") -> 429
+            rx(m, """Unavailable For Legal Reasons""") -> 451
+            else -> null
+        }
+    }
+
+    /** The engine's text as a failure of the page step ("P"): the class, and the HTTP status when it names one. */
+    fun ofPage(message: String?): AdultFailureInfo {
+        val status = statusOfEngineMessage(message)
+        var reason = ofEngineMessage(message)
+        if (status != null && reason in setOf(AdultFailure.OTHER, AdultFailure.FORBIDDEN, AdultFailure.NOT_FOUND, AdultFailure.SERVER, AdultFailure.BUSY)) {
+            // The status the text names is the more exact word (the last one: an earlier line of the same text can name another).
+            ofStatus(status).reason.takeIf { it != AdultFailure.PLAYER }?.let { reason = it }
+        }
+        return AdultFailureInfo(reason, stage = 'P', number = status)
+    }
+
     /** What was thrown while the address of a page was being found. */
     fun ofThrowable(e: Throwable, engineReady: Boolean = true): AdultFailureInfo = when {
         e is MediaException && e.kind == MediaErrorKind.NOT_READY -> AdultFailureInfo(AdultFailure.NOT_READY)
-        e is MediaException && e.kind == MediaErrorKind.UNSUPPORTED_URL -> AdultFailureInfo(AdultFailure.UNSUPPORTED)
-        e is MediaException -> AdultFailureInfo(ofEngineMessage(e.message))
+        e is MediaException && e.kind == MediaErrorKind.UNSUPPORTED_URL -> AdultFailureInfo(AdultFailure.UNSUPPORTED, stage = 'P')
+        e is MediaException -> ofPage(e.message)
         // The engine library says so when it was never initialised ("instance not initialized").
         e is IllegalStateException && (!engineReady || e.message?.contains("not initiali", ignoreCase = true) == true) -> AdultFailureInfo(AdultFailure.NOT_READY, className(e))
         else -> {
-            val r = ofNetwork(e) ?: ofEngineMessage(e.message)
+            val page = ofPage(e.message)
+            val r = ofNetwork(e) ?: page.reason
             // An unexpected exception: its class name (never its message, which can hold an address) tells where to look.
-            AdultFailureInfo(r, if (r == AdultFailure.OTHER || r == AdultFailure.PLAYER) className(e) else "")
+            AdultFailureInfo(r, if (r == AdultFailure.OTHER || r == AdultFailure.PLAYER) className(e) else "", stage = 'P', number = page.number)
         }
     }
 
@@ -113,8 +159,8 @@ object AdultFailures {
      * request when there is one, and whether the cause was a TLS failure.
      */
     fun ofPlayer(errorCode: Int, status: Int? = null, tls: Boolean = false): AdultFailureInfo {
-        if (tls) return AdultFailureInfo(AdultFailure.SECURE)
-        if (status != null) return ofStatus(status)
+        if (tls) return AdultFailureInfo(AdultFailure.SECURE, stage = 'C')
+        if (status != null) return ofStatus(status).copy(stage = 'C')
         return AdultFailureInfo(
             when (errorCode) {
                 2001 -> AdultFailure.NETWORK
@@ -124,11 +170,12 @@ object AdultFailures {
                 in 3000..4999 -> AdultFailure.FORMAT
                 else -> AdultFailure.PLAYER
             },
-            detail = if (errorCode in 2000..2999 || errorCode in 3000..4999 || errorCode == 1000) "P$errorCode" else "",
+            stage = 'C',
+            number = errorCode.takeIf { it == 1000 || it in 2000..4999 },
         )
     }
 
-    /** An HTTP status answered to a media request. */
+    /** An HTTP status answered to a request (no stage: the caller says which one). */
     fun ofStatus(status: Int): AdultFailureInfo {
         val reason = when {
             status == 451 -> AdultFailure.REGION
@@ -138,7 +185,7 @@ object AdultFailures {
             status >= 500 -> AdultFailure.SERVER
             else -> AdultFailure.PLAYER
         }
-        return AdultFailureInfo(reason, status.toString())
+        return AdultFailureInfo(reason, number = status)
     }
 
     /** True when asking the next choice of the same page could still work (the others are the same for every choice). */

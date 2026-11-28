@@ -178,6 +178,7 @@ private fun readWhyText(why: AdultReadWhy, status: String?): String = when (why)
     AdultReadWhy.STATUS -> stringResource(R.string.adx_read_status, status.orEmpty())
     AdultReadWhy.NETWORK -> stringResource(R.string.adx_read_network)
     AdultReadWhy.SHAPE -> stringResource(R.string.adx_read_shape)
+    AdultReadWhy.NOTICE -> stringResource(R.string.adx_read_notice)
 }
 
 /** One line under the list: this site's usual list was refused, so what is shown comes from its web page. */
@@ -202,7 +203,8 @@ fun AdultFailCard(site: AdultSite, code: String, onRetry: () -> Unit, modifier: 
             val why = AdultReadWhy.of(code)
             Text(readWhyText(why, AdultReadWhy.status(code)), color = g.onErrorSoft, fontSize = 12.sp)
             if (why.tryOtherConnection) Text(stringResource(R.string.adx_hint_connection), color = g.onErrorSoft, fontSize = 12.sp)
-            Text(stringResource(R.string.adx_diag, code), color = g.onErrorSoft, fontSize = 11.sp)
+            // The code (and the structure signature that may follow it): readable, and a long press copies it, and only it.
+            AdultCodeBadge(code, color = g.onErrorSoft, compact = true, display = stringResource(R.string.adx_diag, code), modifier = Modifier.fillMaxWidth())
         }
         Box(
             Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(g.errorStrong).clickable(role = Role.Button, onClick = onRetry).padding(horizontal = 16.dp),
