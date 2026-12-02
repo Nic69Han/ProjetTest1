@@ -116,4 +116,21 @@ object DeezerParser {
         val name = o.str("title") ?: throw StreamReadException(StreamReadException.Reason.UNREADABLE, "no title")
         return StreamCollection(StreamKind.SHOW, StreamService.DEEZER, name, cover(o, "picture"), emptyList())
     }
+
+    /** One album of /search/album. [recordType] is Deezer's "album", "single", "ep" or "compile" (null when not said). */
+    data class AlbumHit(val id: String, val title: String, val artist: String?, val cover: String?, val trackCount: Int, val recordType: String? = null)
+
+    /** The albums of an answer of /search/album, in the order Deezer gives them (best first); at most [limit]. */
+    fun albumSearch(text: String, limit: Int = 10): List<AlbumHit> {
+        val data = root(text).optJSONArray("data") ?: return emptyList()
+        val out = ArrayList<AlbumHit>()
+        for (i in 0 until data.length()) {
+            if (out.size >= limit) break
+            val o = data.optJSONObject(i) ?: continue
+            val id = o.opt("id")?.toString()?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) && it.length <= 15 } ?: continue
+            val title = o.str("title") ?: continue
+            out += AlbumHit(id, title.take(300), o.optJSONObject("artist")?.str("name")?.take(300), cover(o), o.optInt("nb_tracks", 0), o.str("record_type")?.lowercase())
+        }
+        return out
+    }
 }

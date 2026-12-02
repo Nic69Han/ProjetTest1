@@ -35,6 +35,8 @@ sealed interface CheckReason {
     data object NoDuration : CheckReason
     /** The wanted title comes from a shared text (no duration to compare): a good match is still shown for the user to confirm. */
     data object Unverified : CheckReason
+    /** The track list itself comes from another catalogue than the pasted link's: a good match is still shown for the user to confirm. */
+    data object OtherCatalogue : CheckReason
     /** The title or the artist does not clearly match. */
     data object Similarity : CheckReason
 }
@@ -205,7 +207,7 @@ object TrackMatcher {
         val rounded = score.toInt().coerceIn(0, 100)
         val durationOk = diff == null && wantedSec <= 0 || (diff != null && diff <= DURATION_TOLERANCE_SEC)
         // A title taken from a shared text has no duration: however well it fits, the user confirms it (never an automatic MATCH).
-        val unconfirmed = track.fromShare && diff == null
+        val unconfirmed = (track.fromShare && diff == null) || track.otherCatalogue
         val state = when {
             rounded >= MATCH_SCORE && durationOk && !unconfirmed && titleRecall >= 0.75 && artistScore >= 0.5 && unwanted.isEmpty() -> MatchState.MATCH
             rounded >= CHECK_SCORE && titleRecall >= 0.5 -> MatchState.CHECK
@@ -215,7 +217,7 @@ object TrackMatcher {
             diff != null && diff > DURATION_TOLERANCE_SEC -> CheckReason.Duration(c.durationSec!!, wantedSec)
             unwanted.isNotEmpty() -> CheckReason.Unwanted(unwanted.first())
             wantedSec > 0 && diff == null -> CheckReason.NoDuration
-            unconfirmed && rounded >= MATCH_SCORE && titleRecall >= 0.75 -> CheckReason.Unverified
+            unconfirmed && rounded >= MATCH_SCORE && titleRecall >= 0.75 -> if (track.otherCatalogue) CheckReason.OtherCatalogue else CheckReason.Unverified
             else -> CheckReason.Similarity
         }
         return ScoredCandidate(c, rounded, state, reason, diff)

@@ -31,7 +31,8 @@ enum class StreamPhase {
     FAILED,
 }
 
-enum class StreamFailure { NETWORK, NOT_FOUND, UNREADABLE, EMPTY, UNSUPPORTED, NO_FEED, SEARCH }
+/** [ALBUM_TRACKS]: the album is known (title, cover) but its tracks could not be read anywhere: shown with a "Search this album" action. */
+enum class StreamFailure { NETWORK, NOT_FOUND, UNREADABLE, EMPTY, UNSUPPORTED, NO_FEED, SEARCH, ALBUM_TRACKS }
 
 enum class StreamFilter { ALL, CHECK, NOT_FOUND }
 
@@ -103,6 +104,15 @@ data class StreamSession(
     val detailsFromShare: Boolean get() = collection?.tracks?.any { it.fromShare } == true
 
     val isPodcast: Boolean get() = collection?.kind?.isPodcast == true
+
+    /** True when the track list comes from another catalogue than the link's own (the card says so). */
+    val tracksFromOtherCatalogue: Boolean get() = collection?.otherCatalogue == true
+
+    /** The state after the fallback for an album whose page could not be read: its tracks to check, or the honest "tracks not readable". */
+    fun withAlbumFallback(r: AlbumFallback.Result): StreamSession = when (r) {
+        is AlbumFallback.Result.Found -> copy(phase = StreamPhase.READY, collection = r.collection, failure = null)
+        is AlbumFallback.Result.TitleOnly -> copy(phase = StreamPhase.FAILED, collection = r.collection, failure = StreamFailure.ALBUM_TRACKS)
+    }
 
     fun count(state: MatchState): Int = rows.count { it.state == state }
 

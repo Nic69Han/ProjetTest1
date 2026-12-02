@@ -105,4 +105,8 @@
     <string name="st_fail_unsupported">Grappin lee canciones, álbumes, listas y podcasts de enlaces de %1$s, no este tipo de página.</string>
     <string name="st_fail_search">No se pudo hacer la búsqueda. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="st_retry">Reintentar</string>
+    <string name="st_fail_album_tracks">Álbum encontrado, pistas ilegibles. %1$s no mostró su lista de pistas: puedes buscar este álbum por su título.</string>
+    <string name="st_search_album">Buscar este álbum</string>
+    <string name="st_from_catalogue_card">%1$s no mostró la lista de pistas de este álbum, así que viene de otro catálogo público. Revisa cada pista antes de descargar.</string>
+    <string name="st_reason_catalogue">lista de otro catálogo, por confirmar</string>
 </resources>

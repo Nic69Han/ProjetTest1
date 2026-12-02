@@ -105,4 +105,8 @@
     <string name="st_fail_unsupported">Grappin lit les titres, albums, playlists et podcasts des liens %1$s, pas ce type de page.</string>
     <string name="st_fail_search">La recherche n’a pas pu se faire. Vérifiez votre connexion et réessayez.</string>
     <string name="st_retry">Réessayer</string>
+    <string name="st_fail_album_tracks">Album trouvé, pistes illisibles. %1$s n’a pas montré sa liste de pistes : vous pouvez rechercher cet album par son titre.</string>
+    <string name="st_search_album">Rechercher cet album</string>
+    <string name="st_from_catalogue_card">%1$s n’a pas montré la liste des pistes de cet album : elle vient d’un autre catalogue public. Vérifiez chaque piste avant de télécharger.</string>
+    <string name="st_reason_catalogue">liste d’un autre catalogue, à confirmer</string>
 </resources>

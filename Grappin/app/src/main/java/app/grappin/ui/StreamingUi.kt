@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package app.grappin.ui
 
@@ -260,6 +260,7 @@ private fun StreamDetectCard(s: StreamSession, actions: GrabberActions) {
             InfoBox(stringResource(R.string.st_explain, serviceName))
             if (c.truncated) InfoBox(stringResource(R.string.st_truncated, serviceName, c.tracks.size), Icons.Filled.Error)
             if (s.detailsFromShare) InfoBox(stringResource(R.string.st_from_share_card, serviceName), Icons.Filled.Error)
+            if (s.tracksFromOtherCatalogue) InfoBox(stringResource(R.string.st_from_catalogue_card, serviceName), Icons.Filled.Error)
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel(stringResource(R.string.st_format))
@@ -338,6 +339,7 @@ private fun reasonText(r: CheckReason): String = when (r) {
     is CheckReason.Unwanted -> stringResource(R.string.st_reason_unwanted, r.word)
     CheckReason.NoDuration -> stringResource(R.string.st_reason_noduration)
     CheckReason.Unverified -> stringResource(R.string.st_reason_unverified)
+    CheckReason.OtherCatalogue -> stringResource(R.string.st_reason_catalogue)
     CheckReason.Similarity -> stringResource(R.string.st_reason_similarity)
 }
 
@@ -360,8 +362,10 @@ private fun StreamTrackRow(s: StreamSession, r: StreamRow, actions: GrabberActio
     val state = r.state
     val url = r.version?.candidate?.url
     val mark = if (url == null) PlayMark.IDLE else PlayMarks.markFor(PlayFeedback.status.collectAsStateWithLifecycle().value, url)
+    // Why a track is "to check" is a short sentence: on its own line under the artist (two lines at most), never cut after the artist's name.
+    val reason = if (state == MatchState.CHECK) r.version?.reason?.let { reasonText(it) } else null
     val detail = when {
-        state == MatchState.CHECK && r.version?.reason != null -> reasonText(r.version!!.reason!!)
+        reason != null -> ""
         state == MatchState.NOT_FOUND -> stringResource(R.string.st_no_version)
         t.durationMs > 0 -> TrackMatcher.formatDuration(t.durationMs / 1000)
         else -> ""
@@ -392,6 +396,7 @@ private fun StreamTrackRow(s: StreamSession, r: StreamRow, actions: GrabberActio
                 else if (sub.isNotEmpty()) Text(sub, color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 StateChip(state)
             }
+            if (reason != null) Text(reason, color = g.muted, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (t.fromShare) Text(stringResource(R.string.st_from_share), color = g.muted, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (r.downloadable) PlayNowButton(t.title, { actions.streamPlayRow(s.id, r.index) }, url = url)
@@ -597,8 +602,10 @@ private fun StreamFailedCard(s: StreamSession, actions: GrabberActions) {
     val ctx = LocalContext.current
     val service = s.service?.label.orEmpty()
     val noFeed = s.failure == StreamFailure.NO_FEED
-    val title = if (noFeed) stringResource(R.string.st_no_feed_title) else null
+    val albumOnly = s.failure == StreamFailure.ALBUM_TRACKS && s.collection != null
+    val title = if (noFeed) stringResource(R.string.st_no_feed_title) else if (albumOnly) s.collection?.title else null
     val text = when (s.failure) {
+        StreamFailure.ALBUM_TRACKS -> stringResource(R.string.st_fail_album_tracks, service)
         StreamFailure.NO_FEED -> stringResource(R.string.st_no_feed_text, s.collection?.title.orEmpty(), service)
         StreamFailure.NETWORK -> stringResource(R.string.st_fail_network)
         StreamFailure.NOT_FOUND -> stringResource(R.string.st_fail_not_found)
@@ -611,17 +618,23 @@ private fun StreamFailedCard(s: StreamSession, actions: GrabberActions) {
     GCard(Modifier.fillMaxWidth(), color = g.errorSoft) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Icon(Icons.Filled.Error, null, Modifier.padding(top = 2.dp).size(20.dp), tint = g.onErrorSoft)
+                if (albumOnly) StreamCover(s.collection?.coverUrl, 56.dp, 12.dp)
+                else Icon(Icons.Filled.Error, null, Modifier.padding(top = 2.dp).size(20.dp), tint = g.onErrorSoft)
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(kicker(s), color = g.onErrorSoft, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                    if (title != null) Text(title, color = g.onErrorSoft, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    if (title != null) Text(title, color = g.onErrorSoft, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text(text, color = g.onErrorSoft, fontSize = 14.sp, lineHeight = 19.sp)
                 }
                 IconButton(onClick = { actions.streamRemove(s.id) }, Modifier.size(32.dp)) {
                     Icon(Icons.Filled.Close, stringResource(R.string.clip_dismiss), Modifier.size(18.dp), tint = g.onErrorSoft)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            // The actions wrap on a second line when they do not fit (a long service name, a long translation): none is hidden off the card.
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (albumOnly) TextButton(onClick = { actions.streamSearchTitle(s.id) }) {
+                    Icon(Icons.Filled.Search, null, Modifier.size(18.dp), tint = g.onErrorSoft)
+                    Text(stringResource(R.string.st_search_album), color = g.onErrorSoft, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
+                }
                 if (canRetry) TextButton(onClick = { actions.streamRetry(s.id) }) { Text(stringResource(R.string.st_retry), color = g.onErrorSoft, fontWeight = FontWeight.Bold) }
                 if (s.service != null) TextButton(onClick = { openInService(ctx, s.openUrl) }) {
                     Text(stringResource(R.string.st_open_in, service), color = g.onErrorSoft, fontWeight = FontWeight.Bold)

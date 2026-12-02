@@ -40,6 +40,8 @@ data class StreamTrack(
     val position: Int = 0,
     /** True when the title and the artist come from the text pasted around the link (or its address), not from the service: no duration to check against. */
     val fromShare: Boolean = false,
+    /** True when the track comes from another catalogue than the link's (see [AlbumFallback]): it is never better than "to check" until a version is found for it. */
+    val otherCatalogue: Boolean = false,
 ) {
     val artist: String get() = artists.joinToString(", ")
     val primaryArtist: String get() = artists.firstOrNull().orEmpty()
@@ -58,6 +60,8 @@ data class StreamCollection(
     /** Number of titles the service says the list has, when it says (a public page may show fewer: see [truncated]). */
     val declaredCount: Int? = null,
     val link: StreamLink? = null,
+    /** True when the track list was taken from another public catalogue because the service's own page could not be read (see [AlbumFallback]). */
+    val otherCatalogue: Boolean = false,
 ) {
     val totalDurationMs: Long get() = tracks.sumOf { it.durationMs }
 

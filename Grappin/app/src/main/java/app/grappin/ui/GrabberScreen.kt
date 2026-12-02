@@ -128,6 +128,7 @@ interface GrabberActions {
     fun streamCancel(id: Long) {}
     fun streamRetry(id: Long) {}
     fun streamRemove(id: Long) {}
+    fun streamSearchTitle(id: Long) {}
     fun streamToggleRow(id: Long, index: Int) {}
     fun streamPick(id: Long, index: Int?) {}
     fun streamChoose(id: Long, index: Int, url: String) {}
@@ -166,6 +167,7 @@ class VmGrabberActions(private val vm: MainViewModel) : GrabberActions {
     override fun streamCancel(id: Long) = vm.streamCancel(id)
     override fun streamRetry(id: Long) = vm.streamRetry(id)
     override fun streamRemove(id: Long) = vm.streamRemove(id)
+    override fun streamSearchTitle(id: Long) = vm.streamSearchTitle(id)
     override fun streamToggleRow(id: Long, index: Int) = vm.streamToggleRow(id, index)
     override fun streamPick(id: Long, index: Int?) = vm.streamPick(id, index)
     override fun streamChoose(id: Long, index: Int, url: String) = vm.streamChoose(id, index, url)

@@ -15,6 +15,12 @@ interface StreamFetcher {
     /** The same, for a document that may be far larger than a page (a podcast feed), refused only past [maxBytes]. */
     suspend fun getText(url: String, maxBytes: Long): String = getText(url)
 
+    /**
+     * A share page of a service (see [StreamReader.resolveShort]): the same, but never read when a redirect took it off the services' hosts or
+     * from https to http (ERR_REDIRECT).
+     */
+    suspend fun getSharePage(url: String, maxBytes: Long): String = getText(url, maxBytes)
+
     /** Follows the redirects of a short link and returns the address it ends on (the same address when it cannot be followed). */
     suspend fun finalUrl(url: String): String
 }
@@ -36,10 +42,16 @@ class OkHttpStreamFetcher(private val client: OkHttpClient) : StreamFetcher {
 
     override suspend fun getText(url: String): String = getText(url, BoundedBody.MAX_TEXT)
 
-    override suspend fun getText(url: String, maxBytes: Long): String = withContext(Dispatchers.IO) {
+    override suspend fun getText(url: String, maxBytes: Long): String = get(url, maxBytes, strict = false)
+
+    override suspend fun getSharePage(url: String, maxBytes: Long): String = get(url, maxBytes, strict = true)
+
+    private suspend fun get(url: String, maxBytes: Long, strict: Boolean): String = withContext(Dispatchers.IO) {
         try {
             client.newCall(request(url).build()).execute().use { r ->
                 when {
+                    // A share page that redirected off the services' hosts, or from https to http, is never read.
+                    strict && !staysOnService(url, r.request.url) -> throw StreamReadException(StreamReadException.Reason.UNREADABLE, "redirected off the service", "ERR_REDIRECT")
                     r.code == 404 || r.code == 410 -> throw StreamReadException(StreamReadException.Reason.NOT_FOUND, "HTTP ${r.code}", "ERR_HTTP_${r.code}")
                     !r.isSuccessful -> throw StreamReadException(StreamReadException.Reason.NETWORK, "HTTP ${r.code}", "ERR_HTTP_${r.code}")
                     else -> BoundedBody.text(r.body, maxBytes)
@@ -84,6 +96,16 @@ class OkHttpStreamFetcher(private val client: OkHttpClient) : StreamFetcher {
         /** Hosts a short link may redirect through: the services' own, plus the redirect host Spotify's short links use. */
         internal fun isAllowedRedirectHost(host: String): Boolean =
             StreamProviders.forHost(host) != null || host.lowercase() == "spotify.app.link"
+
+        /**
+         * False when a request to one of the services' hosts ([asked]) ended, after OkHttp's redirects, on another host or on http from https.
+         * Requests to any other host (podcast feeds) are not concerned.
+         */
+        internal fun staysOnService(asked: String, ended: okhttp3.HttpUrl): Boolean {
+            val a = asked.toHttpUrlOrNull() ?: return true
+            if (!isAllowedRedirectHost(a.host)) return true
+            return isAllowedRedirectHost(ended.host) && (ended.isHttps || !a.isHttps)
+        }
 
         private const val PAGE_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.5"
 

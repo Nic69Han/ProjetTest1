@@ -4,7 +4,9 @@ import app.grappin.R
 import app.grappin.data.DownloadEntity
 import app.grappin.data.PackageEntity
 import app.grappin.player.StreamingPlaylists
+import app.grappin.streaming.AlbumFallback
 import app.grappin.streaming.EpisodeRow
+import app.grappin.streaming.SharePageInfo
 import app.grappin.streaming.MatchRunner
 import app.grappin.streaming.MatchStats
 import app.grappin.streaming.ShareHint
@@ -110,12 +112,15 @@ internal class StreamingController(
     private suspend fun readShort(id: Long, url: String, shareText: String?) {
         when (val r = reader.resolveShort(url)) {
             is StreamReader.Resolved.Item -> {
+                r.shareCode?.let { app.grappin.journal.JournalEvents.streamSharePage(r.link.service.name, it) }
                 edit(id) { it.copy(service = r.link.service, openUrl = r.link.webUrl) }
-                read(id, r.link, shareText, url, r.url ?: r.link.webUrl)
+                read(id, r.link, shareText, url, r.url ?: r.link.webUrl, r.share)
             }
             is StreamReader.Resolved.Unsupported -> {
-                app.grappin.journal.JournalEvents.streamShortFailed(r.service.name)
-                edit(id) { it.copy(service = r.service, phase = StreamPhase.FAILED, failure = StreamFailure.UNSUPPORTED, openUrl = r.url) }
+                r.shareCode?.let { app.grappin.journal.JournalEvents.streamSharePage(r.service.name, it) }
+                // A share page that could not be read (offline, walled off, removed) is said as such, with its retry: only an address that is no item is "unsupported".
+                if (r.failure == StreamFailure.UNSUPPORTED) app.grappin.journal.JournalEvents.streamShortFailed(r.service.name)
+                edit(id) { it.copy(service = r.service, phase = StreamPhase.FAILED, failure = r.failure, openUrl = r.url) }
             }
         }
     }
@@ -126,7 +131,7 @@ internal class StreamingController(
      * name): see [ShareText.hintFor]. An album, a playlist, an episode or a show is never guessed at. This holds for a "not found" answer too: the
      * service may have removed its page while the song is still elsewhere; the track is then only ever proposed "to check" (see TrackMatcher).
      */
-    private suspend fun read(id: Long, link: StreamLink, shareText: String?, sharedUrl: String?, pageUrl: String?) {
+    private suspend fun read(id: Long, link: StreamLink, shareText: String?, sharedUrl: String?, pageUrl: String?, share: SharePageInfo? = null) {
         val t0 = android.os.SystemClock.elapsedRealtime()
         var why = StreamFailure.UNREADABLE
         var code = "ERR_PARSE"
@@ -155,6 +160,24 @@ internal class StreamingController(
             }
         } catch (e: Exception) {
             why = StreamFailure.UNREADABLE
+        }
+        // An album whose page is walled off (Cloudflare, consent, 403) or unreadable: the share page's own title and cover, and the track list of another
+        // public catalogue (see AlbumFallback). A phone that is simply offline keeps the plain "network" failure and its retry.
+        val shareTitle = share?.title
+        if (link.kind == app.grappin.streaming.StreamKind.ALBUM && shareTitle != null && (code.startsWith("ERR_HTTP_") || why != StreamFailure.NETWORK)) {
+            val result = try {
+                kotlinx.coroutines.withContext(Dispatchers.Default) {
+                    reader.albumFallback(link, shareTitle, share.cover, ShareText.albumArtist(shareText, sharedUrl ?: link.webUrl, shareTitle))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AlbumFallback.Result.TitleOnly(StreamCollection(link.kind, link.service, shareTitle, share.cover, emptyList(), link = link))
+            }
+            journalRead(link, code, t0, AlbumFallback.codeOf(result))
+            app.grappin.journal.JournalEvents.streamAlbumFallback(link.service.name, AlbumFallback.codeOf(result), (result as? AlbumFallback.Result.Found)?.collection?.tracks?.size ?: 0)
+            edit(id) { it.withAlbumFallback(result) }
+            return
         }
         val hint = ShareText.hintFor(link, shareText, sharedUrl, pageUrl)
         journalRead(link, code, t0, when (hint?.source) { ShareHint.Source.TEXT -> "share-text"; ShareHint.Source.SLUG -> "slug"; null -> "none" })
@@ -245,6 +268,9 @@ internal class StreamingController(
         jobs.remove(id)?.cancel()
         jobs[id] = scope.launch { if (link != null) read(id, link, s.shareText, s.sourceUrl, s.sourceUrl) else readShort(id, s.sourceUrl, s.shareText) }
     }
+
+    /** The title to type in the Explorer search for the album of [id] ("Search this album"): what was read of it, never guessed. */
+    fun albumTitle(id: Long): String? = get(id)?.collection?.title?.takeIf { it.isNotBlank() }
 
     fun remove(id: Long) {
         jobs.remove(id)?.cancel()

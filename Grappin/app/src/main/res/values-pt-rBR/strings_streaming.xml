@@ -105,4 +105,8 @@
     <string name="st_fail_unsupported">O Grappin lê faixas, álbuns, playlists e podcasts de links do %1$s, não este tipo de página.</string>
     <string name="st_fail_search">Não foi possível fazer a pesquisa. Verifique sua conexão e tente novamente.</string>
     <string name="st_retry">Tentar novamente</string>
+    <string name="st_fail_album_tracks">Álbum encontrado, faixas ilegíveis. O %1$s não mostrou a lista de faixas: você pode procurar este álbum pelo título.</string>
+    <string name="st_search_album">Procurar este álbum</string>
+    <string name="st_from_catalogue_card">O %1$s não mostrou a lista de faixas deste álbum, então ela vem de outro catálogo público. Confira cada faixa antes de baixar.</string>
+    <string name="st_reason_catalogue">lista de outro catálogo, a confirmar</string>
 </resources>

@@ -89,4 +89,8 @@
     <string name="st_fail_unsupported">Grappin 可读取 %1$s 链接中的歌曲、专辑、歌单和播客，不支持此类页面。</string>
     <string name="st_fail_search">无法进行查找。请检查网络后重试。</string>
     <string name="st_retry">重试</string>
+    <string name="st_fail_album_tracks">已找到专辑，但无法读取曲目。%1$s 没有显示曲目列表：你可以按标题搜索这张专辑。</string>
+    <string name="st_search_album">搜索这张专辑</string>
+    <string name="st_from_catalogue_card">%1$s 没有显示这张专辑的曲目列表，因此曲目来自另一个公开曲库。下载前请逐首确认。</string>
+    <string name="st_reason_catalogue">曲目列表来自另一个曲库，请确认</string>
 </resources>

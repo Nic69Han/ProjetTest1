@@ -19,6 +19,15 @@ interface StreamMetadataProvider {
     fun parse(text: String): StreamLink?
     /** Item references that are not http(s) addresses ("spotify:track:ID"). */
     fun findUris(text: String): List<StreamLink> = emptyList()
+    /**
+     * A share page that answers with HTML and no redirect (the address stays the same): the item it stands for, found in the page's own markup
+     * ([url] is the share page's address). Null when the service has no such page or the markup holds no item. Pure: never touches the network.
+     */
+    fun resolveSharePage(html: String, url: String): StreamLink? = null
+    /** True when the service has such share pages: only then is a short link that did not redirect read as a page (one bounded request). */
+    val readsSharePages: Boolean get() = false
+    /** The title and cover a share page shows for itself (its meta tags), kept for when the item's own page cannot be read; null when none. */
+    fun sharePageInfo(html: String): SharePageInfo? = null
     /** Reads the public metadata of [link]. Throws [StreamReadException]. */
     suspend fun fetch(link: StreamLink, fetcher: StreamFetcher, maxTracks: Int): StreamCollection
 }
@@ -121,19 +130,24 @@ object BoomplayProvider : StreamMetadataProvider {
     override val label = "Boomplay"
     override val shortHosts = setOf("boomplay.lnk.to")
     private val URL = Regex(
-        """(?:^|[./])boomplay\.com/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?(?:share/)?(songs?|music|albums?|playlists?)/(\d+)""",
+        """(?:^|[./])boomplay(?:music)?\.com/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?(?:share/)?(songs?|music|albums?|playlists?)/(\d+)(?![A-Za-z0-9_-])""",
         RegexOption.IGNORE_CASE,
     )
+
+    private fun isBoomplayHost(host: String) = host == "boomplay.com" || host.endsWith(".boomplay.com") || host == "boomplaymusic.com" || host.endsWith(".boomplaymusic.com")
 
     override fun isShortPath(url: String): Boolean {
         val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return false
         val host = u.host?.lowercase()?.removePrefix("www.") ?: return false
-        return (host == "boomplay.com" || host.endsWith(".boomplay.com")) && Regex("""^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?share/[^/]+""", RegexOption.IGNORE_CASE).containsMatchIn(u.path.orEmpty())
+        return isBoomplayHost(host) && Regex("""^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?share/[^/]+""", RegexOption.IGNORE_CASE).containsMatchIn(u.path.orEmpty())
     }
-    override fun matches(host: String) = host == "boomplay.com" || host.endsWith(".boomplay.com") || host == "boomplay.lnk.to"
+    override fun matches(host: String) = host == "boomplay.com" || host.endsWith(".boomplay.com") || host == "boomplay.lnk.to" || host == "boomplaymusic.com" || host.endsWith(".boomplaymusic.com")
+    override fun resolveSharePage(html: String, url: String) = BoomplayParser.shareLink(html, url)
+    override val readsSharePages = true
+    override fun sharePageInfo(html: String) = BoomplayParser.shareInfo(html)
     override fun parse(text: String): StreamLink? {
         val host = hostOfAddress(text) ?: return null
-        if (host != "boomplay.com" && !host.endsWith(".boomplay.com")) return null
+        if (!isBoomplayHost(host)) return null
         return URL.find(text)?.let {
             val kind = when (it.groupValues[1].lowercase().removeSuffix("s")) {
                 "album" -> StreamKind.ALBUM

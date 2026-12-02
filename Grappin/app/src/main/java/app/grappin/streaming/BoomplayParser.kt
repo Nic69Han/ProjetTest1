@@ -37,7 +37,8 @@ object BoomplayParser {
         return StreamCollection(StreamKind.TRACK, StreamService.BOOMPLAY, title, cover, listOf(t), owner = t.artist.ifEmpty { null }, declaredCount = 1, link = link)
     }
 
-    private val SUFFIX = Regex("""\s*[|\-–]\s*Boomplay(?:\s+Music)?.*$|\s+on\s+Boomplay.*$""", RegexOption.IGNORE_CASE)
+    // "Legend : gold edition - Listen on Boomplay For Free", "Song | Boomplay Music", "Song on Boomplay": the site's own words after the name.
+    private val SUFFIX = Regex("""\s*[|\-–]\s*(?:Listen\s+(?:on|to)\s+)?Boomplay(?:\s+Music)?.*$|\s+on\s+Boomplay.*$""", RegexOption.IGNORE_CASE)
     private val BY = Regex("""^(.+?)\s+by\s+(.+)$""", RegexOption.IGNORE_CASE)
     private val DASH = Regex("""^(.+?)\s+[-–]\s+(.+)$""")
 
@@ -46,6 +47,61 @@ object BoomplayParser {
         val s = JsonLd.clean(raw).replace(SUFFIX, "").trim()
         (BY.matchEntire(s) ?: DASH.matchEntire(s))?.let { return it.groupValues[1].trim() to it.groupValues[2].trim() }
         return s to null
+    }
+
+    // ---------------------------------------------------------------- a share page (https://www.boomplay.com/share/album/<token>)
+
+    /** Most of a share page that is looked at: a share page is a few KB, anything longer is not read past this. */
+    private const val SHARE_MAX_CHARS = 600_000
+    private const val MAX_ANCHORS = 400
+    private val SHARE_HREF = Regex(
+        """^(?:https:)?//(?:[a-z0-9-]+\.)*boomplay(?:music)?\.com/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?share/(albums?|songs?|music|playlists?)/(\d{1,15})(?![A-Za-z0-9_-])""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val SHARE_PATH = Regex("""/share/(albums?|songs?|music|playlists?)/""", RegexOption.IGNORE_CASE)
+    private val DATA_ID = Regex("""^(\d{1,15})(?![A-Za-z0-9_-])""")
+
+    private fun kindOfWord(w: String) = when (w.lowercase().removeSuffix("s")) {
+        "album" -> StreamKind.ALBUM
+        "playlist" -> StreamKind.PLAYLIST
+        else -> StreamKind.TRACK
+    }
+
+    /**
+     * The item a share page points at: its "Open Boomplay" anchor holds the numeric id, either in its address
+     * (`boomplaymusic.com/share/album/135518875?bp_oas=1`) or in its `data-data` (`135518875@+#5@+#…`, URL-encoded or not; then the kind is the
+     * one of the share page's own address). Tolerant of host variants, query strings and attribute order; bounded (size and number of anchors).
+     */
+    fun shareLink(html: String, pageUrl: String): StreamLink? {
+        val doc = Jsoup.parse(if (html.length > SHARE_MAX_CHARS) html.substring(0, SHARE_MAX_CHARS) else html)
+        val anchors = doc.select("a").take(MAX_ANCHORS)
+        for (a in anchors) {
+            val m = SHARE_HREF.find(a.attr("href").trim()) ?: continue
+            return StreamLink(StreamService.BOOMPLAY, kindOfWord(m.groupValues[1]), m.groupValues[2])
+        }
+        val pageKind = SHARE_PATH.find(pageUrl)?.let { kindOfWord(it.groupValues[1]) } ?: return null
+        for (a in anchors) {
+            val raw = a.attr("data-data").trim().takeIf { it.isNotEmpty() && it.length <= 200 } ?: continue
+            val decoded = runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
+            val id = DATA_ID.find(decoded)?.groupValues?.get(1) ?: continue
+            return StreamLink(StreamService.BOOMPLAY, pageKind, id)
+        }
+        return null
+    }
+
+    /** "Legend : gold edition - Listen on Boomplay For Free" into "Legend : gold edition"; null when nothing is left. */
+    fun shareTitle(raw: String): String? = JsonLd.clean(raw.take(SHARE_TITLE_MAX * 2)).replace(SUFFIX, "").trim().take(SHARE_TITLE_MAX).trim().ifEmpty { null }
+
+    /** Longest title kept from a share page (shown on the card, typed in a search): a real album title is far shorter. */
+    private const val SHARE_TITLE_MAX = 200
+
+    /** The title (site wording removed) and cover of a share page's meta tags, null when it shows neither. */
+    fun shareInfo(html: String): SharePageInfo? {
+        val doc = Jsoup.parse(if (html.length > SHARE_MAX_CHARS) html.substring(0, SHARE_MAX_CHARS) else html)
+        val title = (JsonLd.meta(doc, "og:title", "twitter:title") ?: doc.title()).let(::shareTitle)
+        val cover = JsonLd.meta(doc, "og:image", "twitter:image")?.takeIf { it.startsWith("https://") && it.length <= 2000 }
+        if (title == null && cover == null) return null
+        return SharePageInfo(title, cover)
     }
 
     private fun trackOf(o: JSONObject, position: Int, album: String?, fallbackArtists: List<String>, fallbackCover: String?): StreamTrack? {

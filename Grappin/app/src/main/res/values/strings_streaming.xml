@@ -97,4 +97,8 @@
     <string name="st_fail_unsupported">Grappin reads tracks, albums, playlists and podcasts from %1$s links, not this kind of page.</string>
     <string name="st_fail_search">The search could not run. Check your connection and try again.</string>
     <string name="st_retry">Try again</string>
+    <string name="st_fail_album_tracks">Album found, tracks not readable. %1$s did not show its track list: you can search this album by its title.</string>
+    <string name="st_search_album">Search this album</string>
+    <string name="st_from_catalogue_card">%1$s did not show the track list of this album, so it comes from another public catalogue. Check each track before downloading.</string>
+    <string name="st_reason_catalogue">list from another catalogue, please confirm</string>
 </resources>

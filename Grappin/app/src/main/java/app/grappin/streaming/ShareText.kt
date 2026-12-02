@@ -191,6 +191,16 @@ object ShareText {
     }
 
     /**
+     * The artist a pasted share message names for the album called [title] ("Legend par Bob Marley"), null when the text says none or names
+     * another title. Only the artist is used: the title always comes from the service's own page. Never reads the network.
+     */
+    fun albumArtist(shareText: String?, url: String, title: String): String? {
+        val hint = shareText?.let { parse(it, url) } ?: return null
+        val artist = hint.artist ?: return null
+        return artist.takeIf { AlbumMatch.titleScore(title, hint.title) >= 0.6 }
+    }
+
+    /**
      * What a track link can still be looked for with when its page cannot be read: the pasted text first, else the address. Null for anything but a
      * track. [url] is the address as it appears in the pasted text (a short link stays short); [pageUrl] is where it led (the slug is read there).
      */

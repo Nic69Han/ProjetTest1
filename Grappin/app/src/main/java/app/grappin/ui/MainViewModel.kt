@@ -478,6 +478,14 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun streamCancel(id: Long) = streaming.cancelSearch(id)
     fun streamRetry(id: Long) = streaming.retry(id)
     fun streamRemove(id: Long) = streaming.remove(id)
+    /** "Search this album": the Explorer opens on its search field with the album's title typed in (the person's own search, online). */
+    fun streamSearchTitle(id: Long) {
+        val title = streaming.albumTitle(id)?.let(app.grappin.explorer.ExplorerQuery::clean)?.takeIf(app.grappin.explorer.ExplorerQuery::searchable) ?: return
+        // The results are what is wanted, not the keyboard over them: the field is filled and searched, not focused.
+        openExplorer(app.grappin.explorer.ExplorerEntry(app.grappin.explorer.ExplorerFilter.ALL, app.grappin.explorer.ExplorerScope.ONLINE, focusSearch = false))
+        explorerQuery(title)
+        explorerSubmit()
+    }
     fun streamToggleRow(id: Long, index: Int) = streaming.toggleRow(id, index)
     fun streamPick(id: Long, index: Int?) = streaming.pick(id, index)
     fun streamChoose(id: Long, index: Int, url: String) = streaming.choose(id, index, url)

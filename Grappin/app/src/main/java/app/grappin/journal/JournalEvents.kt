@@ -84,6 +84,14 @@ object JournalEvents {
     fun streamShortFailed(service: String?) =
         Journal.log.log(JournalLevel.WARN, JournalTag.NET, "Streaming short link · ${service?.lowercase() ?: "unknown"} · not an item", Journal.detail(code = "ERR_UNSUPPORTED"))
 
+    /** A share page that did not redirect was read for the item it stands for: [code] is resolved-by-anchor, no-anchor, blocked or fetch-failed. */
+    fun streamSharePage(service: String, code: String) =
+        Journal.log.log(if (code == "resolved-by-anchor") JournalLevel.INFO else JournalLevel.WARN, JournalTag.NET, "Streaming share page · ${service.lowercase()} · $code", Journal.detail(code = code))
+
+    /** The page of an album could not be read: the track list came from another catalogue ([fallback] is deezer-album or title-only; [tracks] a count). */
+    fun streamAlbumFallback(service: String, fallback: String, tracks: Int) =
+        Journal.log.log(JournalLevel.WARN, JournalTag.NET, "Streaming album · ${service.lowercase()} · fallback $fallback · $tracks tracks", Journal.detail(code = fallback))
+
     /** One line of what the searches of a pasted link did (see MatchStats). */
     fun streamSearch(warn: Boolean, message: String, code: String) =
         Journal.log.log(if (warn) JournalLevel.WARN else JournalLevel.INFO, JournalTag.NET, message, Journal.detail(code = code))
