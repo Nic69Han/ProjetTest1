@@ -33,7 +33,7 @@ object JournalRedactor {
     // An identifier mixing upper case, lower case and digits (a video id, a key): not a class name (those come with a dot).
     private val MIXED_ID = Regex("""(?<![A-Za-z0-9_\-.])(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[a-z])(?=[A-Za-z0-9_\-]*[A-Z])[A-Za-z0-9_\-]{10,64}(?![A-Za-z0-9_\-.])""")
     // Words in another script, emoji or direction marks (titles, names): the separators of the journal's own lines stay.
-    private val NON_ASCII = Regex("""\S*[^\x00-\x7F·…\s]\S*(?:\s+\S*[^\x00-\x7F·…\s]\S*)*""")
+    private val NON_ASCII = Regex("""\S*[^\x00-\x7F·…→\s]\S*(?:\s+\S*[^\x00-\x7F·…→\s]\S*)*""")
     private val SCHEME_URL = Regex("""(?i)\b[a-z][a-z0-9+.\-]{1,15}://[^\s"'<>)\]]*""")
     private val WWW_URL = Regex("""(?i)\bwww\.[^\s"'<>)\]]+""")
     private val HOST_PATH = Regex("""(?i)(?<![\p{L}\p{N}@.])(?:[\p{L}\p{N}\-]+\.)+[\p{L}]{2,24}(?::\d{1,5})?[/?#][^\s"'<>)\]]*""")
@@ -57,6 +57,14 @@ object JournalRedactor {
     private val SHORT_VERSION = Regex("""(?<![\d.])\d{1,4}(?:\.\d{1,4}){1,3}(?!\d|\.\d)""")
     private val NUMBERS = Regex("""(?<dated>${DATED_VERSION.pattern})|(?<short>${SHORT_VERSION.pattern})|(?<phone>${PHONE.pattern})|(?<digits>${LONG_DIGITS.pattern})""")
     private val SPACES = Regex("""\s+""")
+    // The app's own version, as the journal prints it ("1.0.0-beta.8+debug.f4a6c21"): the git short sha is a build tag, not an identifier of the person, and
+    // would otherwise be cut up by the rules for ids and numbers. Only this exact shape: three numbers of at most three digits (never ten digits, so never a
+    // phone number), an alpha / beta / rc pre-release and/or a debug tag of 7 to 12 hex characters with a letter, or 7 to 9 digits (ten digits or more
+    // would be a phone number, left to the rules below).
+    private val APP_VERSION = Regex("""(?<![\p{L}\p{N}._\-+])\d{1,3}\.\d{1,3}\.\d{1,3}(?:-(?:alpha|beta|rc)\.\d{1,3})?(?:\+debug(?:\.(?:(?=[0-9a-f]{0,11}[a-f])[0-9a-f]{7,12}|\d{7,9}))?)?(?![\p{L}\p{N}_\-+]|\.\d)""")
+    private const val MARK_OPEN = '\u0001'
+    private const val MARK_CLOSE = '\u0002'
+    private val MARKED = Regex("\u0001(\\d{1,3})\u0002")
 
     /** The domain name of [raw] (a link or a host name), at most the registered name: "www.example.co.uk/a?b" gives "example.co.uk". */
     fun domain(raw: String?): String {
@@ -84,6 +92,12 @@ object JournalRedactor {
     fun text(raw: String?): String {
         if (raw.isNullOrEmpty()) return ""
         var s = if (raw.length > MAX_INPUT) raw.substring(0, MAX_INPUT) else raw
+        // Versions with a tag are set aside under a marker and put back at the end (only if the text around them was kept).
+        val versions = ArrayList<String>()
+        s = APP_VERSION.replace(s) { m ->
+            if (m.value.indexOf('-') < 0 && m.value.indexOf('+') < 0) m.value // a plain "1.0.0" is already kept by the numbers rule below
+            else { versions += m.value; "$MARK_OPEN${versions.size - 1}$MARK_CLOSE" }
+        }
         s = QUOTED.replace(s, "[text]")
         s = UNCLOSED.replace(s, "[text]")
         s = OPAQUE_URI.replace(s, "[link]")
@@ -115,6 +129,8 @@ object JournalRedactor {
         s = MIXED_ID.replace(s, "[token]")
         s = NUMBERS.replace(s) { m -> if (m.groups["dated"] != null || (m.groups["short"] != null && m.value.count(Char::isDigit) < 10)) m.value else "[n]" }
         s = NON_ASCII.replace(s, "[text]")
+        s = MARKED.replace(s) { versions.getOrNull(it.groupValues[1].toInt()) ?: "" }
+        s = s.replace(MARK_OPEN.toString(), "").replace(MARK_CLOSE.toString(), "")
         s = SPACES.replace(s, " ").trim()
         return if (s.length > MAX_MESSAGE) s.substring(0, MAX_MESSAGE - 1) + "…" else s
     }

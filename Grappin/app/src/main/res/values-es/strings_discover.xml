@@ -72,6 +72,7 @@
     <string name="books_catalogue_down">El catálogo no está disponible por el momento. Inténtalo de nuevo en un momento.</string>
     <string name="dl_connecting">Conectando…</string>
     <string name="dl_switching">La fuente no responde, probando otra…</string>
+    <string name="dl_lighter">Conexión lenta: descargando la versión más ligera…</string>
     <string name="dl_err_timeout">Sin respuesta</string>
     <string name="dl_err_dns">Servidor no encontrado</string>
     <string name="dl_err_connect">No se pudo conectar</string>

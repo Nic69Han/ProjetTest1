@@ -81,8 +81,11 @@ class BookDownloadFailoverTest {
     @Test fun gutenbergBooksGoToTheOfficialMirrorFirstThenTheMainSite() {
         val main = "https://www.gutenberg.org/ebooks/1342.epub3.images"
         val mirror = "https://gutenberg.pglaf.org/cache/epub/1342/pg1342-images-3.epub"
-        assertEquals(listOf(mirror, main), SourceAlternates.of(main))
-        assertEquals(listOf(mirror, main), SourceAlternates.of(mirror))
+        val mirrorText = "https://gutenberg.pglaf.org/cache/epub/1342/pg1342.epub"
+        val mainText = "https://www.gutenberg.org/cache/epub/1342/pg1342.epub"
+        // The light edition of a host comes right after its full one: [mirror, mirror light, main, main light].
+        assertEquals(listOf(mirror, mirrorText, main, mainText), SourceAlternates.of(main))
+        assertEquals(listOf(mirror, mirrorText, main, mainText), SourceAlternates.of(mirror))
         assertEquals(mirror, SourceAlternates.preferred(main))
         assertEquals(1342, SourceAlternates.gutenbergId("https://www.gutenberg.org/cache/epub/1342/pg1342-images-3.epub"))
     }
@@ -94,7 +97,8 @@ class BookDownloadFailoverTest {
             "https://www.gutenberg.org/ebooks/abc.epub3.images", "https://www.gutenberg.org/cache/epub/12/pg13-images-3.epub",
             // Another edition the person chose is never swapped for the one the mirror serves.
             "https://www.gutenberg.org/ebooks/1342.epub.noimages", "https://www.gutenberg.org/ebooks/1342.epub.images", "https://www.gutenberg.org/cache/epub/1342/pg1342-images.epub",
-            "https://www.gutenberg.org/cache/epub/1342/pg1342.epub", "https://www.gutenberg.org/ebooks/1342.kf8.images",
+            "https://www.gutenberg.org/cache/epub/1342/pg1342.epub.noimages", "https://www.gutenberg.org/ebooks/1342.kf8.images",
+            "https://www.gutenberg.org/cache/epub/1342/pg1343.epub", "https://www.gutenberg.org:8443/cache/epub/1342/pg1342.epub", "http://www.gutenberg.org/cache/epub/1342/pg1342.epub",
         ).forEach { assertEquals(it, listOf(it), SourceAlternates.of(it)) }
     }
 
@@ -144,19 +148,19 @@ class BookDownloadFailoverTest {
         val retries = ArrayList<Int>()
         try { transfer(row(urlOf(mirror)), tmp.newFile("f.part"), listOf(urlOf(mirror), urlOf(main)), retries = retries); fail("both down must fail") }
         catch (e: IOException) { assertEquals("HTTP_503", FailureReason.code(e)) }
-        // Two rounds over the two sources, one pause between them: not an endless 0 %.
-        assertEquals(2, main.requestCount); assertEquals(2, mirror.requestCount)
-        assertEquals(listOf(1), retries)
+        // Four rounds over the two sources (three pauses): bounded, not an endless 0 %.
+        assertEquals(4, main.requestCount); assertEquals(4, mirror.requestCount)
+        assertEquals(listOf(1, 2, 3), retries)
     }
 
     @Test fun bothDownEndsInBoundedVirtualTime() = runTest {
         repeat(6) { main.enqueue(MockResponse().setResponseCode(503)); mirror.enqueue(MockResponse().setResponseCode(503)) }
         val t = FileTransfer(
             row(urlOf(mirror)), FileOutput(tmp.newFile("g.part")), fetcher, chunksFor = { 1 }, progressIntervalMs = 50,
-            backoff = { delay(2000L shl (it - 1)) }, alternates = { listOf(urlOf(mirror), urlOf(main)) },
+            alternates = { listOf(urlOf(mirror), urlOf(main)) },
         )
         try { t.run(); fail("must fail") } catch (e: IOException) { /* expected */ }
-        assertTrue("one pause of 2 s, not minutes (was ${testScheduler.currentTime} ms)", testScheduler.currentTime <= 2_000L)
+        assertEquals("pauses of 2, 6 and 15 s, not minutes", 23_000L, testScheduler.currentTime)
     }
 
     @Test fun aSourceThatNeverAnswersIsLeftForTheNextOneAfterTheFirstByteTimeout() {

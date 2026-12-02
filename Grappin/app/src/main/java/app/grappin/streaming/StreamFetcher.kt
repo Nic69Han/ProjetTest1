@@ -21,12 +21,19 @@ interface StreamFetcher {
      */
     suspend fun getSharePage(url: String, maxBytes: Long): String = getText(url, maxBytes)
 
+    /**
+     * The same page asked with a minimal request (a plain GET: the phone's user agent and an Accept header for anything, none of the browser's navigation headers).
+     * Used once, after a page refused the browser-like request as a bot (HTTP 403 / 405): the same headers again would be refused again.
+     */
+    suspend fun getMinimalPage(url: String, maxBytes: Long): String = getSharePage(url, maxBytes)
+
     /** Follows the redirects of a short link and returns the address it ends on (the same address when it cannot be followed). */
     suspend fun finalUrl(url: String): String
 }
 
 class OkHttpStreamFetcher(private val client: OkHttpClient) : StreamFetcher {
-    private fun request(url: String): Request.Builder {
+    private fun request(url: String, minimal: Boolean = false): Request.Builder {
+        if (minimal) return Request.Builder().url(url).header("User-Agent", PHONE_UA).header("Accept", "*/*")
         val b = Request.Builder().url(url).header("User-Agent", BROWSER_UA)
         // The public PAGES of the services (Shazam, Boomplay, the Spotify embed, their short links) are asked for like a browser opening a link. Everything
         // else (the Deezer API, the podcast directory, podcast feeds on any host) keeps the plain request it always had: no language of the phone.
@@ -46,9 +53,11 @@ class OkHttpStreamFetcher(private val client: OkHttpClient) : StreamFetcher {
 
     override suspend fun getSharePage(url: String, maxBytes: Long): String = get(url, maxBytes, strict = true)
 
-    private suspend fun get(url: String, maxBytes: Long, strict: Boolean): String = withContext(Dispatchers.IO) {
+    override suspend fun getMinimalPage(url: String, maxBytes: Long): String = get(url, maxBytes, strict = true, minimal = true)
+
+    private suspend fun get(url: String, maxBytes: Long, strict: Boolean, minimal: Boolean = false): String = withContext(Dispatchers.IO) {
         try {
-            client.newCall(request(url).build()).execute().use { r ->
+            client.newCall(request(url, minimal).build()).execute().use { r ->
                 when {
                     // A share page that redirected off the services' hosts, or from https to http, is never read.
                     strict && !staysOnService(url, r.request.url) -> throw StreamReadException(StreamReadException.Reason.UNREADABLE, "redirected off the service", "ERR_REDIRECT")
@@ -126,6 +135,9 @@ class OkHttpStreamFetcher(private val client: OkHttpClient) : StreamFetcher {
             val tag = plain.toLanguageTag()
             return if (lang == "en" || lang.isEmpty()) "$tag,en;q=0.8" else "$tag,$lang;q=0.9,en;q=0.8"
         }
+
+        /** The minimal request's user agent: a phone's browser, nothing else (see [getMinimalPage]). */
+        const val PHONE_UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36"
 
         const val BROWSER_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"

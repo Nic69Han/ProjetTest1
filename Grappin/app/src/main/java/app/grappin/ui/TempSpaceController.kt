@@ -88,7 +88,7 @@ class TempSpaceController internal constructor(
                 val urls = discover.epubUrls(r)
                 if (urls.isEmpty()) { env.messages.tryEmit(env.str(R.string.disc_book_failed_why, r.title, "NO_SOURCE")); return@launch }
                 // The address is known now (a book of the Archive is found from its item): a copy kept earlier, from any of its addresses, opens instead.
-                val every = (urls + urls.flatMap { app.grappin.engine.SourceAlternates.of(it) }).distinct()
+                val every = (urls + urls.flatMap { app.grappin.engine.SourceAlternates.editions(it) }).distinct()
                 val kept = FreeBookState.ofUrls(every, downloads.value, c.engine.progress.value)
                 if (kept is FreeBookState.Ready) { FileActions.open(appCtx, kept.location, kept.fileName); return@launch }
                 when (val res = c.tempBooks.fetch(info.ref, r.title, info.authors, r.coverUrl, urls, discover.bookFileName(r))) {

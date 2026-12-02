@@ -101,6 +101,57 @@ class JournalRedactorTest {
         assertEquals("java.net.SocketTimeoutException", t("java.net.SocketTimeoutException"))
     }
 
+    @Test fun the_build_tag_of_the_version_and_the_arrows_stay_readable() {
+        assertEquals("Start · 1.0.0-beta.8+debug.f4a6c21 · HIGH · Wi-Fi", t("Start · 1.0.0-beta.8+debug.f4a6c21 · HIGH · Wi-Fi"))
+        assertEquals("Start · 1.0.0-beta.8+debug.1234567890ab", t("Start · 1.0.0-beta.8+debug.1234567890ab"))
+        assertEquals("Start · 2.10.3+debug.0123456", t("Start · 2.10.3+debug.0123456"))
+        assertEquals("Start · 1.0.0-beta.8+debug", t("Start · 1.0.0-beta.8+debug"))
+        assertEquals("Source changed · pglaf.org → gutenberg.org", t("Source changed · pglaf.org → gutenberg.org"))
+        assertEquals("pglaf.org -> gutenberg.org", t("pglaf.org -> gutenberg.org"))
+        assertEquals("a → b", t("a → b"))
+        // Other non-ASCII text still goes, an arrow glued to it included.
+        assertEquals("Cannot play [text] here", t("Cannot play 夜に駆ける→ here"))
+        assertEquals("[text]", t("Café"))
+    }
+
+    @Test fun only_the_exact_version_shape_is_kept_everything_else_is_still_redacted() {
+        // A tag that is not a 7 to 12 hex sha is not the shape: the usual rules apply to it (a long digit run is a number).
+        assertEquals("v 1.0.0+debug.[n]", t("v 1.0.0+debug.12345678901234"))
+        assertEquals("v 1.0.0+debug.[n]", t("v 1.0.0+debug.123456"))
+        // A phone number or an address is never taken for a version, even next to one.
+        assertEquals("call [n] on 1.0.0-beta.8+debug.f4a6c21", t("call 555.123.4567 on 1.0.0-beta.8+debug.f4a6c21"))
+        assertEquals("host [ip] on 1.0.0-beta.8+debug.f4a6c21", t("host 8.8.8.8 on 1.0.0-beta.8+debug.f4a6c21"))
+        assertEquals("tok [token] and 1.0.0-beta.8+debug.f4a6c21", t("tok AbCdEf0123456789AbCdEf0123456789 and 1.0.0-beta.8+debug.f4a6c21"))
+        assertEquals("sent to [email] 1.0.0+debug.f4a6c21", t("sent to jane.doe@mail.example.org 1.0.0+debug.f4a6c21"))
+        // Inside a quoted title the version goes with the quote; a forged marker leaves nothing behind.
+        assertEquals("Cannot play [text] here", t("Cannot play \"x 1.0.0-beta.8+debug.f4a6c21\" here"))
+        assertEquals("a b", t("a \u00019\u0002 b").replace("  ", " "))
+    }
+
+    @Test fun the_version_whitelist_never_lets_numbers_addresses_or_tokens_through() {
+        assertEquals("v 1.0.0-beta.8+debug.abcdef12", t("v 1.0.0-beta.8+debug.abcdef12"))
+        assertEquals("v 1.0.0-rc.2", t("v 1.0.0-rc.2"))
+        assertEquals("built 2026.12.02.020153", t("built 2026.12.02.020153"))
+        assertEquals("at [ip]", t("at 192.168.1.10"))
+        assertEquals("at [ip]", t("at 12.34.56.78"))
+        assertEquals("call [n]", t("call 555.123.4567"))
+        // A phone number dressed as a version with a tag is not the shape (more than three digits per number, unknown pre-release).
+        assertFalse(t("call 555.123.4567-beta.1").contains("4567"))
+        assertFalse(t("call 555.123.4567+debug").contains("4567"))
+        assertFalse(t("x 1.0.0-secret.1234567").contains("1234567"))
+        // A sha made of digits only, ten or more of them, is a number.
+        assertFalse(t("v 1.0.0+debug.0612345678").contains("0612345678"))
+        // A long hex run after "+debug." (a key, a 40-hex hash) is not a short sha: it is still redacted.
+        val hash = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+        assertFalse(t("v 1.0.0-beta.8+debug.$hash").contains(hash))
+        // The short-sha shape elsewhere (not after a version) is never whitelisted: a 40-hex key on its own still goes.
+        assertFalse(t("key $hash").contains(hash))
+        assertFalse(t("debug.$hash").contains(hash))
+        // Direction and control characters are not let in by the arrow.
+        val out = t("a ‮evil‬ → b ‏x")
+        assertFalse(out, out.contains('‮') || out.contains('‏') || out.contains("evil"))
+    }
+
     @Test fun the_text_is_one_short_line() {
         val out = t("a\nb\t c  " + "x".repeat(900))
         assertFalse('\n' in out)

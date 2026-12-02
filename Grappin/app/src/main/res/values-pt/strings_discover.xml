@@ -72,6 +72,7 @@
     <string name="books_catalogue_down">O catálogo está temporariamente indisponível. Tenta de novo daqui a pouco.</string>
     <string name="dl_connecting">A ligar…</string>
     <string name="dl_switching">A fonte não responde, a tentar outra…</string>
+    <string name="dl_lighter">Ligação lenta: a obter a versão mais leve…</string>
     <string name="dl_err_timeout">Sem resposta</string>
     <string name="dl_err_dns">Servidor não encontrado</string>
     <string name="dl_err_connect">Não foi possível ligar</string>

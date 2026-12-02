@@ -72,6 +72,7 @@
     <string name="books_catalogue_down">目录暂时无法访问，请稍后再试。</string>
     <string name="dl_connecting">正在连接…</string>
     <string name="dl_switching">来源无响应，正在尝试其他来源…</string>
+    <string name="dl_lighter">网络较慢：正在获取精简版…</string>
     <string name="dl_err_timeout">无响应</string>
     <string name="dl_err_dns">找不到服务器</string>
     <string name="dl_err_connect">无法连接</string>

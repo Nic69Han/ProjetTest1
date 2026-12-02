@@ -38,7 +38,12 @@ object GutenbergMirror {
  * Whether www.gutenberg.org answers, remembered for a few minutes so that it is probed once, not for every cover and every tap. A site that is
  * down is not asked again at once: the pause doubles (1, 2, 4, 8 minutes, then 15) until it answers. Never on the main thread ([probe] runs where the caller is).
  */
-class SiteHealth(private val now: () -> Long = System::currentTimeMillis, private val probe: suspend () -> Boolean) {
+class SiteHealth(
+    private val now: () -> Long = System::currentTimeMillis,
+    /** Told when the site is found down (a failed probe or a failed real request): the downloads then try its files last. */
+    private val onDown: () -> Unit = {},
+    private val probe: suspend () -> Boolean,
+) {
     private val lock = Mutex()
 
     /** One snapshot, replaced as a whole: readers never see the answer of one record with the time or streak of another. */
@@ -65,6 +70,7 @@ class SiteHealth(private val now: () -> Long = System::currentTimeMillis, privat
     @Synchronized private fun record(isUp: Boolean) {
         val streak = if (isUp) 0 else ((known?.downStreak ?: 0) + 1).coerceAtMost(HealthPolicy.MAX_STREAK)
         known = Known(isUp, now(), streak)
+        if (!isUp) onDown()
     }
 }
 

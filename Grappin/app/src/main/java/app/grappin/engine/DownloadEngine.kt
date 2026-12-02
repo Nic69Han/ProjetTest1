@@ -702,7 +702,7 @@ class DownloadEngine(
             val several = SourceAlternates.of(entity.url).size > 1
             newTransfer(entity).run(
                 onRetry = { attempt, e ->
-                    app.grappin.journal.JournalEvents.downloadRetry(entity.url, attempt, MAX_RETRIES, e)
+                    app.grappin.journal.JournalEvents.downloadRetry(entity.url, attempt, if (several) MULTI_SOURCE_ROUNDS else MAX_RETRIES, e)
                     val note = if (several) context.getString(R.string.dl_switching) else context.getString(R.string.dl_retry, attempt, MAX_RETRIES, e.message ?: e.javaClass.simpleName)
                     dao.setStatus(id, DownloadStatus.DOWNLOADING, app.grappin.remote.RemoteUrls.scrub(note))
                     _speeds.update { it + (id to 0L) }
@@ -1146,9 +1146,18 @@ class DownloadEngine(
         return FileTransfer(
             DaoStore(id), outputFor(item), fetcher,
             alternates = SourceAlternates::of,
+            firstByteFor = { u -> if (SourceAlternates.isImagesEdition(u)) FIRST_BYTE_FULL_EDITION_MS else FIRST_BYTE_MS },
+            knownDown = KnownDownHosts.shared::isDown,
             onSwitch = { from, to, cause ->
-                app.grappin.journal.JournalEvents.downloadFailover(from, to, cause)
-                dao.setStatus(id, DownloadStatus.DOWNLOADING, context.getString(R.string.dl_switching))
+                if (FailureReason.isHostProblem(cause)) KnownDownHosts.shared.mark(SourceAlternates.hostOf(from))
+                if (SourceAlternates.isLighterSwitch(from, to)) {
+                    // The same host, the lighter edition of the same book: said on the row and in the journal (never the book's name).
+                    app.grappin.journal.JournalEvents.downloadLighter(from, cause)
+                    dao.setStatus(id, DownloadStatus.DOWNLOADING, context.getString(R.string.dl_lighter))
+                } else {
+                    app.grappin.journal.JournalEvents.downloadFailover(from, to, cause)
+                    dao.setStatus(id, DownloadStatus.DOWNLOADING, context.getString(R.string.dl_switching))
+                }
             },
             chunksFor = { if (it.isRemote) settings.current.ftpSegments else settings.current.chunks },
             beforeWrite = { limiter.acquire(it); guardTick(id) },

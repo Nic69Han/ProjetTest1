@@ -72,6 +72,7 @@
     <string name="books_catalogue_down">Le catalogue est momentanément indisponible. Réessayez dans un instant.</string>
     <string name="dl_connecting">Connexion…</string>
     <string name="dl_switching">La source ne répond pas, essai d\'une autre…</string>
+    <string name="dl_lighter">Connexion lente : récupération de la version allégée…</string>
     <string name="dl_err_timeout">Pas de réponse</string>
     <string name="dl_err_dns">Serveur introuvable</string>
     <string name="dl_err_connect">Connexion impossible</string>

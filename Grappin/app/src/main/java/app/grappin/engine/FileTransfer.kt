@@ -103,7 +103,12 @@ class FileTransfer(
     private val firstByteMs: Long = FIRST_BYTE_MS,
     /** A source was left for the next one: the address left, the one taken, and why. */
     private val onSwitch: suspend (from: String, to: String, cause: Throwable) -> Unit = { _, _, _ -> },
-    private val backoff: suspend (Int) -> Unit = ::defaultBackoff,
+    /** The pause between two rounds; null = 2 s, 4, 8, 16 for a file with one source, 2 s, 6, 15 for a file with several (see [MULTI_SOURCE_ROUNDS]). */
+    private val backoff: (suspend (Int) -> Unit)? = null,
+    /** The first-byte time of a source when it is not the default: the full edition of a book is given less time, a lighter one of the same host waits behind it. */
+    private val firstByteFor: (String) -> Long = { firstByteMs },
+    /** True for a source whose host is known to be out (a server error earlier): it is tried last and does not count as a way out for the watchdog. */
+    private val knownDown: (String) -> Boolean = { false },
 ) {
     /** The addresses already tried since the last round of failures (a round that tried them all ends in the normal retry). */
     private val tried = HashSet<String>()
@@ -117,8 +122,10 @@ class FileTransfer(
     /** Runs until the file is complete; [onRetry] is told about each retry (attempt number, cause). Throws when it cannot finish. */
     suspend fun run(onRetry: suspend (Int, IOException) -> Unit = { _, _ -> }, onRestart: suspend () -> Unit = {}) {
         val first = store.load()
-        // With another source to go to, one more round is enough: a book is never left trying for minutes (the rows says why it failed).
-        val rounds = if (first != null && alternates(first.url).size > 1) 1 else TransferRetry.MAX_RETRIES
+        // Several sources: each round already tried them all, so three rounds with growing pauses (2, 6, 15 s) are enough; a book is never left
+        // trying for minutes (the row says why it failed). One source: the usual retries.
+        val several = first != null && alternates(first.url).size > 1
+        val rounds = if (several) MULTI_SOURCE_ROUNDS else TransferRetry.MAX_RETRIES
         preferBestSource(first)
         TransferRetry.run(
             maxRetries = rounds,
@@ -139,7 +146,7 @@ class FileTransfer(
                 onRestart()
             },
             onRestartsExhausted = { fallBackToSingleStream(); onRestart() },
-            backoff = backoff,
+            backoff = backoff ?: if (several) ::multiSourceBackoff else ::defaultBackoff,
         ) {
             attemptWithRepair()
         }
@@ -170,7 +177,7 @@ class FileTransfer(
     /** A download that has not received a byte yet starts from the best source (a row of an earlier version points at the main site). */
     private suspend fun preferBestSource(st: TransferState?) {
         if (st == null || st.isRemote || st.downloadedBytes > 0) return
-        val best = alternates(st.url).firstOrNull() ?: return
+        val best = ordered(alternates(st.url)).firstOrNull() ?: return
         if (best != st.url) { store.renewSource(best, st.headers, null); forgetSourceFacts(st) }
     }
 
@@ -191,13 +198,19 @@ class FileTransfer(
         if (!FailureReason.isSourceProblem(cause)) return false
         val st = store.load() ?: return false
         if (st.isRemote || st.downloadedBytes > 0) return false
+        val all = alternates(st.url)
         tried += st.url
-        val next = alternates(st.url).firstOrNull { it !in tried } ?: return false
+        // A host that is out (server error, no connection) is out for its lighter edition too: that one is only worth asking when the host is just slow.
+        if (FailureReason.isHostProblem(cause)) { val h = SourceAlternates.originOf(st.url); all.filterTo(tried) { SourceAlternates.originOf(it) == h } }
+        val next = ordered(all.filter { it !in tried }).firstOrNull() ?: return false
         store.renewSource(next, st.headers, null)
         forgetSourceFacts(st)
         onSwitch(st.url, next, cause)
         return true
     }
+
+    /** [list] with the sources on a known-down host moved to the end (their relative order is kept). */
+    private fun ordered(list: List<String>): List<String> = list.filterNot(knownDown) + list.filter(knownDown)
 
     private suspend fun renewLink(e: LinkExpiredException): Boolean {
         val r = refresher ?: return false
@@ -277,12 +290,18 @@ class FileTransfer(
                     coroutineScope {
                         var dog: kotlinx.coroutines.Job? = null
                         val ticker = launch { while (true) { delay(progressIntervalMs); publish() } }
-                        // Nothing at all after the allowed time: the source is not answering. Fails this attempt, the next source is tried.
-                        // Only for a file that has another source to go to: any other download keeps the client's own timeouts (a slow server or a
-                        // tight speed limit is not a dead source, and there would be nowhere else to go).
-                        if (firstByteMs > 0 && !st.isRemote && alternates(st.url).size > 1) {
-                            val startBytes = sum(done)
-                            dog = launch { delay(firstByteMs); if (sum(done) <= startBytes) throw FirstByteTimeoutException(firstByteMs / 1000) }
+                        // Nothing at all after the allowed time: the source is not answering (or stalls before its first byte). Fails this attempt,
+                        // the next source is tried (the lighter edition of the same host first, see [SourceAlternates]).
+                        // Only while there is a source left to go to that is not known to be out: any other download, and the last way out, keep the
+                        // client's own timeouts (a slow server or a tight speed limit is not a dead source, and there would be nowhere else to go).
+                        val window = firstByteFor(st.url)
+                        // Only before the first byte of the file: a download that already holds bytes can never change source (see [switchSource]),
+                        // so a short window there would only burn the retries of a slow but working host.
+                        val startBytes = sum(done)
+                        val nothingYet = st.downloadedBytes <= 0 && startBytes == 0L
+                        val wayOut = nothingYet && alternates(st.url).any { it != st.url && it !in tried && !knownDown(it) }
+                        if (window > 0 && !st.isRemote && wayOut) {
+                            dog = launch { delay(window); if (sum(done) <= startBytes) throw FirstByteTimeoutException(window / 1000) }
                         }
                         ranges.mapIndexed { i, r -> async { runChunk(st, rangeOk, r, i, done, channel, validator) } }.awaitAll()
                         ticker.cancel(); dog?.cancel()
@@ -314,8 +333,17 @@ class FileTransfer(
     }
 }
 
+/** Rounds over the sources of a file that has several (each round tries them all) before the failure stands. */
+const val MULTI_SOURCE_ROUNDS = 3
+
+/** The time the full edition of a book has to deliver its first byte when a lighter one of the same book can still be asked. */
+const val FIRST_BYTE_FULL_EDITION_MS = 20_000L
+
 /** The time a source has to deliver its first byte (connecting, a server that is slow to answer, a queue on its side). */
 const val FIRST_BYTE_MS = 45_000L
 
 /** The pause before the next try: 2 s, then 4, 8, 16... */
 internal suspend fun defaultBackoff(attempt: Int) = delay(2000L shl (attempt - 1))
+
+/** The pauses between the rounds of a file with several sources: 2 s, 6 s, then 15 s. */
+internal suspend fun multiSourceBackoff(attempt: Int) = delay(longArrayOf(2_000L, 6_000L, 15_000L).let { it[(attempt - 1).coerceIn(0, it.size - 1)] })

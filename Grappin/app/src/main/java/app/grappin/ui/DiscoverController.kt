@@ -67,7 +67,7 @@ class DiscoverController internal constructor(
     )
     // The site is tried briefly first (its pages are small): when it does not answer within a few seconds, the copies answer instead.
     private val books = GutenbergCatalog(c.plainClient.newBuilder().connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS).callTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build(), userAgent)
-    private val health = SiteHealth(probe = gutenbergProbe(c.plainClient, userAgent))
+    private val health = SiteHealth(onDown = { app.grappin.engine.KnownDownHosts.shared.mark("www.gutenberg.org") }, probe = gutenbergProbe(c.plainClient, userAgent))
     /** What is known of the catalogue's site (shared with the Explorer's book search: a site that just failed is not asked again at once). */
     val siteHealth: SiteHealth get() = health
     /** The local copy of the whole catalogue: the second source behind the live one, made on first need (see [LocalCatalogue]). */

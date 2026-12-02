@@ -23,8 +23,8 @@ data class FreeBook(
 ) {
     val author: String get() = authors.joinToString(", ")
 
-    /** The addresses the same EPUB can be downloaded from (the site, its mirror): a download of either is this book. */
-    val epubUrls: List<String> get() = if (epubUrl == null) emptyList() else listOf(epubUrl, GutenbergMirror.epubUrl(id))
+    /** The addresses the same EPUB can be downloaded from (the site, its mirror, and their lighter text-only editions a slow host falls back to): a download of either is this book. */
+    val epubUrls: List<String> get() = if (epubUrl == null) emptyList() else (listOf(epubUrl, GutenbergMirror.epubUrl(id)) + app.grappin.engine.SourceAlternates.of(GutenbergMirror.epubUrl(id))).distinct()
 
     /** The file name of the download: "Title - Author.epub". */
     val fileName: String get() = FileNames.sanitize(listOfNotNull(title.take(120), author.take(80).ifEmpty { null }).joinToString(" - ").replace('/', '-').replace('\\', '-')) + ".epub"

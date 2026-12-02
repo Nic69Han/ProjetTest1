@@ -74,7 +74,8 @@ class GutenbergMirrorTest {
 
     @Test fun aBookOnTheMirrorIsTheSameBookForItsDownloadState() {
         val b = fb(7)
-        assertEquals(listOf(b.epubUrl, GutenbergMirror.epubUrl(7)), b.epubUrls)
+        // The site, its mirror, and the lighter editions a slow host falls back to.
+        assertEquals(listOf(b.epubUrl, GutenbergMirror.epubUrl(7), app.grappin.engine.SourceAlternates.mirrorTextUrl(7), "https://www.gutenberg.org/cache/epub/7/pg7.epub"), b.epubUrls)
         val row = app.grappin.data.DownloadEntity(packageName = "P", url = GutenbergMirror.epubUrl(7), fileName = "x.epub", status = app.grappin.data.DownloadStatus.QUEUED)
         assertTrue(app.grappin.discover.FreeBookState.of(b, listOf(row), emptyMap()) is app.grappin.discover.FreeBookState.Downloading)
     }

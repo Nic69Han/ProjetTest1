@@ -72,6 +72,7 @@
     <string name="books_catalogue_down">The catalogue is temporarily unavailable. Try again in a moment.</string>
     <string name="dl_connecting">Connecting…</string>
     <string name="dl_switching">Source not answering, trying another…</string>
+    <string name="dl_lighter">Slow connection: getting the lighter version…</string>
     <string name="dl_err_timeout">No answer</string>
     <string name="dl_err_dns">Server not found</string>
     <string name="dl_err_connect">Could not connect</string>

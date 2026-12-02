@@ -74,16 +74,23 @@ class StreamReader(private val fetcher: StreamFetcher, private val maxTracks: In
 
     /**
      * Reads [link]. [pageUrl] is the address as it was shared: for Shazam it can carry the song's name, and that page is tried when the page of
-     * the bare id cannot be read (two requests at most).
+     * the bare id cannot be read (two requests at most). A page that refused the browser-like request as a bot (HTTP 403 / 405) is not asked again
+     * the same way: one more request, minimal (see [StreamFetcher.getMinimalPage]), on the page with the name when there is one, else on the bare page;
+     * when that is refused too the first failure stands (honest, no third request).
      */
     suspend fun read(link: StreamLink, pageUrl: String? = null): StreamCollection {
         val provider = StreamProviders.of(link.service)
         val col = try {
             provider.fetch(link, fetcher, maxTracks)
         } catch (e: StreamReadException) {
-            val alt = if (link.service == StreamService.SHAZAM && pageUrl != null) ShazamParser.slugPageUrl(link, pageUrl) else null
-            if (alt == null) throw e
-            ShazamParser.parse(fetcher.getText(alt), link)
+            if (link.service != StreamService.SHAZAM) throw e
+            val alt = pageUrl?.let { ShazamParser.slugPageUrl(link, it) }
+            if (isBotBlock(e)) {
+                try { ShazamParser.parse(fetcher.getMinimalPage(alt ?: ShazamParser.pageUrl(link), SHARE_PAGE_MAX_BYTES), link) } catch (second: StreamReadException) { throw e }
+            } else {
+                if (alt == null) throw e
+                ShazamParser.parse(fetcher.getText(alt), link)
+            }
         }
         return col.copy(link = link)
     }
@@ -91,6 +98,9 @@ class StreamReader(private val fetcher: StreamFetcher, private val maxTracks: In
     /** The track list of an album whose own page cannot be read, from another public catalogue (at most two requests): see [AlbumFallback]. */
     suspend fun albumFallback(link: StreamLink, title: String, cover: String?, artist: String?): AlbumFallback.Result =
         AlbumFallback.lookup(fetcher, link, title, cover, artist, maxTracks)
+
+    /** A refusal that looks like a bot block (403, 405): the same request would be refused again. */
+    private fun isBotBlock(e: StreamReadException) = e.code == "ERR_HTTP_403" || e.code == "ERR_HTTP_405"
 
     companion object {
         const val MAX_TRACKS = 2000

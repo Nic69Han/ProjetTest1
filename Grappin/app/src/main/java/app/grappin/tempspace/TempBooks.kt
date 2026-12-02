@@ -37,8 +37,9 @@ sealed interface TempFetch {
 
 /**
  * The temporary copies of the books, with the network and the library: "☁ Read" fetches the EPUB (the same addresses and the same failover as a
- * download: the official mirror first), makes room under the app's limit (oldest first), and hands the file to the reader. "↓ Keep" copies it into
- * Books through the normal file store and download rows. Nothing is sent but the book's own address; no account, no cookie.
+ * download, but the light text-only edition of Project Gutenberg's hosts first: see [SourceAlternates.forReading]), makes room under the app's limit (oldest first), and hands the file to the reader. "↓ Keep" copies it into
+ * Books through the normal file store and download rows, as it is: the kept file is the very edition that was read (a light edition is a valid EPUB,
+ * the file name is the same), no second download. Nothing is sent but the book's own address; no account, no cookie.
  */
 class TempBooks(
     private val app: Context,
@@ -54,7 +55,7 @@ class TempBooks(
     val store: TempBookStore = TempBookStore(File(app.cacheDir, "temp_books")),
 ) {
     private val http = client.newBuilder().addNetworkInterceptor(BookRedirectGuard()).followRedirects(true).followSslRedirects(false)
-        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS).build()
+        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS).build()
 
     private val open: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** The copy being written now (its ".part" file): never removed by a sweep or a clear while it is written. */
@@ -85,7 +86,8 @@ class TempBooks(
 
     private fun fetchLocked(key: String, ref: String, title: String, authors: List<String>, coverUrl: String?, urls: List<String>, fileName: String): TempFetch = run {
         store.get(key)?.let { b -> store.touch(key); return@run TempFetch.Ready(b, store.fileOf(key), 0) }
-        val candidates = urls.flatMap { SourceAlternates.of(it) }.distinct().filter(BookHosts::isEpubUrl)
+        // Reading starts at once: the lighter (text-only) edition of each host comes before the full one, the images are not needed to read.
+        val candidates = urls.flatMap { SourceAlternates.forReading(it) }.distinct().filter(BookHosts::isEpubUrl)
         if (candidates.isEmpty()) return@run TempFetch.Failed("NO_SOURCE")
         var last: Throwable? = null
         for (u in candidates) {
@@ -147,7 +149,8 @@ class TempBooks(
 
         override suspend fun keptLocation(sourceUrl: String): String? = withContext(Dispatchers.IO) {
             // The same book downloaded earlier from its other address (the official mirror or the catalogue's own) is the same book.
-            val urls = (SourceAlternates.of(sourceUrl) + sourceUrl).toSet()
+            // Any edition counts: a full edition kept earlier is the same book as the light one read now (and the other way round).
+            val urls = SourceAlternates.editions(sourceUrl).toSet()
             downloads.getAll().firstOrNull { it.url in urls && it.status == DownloadStatus.COMPLETED && it.removedAt == null && !it.savedUri.isNullOrBlank() && fileStore.exists(it.savedUri!!) }?.savedUri
         }
 

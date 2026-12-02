@@ -181,10 +181,14 @@ class ShareTextTest {
         try { runBlocking { StreamReader(pages).read(link, shazamUrl) }; fail() }
         catch (e: StreamReadException) { assertEquals("ERR_HTTP_403", e.code) }
         assertEquals(2, pages.asked.size)
-        // No slug in the address: one request only.
+        // No slug in the address: the refused page is asked once more, minimally (never more than two requests).
         val bare = Pages(mapOf("https://www.shazam.com/track/468735" to forbidden))
         try { runBlocking { StreamReader(bare).read(link, "https://www.shazam.com/track/468735") }; fail() } catch (_: StreamReadException) {}
-        assertEquals(1, bare.asked.size)
+        assertEquals(2, bare.asked.size)
+        // A refusal that is not a bot block (here a missing page) with no slug: no second request.
+        val missing = Pages(emptyMap())
+        try { runBlocking { StreamReader(missing).read(link, "https://www.shazam.com/track/468735") }; fail() } catch (_: StreamReadException) {}
+        assertEquals(1, missing.asked.size)
         // Other services never get a second request.
         val deezer = Pages(mapOf("https://api.deezer.com/track/1" to forbidden))
         try { runBlocking { StreamReader(deezer).read(StreamLink(StreamService.DEEZER, StreamKind.TRACK, "1"), "https://www.deezer.com/track/1") }; fail() } catch (_: StreamReadException) {}
