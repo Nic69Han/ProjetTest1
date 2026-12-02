@@ -24,6 +24,7 @@
     <string name="st_format">Formato</string>
     <string name="st_opt_tags">Título, artista y portada</string>
     <string name="st_opt_tags_sub">tomados de %1$s</string>
+    <string name="st_opt_tags_sub_share">tomados del texto compartido y de la versión encontrada</string>
     <string name="st_opt_list">Crear una lista en el Player</string>
     <string name="st_opt_list_sub">«%1$s», en el mismo orden</string>
     <plurals name="st_find_n">
@@ -54,6 +55,9 @@
     <string name="st_reason_duration">%1$s en lugar de %2$s</string>
     <string name="st_reason_unwanted">parece una versión «%1$s»</string>
     <string name="st_reason_noduration">duración desconocida</string>
+    <string name="st_reason_unverified">duración desconocida, confírmala</string>
+    <string name="st_from_share">Datos tomados del texto compartido</string>
+    <string name="st_from_share_card">No se pudo leer %1$s: los datos vienen del texto compartido con el enlace. Comprueba cada versión antes de descargar.</string>
     <string name="st_reason_similarity">el título o el artista no coinciden</string>
     <string name="st_hint_tap">Toca una canción «Por revisar» para elegir otra versión</string>
     <plurals name="st_summary">

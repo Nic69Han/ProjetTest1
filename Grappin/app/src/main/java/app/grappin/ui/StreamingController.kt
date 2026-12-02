@@ -6,6 +6,9 @@ import app.grappin.data.PackageEntity
 import app.grappin.player.StreamingPlaylists
 import app.grappin.streaming.EpisodeRow
 import app.grappin.streaming.MatchRunner
+import app.grappin.streaming.MatchStats
+import app.grappin.streaming.ShareHint
+import app.grappin.streaming.ShareText
 import app.grappin.streaming.MediaTrackSearch
 import app.grappin.streaming.OkHttpStreamFetcher
 import app.grappin.streaming.Podcasts
@@ -84,12 +87,12 @@ internal class StreamingController(
                 is StreamLinks.Found.Unsupported ->
                     _sessions.update { it + StreamSession(id, f.url, f.service, StreamPhase.FAILED, StreamFailure.UNSUPPORTED) }
                 is StreamLinks.Found.Item -> {
-                    _sessions.update { it + StreamSession(id, f.url, f.link.service, openUrl = f.link.webUrl) }
-                    jobs[id] = scope.launch { read(id, f.link) }
+                    _sessions.update { it + StreamSession(id, f.url, f.link.service, openUrl = f.link.webUrl, shareText = f.shareText) }
+                    jobs[id] = scope.launch { read(id, f.link, f.shareText, f.url, f.url) }
                 }
                 is StreamLinks.Found.Short -> {
-                    _sessions.update { it + StreamSession(id, f.url, null) }
-                    jobs[id] = scope.launch { readShort(id, f.url) }
+                    _sessions.update { it + StreamSession(id, f.url, null, shareText = f.shareText) }
+                    jobs[id] = scope.launch { readShort(id, f.url, f.shareText) }
                 }
             }
         }
@@ -104,36 +107,63 @@ internal class StreamingController(
         is StreamLinks.Found.Unsupported -> f.url
     }
 
-    private suspend fun readShort(id: Long, url: String) {
+    private suspend fun readShort(id: Long, url: String, shareText: String?) {
         when (val r = reader.resolveShort(url)) {
             is StreamReader.Resolved.Item -> {
                 edit(id) { it.copy(service = r.link.service, openUrl = r.link.webUrl) }
-                read(id, r.link)
+                read(id, r.link, shareText, url, r.url ?: r.link.webUrl)
             }
-            is StreamReader.Resolved.Unsupported ->
+            is StreamReader.Resolved.Unsupported -> {
+                app.grappin.journal.JournalEvents.streamShortFailed(r.service.name)
                 edit(id) { it.copy(service = r.service, phase = StreamPhase.FAILED, failure = StreamFailure.UNSUPPORTED, openUrl = r.url) }
+            }
         }
     }
 
-    private suspend fun read(id: Long, link: StreamLink) {
+    /**
+     * Reads the link. [sharedUrl] is the address as it appears in the pasted text (a short link stays short), [pageUrl] the address it leads to
+     * (Shazam keeps the song's name in it). When the service's page cannot be read, a TRACK link is still looked for from the shared text (or that
+     * name): see [ShareText.hintFor]. An album, a playlist, an episode or a show is never guessed at. This holds for a "not found" answer too: the
+     * service may have removed its page while the song is still elsewhere; the track is then only ever proposed "to check" (see TrackMatcher).
+     */
+    private suspend fun read(id: Long, link: StreamLink, shareText: String?, sharedUrl: String?, pageUrl: String?) {
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        var why = StreamFailure.UNREADABLE
+        var code = "ERR_PARSE"
         try {
             // Off the main thread: a long list or a big embed page takes a while to parse.
-            val col = kotlinx.coroutines.withContext(Dispatchers.Default) { reader.read(link) }
-            if (col.kind.isPodcast) { lookUpFeed(id, col); return }
-            if (col.tracks.isEmpty()) { fail(id, StreamFailure.EMPTY); return }
-            edit(id) { it.copy(phase = StreamPhase.READY, collection = col, failure = null) }
+            val col = kotlinx.coroutines.withContext(Dispatchers.Default) { reader.read(link, pageUrl) }
+            if (col.kind.isPodcast) { journalRead(link, null, t0, "none"); lookUpFeed(id, col); return }
+            if (col.tracks.isEmpty()) { why = StreamFailure.EMPTY; code = "ERR_EMPTY" }
+            else {
+                journalRead(link, null, t0, "none")
+                edit(id) { it.copy(phase = StreamPhase.READY, collection = col, failure = null) }
+                return
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: StreamReadException) {
-            fail(id, when (e.reason) {
+            code = e.code ?: when (e.reason) {
+                StreamReadException.Reason.NETWORK -> "ERR_NETWORK"
+                StreamReadException.Reason.NOT_FOUND -> "ERR_HTTP_404"
+                StreamReadException.Reason.UNREADABLE -> "ERR_PARSE"
+            }
+            why = when (e.reason) {
                 StreamReadException.Reason.NETWORK -> StreamFailure.NETWORK
                 StreamReadException.Reason.NOT_FOUND -> StreamFailure.NOT_FOUND
                 StreamReadException.Reason.UNREADABLE -> StreamFailure.UNREADABLE
-            })
+            }
         } catch (e: Exception) {
-            fail(id, StreamFailure.UNREADABLE)
+            why = StreamFailure.UNREADABLE
         }
+        val hint = ShareText.hintFor(link, shareText, sharedUrl, pageUrl)
+        journalRead(link, code, t0, when (hint?.source) { ShareHint.Source.TEXT -> "share-text"; ShareHint.Source.SLUG -> "slug"; null -> "none" })
+        if (hint != null) edit(id) { it.copy(phase = StreamPhase.READY, collection = hint.collection(link), failure = null) }
+        else fail(id, why)
     }
+
+    private fun journalRead(link: StreamLink, code: String?, t0: Long, fallback: String) =
+        app.grappin.journal.JournalEvents.streamRead(link.service.name, link.kind.name, code, android.os.SystemClock.elapsedRealtime() - t0, fallback)
 
     private fun fail(id: Long, why: StreamFailure) = edit(id) { it.copy(phase = StreamPhase.FAILED, failure = why) }
 
@@ -185,7 +215,10 @@ internal class StreamingController(
         jobs[id]?.cancel()
         jobs[id] = scope.launch {
             try {
-                val matches = MatchRunner(MediaTrackSearch(c.ytdlp)).run(col.tracks) { i, m -> edit(id) { it.withMatch(i, m) } }
+                val stats = MatchStats()
+                val engine = MediaTrackSearch(c.ytdlp)
+                val matches = MatchRunner(engine, stats = stats).run(col.tracks) { i, m -> edit(id) { it.withMatch(i, m) } }
+                stats.lines(engine.engineState()).forEach { app.grappin.journal.JournalEvents.streamSearch(it.warn, it.message, it.code) }
                 if (matches.isNotEmpty() && matches.all { it.failed }) {
                     edit(id) { it.copy(phase = StreamPhase.FAILED, failure = StreamFailure.SEARCH) }
                 } else edit(id) { it.copy(phase = StreamPhase.RESULTS) }
@@ -210,7 +243,7 @@ internal class StreamingController(
         val link = StreamLinks.parse(s.sourceUrl)
         edit(id) { it.copy(phase = StreamPhase.READING, failure = null) }
         jobs.remove(id)?.cancel()
-        jobs[id] = scope.launch { if (link != null) read(id, link) else readShort(id, s.sourceUrl) }
+        jobs[id] = scope.launch { if (link != null) read(id, link, s.shareText, s.sourceUrl, s.sourceUrl) else readShort(id, s.sourceUrl, s.shareText) }
     }
 
     fun remove(id: Long) {

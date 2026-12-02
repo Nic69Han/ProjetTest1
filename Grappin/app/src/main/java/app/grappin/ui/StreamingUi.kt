@@ -259,6 +259,7 @@ private fun StreamDetectCard(s: StreamSession, actions: GrabberActions) {
             CardHeader(s) { actions.streamRemove(s.id) }
             InfoBox(stringResource(R.string.st_explain, serviceName))
             if (c.truncated) InfoBox(stringResource(R.string.st_truncated, serviceName, c.tracks.size), Icons.Filled.Error)
+            if (s.detailsFromShare) InfoBox(stringResource(R.string.st_from_share_card, serviceName), Icons.Filled.Error)
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel(stringResource(R.string.st_format))
@@ -271,7 +272,7 @@ private fun StreamDetectCard(s: StreamSession, actions: GrabberActions) {
             Column {
                 app.grappin.ui.settings.SwitchRow(
                     title = stringResource(R.string.st_opt_tags), checked = s.writeTags, onChange = { actions.streamSetWriteTags(s.id, it) },
-                    sub = stringResource(R.string.st_opt_tags_sub, serviceName),
+                    sub = if (s.detailsFromShare) stringResource(R.string.st_opt_tags_sub_share) else stringResource(R.string.st_opt_tags_sub, serviceName),
                 )
                 Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(g.divider))
                 app.grappin.ui.settings.SwitchRow(
@@ -336,6 +337,7 @@ private fun reasonText(r: CheckReason): String = when (r) {
     is CheckReason.Duration -> stringResource(R.string.st_reason_duration, TrackMatcher.formatDuration(r.foundSec), TrackMatcher.formatDuration(r.wantedSec))
     is CheckReason.Unwanted -> stringResource(R.string.st_reason_unwanted, r.word)
     CheckReason.NoDuration -> stringResource(R.string.st_reason_noduration)
+    CheckReason.Unverified -> stringResource(R.string.st_reason_unverified)
     CheckReason.Similarity -> stringResource(R.string.st_reason_similarity)
 }
 
@@ -390,6 +392,7 @@ private fun StreamTrackRow(s: StreamSession, r: StreamRow, actions: GrabberActio
                 else if (sub.isNotEmpty()) Text(sub, color = g.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 StateChip(state)
             }
+            if (t.fromShare) Text(stringResource(R.string.st_from_share), color = g.muted, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (r.downloadable) PlayNowButton(t.title, { actions.streamPlayRow(s.id, r.index) }, url = url)
         RoundCheck(checked = r.included && r.downloadable, onCheckedChange = { actions.streamToggleRow(s.id, r.index) }, enabled = r.downloadable, description = t.title)
@@ -407,7 +410,9 @@ fun StreamDownloadBar(s: StreamSession, actions: GrabberActions, modifier: Modif
     val summary = if (s.isPodcast) {
         val count = pluralStringResource(R.plurals.st_episodes_count, n, n)
         if (size > 0) stringResource(R.string.st_join, count, Format.size(size)) else count
-    } else pluralStringResource(R.plurals.st_summary, n, n, formatLabel(s.format), Format.size(size))
+    } else if (size > 0) pluralStringResource(R.plurals.st_summary, n, n, formatLabel(s.format), Format.size(size))
+    // No duration known at all: no "about 0 B".
+    else stringResource(R.string.st_join, pluralStringResource(R.plurals.st_tracks_count, n, n), formatLabel(s.format))
     val haptic = rememberHaptic()
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         // The bar has its own opaque background (see the review page): the summary sits in it, above the buttons.

@@ -33,6 +33,8 @@ sealed interface CheckReason {
     data class Unwanted(val word: String) : CheckReason
     /** The version's duration is not known. */
     data object NoDuration : CheckReason
+    /** The wanted title comes from a shared text (no duration to compare): a good match is still shown for the user to confirm. */
+    data object Unverified : CheckReason
     /** The title or the artist does not clearly match. */
     data object Similarity : CheckReason
 }
@@ -60,7 +62,7 @@ data class TrackMatch(
  *
  * A candidate scores up to 100: 40 for the title words found in the candidate's title, 20 for the artist found in the title or the channel
  * name, 30 for the duration (full marks within [DURATION_TOLERANCE_SEC] seconds), plus a boost for the " - Topic" channels (the audio
- * the labels deliver) and for "Official Audio", minus a penalty for each live / remix / cover / slowed / sped up / 8D / karaoke /
+ * the labels deliver), for "Official Audio" and (smaller) "Official Video", minus a penalty for each live / remix / cover / slowed / sped up / 8D / karaoke /
  * instrumental version the original is not. MATCH needs a high score AND the right duration AND the artist; anything plausible
  * below that is CHECK (the user decides), the rest NOT_FOUND.
  */
@@ -68,6 +70,8 @@ object TrackMatcher {
     const val DURATION_TOLERANCE_SEC = 3L
     private const val MATCH_SCORE = 70
     private const val CHECK_SCORE = 35
+    /** Longest duration of an ordinary song, used only for a title taken from a shared text (no duration). */
+    private const val MAX_SONG_SEC = 600L
 
     /** Words that make a version a different recording; each is a penalty unless the original title has it too. */
     val UNWANTED = listOf(
@@ -85,6 +89,8 @@ object TrackMatcher {
 
     // ---------------------------------------------------------------- text helpers
 
+    private val APOSTROPHES = Regex("""[\u0027\u2019\u2018\u02BC\u0060\u00B4\u2032]""")
+
     /** Lower case, accents removed, everything but letters and digits turned into single spaces. */
     fun normalize(s: String): String {
         val d = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("""\p{Mn}+"""), "")
@@ -93,7 +99,13 @@ object TrackMatcher {
         return sb.toString().replace(Regex("""\s+"""), " ").trim()
     }
 
-    private fun tokens(s: String): List<String> = normalize(s).split(' ').filter { it.isNotEmpty() }
+    /**
+     * [normalize] for comparing a wanted title with a video title: an apostrophe disappears instead of splitting the word, so that "Don't", "Don’t" and
+     * "Dont" are the same word. ([normalize] itself keeps splitting at it: other code relies on "l'interview" giving "l interview".)
+     */
+    private fun fold(s: String): String = normalize(s.replace(APOSTROPHES, ""))
+
+    private fun tokens(s: String): List<String> = fold(s).split(' ').filter { it.isNotEmpty() }
 
     private val FEAT_PAREN = Regex("""\s*[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
     private val FEAT_TAIL = Regex("""\s+(?:feat\.?|ft\.?|featuring)\s+.*$""", RegexOption.IGNORE_CASE)
@@ -108,7 +120,7 @@ object TrackMatcher {
         title.replace(FEAT_PAREN, "").replace(EDITION_PAREN, "").replace(EDITION_TAIL, "").replace(FEAT_TAIL, "").trim().ifEmpty { title.trim() }
 
     private fun unwantedIn(text: String): List<String> {
-        val padded = " ${normalize(text)} "
+        val padded = " ${fold(text)} "
         return UNWANTED.filter { padded.contains(" $it ") }
     }
 
@@ -159,19 +171,29 @@ object TrackMatcher {
         val diff: Long? = if (wantedSec > 0 && c.durationSec != null && c.durationSec > 0) abs(c.durationSec - wantedSec) else null
         val durationFactor = when {
             diff != null -> when { diff <= DURATION_TOLERANCE_SEC -> 1.0; diff <= 5 -> 0.6; diff <= 10 -> 0.3; diff <= 20 -> 0.1; else -> 0.0 }
-            wantedSec <= 0 -> 0.6 // nothing to compare with
+            // Nothing to compare with. For a title taken from a shared text (always a single song) a song-length version is neutral and a very long one
+            // (a mix, a full album) is not; any other title without a duration is judged as it always was.
+            wantedSec <= 0 && track.fromShare -> when {
+                c.durationSec == null || c.durationSec <= 0 -> 0.6
+                c.durationSec > MAX_SONG_SEC * 2 -> 0.0
+                c.durationSec > MAX_SONG_SEC -> 0.3
+                else -> 0.6
+            }
+            wantedSec <= 0 -> 0.6
             else -> 0.35 // the version's duration is unknown
         }
 
         var score = 40 * titleRecall + 20 * artistScore + 30 * durationFactor
-        val normTitle = normalize(c.title)
+        val normTitle = fold(c.title)
         if (isTopic) score += 8
         if (normTitle.contains("official audio")) score += 4
+        // A small nod to the artist's own video (not "unofficial video"), still below "Official Audio" and well below a " - Topic" upload.
+        else if (" $normTitle ".let { it.contains(" official video ") || it.contains(" official music video ") }) score += 3
         val primary = artistTokens.firstOrNull()?.joinToString(" ")
-        if (primary != null && normalize(uploader.replace(TOPIC, "")).removeSuffix(" vevo") == primary) score += 4
+        if (primary != null && fold(uploader.replace(TOPIC, "")).removeSuffix(" vevo") == primary) score += 4
 
         // Versions the original is not: judged on the candidate's title against the wanted title and album.
-        val original = " ${normalize(track.title)} ${normalize(track.album.orEmpty())} "
+        val original = " ${fold(track.title)} ${fold(track.album.orEmpty())} "
         val unwanted = unwantedIn(c.title).filter { !original.contains(" $it ") }
         score -= 30 * unwanted.size.coerceAtMost(2)
 
@@ -182,8 +204,10 @@ object TrackMatcher {
 
         val rounded = score.toInt().coerceIn(0, 100)
         val durationOk = diff == null && wantedSec <= 0 || (diff != null && diff <= DURATION_TOLERANCE_SEC)
+        // A title taken from a shared text has no duration: however well it fits, the user confirms it (never an automatic MATCH).
+        val unconfirmed = track.fromShare && diff == null
         val state = when {
-            rounded >= MATCH_SCORE && durationOk && titleRecall >= 0.75 && artistScore >= 0.5 && unwanted.isEmpty() -> MatchState.MATCH
+            rounded >= MATCH_SCORE && durationOk && !unconfirmed && titleRecall >= 0.75 && artistScore >= 0.5 && unwanted.isEmpty() -> MatchState.MATCH
             rounded >= CHECK_SCORE && titleRecall >= 0.5 -> MatchState.CHECK
             else -> MatchState.NOT_FOUND
         }
@@ -191,6 +215,7 @@ object TrackMatcher {
             diff != null && diff > DURATION_TOLERANCE_SEC -> CheckReason.Duration(c.durationSec!!, wantedSec)
             unwanted.isNotEmpty() -> CheckReason.Unwanted(unwanted.first())
             wantedSec > 0 && diff == null -> CheckReason.NoDuration
+            unconfirmed && rounded >= MATCH_SCORE && titleRecall >= 0.75 -> CheckReason.Unverified
             else -> CheckReason.Similarity
         }
         return ScoredCandidate(c, rounded, state, reason, diff)

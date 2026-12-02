@@ -24,6 +24,7 @@
     <string name="st_format">Format</string>
     <string name="st_opt_tags">Titre, artiste et pochette</string>
     <string name="st_opt_tags_sub">repris de %1$s</string>
+    <string name="st_opt_tags_sub_share">repris du texte partagé et de la version trouvée</string>
     <string name="st_opt_list">Créer une liste dans le Lecteur</string>
     <string name="st_opt_list_sub">« %1$s », dans le même ordre</string>
     <plurals name="st_find_n">
@@ -54,6 +55,9 @@
     <string name="st_reason_duration">%1$s au lieu de %2$s</string>
     <string name="st_reason_unwanted">ressemble à une version « %1$s »</string>
     <string name="st_reason_noduration">durée inconnue</string>
+    <string name="st_reason_unverified">durée inconnue, à confirmer</string>
+    <string name="st_from_share">Détails tirés du texte partagé</string>
+    <string name="st_from_share_card">%1$s n\'a pas pu être lu : les détails viennent du texte partagé avec le lien. Vérifiez chaque version avant de télécharger.</string>
     <string name="st_reason_similarity">titre ou artiste différent</string>
     <string name="st_hint_tap">Touchez un titre « À vérifier » pour choisir une autre version</string>
     <plurals name="st_summary">

@@ -19,6 +19,9 @@ interface TrackSearch {
 
     /** True when [candidate] is known to be protected (DRM / subscription-only) and can never be downloaded. Metadata only. */
     suspend fun isProtected(candidate: SourceCandidate): Boolean = false
+
+    /** "ok" or "paused": whether the fast search engine is being used (for the journal). */
+    fun engineState(): String = "ok"
 }
 
 /**
@@ -58,6 +61,8 @@ class MediaTrackSearch(
         }
     }
 
+    override fun engineState(): String = if (breaker.allowed()) "ok" else "paused"
+
     override suspend fun isProtected(candidate: SourceCandidate): Boolean {
         if (candidate.source != SearchSource.SOUNDCLOUD) return false
         val gateway = fast()
@@ -96,6 +101,8 @@ class MatchRunner(
     private val concurrency: Int = DEFAULT_CONCURRENCY,
     /** Try SoundCloud when YouTube found nothing convincing. */
     private val soundCloudFallback: Boolean = true,
+    /** Counts of what the searches did (never a title or an address), for the journal. */
+    private val stats: MatchStats? = null,
 ) {
     suspend fun run(tracks: List<StreamTrack>, onResult: (index: Int, match: TrackMatch) -> Unit = { _, _ -> }): List<TrackMatch> = coroutineScope {
         val gate = Semaphore(concurrency.coerceIn(1, 6))
@@ -113,11 +120,12 @@ class MatchRunner(
         var failures = 0
         suspend fun safe(source: SearchSource): List<SourceCandidate> = try {
             attempts++
-            search.search(t, source)
+            search.search(t, source).also { r -> stats?.searched(source, r.size, r.maxOfOrNull { TrackMatcher.score(t, it).score }) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             failures++
+            stats?.failed(source, app.grappin.journal.JournalEvents.downloadCode(true, e, e.message).first)
             emptyList()
         }
         val yt = safe(SearchSource.YOUTUBE)
@@ -147,11 +155,13 @@ class MatchRunner(
             pool = pool.map { if (it.url == b.url) it.copy(isProtected = true) else it }
             m = TrackMatcher.evaluate(t, pool)
         }
-        return when {
+        val done = when {
             m.best == null && failures == attempts -> m.copy(failed = true)
             m.best == null && failures > 0 -> m.copy(incomplete = true)
             else -> m
         }
+        stats?.verdict(done)
+        return done
     }
 
     companion object {

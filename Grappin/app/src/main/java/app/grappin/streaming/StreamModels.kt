@@ -38,6 +38,8 @@ data class StreamTrack(
     val coverUrl: String? = null,
     /** 1-based position in the list the track was read from (track number inside an album). */
     val position: Int = 0,
+    /** True when the title and the artist come from the text pasted around the link (or its address), not from the service: no duration to check against. */
+    val fromShare: Boolean = false,
 ) {
     val artist: String get() = artists.joinToString(", ")
     val primaryArtist: String get() = artists.firstOrNull().orEmpty()
@@ -66,6 +68,6 @@ data class StreamCollection(
 /** A link on a streaming host that is not (yet) a supported item: artist page, user profile... Offered as "Open in Spotify". */
 data class UnsupportedStreamLink(val service: StreamService, val url: String)
 
-class StreamReadException(val reason: Reason, message: String) : Exception(message) {
+class StreamReadException(val reason: Reason, message: String, /** Short failure code for the journal ("ERR_HTTP_403", "ERR_TIMEOUT"...), no address. */ val code: String? = null) : Exception(message) {
     enum class Reason { NETWORK, NOT_FOUND, UNREADABLE }
 }

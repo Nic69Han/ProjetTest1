@@ -22,6 +22,7 @@
     <string name="st_format">格式</string>
     <string name="st_opt_tags">标题、艺术家和封面</string>
     <string name="st_opt_tags_sub">来自 %1$s</string>
+    <string name="st_opt_tags_sub_share">取自分享的文字和找到的版本</string>
     <string name="st_opt_list">在播放器中创建列表</string>
     <string name="st_opt_list_sub">“%1$s”，顺序相同</string>
     <plurals name="st_find_n">
@@ -48,6 +49,9 @@
     <string name="st_reason_duration">%1$s，原曲为 %2$s</string>
     <string name="st_reason_unwanted">似乎是“%1$s”版本</string>
     <string name="st_reason_noduration">时长未知</string>
+    <string name="st_reason_unverified">时长未知，请确认</string>
+    <string name="st_from_share">详情取自分享的文字</string>
+    <string name="st_from_share_card">无法读取 %1$s：详情取自随链接分享的文字。下载前请逐个核对版本。</string>
     <string name="st_reason_similarity">标题或艺术家不同</string>
     <string name="st_hint_tap">点按“待确认”的歌曲可选择其他版本</string>
     <plurals name="st_summary">

@@ -3,6 +3,7 @@ package app.grappin.streaming
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import java.io.IOException
 
@@ -19,8 +20,19 @@ interface StreamFetcher {
 }
 
 class OkHttpStreamFetcher(private val client: OkHttpClient) : StreamFetcher {
-    private fun request(url: String) = Request.Builder().url(url)
-        .header("User-Agent", BROWSER_UA).header("Accept-Language", "en-US,en;q=0.8").header("Accept", "text/html,application/json;q=0.9,*/*;q=0.5")
+    private fun request(url: String): Request.Builder {
+        val b = Request.Builder().url(url).header("User-Agent", BROWSER_UA)
+        // The public PAGES of the services (Shazam, Boomplay, the Spotify embed, their short links) are asked for like a browser opening a link. Everything
+        // else (the Deezer API, the podcast directory, podcast feeds on any host) keeps the plain request it always had: no language of the phone.
+        if (!isServicePage(url)) {
+            b.header("Accept-Language", "en-US,en;q=0.8").header("Accept", "text/html,application/json;q=0.9,*/*;q=0.5")
+        } else {
+            b.header("Accept", PAGE_ACCEPT).header("Accept-Language", acceptLanguage())
+                .header("Upgrade-Insecure-Requests", "1").header("Sec-Fetch-Dest", "document").header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Site", "none").header("Sec-Fetch-User", "?1")
+        }
+        return b
+    }
 
     override suspend fun getText(url: String): String = getText(url, BoundedBody.MAX_TEXT)
 
@@ -28,8 +40,8 @@ class OkHttpStreamFetcher(private val client: OkHttpClient) : StreamFetcher {
         try {
             client.newCall(request(url).build()).execute().use { r ->
                 when {
-                    r.code == 404 || r.code == 410 -> throw StreamReadException(StreamReadException.Reason.NOT_FOUND, "HTTP ${r.code}")
-                    !r.isSuccessful -> throw StreamReadException(StreamReadException.Reason.NETWORK, "HTTP ${r.code}")
+                    r.code == 404 || r.code == 410 -> throw StreamReadException(StreamReadException.Reason.NOT_FOUND, "HTTP ${r.code}", "ERR_HTTP_${r.code}")
+                    !r.isSuccessful -> throw StreamReadException(StreamReadException.Reason.NETWORK, "HTTP ${r.code}", "ERR_HTTP_${r.code}")
                     else -> BoundedBody.text(r.body, maxBytes)
                 }
             }
@@ -37,9 +49,9 @@ class OkHttpStreamFetcher(private val client: OkHttpClient) : StreamFetcher {
             throw e
         } catch (e: IOException) {
             // Too large an answer included: told as a network problem, never read whole.
-            throw StreamReadException(StreamReadException.Reason.NETWORK, e.message ?: e.javaClass.simpleName)
+            throw StreamReadException(StreamReadException.Reason.NETWORK, e.message ?: e.javaClass.simpleName, app.grappin.journal.JournalNetListener.codeOf(e))
         } catch (e: IllegalArgumentException) {
-            throw StreamReadException(StreamReadException.Reason.UNREADABLE, e.message ?: "bad address")
+            throw StreamReadException(StreamReadException.Reason.UNREADABLE, e.message ?: "bad address", "ERR_ADDRESS")
         }
     }
 
@@ -72,6 +84,26 @@ class OkHttpStreamFetcher(private val client: OkHttpClient) : StreamFetcher {
         /** Hosts a short link may redirect through: the services' own, plus the redirect host Spotify's short links use. */
         internal fun isAllowedRedirectHost(host: String): Boolean =
             StreamProviders.forHost(host) != null || host.lowercase() == "spotify.app.link"
+
+        private const val PAGE_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.5"
+
+        /** A web page of one of the services (not its API): the only requests that get the browser-like headers. */
+        internal fun isServicePage(url: String): Boolean {
+            val host = url.toHttpUrlOrNull()?.host?.lowercase() ?: return false
+            return !host.startsWith("api.") && isAllowedRedirectHost(host)
+        }
+
+        /**
+         * The phone's language first, English as the fallback ("fr-FR,fr;q=0.9,en;q=0.8"). Only the language, script and region, as a browser
+         * sends them: never the Unicode extensions of the phone's regional preferences ("-u-fw-mon-mu-celsius").
+         */
+        internal fun acceptLanguage(locale: java.util.Locale = java.util.Locale.getDefault()): String {
+            val lang = locale.language.takeIf { it.isNotEmpty() && it != "und" && it.all { c -> c in 'a'..'z' } } ?: return "en-US,en;q=0.8"
+            val plain = runCatching { java.util.Locale.Builder().setLanguage(lang).setScript(locale.script).setRegion(locale.country).build() }
+                .getOrElse { java.util.Locale.Builder().setLanguage(lang).build() }
+            val tag = plain.toLanguageTag()
+            return if (lang == "en" || lang.isEmpty()) "$tag,en;q=0.8" else "$tag,$lang;q=0.9,en;q=0.8"
+        }
 
         const val BROWSER_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"

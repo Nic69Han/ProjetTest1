@@ -11,10 +11,59 @@ import org.jsoup.nodes.Document
 object ShazamParser {
     fun pageUrl(link: StreamLink) = "https://www.shazam.com/${link.id}"
 
+    /** The page of the address as it was shared, slug included ("https://www.shazam.com/track/468735/we-dont-have-..."); null when the address has no slug. */
+    fun slugPageUrl(link: StreamLink, shared: String): String? {
+        val slug = ShareText.slugOf(shared) ?: return null
+        return "${pageUrl(link)}/$slug"
+    }
+
     fun parse(html: String, link: StreamLink): StreamCollection {
-        val doc = Jsoup.parse(html)
-        return fromJsonLd(doc, link) ?: fromMeta(doc, link)
-            ?: throw StreamReadException(StreamReadException.Reason.UNREADABLE, "no readable data on the page")
+        val doc = try { Jsoup.parse(html) } catch (e: Exception) {
+            throw StreamReadException(StreamReadException.Reason.UNREADABLE, "page not parsed", "ERR_PARSE")
+        }
+        // Each reader is isolated: a surprise in one (changed markup) leaves the others their chance. A page with none of the data (a consent
+        // page, a script shell) ends as "no metadata", which the caller turns into the shared text when there is one.
+        return attempt { fromJsonLd(doc, link) } ?: attempt { fromMeta(doc, link) } ?: attempt { fromEmbeddedJson(doc, link) } ?: attempt { fromPageTitle(doc, link) }
+            ?: throw StreamReadException(StreamReadException.Reason.UNREADABLE, "no readable data on the page", "ERR_NO_METADATA")
+    }
+
+    private inline fun attempt(f: () -> StreamCollection?): StreamCollection? = try { f() } catch (e: Exception) { null }
+
+    /**
+     * Next.js style data (`__NEXT_DATA__`, `application/json` blocks): an object that has a `title` and a `subtitle` (Shazam's own names for song and
+     * artist). The one whose `key` is the song's id wins (the page also lists related songs); else the first one found.
+     */
+    private fun fromEmbeddedJson(doc: Document, link: StreamLink): StreamCollection? {
+        val id = link.id.substringAfterLast('/')
+        val found = ArrayList<org.json.JSONObject>()
+        var visited = 0
+        fun walk(v: Any?, depth: Int) {
+            if (found.size >= MAX_EMBEDDED || depth > 14 || ++visited > MAX_VISITED) return
+            when (v) {
+                is org.json.JSONObject -> {
+                    if (JsonLd.text(v, "title") != null && JsonLd.text(v, "subtitle") != null) { found += v; return }
+                    val keys = v.keys()
+                    while (keys.hasNext()) walk(v.opt(keys.next()), depth + 1)
+                }
+                is org.json.JSONArray -> for (i in 0 until v.length()) walk(v.opt(i), depth + 1)
+            }
+        }
+        for (sc in doc.select("script#__NEXT_DATA__, script[type=application/json]")) walk(JsonLd.parse(sc.data().trim().ifEmpty { sc.html().trim() }), 0)
+        val o = found.firstOrNull { it.opt("key")?.toString() == id || it.opt("id")?.toString() == id } ?: found.firstOrNull() ?: return null
+        val cover = JsonLd.image(o.opt("images")?.let { (it as? org.json.JSONObject)?.opt("coverart") ?: it }) ?: JsonLd.meta(doc, "og:image")
+        return collection(JsonLd.text(o, "title")!!, listOf(JsonLd.text(o, "subtitle")!!), null, 0, null, cover, link)
+    }
+
+    private const val MAX_EMBEDDED = 50
+    private const val MAX_VISITED = 200_000
+
+    /** `<title>Song - Artist | Shazam</title>`: only when it names Shazam and an artist (a consent page's title is not a song). */
+    private fun fromPageTitle(doc: Document, link: StreamLink): StreamCollection? {
+        val raw = JsonLd.clean(doc.title())
+        if (!SUFFIX.containsMatchIn(raw)) return null
+        val (title, artist) = splitTitle(raw)
+        if (title.isEmpty() || artist == null) return null
+        return collection(title, listOf(artist), null, 0, null, JsonLd.meta(doc, "og:image"), link)
     }
 
     private fun collection(title: String, artists: List<String>, album: String?, durationMs: Long, isrc: String?, cover: String?, link: StreamLink): StreamCollection {

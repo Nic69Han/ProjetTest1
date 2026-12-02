@@ -96,7 +96,12 @@ data class StreamSession(
     val episodes: List<EpisodeRow> = emptyList(),
     /** Where "Open in <service>" goes. */
     val openUrl: String = sourceUrl,
+    /** The whole text the link was pasted with (kept in memory only): the title and artist are read from it when the service's page cannot be read. */
+    val shareText: String? = null,
 ) {
+    /** True when the title, artist... of the track were taken from the shared text (or the address) instead of the service's page. */
+    val detailsFromShare: Boolean get() = collection?.tracks?.any { it.fromShare } == true
+
     val isPodcast: Boolean get() = collection?.kind?.isPodcast == true
 
     fun count(state: MatchState): Int = rows.count { it.state == state }
@@ -123,7 +128,8 @@ data class StreamSession(
     /** Approximate size of what would be downloaded. */
     val estimatedBytes: Long
         get() = if (isPodcast) selectedEpisodes.sumOf { it.sizeBytes.coerceAtLeast(0) }
-        else selectedRows.sumOf { format.estimateBytes(it.track.durationMs) }
+        // A title read from the shared text has no duration of its own: the version found for it gives one (0 when it has none either).
+        else selectedRows.sumOf { r -> format.estimateBytes(r.track.durationMs.takeIf { it > 0 } ?: ((r.version?.candidate?.durationSec ?: 0L).coerceAtLeast(0L) * 1000)) }
 
     /** A row to check, one whose version was chosen, or one with a protected version to show opens the sheet of versions. */
     fun canPick(r: StreamRow): Boolean =

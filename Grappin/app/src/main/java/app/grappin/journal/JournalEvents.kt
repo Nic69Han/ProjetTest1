@@ -71,6 +71,23 @@ object JournalEvents {
         Journal.log.log(JournalLevel.ERROR, JournalTag.PLAY, "Stream not found · ${JournalRedactor.domain(url)}", Journal.detail(code = code, http = http, engine = "yt-dlp"))
     }
 
+    // ---- streaming links (a service, a kind of link, codes and counts: never a title, an artist or an address) ----
+
+    /** A pasted streaming link was read ([code] null) or not; [fallback] is "share-text", "slug" or "none" (what the track was looked for with when the page could not be read). */
+    fun streamRead(service: String, kind: String, code: String?, ms: Long, fallback: String) {
+        val head = "Streaming link · ${service.lowercase()} · ${kind.lowercase()}"
+        if (code == null) Journal.log.log(JournalLevel.INFO, JournalTag.NET, "$head · read ok", Journal.detail(code = "OK", ms = ms))
+        else Journal.log.log(JournalLevel.WARN, JournalTag.NET, "$head · read failed · fallback $fallback", Journal.detail(code = code, http = HTTP_STATUS.find(code.replace("ERR_HTTP_", "HTTP "))?.groupValues?.get(1)?.toIntOrNull(), ms = ms))
+    }
+
+    /** A short link of a streaming service could not be followed to an item. */
+    fun streamShortFailed(service: String?) =
+        Journal.log.log(JournalLevel.WARN, JournalTag.NET, "Streaming short link · ${service?.lowercase() ?: "unknown"} · not an item", Journal.detail(code = "ERR_UNSUPPORTED"))
+
+    /** One line of what the searches of a pasted link did (see MatchStats). */
+    fun streamSearch(warn: Boolean, message: String, code: String) =
+        Journal.log.log(if (warn) JournalLevel.WARN else JournalLevel.INFO, JournalTag.NET, message, Journal.detail(code = code))
+
     // ---- news and free books ----
 
     fun news(source: String, category: String, items: Int, code: String?, ok: Int, total: Int) {

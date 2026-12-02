@@ -23,6 +23,7 @@
     <string name="st_format">Format</string>
     <string name="st_opt_tags">Title, artist and cover</string>
     <string name="st_opt_tags_sub">taken from %1$s</string>
+    <string name="st_opt_tags_sub_share">taken from the shared text and the version found</string>
     <string name="st_opt_list">Create a list in the Player</string>
     <string name="st_opt_list_sub">“%1$s”, in the same order</string>
     <plurals name="st_find_n">
@@ -51,6 +52,9 @@
     <string name="st_reason_duration">%1$s instead of %2$s</string>
     <string name="st_reason_unwanted">looks like a “%1$s” version</string>
     <string name="st_reason_noduration">unknown duration</string>
+    <string name="st_reason_unverified">duration unknown, please confirm</string>
+    <string name="st_from_share">Details taken from the shared text</string>
+    <string name="st_from_share_card">%1$s could not be read, so the details come from the text shared with the link. Check each version before downloading.</string>
     <string name="st_reason_similarity">title or artist differs</string>
     <string name="st_hint_tap">Tap a “To check” track to choose another version</string>
     <plurals name="st_summary">
