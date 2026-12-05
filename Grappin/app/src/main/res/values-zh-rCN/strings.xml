@@ -1384,4 +1384,8 @@
     <string name="share_preparing">正在准备你的链接…</string>
     <string name="share_review">此链接需要先查看</string>
     <string name="pl_sheet_title">添加到播放列表</string>
+    <string name="inline_expanded">正在播放，已展开</string>
+    <string name="inline_collapse">收起</string>
+    <string name="inline_cannot_play">无法播放</string>
+    <string name="inline_loading">正在加载</string>
 </resources>

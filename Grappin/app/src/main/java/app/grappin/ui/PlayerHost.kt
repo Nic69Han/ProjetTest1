@@ -42,6 +42,8 @@ interface PlayerHost {
     val playerDownload: StateFlow<StreamDownload?> get() = NO_DOWNLOAD
     /** Player ids of the podcast episodes of the library (the music player then shows the 15 s / 30 s skip buttons). */
     val podcastIds: StateFlow<Set<Long>> get() = NO_IDS
+    /** Counts the items the player could not play: the open row of a list shows "Cannot play, Retry" when it grows after the row opened. */
+    val playerFailureSeq: StateFlow<Int> get() = NO_FAILURES
 
     /** The lyrics of the item now playing (the "Lyrics" view of the music player); nothing found by default. [durationMs] is the player's. */
     suspend fun loadLyrics(st: PlayerState, durationMs: Long): app.grappin.lyrics.LyricsResult = app.grappin.lyrics.LyricsResult.NotFound
@@ -53,6 +55,8 @@ interface PlayerHost {
 
     fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) {}
     fun playerToggle() {}
+    /** "Retry" of a row that could not play. */
+    fun playerRetry() {}
     fun playerNext() {}
     fun playerPrevious() {}
     /** Moves to the queue entry [index] without changing whether it plays (the swipeable cover of the music player). */
@@ -118,6 +122,7 @@ private val NO_IDS_STR: StateFlow<Set<String>> = kotlinx.coroutines.flow.Mutable
 private val NO_DOWNLOAD: StateFlow<StreamDownload?> = kotlinx.coroutines.flow.MutableStateFlow(null)
 private val NO_FLAG: StateFlow<Boolean?> = kotlinx.coroutines.flow.MutableStateFlow(false)
 private val NO_IDS: StateFlow<Set<Long>> = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
+private val NO_FAILURES: StateFlow<Int> = kotlinx.coroutines.flow.MutableStateFlow(0)
 private val NO_TREE: StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)
 
 /** The real thing: every call goes to the view model. */
@@ -140,12 +145,14 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override val positions get() = vm.positions
     override val playerDownload get() = vm.playerDownload
     override val podcastIds get() = vm.podcastIds
+    override val playerFailureSeq get() = vm.playerFailureSeq
 
     override suspend fun loadLyrics(st: PlayerState, durationMs: Long) = vm.loadLyrics(st, durationMs)
     override fun relatedTo(locations: List<String>) = vm.relatedTo(locations)
     override fun openRelated(ctx: android.content.Context, r: app.grappin.library.Related) = vm.openRelated(ctx, r)
     override fun updatePlayerPrefs(f: (PlayerPrefs) -> PlayerPrefs) { vm.updatePlayerPrefs(f) }
     override fun playerToggle() = vm.playerToggle()
+    override fun playerRetry() = vm.playerRetry()
     override fun playerNext() = vm.playerNext()
     override fun playerPrevious() = vm.playerPrevious()
     override fun playerSeekToIndex(index: Int) = vm.playerSeekToIndex(index)

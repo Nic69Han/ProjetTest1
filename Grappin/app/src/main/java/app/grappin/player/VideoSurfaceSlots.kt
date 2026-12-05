@@ -5,36 +5,60 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Which on-screen video surface shows the picture now: the player page / picture-in-picture (a [main][Owner.main] owner) or the small one of a
- * mini-player. Only the holder attaches its view to the player, so one surface is attached at a time: a main owner always takes the slot (the
- * mini one is told to let go, its view detaches, then the page attaches), a mini owner only takes a free slot, and a surface that goes away gives
- * its slot back. Each surface on screen has its own [Owner]: two mini-players (one under a page, one over it) or two pages overlapping during a
- * change never let each other's release free a slot still in use. When the newest main owner goes, the previous main one still on screen gets the
- * slot back. The same slot decides who may hold the screen on, so two surfaces never hold it at once. Main thread.
+ * Which on-screen video surface shows the picture now. There are three kinds of owner, by priority: a page (the full player or picture-in-picture),
+ * the open row of a list (the one inline surface), then a mini-player. Only the holder attaches its view to the player, so one surface is attached
+ * at a time: a page always takes the slot (the others are told to let go, their view detaches, then the page attaches), the inline surface takes it
+ * from a mini-player but never from a page (it waits, and gets it back when the last page goes), a mini owner only takes a free slot, and a surface
+ * that goes away gives its slot back. Each surface on screen has its own [Owner]: two mini-players (one under a page, one over it) or two pages
+ * overlapping during a change never let each other's release free a slot still in use. When the newest page goes, the previous page still on screen
+ * gets the slot back, else the inline surface, else the mini-player asks again. The same slot decides who may hold the screen on, so two surfaces
+ * never hold it at once. Main thread.
  */
 class VideoSurfaceSlots {
+    enum class Kind { PAGE, INLINE, MINI }
+
     /** One video surface on screen; compared by identity. */
-    class Owner(val main: Boolean)
+    class Owner(val kind: Kind) {
+        constructor(main: Boolean) : this(if (main) Kind.PAGE else Kind.MINI)
+
+        /** A page (full player, picture-in-picture). */
+        val main: Boolean get() = kind == Kind.PAGE
+
+        /** The open row of a list. */
+        val inline: Boolean get() = kind == Kind.INLINE
+
+        companion object { fun inline() = Owner(Kind.INLINE) }
+    }
 
     private val mains = ArrayList<Owner>()
+    private var inlineOwner: Owner? = null
     private val _holder = MutableStateFlow<Owner?>(null)
     val holder: StateFlow<Owner?> = _holder.asStateFlow()
 
-    /** Takes the slot; false (nothing changes) when [owner] is a mini surface and another one has it. */
+    /** Takes the slot; false (nothing changes, but an inline surface keeps waiting for it) when a surface of a higher priority has it. */
     fun acquire(owner: Owner): Boolean {
         val now = _holder.value
-        return when {
-            owner.main -> { mains.remove(owner); mains.add(owner); _holder.value = owner; true }
-            now === owner -> true
-            now == null -> { _holder.value = owner; true }
-            else -> false
+        return when (owner.kind) {
+            Kind.PAGE -> { mains.remove(owner); mains.add(owner); _holder.value = owner; true }
+            Kind.INLINE -> {
+                // Only one inline surface exists: a new one replaces the old one (the old one is going away).
+                inlineOwner = owner
+                if (mains.isEmpty()) { _holder.value = owner; true } else false
+            }
+            Kind.MINI -> when {
+                now === owner -> true
+                now == null -> { _holder.value = owner; true }
+                else -> false
+            }
         }
     }
 
-    /** Gives the slot back (to the previous main surface still on screen, if any); a surface that does not hold it changes nothing else. */
+    /** Gives the slot back (to the previous page still on screen, else the inline surface, if any); a surface that does not hold it changes nothing else. */
     fun release(owner: Owner) {
-        if (owner.main) mains.remove(owner)
-        if (_holder.value === owner) _holder.value = mains.lastOrNull()
+        if (owner.kind == Kind.PAGE) mains.remove(owner)
+        if (inlineOwner === owner) inlineOwner = null
+        if (_holder.value === owner) _holder.value = mains.lastOrNull() ?: inlineOwner
+        else if (owner.kind == Kind.PAGE && _holder.value == null) _holder.value = mains.lastOrNull() ?: inlineOwner
     }
 
     /** [owner] is the surface attached to the player right now (the only one allowed to keep the screen on). */

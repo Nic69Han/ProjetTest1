@@ -136,6 +136,9 @@ class PlayerController(
     private val _errors = MutableSharedFlow<PlaybackFailure>(extraBufferCapacity = 4)
     /** Items that could not be played: missing, unreadable or undecodable files, with the player's reason. */
     val errors: SharedFlow<PlaybackFailure> = _errors.asSharedFlow()
+    private val _failureSeq = MutableStateFlow(0)
+    /** Counts the items that could not be played (the open row of a list compares it with the count at its opening to show "Retry"). */
+    val failureSeq: StateFlow<Int> = _failureSeq.asStateFlow()
 
     // ---- streaming state
     private val streamItems = HashMap<Long, QueueItem>()
@@ -195,6 +198,7 @@ class PlayerController(
             }
             val item = c.currentMediaItem
             JournalEvents.playbackError(error.errorCode, error.errorCodeName, ex?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true)
+            _failureSeq.value = _failureSeq.value + 1
             _errors.tryEmit(
                 PlaybackFailure(
                     title = item?.mediaMetadata?.title?.toString().orEmpty(),
@@ -470,6 +474,9 @@ class PlayerController(
             c.play()
         }
     }
+
+    /** "Retry" of the open row: asks the player to load the current item again and play it. */
+    fun retry() { controller?.let { it.prepare(); it.play() } }
 
     fun next() { controller?.seekToNextMediaItem() }
     /** Like every player: restarts the track when it has been playing for a few seconds, else goes to the previous one. */

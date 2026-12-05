@@ -195,7 +195,7 @@ private fun ProgressLine(vm: PlayerHost, modifier: Modifier) {
 
 /** Seek bar with elapsed and remaining time (tabular figures). [onDark] draws it white for use over a video. */
 @Composable
-private fun SeekBar(vm: PlayerHost, modifier: Modifier = Modifier, onDark: Boolean = false) {
+internal fun SeekBar(vm: PlayerHost, modifier: Modifier = Modifier, onDark: Boolean = false) {
     val p by vm.playerProgress.collectAsStateWithLifecycle()
     val dl by vm.playerDownload.collectAsStateWithLifecycle()
     val g = grappin
@@ -477,7 +477,9 @@ internal val LocalVideoSurfaceOverride = androidx.compose.runtime.staticComposit
  * [onFirstFrame] says when a frame is drawn on this surface (false again when it detaches).
  */
 @Composable
-internal fun PlayerSurfaceView(player: Player?, fill: Boolean, modifier: Modifier, attached: Boolean, onFirstFrame: ((Boolean) -> Unit)? = null) {
+internal fun PlayerSurfaceView(
+    player: Player?, fill: Boolean, modifier: Modifier, attached: Boolean, onFirstFrame: ((Boolean) -> Unit)? = null, texture: Boolean = false,
+) {
     LocalVideoSurfaceOverride.current?.let { it(modifier); return }
     val target = if (attached) player else null
     if (onFirstFrame != null) DisposableEffect(target) {
@@ -487,7 +489,9 @@ internal fun PlayerSurfaceView(player: Player?, fill: Boolean, modifier: Modifie
     }
     AndroidView(
         factory = { ctx ->
-            PlayerView(ctx).apply {
+            // [texture]: a TextureView (the surface type of a PlayerView is only set from a layout), for a picture inside a scrolling list.
+            val view = if (texture) android.view.LayoutInflater.from(ctx).inflate(R.layout.inline_player_view, null, false) as PlayerView else PlayerView(ctx)
+            view.apply {
                 useController = false
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 setShutterBackgroundColor(android.graphics.Color.BLACK)

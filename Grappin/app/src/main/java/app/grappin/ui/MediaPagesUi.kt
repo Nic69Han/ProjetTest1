@@ -185,7 +185,9 @@ fun MediaPagesScreen(
     val selection = LocalSelection.current
     var selTab by remember { mutableStateOf(tab) }
     LaunchedEffect(tab) { if (selTab != tab) { selTab = tab; selection?.clear() } }
-    androidx.compose.runtime.CompositionLocalProvider(LocalOriginMarks provides view.hasPhone) {
+    // The video or the song that plays opens in its row (one at a time); leaving the page closes it.
+    InlineScreenGuard("library")
+    androidx.compose.runtime.CompositionLocalProvider(LocalOriginMarks provides view.hasPhone, LocalInlineHost provides host, LocalInlineScope provides "library") {
     Box(modifier.fillMaxSize()) {
         LazyColumn(
             state = listState, modifier = Modifier.fillMaxSize(),
@@ -509,10 +511,7 @@ private fun LazyListScope.videosSection(
     }
     // A two-column grid: rows of two tiles (a lazy list item per row keeps long libraries cheap).
     val tiles: @Composable (List<LibraryItem>) -> Unit = { row ->
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (i in row) VideoTile(i, host, currentId == i.id, playing, positions[i.location], i.location in favorites, onPlaylist, Modifier.weight(1f))
-            if (row.size == 1) Spacer(Modifier.weight(1f))
-        }
+        VideoPair(row, host, currentId, playing, positions, favorites, onPlaylist)
     }
     if (dl != null && dl.sections.isNotEmpty()) {
         dates.base[0] = (this as? CountingScope)?.count ?: 0
@@ -523,6 +522,35 @@ private fun LazyListScope.videosSection(
         return
     }
     items(view.items.chunked(2), key = { row -> "v-" + row.first().id }) { row -> tiles(row) }
+}
+
+/**
+ * Two tiles of the grid. When one of them plays and is open, it takes the full width (the picture at 16:9, the bar and the buttons) and the other
+ * tile goes under it; the row has the key of its first video, so the list does not jump.
+ */
+@Composable
+private fun VideoPair(
+    row: List<LibraryItem>, host: MediaHost, currentId: Long?, playing: Boolean, positions: Map<String, PlaybackStateEntity>, favorites: Set<String>,
+    onPlaylist: (List<String>) -> Unit,
+) {
+    val handles = row.map { i -> androidx.compose.runtime.key(i.id) { rememberInlineRow("v-${i.id}", currentId == i.id, expandable = true) } }
+    val openAt = handles.indexOfFirst { it?.open == true }
+    var everOpen by remember(row.first().id) { mutableStateOf(false) }
+    if (openAt >= 0) everOpen = true
+    Column(Modifier.inlineAnimated(everOpen)) {
+        if (openAt >= 0) {
+            val i = row[openAt]
+            Box(Modifier.padding(horizontal = 20.dp)) { InlineLibraryRegion(handles[openAt]!!, i, currentId == i.id, i.location in favorites, host, Modifier) }
+        }
+        val rest = if (openAt >= 0) row.filterIndexed { n, _ -> n != openAt } else row
+        if (rest.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = if (openAt >= 0) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (i in rest) {
+                val n = row.indexOf(i)
+                VideoTile(i, host, currentId == i.id, playing, positions[i.location], i.location in favorites, onPlaylist, Modifier.weight(1f), inline = handles[n])
+            }
+            if (rest.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
 }
 
 @Composable

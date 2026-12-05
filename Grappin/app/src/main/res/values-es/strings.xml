@@ -1475,4 +1475,8 @@
     <string name="share_preparing">Preparando tu enlace…</string>
     <string name="share_review">Este enlace necesita una revisión antes</string>
     <string name="pl_sheet_title">Añadir a una lista de reproducción</string>
+    <string name="inline_expanded">En reproducción, expandido</string>
+    <string name="inline_collapse">Contraer</string>
+    <string name="inline_cannot_play">No se puede reproducir</string>
+    <string name="inline_loading">Cargando</string>
 </resources>

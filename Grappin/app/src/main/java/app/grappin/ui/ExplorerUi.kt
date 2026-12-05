@@ -44,6 +44,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -407,7 +409,12 @@ fun ExplorerScreen(vm: MainViewModel) {
     val audio = remember(audioState, now.audiobook?.bookId, now.isPlaying, kept, keptHits, audioActions) {
         AudioUi(audioState, audioActions, now.audiobook?.bookId, now.isPlaying, kept, keptHits)
     }
-    ExplorerContent(state, entries, actions, playback = playback, bookState = { r -> vm.explorerBookState(r, downloads, live) }, extras = extras, favorites = favoriteKeys, audio = audio)
+    val playerHost = remember(vm) { VmPlayerHost(vm) }
+    // The video or the title that plays opens in its row (one at a time); leaving the Explorer closes it.
+    androidx.compose.runtime.CompositionLocalProvider(LocalInlineHost provides playerHost, LocalInlineScope provides "explorer") {
+        InlineScreenGuard("explorer")
+        ExplorerContent(state, entries, actions, playback = playback, bookState = { r -> vm.explorerBookState(r, downloads, live) }, extras = extras, favorites = favoriteKeys, audio = audio)
+    }
 }
 
 @Composable
@@ -993,7 +1000,7 @@ private fun LibraryRow(e: LibraryEntry, actions: ExplorerActions) {
  * it, beside the details, so a long video title stays readable on a narrow phone.
  */
 @Composable
-internal fun ResultRow(r: ExplorerResult, actions: ExplorerActions, stacked: Boolean = false) {
+internal fun ResultRow(r: ExplorerResult, baseActions: ExplorerActions, stacked: Boolean = false) {
     val g = grappin
     val isArtist = r.type == ResultType.ARTIST
     val play = stringResource(if (isArtist) R.string.ex_see_works_cd else R.string.ex_play_cd, r.title)
@@ -1001,7 +1008,8 @@ internal fun ResultRow(r: ExplorerResult, actions: ExplorerActions, stacked: Boo
     // Only the mark of this row is read: a change of what plays recomposes the rows whose mark changes, not all of them.
     val playback = LocalExplorerPlaybackState.current
     val finding = LocalExplorerFindingState.current
-    val mark by remember(r.key) { derivedStateOf { ExplorerNowPlaying.markOf(r, playback.value, finding.value) } }
+    val markState = remember(r.key) { derivedStateOf { ExplorerNowPlaying.markOf(r, playback.value, finding.value) } }
+    val mark by markState
     val active = mark == ExplorerMark.PLAYING || mark == ExplorerMark.PAUSED
     val meta = metaOf(r)
     // A title or a video: a green tick when it is already a file of the library, else a blue cloud (it plays in streaming).
@@ -1009,9 +1017,26 @@ internal fun ResultRow(r: ExplorerResult, actions: ExplorerActions, stacked: Boo
     val marked = marks.marked(r)
     val onPhone = remember(marks, r.key) { marked && marks.isOnPhone(r) }
     val where = if (marked) stringResource(if (onPhone) R.string.stream_cd_local else R.string.stream_cd_cloud) else null
+    // A video or a title that plays opens in the list (see InlineRow): a broadcast with no picture (a radio) keeps the row as it is.
+    val inline = rememberInlineRow(r.key, active, expandable = r.type == ResultType.VIDEO || (r.type == ResultType.TRACK && !r.live))
+    val actions = remember(baseActions, inline?.id, inline?.host) { if (inline == null) baseActions else OpeningActions(baseActions, inline.id, inline.host) { markState.value } }
+    val isOpen = inline?.open == true
+    var everOpen by remember(r.key) { mutableStateOf(false) }
+    if (isOpen) everOpen = true
+    Column(Modifier.inlineAnimated(everOpen)) {
+    if (inline != null && isOpen) {
+        val spec = remember(r, meta) {
+            InlineSpec(r.title, r.subtitle, meta.ifBlank { null }, r.type == ResultType.VIDEO, r.live) { m -> Cover(r.coverUrl, r.title, m, RoundedCornerShape(0.dp)) }
+        }
+        InlineOpenRegion(
+            inline, spec, active, heart = { ResultHeart(r, actions) }, onKeep = if (!isArtist && !r.live) ({ actions.keep(r) }) else null,
+            onReplay = { baseActions.play(r) },
+        )
+        return@Column
+    }
     if (stacked) {
         StackedResultRow(r, actions, mark, active, meta, marked, onPhone, where, play, keep)
-        return
+        return@Column
     }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).resultTap(r, actions, tapLabel(r, mark), if (ExplorerTap.hasCard(r)) markText(mark) else null).padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
@@ -1036,6 +1061,23 @@ internal fun ResultRow(r: ExplorerResult, actions: ExplorerActions, stacked: Boo
         // A broadcast has no end: it is not kept.
         if (!isArtist && !r.live) RowButton(LibGlyphs.Download, keep) { actions.keep(r) }
     }
+    }
+}
+
+/**
+ * The actions of a row that can open: a tap or a ▶ that starts the item (or resumes it) also opens the row; what the tap does is untouched
+ * (see [ExplorerTap]): a tap that pauses what plays, or that waits for its sound, does not open anything.
+ */
+private class OpeningActions(
+    private val base: ExplorerActions, private val id: String, private val host: PlayerHost, private val mark: () -> ExplorerMark,
+) : ExplorerActions by base {
+    private fun opens(r: ExplorerResult): Boolean {
+        if (r.type != ResultType.VIDEO && r.type != ResultType.TRACK) return false
+        val m = mark()
+        return app.grappin.player.InlineTap.opens(starts = m == ExplorerMark.IDLE, resumes = m == ExplorerMark.PAUSED)
+    }
+    override fun tap(r: ExplorerResult) { val o = opens(r); base.tap(r); if (o) InlineRows.tapped(id, host.playerFailureSeq.value) }
+    override fun play(r: ExplorerResult) { val o = opens(r); base.play(r); if (o) InlineRows.tapped(id, host.playerFailureSeq.value) }
 }
 
 /** [ResultRow] for a list of videos: the picture, then the title on two lines and, under it, the details beside the buttons (the same ones, in the same order). */

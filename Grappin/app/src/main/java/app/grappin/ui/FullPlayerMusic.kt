@@ -275,7 +275,7 @@ internal fun CoverPager(vm: PlayerHost, st: PlayerState, queue: List<QueueEntry>
 }
 
 @Composable
-private fun MusicSeek(vm: PlayerHost, st: PlayerState, download: StreamDownload?, modifier: Modifier) {
+internal fun MusicSeek(vm: PlayerHost, st: PlayerState, download: StreamDownload?, modifier: Modifier) {
     val p by vm.playerProgress.collectAsStateWithLifecycle()
     val peaks = rememberWaveform(st)
     val dl = download?.let { TwoLevelProgress.levels(p.positionMs, p.durationMs, it.fraction).downloaded }

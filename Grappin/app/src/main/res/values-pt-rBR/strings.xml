@@ -1475,4 +1475,8 @@
     <string name="share_preparing">Preparando seu link…</string>
     <string name="share_review">Este link precisa ser visto primeiro</string>
     <string name="pl_sheet_title">Adicionar a uma playlist</string>
+    <string name="inline_expanded">Tocando, expandido</string>
+    <string name="inline_collapse">Recolher</string>
+    <string name="inline_cannot_play">Não foi possível reproduzir</string>
+    <string name="inline_loading">Carregando</string>
 </resources>

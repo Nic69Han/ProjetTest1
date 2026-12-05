@@ -1453,4 +1453,8 @@
     <string name="share_preparing">Getting your link ready…</string>
     <string name="share_review">This link needs a look first</string>
     <string name="pl_sheet_title">Add to a playlist</string>
+    <string name="inline_expanded">Now playing, expanded</string>
+    <string name="inline_collapse">Collapse</string>
+    <string name="inline_cannot_play">Cannot play</string>
+    <string name="inline_loading">Loading</string>
 </resources>

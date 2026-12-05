@@ -1489,4 +1489,8 @@
     <string name="share_preparing">Préparation de votre lien…</string>
     <string name="share_review">Ce lien demande un coup d’œil d’abord</string>
     <string name="pl_sheet_title">Ajouter à une liste de lecture</string>
+    <string name="inline_expanded">En lecture, développé</string>
+    <string name="inline_collapse">Réduire</string>
+    <string name="inline_cannot_play">Lecture impossible</string>
+    <string name="inline_loading">Chargement</string>
 </resources>

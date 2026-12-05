@@ -117,7 +117,9 @@ fun MainScreen(vm: MainViewModel) {
     }
     val feedback by PlayFeedback.status.collectAsStateWithLifecycle()
     // The mini-player shows at once when something is about to play (see PlayFeedback), before the player has loaded it.
-    val miniVisible = (player.loaded || feedback.pending != null) && !expanded && !selecting && !libSelecting
+    // The open row of a list shows the item itself: the mini-player hides while that row is on screen and comes back when it leaves (see InlineRow).
+    val rowHidesMini by remember { app.grappin.player.InlineMiniRule.hideFlow(InlineRows.rowVisible) }.collectAsStateWithLifecycle(false)
+    val miniVisible = (player.loaded || feedback.pending != null) && !expanded && !selecting && !libSelecting && !rowHidesMini
     val miniExtra by animateDpAsState(if (miniVisible) MiniPlayerHeight + 8.dp else 0.dp, label = "miniInset")
     // "Resume reading": a slim pill above the mini-player (or the navigation bar). Not on the home page when its poster is shown there.
     val pillBook by vm.resumeBook.pill.collectAsStateWithLifecycle()
@@ -145,6 +147,7 @@ fun MainScreen(vm: MainViewModel) {
             Box(Modifier.fillMaxSize().haze(hazeState)) {
                 // Each tab keeps its scroll positions and filters while the other one is shown.
                 val tabState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                androidx.compose.runtime.CompositionLocalProvider(LocalInlineCovered provides screens.isNotEmpty()) {
                 Crossfade(tab, label = "tab") { t ->
                     tabState.SaveableStateProvider(t.name) {
                         when (t) {
@@ -152,6 +155,7 @@ fun MainScreen(vm: MainViewModel) {
                             Tab.LIBRARY -> LibraryTabScreen(vm, Modifier.fillMaxSize())
                         }
                     }
+                }
                 }
             }
         }

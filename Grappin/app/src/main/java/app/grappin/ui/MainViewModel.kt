@@ -85,6 +85,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     val playerQueue = c.player.queue
     val playerTracks = c.player.tracks
     val playerDownload = c.player.download
+    val playerFailureSeq = c.player.failureSeq
     /** Lyrics of the track now playing: its file, a .lrc beside it, what was remembered, then LRCLIB (never for a stream's address: only title, artist, album, duration). */
     suspend fun loadLyrics(st: app.grappin.player.PlayerState, durationMs: Long): app.grappin.lyrics.LyricsResult =
         c.lyrics.load(st.location, st.title, st.subtitle, st.source == app.grappin.player.PlaySource.STREAM, durationMs)
@@ -875,6 +876,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         false
     }
     fun playerToggle() = c.player.toggle()
+    fun playerRetry() = c.player.retry()
     fun playerNext() = c.player.next()
     fun playerPrevious() = c.player.previous()
     fun playerSeekToIndex(index: Int) = c.player.seekToIndex(index)

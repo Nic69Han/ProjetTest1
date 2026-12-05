@@ -31,6 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -370,15 +372,37 @@ private fun episodeMeta(e: PodcastEpisode): String {
 
 /** An episode: the show's cover, the title, "Hier · 52 min", and the round ▶ and ↓ buttons. A tap on the row plays (or pauses) it. */
 @Composable
-private fun EpisodeRow(st: PodcastShowState, e: PodcastEpisode, actions: ExplorerActions) {
+private fun EpisodeRow(st: PodcastShowState, e: PodcastEpisode, baseActions: ExplorerActions) {
     val g = grappin
     val playback = LocalExplorerPlaybackState.current
-    val mark by remember(e.audioUrl) { derivedStateOf { ExplorerNowPlaying.episodeMarkOf(e.audioUrl, playback.value) } }
+    val markState = remember(e.audioUrl) { derivedStateOf { ExplorerNowPlaying.episodeMarkOf(e.audioUrl, playback.value) } }
+    val mark by markState
     val active = mark == ExplorerMark.PLAYING || mark == ExplorerMark.PAUSED
+    // The episode that plays opens in its row like a song (a large cover, the bar, the buttons): see InlineRow.
+    val inline = rememberInlineRow("ep-" + (e.guid ?: e.audioUrl), active, expandable = true)
+    val actions = remember(baseActions, inline?.id, inline?.host) {
+        if (inline == null) baseActions else OpeningEpisodeActions(baseActions, inline.id, inline.host) { markState.value }
+    }
+    var everOpen by remember(e.audioUrl) { mutableStateOf(false) }
+    if (inline?.open == true) everOpen = true
     val meta = episodeMeta(e)
     val play = if (mark == ExplorerMark.PLAYING) stringResource(R.string.play_pause_cd, e.title) else stringResource(R.string.ex_play_cd, e.title)
     val keep = stringResource(R.string.ex_keep_cd, e.title)
     val state = if (mark == ExplorerMark.PLAYING) stringResource(R.string.disc_chart_row_playing) else if (mark == ExplorerMark.PAUSED) stringResource(R.string.lib_paused) else null
+    Column(Modifier.inlineAnimated(everOpen)) {
+    if (inline != null && inline.open) {
+        val ref0 = remember(e.audioUrl, e.title, st.show.title, st.cover) {
+            app.grappin.explorer.PodcastHosts.audioUrl(e.audioUrl)?.let { url -> app.grappin.player.FavoriteRef(url, e.title, st.show.title, st.cover, false, (e.durationSec ?: 0) * 1000L) }
+        }
+        val spec = remember(e, st.cover) { InlineSpec(e.title, st.show.title, meta.ifBlank { null }, false, false) { m -> Cover(st.cover, st.show.title, m, RoundedCornerShape(0.dp)) } }
+        InlineOpenRegion(
+            inline, spec, active,
+            heart = { if (ref0 != null) HeartButton(app.grappin.player.Favorites.isFavorite(LocalFavoriteKeys.current, ref0.key), { actions.toggleFavorite(ref0) }, title = e.title) },
+            onKeep = { actions.keepEpisode(e) },
+            onReplay = { baseActions.playEpisode(e) },
+        )
+        return@Column
+    }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(role = Role.Button, onClickLabel = play) { actions.playEpisode(e) }.padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -403,5 +427,18 @@ private fun EpisodeRow(st: PodcastShowState, e: PodcastEpisode, actions: Explore
         if (ref != null) HeartButton(app.grappin.player.Favorites.isFavorite(LocalFavoriteKeys.current, ref.key), { actions.toggleFavorite(ref) }, title = e.title)
         RowButton(LibGlyphs.Play, play, mark = mark) { actions.playEpisode(e) }
         RowButton(LibGlyphs.Download, keep) { actions.keepEpisode(e) }
+    }
+    }
+}
+
+/** An episode that starts or resumes also opens its row; the ▶ keeps its meaning (a pause stays closed). */
+private class OpeningEpisodeActions(
+    private val base: ExplorerActions, private val id: String, private val host: PlayerHost, private val mark: () -> ExplorerMark,
+) : ExplorerActions by base {
+    override fun playEpisode(e: PodcastEpisode) {
+        val m = mark()
+        val o = app.grappin.player.InlineTap.opens(starts = m == ExplorerMark.IDLE, resumes = m == ExplorerMark.PAUSED)
+        base.playEpisode(e)
+        if (o) InlineRows.tapped(id, host.playerFailureSeq.value)
     }
 }

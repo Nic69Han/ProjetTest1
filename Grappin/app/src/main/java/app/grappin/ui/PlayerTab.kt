@@ -160,12 +160,21 @@ internal fun MusicRow(
     val frac = resumeFraction(i, saved)
     val ids = remember(i.location) { listOf(i.location) }
     val artShape = RoundedCornerShape(12.dp)
+    // The song that plays opens in its row: a large cover, the bar and the buttons (see InlineRow); one row at a time.
+    val inline = rememberInlineRow("m-${i.id}", current, expandable = true)
+    val open = inline?.open == true
+    var everOpen by remember(i.id) { mutableStateOf(false) }
+    if (open) everOpen = true
+    Column(Modifier.inlineAnimated(everOpen)) {
+    if (inline != null && open) {
+        InlineLibraryRegion(inline, i, current, favorite, vm, Modifier)
+        return@Column
+    }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(16.dp)).background(if (current) g.selectedTint else rowTint(ids))
             .pickable(ids, onClickLabel = stringResource(if (current) R.string.player_open else R.string.menu_play), onClick = {
                 haptic(HapticFeedbackType.TextHandleMove)
-                // The current item is controlled from the mini-player: a tap opens the full player instead of toggling playback.
-                if (current) vm.expandPlayer() else vm.playLibraryItem(i.id)
+                tapLibraryItem(i, current, inline, vm)
             })
             .padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -186,6 +195,37 @@ internal fun MusicRow(
         if (current) NowPlayingBars(playing, Modifier.padding(horizontal = 6.dp), g.accent)
         ItemMenuButton(i, vm, current, playing, saved, favorite, onPlaylist, Modifier.padding(end = 2.dp))
     }
+    }
+}
+
+/**
+ * The tap on an item of the library. Without an open row (no player, or a screen that has none) the current item opens the full player, any other
+ * one plays. With it, a tap plays what is not playing and opens its row; the current item whose row is closed opens it (the full player is the
+ * ⤢ of a video and the cover of a song); on its open row it opens the full player.
+ */
+internal fun tapLibraryItem(i: LibraryItem, current: Boolean, inline: InlineRowHandle?, vm: PlayerHost) {
+    when {
+        inline == null -> if (current) vm.expandPlayer() else vm.playLibraryItem(i.id)
+        inline.open -> vm.expandPlayer()
+        current -> inline.opened()
+        else -> { vm.playLibraryItem(i.id); inline.opened() }
+    }
+}
+
+/** The open row of an item of the library (a song, a video): its own heart, no "Keep" (it is a file of the phone). */
+@Composable
+internal fun InlineLibraryRegion(inline: InlineRowHandle, i: LibraryItem, current: Boolean, favorite: Boolean, vm: PlayerHost, modifier: Modifier) {
+    val video = i.kind == MediaKind.VIDEO
+    val meta = remember(i) { listOfNotNull(i.subtitle?.takeIf { it.isNotBlank() }, i.durationMs.takeIf { it > 0 }?.let { PlayerFormat.clock(it) }).joinToString(" · ") }
+    val spec = remember(i) {
+        InlineSpec(i.title, i.subtitle?.takeIf { it.isNotBlank() }, meta.ifBlank { null }, video, live = false) { m ->
+            MediaArt(i.thumbnailUrl, i.localThumb(), i.title, m, video = video)
+        }
+    }
+    InlineOpenRegion(
+        inline, spec, current, heart = { HeartButton(favorite, { vm.toggleFavorite(i.location) }, title = i.title) }, onKeep = null,
+        onReplay = { vm.playLibraryItem(i.id) }, margin = 0.dp, modifier = modifier,
+    )
 }
 
 /** "Resume" for the last played music when nothing is loaded: title, where it stopped, a play button. */
@@ -286,7 +326,7 @@ internal fun ThumbFill(i: LibraryItem, iconSize: Dp) {
 @Composable
 internal fun VideoTile(
     i: LibraryItem, vm: PlayerHost, current: Boolean, playing: Boolean, saved: PlaybackStateEntity?, favorite: Boolean,
-    onPlaylist: (List<String>) -> Unit, modifier: Modifier = Modifier,
+    onPlaylist: (List<String>) -> Unit, modifier: Modifier = Modifier, inline: InlineRowHandle? = null,
 ) {
     val g = grappin
     val haptic = rememberHaptic()
@@ -303,7 +343,7 @@ internal fun VideoTile(
                     onLongClickLabel = stringResource(R.string.action_more), onLongClick = { haptic(HapticFeedbackType.LongPress); menu = true },
                     onClick = {
                         haptic(HapticFeedbackType.TextHandleMove)
-                        if (current) vm.expandPlayer() else vm.playLibraryItem(i.id)
+                        tapLibraryItem(i, current, inline, vm)
                     },
                 )
                 .selectMark(ids, shape),

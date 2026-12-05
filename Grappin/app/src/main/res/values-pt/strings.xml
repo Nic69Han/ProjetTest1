@@ -1474,4 +1474,8 @@
     <string name="share_preparing">A preparar a sua ligação…</string>
     <string name="share_review">Esta ligação precisa de ser vista primeiro</string>
     <string name="pl_sheet_title">Adicionar a uma lista de reprodução</string>
+    <string name="inline_expanded">A reproduzir, expandido</string>
+    <string name="inline_collapse">Recolher</string>
+    <string name="inline_cannot_play">Não é possível reproduzir</string>
+    <string name="inline_loading">A carregar</string>
 </resources>
