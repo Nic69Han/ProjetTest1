@@ -48,6 +48,7 @@ object DeezerParser {
             isrc = o.str("isrc"),
             coverUrl = cover(album) ?: albumCover,
             position = o.optInt("track_position", 0).takeIf { it > 0 } ?: (index + 1),
+            releaseDate = o.str("release_date") ?: album?.str("release_date"),
         )
     }
 
@@ -64,11 +65,12 @@ object DeezerParser {
         val name = o.str("title") ?: throw StreamReadException(StreamReadException.Reason.UNREADABLE, "no title")
         val cover = cover(o)
         val albumArtist = o.optJSONObject("artist")?.str("name")
+        val released = o.str("release_date")
         val data = o.optJSONObject("tracks")?.optJSONArray("data")
         val tracks = (0 until (data?.length() ?: 0)).mapNotNull { i ->
             track(data!!.getJSONObject(i), i, albumTitle = name, albumCover = cover)?.let { t ->
-                // Album track entries carry the artist of the track only when it differs; fall back to the album artist.
-                if (t.artists.isEmpty() && albumArtist != null) t.copy(artists = listOf(albumArtist)) else t
+                // Album track entries carry the artist of the track only when it differs; fall back to the album artist. The album's release date is theirs.
+                (if (t.artists.isEmpty() && albumArtist != null) t.copy(artists = listOf(albumArtist)) else t).let { u -> if (u.releaseDate == null && released != null) u.copy(releaseDate = released) else u }
             }
         }
         return StreamCollection(

@@ -64,8 +64,13 @@ class RowIndex(private val maxEntries: Int = Int.MAX_VALUE) {
  *   whose token does not move, is stopped at once, silently;
  * - an answer carrying another [generation] than this pager (a search since replaced) is ignored.
  */
-class ExplorerPager(val filter: ExplorerFilter, val generation: Long, private val window: Int = Int.MAX_VALUE, indexMax: Int = Int.MAX_VALUE) {
+class ExplorerPager(
+    val filter: ExplorerFilter, val generation: Long, private val window: Int = Int.MAX_VALUE, indexMax: Int = Int.MAX_VALUE,
+    /** Puts the best results of a source's page in the day's mix: (source, page number from 0, the page as the source gave it). The identity by default. */
+    private val arrange: (ExplorerSource, Int, List<ExplorerResult>) -> List<ExplorerResult> = { _, _, l -> l },
+) {
     private val index = RowIndex(indexMax)
+    private val pageOf = HashMap<ExplorerSource, Int>()
     private val cursors = LinkedHashMap<ExplorerSource, Map<ResultType, PageToken>>()
     private val failures = HashMap<ExplorerSource, Int>()
     private val typeFailures = HashMap<Pair<ExplorerSource, ResultType>, Int>()
@@ -100,7 +105,7 @@ class ExplorerPager(val filter: ExplorerFilter, val generation: Long, private va
     /** The first layout, from the first pages of the sources ([answers]) and where each continues ([next]). Same rows as [SearchProgress.mixed]. */
     fun start(answers: Map<ExplorerSource, List<ExplorerResult>>, next: Map<ExplorerSource, Map<ResultType, PageToken>>) {
         val types = pagedTypes()
-        val shown = answers.mapValues { (_, l) -> ExplorerMixer.filtered(l, filter) }
+        val shown = answers.mapValues { (s, l) -> ExplorerMixer.filtered(arrange(s, 0, l), filter) }
         val first = ExplorerMixer.mix(shown, firstLimit(), firstPerType())
         val out = ArrayList<ExplorerResult>(first.size)
         for (r in first) if (index.addIfNew(r)) out += r
@@ -158,7 +163,10 @@ class ExplorerPager(val filter: ExplorerFilter, val generation: Long, private va
                     val retry = page?.retry.orEmpty().filter { t -> t in previous && retryAgain(s, t) }.toSet()
                     if (page == null || (page.results.isEmpty() && retry.isEmpty())) { cursors.remove(s); continue }
                     for (t in previous.keys) if (t !in retry) typeFailures.remove(s to t)
-                    batch[s] = page.results
+                    // The page's own mix (page numbers count from 1 here: the first page was arranged by [start]); the rows already shown never move.
+                    val n = (pageOf[s] ?: 0) + 1
+                    pageOf[s] = n
+                    batch[s] = arrange(s, n, page.results)
                     // A token that did not move would ask the same page for ever (a type that failed keeps its place on purpose).
                     val next = page.next.filter { (t, tok) -> t in previous && t in pagedTypes() && (t in retry || (t !in page.retry && previous[t] != tok)) }
                     if (next.isEmpty()) cursors.remove(s) else cursors[s] = next

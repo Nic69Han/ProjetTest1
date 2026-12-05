@@ -28,13 +28,17 @@ data class PhoneRow(
     /** IS_RECORDING (Android 12+): a voice note or a call recording. */
     val isRecording: Boolean = false,
     val isAudiobook: Boolean = false,
+    /** The year of an audio file (0: unknown). */
+    val year: Int = 0,
+    /** When a video or a photo was taken (epoch millis; 0: unknown). */
+    val takenMs: Long = 0,
 ) {
     val shortSide: Int get() = if (width > 0 && height > 0) minOf(width, height) else 0
 
     fun toScanRow(): ScanRow = ScanRow(
         id = id, name = name, mime = mime, relativePath = relativePath, addedSeconds = addedSeconds, durationMs = durationMs, sizeBytes = sizeBytes,
         modifiedSeconds = modifiedSeconds, artist = artist, album = album, albumArtist = albumArtist, uri = uri, height = shortSide, owned = false,
-        origin = Origin.PHONE, podcast = kind == PhoneKind.AUDIO && (isPodcast || isAudiobook),
+        origin = Origin.PHONE, podcast = kind == PhoneKind.AUDIO && (isPodcast || isAudiobook), year = year, takenMs = if (kind == PhoneKind.VIDEO) takenMs else 0,
     )
 }
 

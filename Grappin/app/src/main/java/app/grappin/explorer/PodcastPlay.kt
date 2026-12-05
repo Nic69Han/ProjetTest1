@@ -26,7 +26,10 @@ object PodcastPlay {
         val url = PodcastHosts.audioUrl(e.audioUrl) ?: return null
         val spec = StreamSpec(
             url, direct = true,
-            keep = KeepTemplate(DownloadKind.FILE, show.title, Podcasts.fileName(e), mimeType = e.mimeType, thumbnailUrl = cover, podcastKey = PodcastKeys.keyOf(e.guid, url)),
+            keep = KeepTemplate(DownloadKind.FILE, show.title, Podcasts.fileName(e), mimeType = e.mimeType, thumbnailUrl = cover, podcastKey = PodcastKeys.keyOf(e.guid, url),
+                publishedAt = e.publishedMs?.let { app.grappin.library.ReleaseDates.instant(it) }?.epochMs,
+                publishedPrecision = e.publishedMs?.let { app.grappin.library.ReleaseDates.instant(it) }?.precision ?: 0,
+            ),
         )
         return QueueItem.streamed(spec, e.title, show.title, MediaKind.AUDIO, cover)
     }

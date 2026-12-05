@@ -37,6 +37,13 @@ object MediaPages {
         )
     }
 
+    /** The albums newest release first ([reversed]: oldest first): an album is as new as its newest track; the same date, by name. */
+    fun albumsByRelease(albums: List<LibraryGroup>, reversed: Boolean = false): List<LibraryGroup> {
+        val dated = albums.map { it to (it.items.maxOfOrNull { i -> i.effectiveDate.epochMs } ?: 0L) }
+        val sorted = dated.sortedWith(compareByDescending<Pair<LibraryGroup, Long>> { it.second }.thenBy { Library.normalize(it.first.name) }).map { it.first }
+        return if (reversed) sorted.asReversed() else sorted
+    }
+
     /** The tracks of an album in the order of the list they were downloaded from (download position), the others by title. */
     fun albumOrder(items: List<LibraryItem>): List<LibraryItem> = items.sortedWith(
         compareBy<LibraryItem> { if (it.id > 0 && it.position > 0) 0 else 1 }

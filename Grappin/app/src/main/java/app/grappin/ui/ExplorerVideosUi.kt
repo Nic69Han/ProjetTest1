@@ -135,19 +135,30 @@ internal fun VideoCategoryTile(c: VideoCategory, cover: String?, onClick: () -> 
  * The Videos type with no text: the grid of categories (three tiles a row, like the music genres), or, once one is open, its page: a title with a
  * back button, then its videos page after page (▶ plays, a tap streams, ↓ keeps, ♥ favourites; the same rows as everywhere else).
  */
-internal fun LazyListScope.videoHomeItems(state: ExplorerUiState, actions: ExplorerActions) {
+internal fun LazyListScope.videoHomeItems(
+    state: ExplorerUiState, actions: ExplorerActions,
+    /** The rows of the open category in the order and period chosen (worked out once by the caller), and whether its next page is asked by itself. */
+    shown: List<app.grappin.explorer.ExplorerResult>? = state.videos.rows?.let { app.grappin.explorer.ExplorerSorting.apply(it, state.sort, System.currentTimeMillis()) },
+    autoMore: Boolean = true,
+) {
     val v = state.videos
     val open = v.category
     if (open != null) {
         item(key = "video-cat-title", contentType = "title") { VideoCategoryTitle(open, actions) }
-        val rows = v.rows
+        // The order and the period (the same row as under a search of videos).
+        if (state.scope == app.grappin.explorer.ExplorerScope.ONLINE && !state.searching) item(key = "video-cat-sort", contentType = "chips") { ExplorerSortRow(state, actions, withPeriod = true, albumYears = emptyList()) }
+        val rows = if (v.rows == null) null else shown.orEmpty()
         when {
             v.failed -> item(key = "video-cat-failed") { DiscoverProblem(stringResource(R.string.ex_offline), actions::retryVideoCategory) }
             rows == null -> item(key = "video-cat-loading") { DiscoverSpinner() }
+            rows.isEmpty() && narrows(state.sort) && v.rows.orEmpty().isNotEmpty() -> {
+                periodEmptyItem(actions)
+                if (v.hasMore || v.loadingMore) listFooter(true, !v.loadingMore, actions::loadMoreVideoCategory)
+            }
             rows.isEmpty() -> item(key = "video-cat-none") { Text(stringResource(R.string.ex_video_cat_none), color = grappin.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(20.dp)) }
             else -> {
-                items(rows, key = { it.key }, contentType = { "video-row" }) { r -> ResultRow(r, actions, stacked = true) }
-                listFooter(v.hasMore || v.loadingMore, v.loadFailed && !v.loadingMore, actions::loadMoreVideoCategory)
+                resultItems(rows, state.sort.sort, java.time.LocalDate.now().year, "video-row") { r -> ResultRow(r, actions, stacked = true) }
+                listFooter(v.hasMore || v.loadingMore, (v.loadFailed || !autoMore) && !v.loadingMore, actions::loadMoreVideoCategory)
             }
         }
         return

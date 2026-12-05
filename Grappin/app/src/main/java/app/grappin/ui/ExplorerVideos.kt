@@ -37,6 +37,9 @@ internal class ExplorerVideos(
     private val covers: VideoCoverStore,
     private val read: () -> VideoUi,
     private val write: ((VideoUi) -> VideoUi) -> Unit,
+    /** The order chosen (its "Shuffle" number seeds the day's mix) and the day: the mix of a category is the same all day and another one tomorrow. */
+    private val sortOf: () -> app.grappin.explorer.ExplorerSortState = { app.grappin.explorer.ExplorerSortState() },
+    private val dayOf: () -> Long = { java.time.LocalDate.now().toEpochDay() },
     /** The language group of the words searched ("en", "fr", "es", "pt", "zh"). */
     private val queryLanguage: String,
     private val pageSize: Int,
@@ -52,6 +55,8 @@ internal class ExplorerVideos(
     private var moreJob: Job? = null
     private var catalogJob: Job? = null
     private var gen = 0L
+    /** The day's mix of the open category (set when it opens; its pages keep it). */
+    private var arranger: app.grappin.explorer.ResultArranger? = null
     private var loaded: VideoCategories? = null
     private val coverGate = Semaphore(coversAtOnce.coerceAtLeast(1))
     private val storeLock = Mutex()
@@ -131,6 +136,7 @@ internal class ExplorerVideos(
         firstJob?.cancel(); moreJob?.cancel()
         val g = ++gen
         pager = null
+        arranger = app.grappin.explorer.ResultArranger(dayOf(), c.key, "CATEGORY", sortOf().salt)
         write { it.copy(category = c, rows = null, loading = true, loadingMore = false, hasMore = false, failed = false, loadFailed = false) }
         firstJob = scope.launch { loadFirst(c, g) }
     }
@@ -142,7 +148,8 @@ internal class ExplorerVideos(
         try {
             val page = client(c.live).page(c.queries(queryLanguage).first(), VIDEO, null, pageSize)
             if (g != gen) return
-            val p = ExplorerPager(ExplorerFilter.VIDEOS, g, windowRows, indexMax)
+            val mix = arranger
+            val p = ExplorerPager(ExplorerFilter.VIDEOS, g, windowRows, indexMax, if (mix != null) mix::arrange else { _, _, l -> l })
             p.start(mapOf(ExplorerSource.YOUTUBE to page.results), mapOf(ExplorerSource.YOUTUBE to page.next))
             pager = p
             publish(p, loading = false)

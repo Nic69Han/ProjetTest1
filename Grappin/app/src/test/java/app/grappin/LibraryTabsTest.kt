@@ -100,7 +100,9 @@ class LibraryTabsTest {
 
     @Test fun sortChoiceRoundTripsThroughThePrefs() {
         for (c in MusicSortChoice.entries) assertEquals(c, MusicSortChoice.of(c.sort, c.groupBy))
-        assertEquals(MusicSortChoice.RECENT, PlayerPrefs().musicChoice)
+        // The first view is the release date; "Date added" is the next choice.
+        assertEquals(MusicSortChoice.RELEASE, PlayerPrefs().musicChoice)
+        assertEquals(MusicSortChoice.RECENT, PlayerPrefs(sort = LibrarySort.DATE_ADDED).musicChoice)
         assertEquals(MusicSortChoice.BY_ALBUM, PlayerPrefs(sort = LibrarySort.TITLE, groupBy = LibraryGroupBy.ALBUM).musicChoice)
     }
 

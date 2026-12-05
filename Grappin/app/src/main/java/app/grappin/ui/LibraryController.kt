@@ -128,11 +128,27 @@ internal class LibraryController(
     private val _tags = MutableStateFlow<Map<String, MediaTags>>(emptyMap())
     private val tagResolver = TagResolver(application, c.db.playerDao())
 
+    // ---- publication dates of the files that came without one (read once from the file, kept by file stamp: see app.grappin.library.DateBackfillRunner)
+    private val _dates = MutableStateFlow<Map<String, app.grappin.library.StoredDate>>(emptyMap())
+    private val dateRunner = run {
+        val low = app.grappin.DeviceProfile.get(application).tier == app.grappin.explorer.DeviceTier.LOW
+        // Opening a media file is slow and memory hungry: one at a time, with a pause between batches, on a modest phone; two otherwise.
+        app.grappin.library.DateBackfillRunner(
+            app.grappin.player.RoomDateStore(c.db.playerDao()), { loc, video -> app.grappin.player.MediaDateReader.read(application, loc, video) },
+            Dispatchers.IO, batch = if (low) 25 else 50, pauseMs = if (low) 150 else 0, parallel = if (low) 1 else 2, timeoutMs = 20_000,
+        )
+    }
+    private var datedSignature: Set<String>? = null
+    init {
+        // What an earlier pass found is there at once (the first list is already ordered by it); a failing read leaves the dates to the next pass.
+        scope.launch(Dispatchers.IO) { runCatching { val stored = app.grappin.player.RoomDateStore(c.db.playerDao()).load(); _dates.update { stored + it } } }
+    }
+
     /** Every playable file: completed downloads (with availability) plus media files still on disk. Unfiltered. */
-    val libraryAll: StateFlow<List<LibraryItem>> = combine(completedDownloads, _scan, _tags) { done, scan, tags ->
+    val libraryAll: StateFlow<List<LibraryItem>> = combine(completedDownloads, _scan, _tags, _dates) { done, scan, tags, dates ->
         val here = scan.locations
-        val fromDb = Library.fromDownloads(done, scan.durations, tags) { l -> l in here || PlaybackFiles.exists(application, l) }
-        Library.merge(fromDb, Library.fromDisk(scan.media, fromDb.map { it.location }.toSet(), tags))
+        val fromDb = Library.fromDownloads(done, scan.durations, tags, dates) { l -> l in here || PlaybackFiles.exists(application, l) }
+        Library.merge(fromDb, Library.fromDisk(scan.media, fromDb.map { it.location }.toSet(), tags, dates))
     }.flowOn(kotlinx.coroutines.Dispatchers.IO).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /**
@@ -285,10 +301,46 @@ internal class LibraryController(
             // Only what Grappin saved needs its tags read from the files: MediaStore already knows the tags of the phone's own files.
             val own = _scan.value.grappinOnly().media
             val signature = own.mapTo(HashSet()) { it.location + "|" + it.stamp }
-            if (signature == taggedSignature) return@launch
-            tagResolver.resolve(own) { found -> kotlinx.coroutines.yield(); if (gen == refreshGen) _tags.value = found }
-            taggedSignature = signature
+            if (signature != taggedSignature) {
+                tagResolver.resolve(own) { found -> kotlinx.coroutines.yield(); if (gen == refreshGen) _tags.value = found }
+                taggedSignature = signature
+            }
+            resolveDates(gen)
         }
+    }
+
+    /**
+     * The publication date of the music and videos that have none: from the download (already in the row), MediaStore (a year, a date taken), else read once
+     * from the file and kept. Off the main thread, in small saved batches; a pass cut by a new scan is carried on by the next one.
+     */
+    private suspend fun resolveDates(gen: Int) {
+        val media = _scan.value.media
+        val withDate = downloads.value.filter { it.status == DownloadStatus.COMPLETED && it.removedAt == null }
+            .mapNotNull { d -> QueueBuilder.toItem(d)?.location?.let { l -> l to (d.publishedPrecision != 0 && (d.publishedAt ?: 0L) > 0) } }.toMap()
+        val candidates = media.mapNotNull { m ->
+            val kind = app.grappin.player.MediaKinds.of(m.fileName, m.mimeType) ?: return@mapNotNull null
+            if (app.grappin.audiobooks.AudiobookKeys.isGroup(m.folder)) return@mapNotNull null
+            val own = withDate[m.location]
+            when {
+                own == true -> null // the download carries its date
+                own == null && app.grappin.library.DateBackfill.free(m, kind) != null -> null // MediaStore says it
+                kind == app.grappin.player.MediaKind.VIDEO && m.origin == app.grappin.phone.Origin.PHONE -> null // dated by when it was taken
+                !app.grappin.player.TagCache.cacheable(m.stamp) -> null
+                else -> app.grappin.library.DateCandidate(m.location, m.stamp, kind == app.grappin.player.MediaKind.VIDEO)
+            }
+        }
+        val signature = candidates.mapTo(HashSet()) { it.location + "|" + it.stamp }
+        if (signature == datedSignature) return
+        // The list is ordered by these dates: it is given what was found at most every few seconds (not after every batch), so it does not reorder
+        // under the finger at each batch, nor re-sort a large library dozens of times; what the cache knew comes at once, the rest at the end.
+        var published = 0L
+        val found = dateRunner.resolve(candidates, media.mapTo(HashSet()) { it.location }) { found ->
+            kotlinx.coroutines.yield()
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (gen == refreshGen && (published == 0L || now - published >= DATES_PUBLISH_MS)) { published = now; _dates.update { it + found } }
+        }
+        if (gen == refreshGen) _dates.update { it + found }
+        datedSignature = signature
     }
 
     /** What Download/Grappin holds: the "found by a scan" count and the tag reading only concern it. */
@@ -643,5 +695,7 @@ internal class LibraryController(
         const val TREE_KEEP_MS = 120_000L
         /** A burst of MediaStore change events (a photo burst, a sync) triggers one rescan, this long after the last one. */
         const val PHONE_CHANGE_DEBOUNCE_MS = 2_000L
+        /** The dates found by the background pass reach the list at most this often. */
+        const val DATES_PUBLISH_MS = 3_000L
     }
 }

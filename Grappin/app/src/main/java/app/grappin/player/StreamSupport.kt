@@ -43,6 +43,9 @@ data class KeepTemplate(
     val thumbnailUrl: String? = null,
     /** A podcast episode kept as a plain file: its "podcast:" key, so that the file is filed in Podcasts/<Show> (see [app.grappin.library.PodcastKeys]). */
     val podcastKey: String? = null,
+    /** When the title was published, when the source said (see [app.grappin.data.DownloadEntity.publishedAt]); the kept file carries it. */
+    val publishedAt: Long? = null,
+    val publishedPrecision: Int = 0,
 )
 
 /** Where a stream item plays from. [direct] = the address is the media itself; else the engine finds the address. */
@@ -126,6 +129,7 @@ class StreamKeeper(
             spec.url, item.title, item.subtitle, if (item.kind == MediaKind.VIDEO) "VIDEO" else "AUDIO", item.thumbnailUrl, now(),
             k.dlKind.name, k.packageName, k.fileName, k.ytdlpOptions ?: k.podcastKey, k.headers, k.mimeType,
         )
+        if (k.publishedPrecision != 0 && k.publishedAt != null) plays.setPublished(spec.url, k.publishedAt, k.publishedPrecision)
         plays.purge(now() - PURGE_AFTER_MS)
     }
 
@@ -168,6 +172,7 @@ class StreamKeeper(
                 packageName = r.packageName, url = r.url, fileName = r.fileName, mimeType = r.mimeType,
                 kind = DownloadKind.valueOf(r.dlKind), ytdlpOptions = if (podcast) null else r.ytdlpOptions, thumbnailUrl = r.thumbnailUrl, headers = r.headers,
                 mediaKey = if (podcast) r.ytdlpOptions else null,
+                publishedAt = r.publishedAt, publishedPrecision = r.publishedPrecision,
             )
         }
     }

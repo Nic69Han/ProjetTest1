@@ -77,9 +77,9 @@ object ExplorerPlay {
         Chart(key(r), col.title.ifBlank { r.title }, col.tracks, now, col.coverUrl ?: r.coverUrl, kind = col.kind, owner = col.owner)
 
     /** A YouTube / SoundCloud address as a streamed item (the engine finds the sound when it plays); "Keep" downloads it with [keepOptions]. */
-    fun streamItem(url: String, title: String, uploader: String?, cover: String?, keepOptions: String?, video: Boolean = false, live: Boolean = false): QueueItem {
+    fun streamItem(url: String, title: String, uploader: String?, cover: String?, keepOptions: String?, video: Boolean = false, live: Boolean = false, published: app.grappin.library.PublishedDate? = null): QueueItem {
         // A broadcast has no end: it is marked live (the player shows its badge, never counts, caches or keeps it); the engine still finds its address.
-        val spec = StreamSpec(url, direct = false, keep = KeepTemplate(app.grappin.data.DownloadKind.MEDIA, uploader?.ifBlank { null } ?: title, title, keepOptions, null, null, cover), live = live)
+        val spec = StreamSpec(url, direct = false, keep = KeepTemplate(app.grappin.data.DownloadKind.MEDIA, uploader?.ifBlank { null } ?: title, title, keepOptions, null, null, cover, publishedAt = published?.epochMs, publishedPrecision = published?.precision ?: 0), live = live)
         return QueueItem.streamed(spec, title, uploader.orEmpty(), if (video) MediaKind.VIDEO else MediaKind.AUDIO, cover)
     }
 
@@ -89,10 +89,14 @@ object ExplorerPlay {
      */
     fun playsAsVideo(r: ExplorerResult, defaultAudioOnly: Boolean): Boolean = r.type == ResultType.VIDEO && !defaultAudioOnly
 
-    fun singleItem(r: ExplorerResult, keepOptions: String?, video: Boolean = false): QueueItem = streamItem(r.url.trim(), r.title, r.subtitle, r.coverUrl, keepOptions, video, r.live)
+    fun singleItem(r: ExplorerResult, keepOptions: String?, video: Boolean = false): QueueItem = streamItem(
+        r.url.trim(), r.title, r.subtitle, r.coverUrl, keepOptions, video, r.live,
+        // An exact date only: "3 weeks ago" worked out into a moment would date the kept file wrong (the file's own tag dates it then).
+        r.publishedMs?.takeIf { !r.publishedApprox && !r.live }?.let { app.grappin.library.ReleaseDates.instant(it) },
+    )
 
     /** The playable entries of a YouTube / SoundCloud list: protected ones left out, an address used once, official hosts only. */
     fun listItems(r: ExplorerResult, entries: List<MediaEntry>, keepOptions: String?): List<QueueItem> =
         entries.asSequence().filter { !it.protectedMedia && ExplorerUrls.isOfficial(r.source, it.url) }.distinctBy { it.url }
-            .map { streamItem(it.url, it.title, it.uploader ?: r.subtitle, it.thumbnail?.let(ExplorerUrls::safeCover) ?: r.coverUrl, keepOptions) }.toList()
+            .map { streamItem(it.url, it.title, it.uploader ?: r.subtitle, it.thumbnail?.let(ExplorerUrls::safeCover) ?: r.coverUrl, keepOptions, published = it.publishedAt) }.toList()
 }

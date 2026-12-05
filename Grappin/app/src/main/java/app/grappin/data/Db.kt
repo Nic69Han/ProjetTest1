@@ -115,6 +115,14 @@ data class DownloadEntity(
     val sourceUrl: String? = null,
     /** v12: stable id of the file inside its source (site-module item id, "<module>:<id>"); null when the page offers none. */
     val sourceKey: String? = null,
+    /**
+     * v19: when the media was published (the engine's release or upload date; a podcast episode's publication date), epoch millis. For a calendar date
+     * (year / month / day) it is midnight UTC of its first day, for a moment (a timestamp) the moment itself: see [app.grappin.library.DatePrecision].
+     * Null when the source did not say (a file saved before v19, a plain link): the library then reads the file once, in the background (see [MediaDateEntity]).
+     */
+    val publishedAt: Long? = null,
+    /** v19: one of [app.grappin.library.DatePrecision] (0 = [publishedAt] unknown). */
+    @ColumnInfo(defaultValue = "0") val publishedPrecision: Int = 0,
 ) {
     val isMedia: Boolean get() = kind == DownloadKind.MEDIA
     /**
@@ -378,6 +386,19 @@ data class MediaTagsEntity(
     val albumArtist: String? = null,
 )
 
+/**
+ * v19: the publication date the background pass found for a media file (an audio file's tag year or date, a video's creation date), so the file is
+ * not opened again at every launch. [stamp] is "size:modified" of the file when it was read (a different stamp means it changed and is read again);
+ * [precision] 0 means "read, nothing usable in the file" (not asked again until the file changes).
+ */
+@Entity(tableName = "media_dates")
+data class MediaDateEntity(
+    @PrimaryKey val location: String,
+    val stamp: String,
+    val publishedAt: Long = 0,
+    @ColumnInfo(defaultValue = "0") val precision: Int = 0,
+)
+
 /** The favourites statements, as constants so the JVM tests run exactly what Room runs. */
 object FavoritesSql {
     const val OBSERVE = "SELECT * FROM favorites ORDER BY addedAt DESC, location ASC"
@@ -421,6 +442,15 @@ abstract class PlayerDao {
 
     @Query("DELETE FROM media_tags WHERE location IN (:locations)")
     abstract suspend fun deleteMediaTags(locations: List<String>)
+
+    @Query("SELECT * FROM media_dates")
+    abstract suspend fun mediaDates(): List<MediaDateEntity>
+
+    @Upsert
+    abstract suspend fun saveMediaDates(rows: List<MediaDateEntity>)
+
+    @Query("DELETE FROM media_dates WHERE location IN (:locations)")
+    abstract suspend fun deleteMediaDates(locations: List<String>)
 
     @Query("SELECT * FROM playlists ORDER BY name COLLATE NOCASE ASC, id ASC")
     abstract fun observePlaylists(): Flow<List<PlaylistEntity>>
@@ -538,6 +568,7 @@ abstract class PlayerDao {
             for (c in refs.chunked(500)) deleteFavorites(c)
             deletePlaylistItemsAt(chunk)
             deleteMediaTags(chunk)
+            deleteMediaDates(chunk)
         }
     }
 
@@ -791,7 +822,7 @@ abstract class DownloadDao {
     abstract suspend fun renewSource(id: Long, url: String, headers: String?, note: String?)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class, StreamingPlaylistEntity::class, PlaylistStreamEntity::class, AudiobookStateEntity::class, AudioBookmarkEntity::class], version = 18, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class, StreamingPlaylistEntity::class, PlaylistStreamEntity::class, AudiobookStateEntity::class, AudioBookmarkEntity::class, MediaDateEntity::class], version = 19, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -991,6 +1022,9 @@ data class StreamPlayEntity(
     val ytdlpOptions: String?,
     val headers: String?,
     val mimeType: String?,
+    /** v19: when the title was published (see [DownloadEntity.publishedAt]); the file kept from here carries it. */
+    val publishedAt: Long? = null,
+    @ColumnInfo(defaultValue = "0") val publishedPrecision: Int = 0,
 )
 
 object StreamPlaySql {
@@ -999,6 +1033,8 @@ object StreamPlaySql {
         "VALUES (:url, :title, :subtitle, :kind, :thumbnailUrl, 0, :now, NULL, :dlKind, :packageName, :fileName, :ytdlpOptions, :headers, :mimeType) " +
         "ON CONFLICT(url) DO UPDATE SET title = excluded.title, subtitle = excluded.subtitle, kind = excluded.kind, thumbnailUrl = excluded.thumbnailUrl, lastPlayedAt = excluded.lastPlayedAt, " +
         "dlKind = excluded.dlKind, packageName = excluded.packageName, fileName = excluded.fileName, ytdlpOptions = excluded.ytdlpOptions, headers = excluded.headers, mimeType = excluded.mimeType"
+    /** The publication date of an item being streamed (written after [UPSERT], which leaves it alone). */
+    const val SET_PUBLISHED = "UPDATE stream_plays SET publishedAt = :at, publishedPrecision = :precision WHERE url = :url"
     const val ADD_COMPLETION = "UPDATE stream_plays SET completions = completions + 1, lastPlayedAt = :now WHERE url = :url"
     const val MARK_KEPT = "UPDATE stream_plays SET keptAt = :now WHERE url = :url"
     const val GET = "SELECT * FROM stream_plays WHERE url = :url"
@@ -1010,6 +1046,9 @@ object StreamPlaySql {
 interface StreamPlayDao {
     @Query(StreamPlaySql.UPSERT)
     suspend fun upsert(url: String, title: String, subtitle: String, kind: String, thumbnailUrl: String?, now: Long, dlKind: String, packageName: String, fileName: String, ytdlpOptions: String?, headers: String?, mimeType: String?)
+
+    @Query(StreamPlaySql.SET_PUBLISHED)
+    suspend fun setPublished(url: String, at: Long, precision: Int)
 
     @Query(StreamPlaySql.ADD_COMPLETION)
     suspend fun addCompletion(url: String, now: Long)
@@ -1178,7 +1217,25 @@ val MIGRATION_17_18 = object : Migration(17, 18) {
     }
 }
 
+/**
+ * v18 -> v19: publication dates. Two nullable / defaulted columns on downloads (the date the engine gave, with its precision), the same two on the streamed titles (kept as they are played) and the cache table of the
+ * dates read from the files. Nothing existing is touched: every older row keeps "unknown" (0) and is dated by the background pass, else by when it was added.
+ */
+val MIGRATION_18_19_SQL: List<String> = listOf(
+    "ALTER TABLE downloads ADD COLUMN publishedAt INTEGER",
+    "ALTER TABLE downloads ADD COLUMN publishedPrecision INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE stream_plays ADD COLUMN publishedAt INTEGER",
+    "ALTER TABLE stream_plays ADD COLUMN publishedPrecision INTEGER NOT NULL DEFAULT 0",
+    "CREATE TABLE IF NOT EXISTS media_dates (location TEXT NOT NULL, stamp TEXT NOT NULL, publishedAt INTEGER NOT NULL, precision INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(location))",
+)
+
+val MIGRATION_18_19 = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_18_19_SQL.forEach { db.execSQL(it) }
+    }
+}
+
 /** Every migration, oldest first: the one list the app registers with Room (see GrappinApp) and the on-device migration test replays. */
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
-    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18,
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19,
 )

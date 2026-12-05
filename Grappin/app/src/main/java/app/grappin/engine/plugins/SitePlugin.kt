@@ -77,6 +77,8 @@ data class PluginMedia(
     /** Playable addresses found when the page was read (picture + sound, sound only), for "play now". */
     val stream: app.grappin.player.ResolvedStream? = null,
     val audioStream: app.grappin.player.ResolvedStream? = null,
+    /** When the media was published, when the site says (kept with the download: see DownloadEntity.publishedAt). */
+    val publishedAt: app.grappin.library.PublishedDate? = null,
 )
 
 sealed interface PluginResult {

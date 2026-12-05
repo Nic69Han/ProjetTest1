@@ -43,9 +43,9 @@ class MigrationV18SqlTest {
         run(AudiobookSql.ADD_BOOKMARK, "bookId" to id, "chapterIndex" to ch, "positionMs" to pos, "createdAt" to at, "note" to note)
 
     @Test fun migrationIsRegisteredLast() {
-        val last = ALL_MIGRATIONS.maxByOrNull { it.endVersion }!!
-        assertEquals(17, last.startVersion); assertEquals(18, last.endVersion)
-        assertEquals((1..17).toList(), ALL_MIGRATIONS.sortedBy { it.startVersion }.map { it.startVersion }) // no gap in the chain
+        val step = ALL_MIGRATIONS.single { it.endVersion == 18 } // later versions add their own step after it (see MigrationV19SqlTest)
+        assertEquals(17, step.startVersion)
+        assertEquals((1..ALL_MIGRATIONS.maxOf { it.startVersion }).toList(), ALL_MIGRATIONS.sortedBy { it.startVersion }.map { it.startVersion }) // no gap in the chain
     }
 
     @Test fun nothingExistingIsTouched() {

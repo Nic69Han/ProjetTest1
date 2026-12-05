@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dt_sort_by">Sort by</string>
+    <string name="dt_sort_release">Release date</string>
+    <string name="dt_sort_release_music">When the title came out</string>
+    <string name="dt_sort_release_video">When the video was published</string>
+    <string name="dt_sort_added">Date added</string>
+    <string name="dt_sort_added_hint">When it reached this phone</string>
+    <string name="dt_sort_title">Title</string>
+    <string name="dt_sort_title_hint">A to Z</string>
+    <string name="dt_sort_duration">Duration</string>
+    <string name="dt_sort_duration_hint">Longest first</string>
+    <string name="dt_order">Order</string>
+    <string name="dt_order_newest">Newest first</string>
+    <string name="dt_order_oldest">Oldest first</string>
+    <string name="dt_order_az">A to Z</string>
+    <string name="dt_order_za">Z to A</string>
+    <string name="dt_order_longest">Longest first</string>
+    <string name="dt_order_shortest">Shortest first</string>
+    <string name="dt_go_to_year">Go to year</string>
+    <string name="dt_year_rail">Jump to year</string>
+    <string name="dt_year_go">Go to %1$s</string>
+    <string name="dt_all">All</string>
+    <string name="dt_header_cd">%1$s, %2$s</string>
+    <string name="dt_unknown">Unknown date</string>
+    <string name="dt_ex_sort_results">Sort results</string>
+    <string name="dt_ex_pill_relevance">Recent + relevant</string>
+    <string name="dt_ex_relevance">Relevance</string>
+    <string name="dt_ex_relevance_hint">A fresh mix of the best results each day</string>
+    <string name="dt_ex_newest">Newest</string>
+    <string name="dt_ex_newest_hint">Month headers appear</string>
+    <string name="dt_ex_viewed">Most viewed</string>
+    <string name="dt_ex_viewed_hint">Among the results loaded</string>
+    <string name="dt_ex_shuffle">Shuffle</string>
+    <string name="dt_ex_shuffle_cd">Shuffle the best results again</string>
+    <string name="dt_ex_period">Period</string>
+    <string name="dt_ex_any">Any time</string>
+    <string name="dt_ex_week">Last 7 days</string>
+    <string name="dt_ex_month">Last 30 days</string>
+    <string name="dt_ex_year">Last 12 months</string>
+    <string name="dt_ex_period_note">A period uses the dates the listing gives; a result without a date is hidden while a period is on.</string>
+    <string name="dt_ex_loaded_note">Sorted among the results loaded so far; more are added as you scroll.</string>
+    <string name="dt_ex_release_year">Release year</string>
+    <string name="dt_ex_sort_cd">Sort: %1$s</string>
+    <string name="dt_ex_period_none">Nothing loaded so far falls in this period.</string>
+</resources>

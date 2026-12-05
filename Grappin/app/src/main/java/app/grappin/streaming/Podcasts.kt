@@ -161,6 +161,7 @@ object Podcasts {
         app.grappin.data.DownloadEntity(
             packageName = show, url = e.audioUrl, fileName = fileName(e), mimeType = e.mimeType, thumbnailUrl = cover,
             mediaKey = app.grappin.library.PodcastKeys.keyOf(e.guid, e.audioUrl),
+            publishedAt = e.publishedMs?.let { app.grappin.library.ReleaseDates.instant(it) }?.epochMs, publishedPrecision = e.publishedMs?.let { app.grappin.library.ReleaseDates.instant(it) }?.precision ?: 0,
         )
     }
 

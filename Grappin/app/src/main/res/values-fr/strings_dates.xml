@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dt_sort_by">Trier par</string>
+    <string name="dt_sort_release">Date de sortie</string>
+    <string name="dt_sort_release_music">Quand le titre est sorti</string>
+    <string name="dt_sort_release_video">Quand la vidéo a été publiée</string>
+    <string name="dt_sort_added">Date d’ajout</string>
+    <string name="dt_sort_added_hint">Quand il est arrivé sur ce téléphone</string>
+    <string name="dt_sort_title">Titre</string>
+    <string name="dt_sort_title_hint">De A à Z</string>
+    <string name="dt_sort_duration">Durée</string>
+    <string name="dt_sort_duration_hint">Les plus longs d’abord</string>
+    <string name="dt_order">Sens</string>
+    <string name="dt_order_newest">Plus récent d’abord</string>
+    <string name="dt_order_oldest">Plus ancien d’abord</string>
+    <string name="dt_order_az">De A à Z</string>
+    <string name="dt_order_za">De Z à A</string>
+    <string name="dt_order_longest">Plus long d’abord</string>
+    <string name="dt_order_shortest">Plus court d’abord</string>
+    <string name="dt_go_to_year">Aller à l’année</string>
+    <string name="dt_year_rail">Aller à l’année</string>
+    <string name="dt_year_go">Aller à %1$s</string>
+    <string name="dt_all">Tout</string>
+    <string name="dt_header_cd">%1$s, %2$s</string>
+    <string name="dt_unknown">Date inconnue</string>
+    <string name="dt_ex_sort_results">Trier les résultats</string>
+    <string name="dt_ex_pill_relevance">Récent + pertinent</string>
+    <string name="dt_ex_relevance">Pertinence</string>
+    <string name="dt_ex_relevance_hint">Un nouveau mélange des meilleurs résultats chaque jour</string>
+    <string name="dt_ex_newest">Plus récents</string>
+    <string name="dt_ex_newest_hint">Les mois apparaissent</string>
+    <string name="dt_ex_viewed">Plus vus</string>
+    <string name="dt_ex_viewed_hint">Parmi les résultats chargés</string>
+    <string name="dt_ex_shuffle">Mélanger</string>
+    <string name="dt_ex_shuffle_cd">Mélanger à nouveau les meilleurs résultats</string>
+    <string name="dt_ex_period">Période</string>
+    <string name="dt_ex_any">Toute date</string>
+    <string name="dt_ex_week">7 derniers jours</string>
+    <string name="dt_ex_month">30 derniers jours</string>
+    <string name="dt_ex_year">12 derniers mois</string>
+    <string name="dt_ex_period_note">Une période utilise les dates de la liste ; un résultat sans date est masqué tant qu’une période est choisie.</string>
+    <string name="dt_ex_loaded_note">Trié parmi les résultats déjà chargés ; d’autres s’ajoutent en faisant défiler.</string>
+    <string name="dt_ex_release_year">Année de sortie</string>
+    <string name="dt_ex_sort_cd">Tri : %1$s</string>
+    <string name="dt_ex_period_none">Aucun résultat chargé ne correspond à cette période.</string>
+</resources>

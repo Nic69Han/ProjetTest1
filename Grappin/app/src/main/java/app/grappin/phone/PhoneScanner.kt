@@ -67,7 +67,7 @@ class MediaStorePhoneSource(private val resolver: ContentResolver) : PhoneSource
         val cols = ArrayList<String>().apply {
             add(MediaStore.MediaColumns._ID); add(MediaStore.MediaColumns.DISPLAY_NAME); add(MediaStore.MediaColumns.MIME_TYPE)
             add(MediaStore.MediaColumns.RELATIVE_PATH); add(MediaStore.MediaColumns.SIZE); add(MediaStore.MediaColumns.DATE_ADDED)
-            add(MediaStore.MediaColumns.DATE_MODIFIED)
+            add(MediaStore.MediaColumns.DATE_MODIFIED); add(MediaStore.MediaColumns.YEAR)
             when (kind) {
                 PhoneKind.AUDIO -> {
                     add(MediaStore.MediaColumns.DURATION); add(MediaStore.MediaColumns.ARTIST); add(MediaStore.MediaColumns.ALBUM); add(MediaStore.MediaColumns.ALBUM_ARTIST)
@@ -106,6 +106,7 @@ class MediaStorePhoneSource(private val resolver: ContentResolver) : PhoneSource
                     isRingtone = cur.long(ix, MediaStore.Audio.AudioColumns.IS_RINGTONE) != 0L, isNotification = cur.long(ix, MediaStore.Audio.AudioColumns.IS_NOTIFICATION) != 0L,
                     isAlarm = cur.long(ix, MediaStore.Audio.AudioColumns.IS_ALARM) != 0L, isAudiobook = cur.long(ix, MediaStore.Audio.AudioColumns.IS_AUDIOBOOK) != 0L,
                     isRecording = cur.long(ix, MediaStore.Audio.AudioColumns.IS_RECORDING) != 0L,
+                    year = if (kind == PhoneKind.AUDIO) cur.long(ix, MediaStore.MediaColumns.YEAR).toInt() else 0, takenMs = takenMs,
                 )
             }
         }

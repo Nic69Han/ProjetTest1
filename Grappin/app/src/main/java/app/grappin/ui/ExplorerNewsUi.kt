@@ -84,7 +84,7 @@ internal fun newsKeyTitle(key: NewsShelfKey?): String = stringResource(
 
 /** "480 k vues", "1,2 M spectateurs": what the source says about the audience, else its number said in words; null when it says nothing. */
 @Composable
-private fun audienceLabel(r: ExplorerResult): String? =
+internal fun audienceLabel(r: ExplorerResult): String? =
     r.viewsText ?: r.viewCount?.takeIf { it > 0 }?.let { stringResource(if (r.live) R.string.news_watching else R.string.news_views, ExplorerFormat.fans(it)) }
 
 /** "il y a 2 h": how long ago the video was published (the date when the source gives one, else the source's own words); null when unknown or on air. */

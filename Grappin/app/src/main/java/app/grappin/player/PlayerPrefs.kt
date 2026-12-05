@@ -29,9 +29,12 @@ data class PlayerPrefs(
     /** The tab of the library tab, remembered across launches. */
     val tab: LibraryTab = LibraryTab.MUSIC,
     /** Music order and grouping (see [MusicSortChoice]) and the order of the videos. */
-    val sort: LibrarySort = LibrarySort.DATE_ADDED,
+    val sort: LibrarySort = LibrarySort.RELEASE_DATE,
     val groupBy: LibraryGroupBy = LibraryGroupBy.NONE,
-    val videoSort: LibrarySort = LibrarySort.DATE_ADDED,
+    val videoSort: LibrarySort = LibrarySort.RELEASE_DATE,
+    /** The music / video order the other way round (oldest first, Z to A...), remembered per type. */
+    val musicReversed: Boolean = false,
+    val videoReversed: Boolean = false,
     /** The "Tout / Grappin / Téléphone" chip of the music, videos and photos pages. */
     val origin: app.grappin.phone.OriginFilter = app.grappin.phone.OriginFilter.ALL,
     // Streaming
@@ -51,8 +54,8 @@ data class PlayerPrefs(
 
     /** The query of the music or the video list (whatever tab is open). */
     fun queryFor(video: Boolean, search: String = "") =
-        if (video) LibraryQuery(LibraryFilter.VIDEOS, search, videoSort, LibraryGroupBy.NONE, origin)
-        else LibraryQuery(LibraryFilter.MUSIC, search, LibraryPrefsRules.sanitize(sort, groupBy).first, groupBy, origin)
+        if (video) LibraryQuery(LibraryFilter.VIDEOS, search, videoSort, LibraryGroupBy.NONE, origin, videoReversed)
+        else LibraryQuery(LibraryFilter.MUSIC, search, LibraryPrefsRules.sanitize(sort, groupBy).first, groupBy, origin, musicReversed)
 
     /** The query of what the open tab shows; the lists tab has no list of its own and counts as music. */
     fun libraryQuery(search: String = "") = queryFor(tab == LibraryTab.VIDEOS, search)
@@ -68,6 +71,12 @@ object LibraryPrefsRules {
      */
     fun sanitize(sort: LibrarySort, groupBy: LibraryGroupBy): Pair<LibrarySort, LibraryGroupBy> =
         if (sort == LibrarySort.PACKAGE && groupBy == LibraryGroupBy.NONE) LibrarySort.DATE_ADDED to groupBy else sort to groupBy
+
+    /**
+     * The first view of the music and the videos is the release date. A person who has never chosen an order since that existed ([chose] false) and
+     * whose stored order is the old default ("recent") lands on it; once they pick an order (any), it is kept as it is.
+     */
+    fun releaseDefault(stored: LibrarySort, chose: Boolean): LibrarySort = if (!chose && stored == LibrarySort.DATE_ADDED) LibrarySort.RELEASE_DATE else stored
 }
 
 object PlayerPrefsReset {
@@ -111,10 +120,13 @@ class PlayerPrefsRepository(context: Context) {
         ),
         // The tab replaces the old All / Videos / Music filter: someone who had Videos selected lands on the Videos tab.
         tab = parse(LibraryTab.entries.toTypedArray(), "libTab", if (prefs.getString("libFilter", null) == "VIDEOS") LibraryTab.VIDEOS else LibraryTab.MUSIC),
-        sort = parse(LibrarySort.entries.toTypedArray(), "libSort", LibrarySort.DATE_ADDED),
+        sort = LibraryPrefsRules.releaseDefault(parse(LibrarySort.entries.toTypedArray(), "libSort", LibrarySort.RELEASE_DATE), prefs.getBoolean("libSortChosen", false)),
         // The old "group by package" switch became the "by folder" grouping.
         groupBy = parse(LibraryGroupBy.entries.toTypedArray(), "libGroupBy", if (prefs.getBoolean("libGroup", false)) LibraryGroupBy.FOLDER else LibraryGroupBy.NONE),
-        videoSort = parse(LibrarySort.entries.toTypedArray(), "libVideoSort", LibrarySort.DATE_ADDED).let { if (it in VideoSorts) it else LibrarySort.DATE_ADDED },
+        videoSort = LibraryPrefsRules.releaseDefault(parse(LibrarySort.entries.toTypedArray(), "libVideoSort", LibrarySort.RELEASE_DATE), prefs.getBoolean("libSortChosen", false))
+            .let { if (it in VideoSorts) it else LibrarySort.RELEASE_DATE },
+        musicReversed = prefs.getBoolean("libMusicReversed", false),
+        videoReversed = prefs.getBoolean("libVideoReversed", false),
         origin = parse(app.grappin.phone.OriginFilter.entries.toTypedArray(), "libOrigin", app.grappin.phone.OriginFilter.ALL),
         streamWifiOnly = prefs.getBoolean("streamWifiOnly", true),
         autoKeep = prefs.getBoolean("autoKeep", true),
@@ -131,6 +143,7 @@ class PlayerPrefsRepository(context: Context) {
             .putBoolean("shuffle", n.shuffle).putString("repeat", n.repeat.name)
             .putBoolean("eqOn", n.eq.enabled).putString("eqPreset", n.eq.preset).putString("eqLevels", n.eq.levelsMb.joinToString(","))
             .putString("libTab", n.tab.name).putString("libSort", n.sort.name).putString("libGroupBy", n.groupBy.name).putString("libVideoSort", n.videoSort.name).putString("libOrigin", n.origin.name)
+            .putBoolean("libSortChosen", true).putBoolean("libMusicReversed", n.musicReversed).putBoolean("libVideoReversed", n.videoReversed)
             .putBoolean("streamWifiOnly", n.streamWifiOnly).putBoolean("autoKeep", n.autoKeep).putInt("streamCacheMb", StreamCachePolicy.normalizeMb(n.streamCacheMb))
             .putLong("sharedPlaylistId", n.sharedPlaylistId).putLong("lastPlaylistId", n.lastPlaylistId)
             .apply()

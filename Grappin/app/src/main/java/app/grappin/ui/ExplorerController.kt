@@ -116,12 +116,26 @@ data class ExplorerUiState(
     val news: app.grappin.explorer.NewsUi = app.grappin.explorer.NewsUi(),
     /** The Videos type: the categories of videos, their covers and the page of an open category. */
     val videos: app.grappin.explorer.VideoUi = app.grappin.explorer.VideoUi(),
+    /** How the online results are ordered (relevance with the day's mix, newest, most viewed), the period and the "Shuffle" number. */
+    val sort: app.grappin.explorer.ExplorerSortState = app.grappin.explorer.ExplorerSortState(),
+    /** The day (epoch day) the mix of the best results was seeded for: asked when the search began, so a search left open over midnight keeps its order. 0: none yet. */
+    val seedDay: Long = 0,
 ) {
     /** The type chosen in the row (the filter of the pagers seen from the person's side). */
     val kind: ExplorerKind get() = ExplorerKinds.kindOf(filter)
 
-    /** The rows of the list under the current filter: the paged ones when they are ready, else the mix of the first answers. */
-    fun rows(): List<ExplorerResult> = if (paged != null && pagedFilter == filter) paged else progress.mixed(filter)
+    /** The day's mix of the best results of a page (see [app.grappin.explorer.ResultArranger]); null before a search has begun. */
+    fun arranger(): ((ExplorerSource, Int, List<ExplorerResult>) -> List<ExplorerResult>)? =
+        if (seedDay == 0L) null else app.grappin.explorer.ResultArranger(seedDay, app.grappin.explorer.ResultArranger.keyOf(query), filter.name, sort.salt)::arrange
+
+    /**
+     * The rows of the list under the current filter: the paged ones when they are ready, else the mix of the first answers (both in the day's mix of the
+     * best results), then the period and the order the person chose.
+     */
+    fun rows(nowMs: Long = System.currentTimeMillis()): List<ExplorerResult> {
+        val base = if (paged != null && pagedFilter == filter) paged else progress.arranged(arranger()).mixed(filter)
+        return app.grappin.explorer.ExplorerSorting.apply(base, sort, nowMs)
+    }
 
     /** A search is on screen (the text is long enough to have been asked). */
     val searching: Boolean get() = ExplorerQuery.searchable(query)
@@ -133,6 +147,10 @@ data class ExplorerUiState(
  */
 internal class ExplorerController(
     private val env: UiEnv,
+    /** The order chosen last (restored with the rest of the saved state) and what to do when it changes (saved). */
+    initialSort: app.grappin.explorer.ExplorerSortState = app.grappin.explorer.ExplorerSortState(),
+    private val onSortChanged: (app.grappin.explorer.ExplorerSortState) -> Unit = {},
+    private val today: () -> Long = { java.time.LocalDate.now().toEpochDay() },
     /** A page of the free books catalogue in a language (the first page, or a subject / next page address); see [BooksBrowser]. */
     private val freeBooks: suspend (String, String?, Boolean) -> app.grappin.discover.BooksResult = { _, _, _ -> throw java.io.IOException("no catalogue") },
     private val radioStations: suspend (String) -> List<RadioStation>,
@@ -174,6 +192,7 @@ internal class ExplorerController(
             podcast = PodcastUi(language = podcastLanguage, defaultLanguage = podcastLanguage),
             radio = ExplorerRadioUi(deviceCountry = deviceLocale.country.takeIf { it.length == 2 }?.uppercase()),
             news = app.grappin.explorer.NewsUi(rowItems = app.grappin.explorer.NewsRows.rowItems(profile.tier)),
+            sort = initialSort,
         ),
     )
     val state: StateFlow<ExplorerUiState> = _state.asStateFlow()
@@ -212,6 +231,7 @@ internal class ExplorerController(
             env.scope, ::readVideoCategories, { live -> app.grappin.explorer.VideoCategoryClient({ NewPipeHolder.current }, breaker, live, NewPipeHolder::log) },
             app.grappin.explorer.FileVideoCoverStore(File(env.app.filesDir, "explorer/video-covers.json")),
             { _state.value.videos }, { f -> _state.update { it.copy(videos = f(it.videos)) } },
+            sortOf = { _state.value.sort }, dayOf = today,
             queryLanguage = app.grappin.explorer.VideoCategories.queryLanguageOf(deviceLocale),
             pageSize = profile.pageSize, windowRows = profile.windowRows, indexMax = profile.indexMax, coversAtOnce = profile.concurrent,
         )
@@ -441,6 +461,29 @@ internal class ExplorerController(
     /** The keyboard was asked for once: it is not asked again by a rotation or a return to the page. */
     fun focusConsumed() = _state.update { it.copy(focusSearch = false) }
 
+    // ---- the order of the online results
+    /** The order of the results (relevance, newest, most viewed): a re-ordering of what is loaded, nothing is asked again. */
+    fun setSort(sort: app.grappin.explorer.OnlineSort) = changeSort { it.copy(sort = sort) }
+
+    /** The period chip of the online videos. */
+    fun setPeriod(period: app.grappin.explorer.Period) = changeSort { it.copy(period = period) }
+
+    /** The "Release year" chip of the albums (null: every year). */
+    fun setAlbumYear(year: Int?) = changeSort { it.copy(albumYear = year) }
+
+    /** ⇄ "Shuffle": the day's mix of the best results is rolled again for this visit (the list is laid out again from the answers; an open category is asked again). */
+    fun reshuffle() {
+        changeSort { it.copy(salt = it.salt + 1) }
+        if (_state.value.videos.category != null && _state.value.filter == ExplorerFilter.VIDEOS && !_state.value.searching) videos.retry() else rebuildPager()
+    }
+
+    private fun changeSort(f: (app.grappin.explorer.ExplorerSortState) -> app.grappin.explorer.ExplorerSortState) {
+        val next = f(_state.value.sort)
+        if (next == _state.value.sort) return
+        _state.update { it.copy(sort = next) }
+        onSortChanged(next)
+    }
+
     // ---- the Videos
     fun loadVideoCategories() = videos.load()
     fun openVideoCategory(c: app.grappin.explorer.VideoCategory) = videos.open(c)
@@ -545,6 +588,9 @@ internal class ExplorerController(
         val gen = ++searchGen
         pager = null; moreJob?.cancel(); publishPager()
         if (!ExplorerQuery.searchable(raw)) { _state.update { it.copy(progress = SearchProgress()) }; return }
+        // The day the mix of the best results is seeded for: this search (and every page of it) keeps it, even over midnight.
+        val day = today()
+        _state.update { it.copy(seedDay = day) }
         searchJob = env.scope.launch {
             searcher.search(raw, ExplorerFilter.ALL.types - ResultType.BOOK, immediate) { p ->
                 // A late answer of a search since replaced (another text, or the same one asked again) is never shown.
@@ -561,7 +607,7 @@ internal class ExplorerController(
         moreJob?.cancel()
         val s = _state.value
         if (!s.progress.done || !s.searching || s.filter == ExplorerFilter.BOOKS || ExplorerKinds.ownSearch(s.filter)) { pager = null; publishPager(); return }
-        pager = ExplorerPager(s.filter, searchGen, profile.windowRows, profile.indexMax).also { it.start(s.progress.answers, s.progress.cursors) }
+        pager = ExplorerPager(s.filter, searchGen, profile.windowRows, profile.indexMax, s.arranger() ?: { _, _, l -> l }).also { it.start(s.progress.answers, s.progress.cursors) }
         publishPager()
     }
 
@@ -719,7 +765,7 @@ internal class ExplorerController(
         quickBooks = SearchProgress(); moreBooks = SearchProgress()
         _state.update {
             ExplorerUiState(
-                genres = it.genres, bookLanguage = it.bookLanguage, lookahead = it.lookahead, scope = it.scope, musicSub = it.musicSub,
+                genres = it.genres, bookLanguage = it.bookLanguage, lookahead = it.lookahead, scope = it.scope, musicSub = it.musicSub, sort = it.sort,
                 radio = ExplorerRadioUi(deviceCountry = it.radio.deviceCountry, recentCountries = it.radio.recentCountries, tags = it.radio.tags, tagCovers = it.radio.tagCovers),
                 news = app.grappin.explorer.NewsUi(category = it.news.category, rowItems = it.news.rowItems),
                 videos = app.grappin.explorer.VideoUi(categories = it.videos.categories, covers = it.videos.covers),

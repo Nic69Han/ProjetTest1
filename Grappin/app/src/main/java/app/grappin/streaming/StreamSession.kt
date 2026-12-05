@@ -202,6 +202,9 @@ data class StreamSession(
         return DownloadEntity(
             packageName = c.title, url = v.url, fileName = t.title, kind = DownloadKind.MEDIA,
             ytdlpOptions = MediaOptionsCodec.toJson(opts), thumbnailUrl = r.coverFor(c.coverUrl),
+            // The release date the catalogue gave (a track's own, else its album's): the library files it under that month.
+            publishedAt = app.grappin.library.ReleaseDates.parseCalendar(t.releaseDate)?.epochMs,
+            publishedPrecision = app.grappin.library.ReleaseDates.parseCalendar(t.releaseDate)?.precision ?: 0,
         )
     }
 

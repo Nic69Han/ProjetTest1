@@ -107,14 +107,14 @@ class YtDlpPlugin : SitePlugin {
                 info.entries.map { e ->
                     PluginItem(
                         url = e.url, fileName = e.title, category = cat,
-                        media = PluginMedia(e.title, e.uploader, e.durationSec, e.thumbnail, key = MediaKeys.resolve(e.extractor, e.id, e.url)),
+                        media = PluginMedia(e.title, e.uploader, e.durationSec, e.thumbnail, key = MediaKeys.resolve(e.extractor, e.id, e.url), publishedAt = e.publishedAt),
                     )
                 }
             } else listOf(
                 PluginItem(
                     url = info.webpageUrl?.takeIf { it.startsWith("http") } ?: url, fileName = info.title,
                     category = cat,
-                    media = PluginMedia(info.title, info.uploader, info.durationSec, info.thumbnail, info.maxHeight, MediaKeys.resolve(info.extractor, info.id, info.webpageUrl ?: url), info.stream, info.audioStream),
+                    media = PluginMedia(info.title, info.uploader, info.durationSec, info.thumbnail, info.maxHeight, MediaKeys.resolve(info.extractor, info.id, info.webpageUrl ?: url), info.stream, info.audioStream, info.publishedAt),
                 )
             )
             if (items.isEmpty()) return PluginResult.Failed(ctx.strings.get(R.string.ytdlp_empty_playlist))

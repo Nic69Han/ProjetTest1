@@ -7,6 +7,7 @@ enum class LibraryTab { MUSIC, VIDEOS, LISTS }
 
 /** The sort / group menu of the music tab: three orders, then three groupings. */
 enum class MusicSortChoice(val sort: LibrarySort, val groupBy: LibraryGroupBy) {
+    RELEASE(LibrarySort.RELEASE_DATE, LibraryGroupBy.NONE),
     RECENT(LibrarySort.DATE_ADDED, LibraryGroupBy.NONE),
     TITLE(LibrarySort.TITLE, LibraryGroupBy.NONE),
     DURATION(LibrarySort.DURATION, LibraryGroupBy.NONE),
@@ -23,14 +24,15 @@ enum class MusicSortChoice(val sort: LibrarySort, val groupBy: LibraryGroupBy) {
             LibraryGroupBy.NONE -> when (sort) {
                 LibrarySort.TITLE -> TITLE
                 LibrarySort.DURATION -> DURATION
-                else -> RECENT
+                LibrarySort.DATE_ADDED -> RECENT
+                else -> RELEASE
             }
         }
     }
 }
 
 /** The sort menu of the video tab (no grouping); [LibrarySort.PACKAGE] is not offered there. */
-val VideoSorts = listOf(LibrarySort.DATE_ADDED, LibrarySort.TITLE, LibrarySort.DURATION)
+val VideoSorts = listOf(LibrarySort.RELEASE_DATE, LibrarySort.DATE_ADDED, LibrarySort.TITLE, LibrarySort.DURATION)
 
 data class ResumeInfo(val item: LibraryItem, val positionMs: Long, val durationMs: Long) {
     /** What is left to watch. */
@@ -52,6 +54,8 @@ data class LibraryView(
     val counts: LibraryCounts = LibraryCounts(),
     /** Some of the library comes from the phone scan: the "Tout / Grappin / Téléphone" chips and the origin marks are shown. */
     val hasPhone: Boolean = false,
+    /** The list under month headers when it is ordered by a date (release or added) and not grouped; null for the other orders. */
+    val dates: app.grappin.library.DateList? = null,
 )
 
 /** Per-tab library logic: counts, the "continue" video, recent plays, favourites and the lists to draw. Pure, unit-tested. */
@@ -109,15 +113,18 @@ object LibraryTabs {
         if (startedFrom.isNotEmpty()) startedFrom else Library.playOrder(all, prefs.queryFor(currentIsVideo))
 
     /** The list of the current tab: music or videos, searched, sorted (music also grouped). Needs no playback positions, so a position save does not recompute it. */
-    fun list(all: List<LibraryItem>, prefs: PlayerPrefs, search: String): LibraryView {
+    fun list(all: List<LibraryItem>, prefs: PlayerPrefs, search: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): LibraryView {
         val q = prefs.libraryQuery(search)
-        val shown = Library.apply(all, q)
+        val shown = Library.apply(all, q, zone)
+        val dates = if (q.sort.isDate && q.groupBy == LibraryGroupBy.NONE && (q.filter == LibraryFilter.MUSIC || q.filter == LibraryFilter.VIDEOS)) {
+            app.grappin.library.DateGrouping.build(shown, if (q.sort == LibrarySort.RELEASE_DATE) app.grappin.library.DateField.RELEASE else app.grappin.library.DateField.ADDED, zone, if (q.filter == LibraryFilter.VIDEOS) 2 else 1)
+        } else null
         val total = all.count { it.available && q.origin.matches(it.origin) && (q.filter == LibraryFilter.ALL || (q.filter == LibraryFilter.MUSIC) == (it.kind == MediaKind.AUDIO)) }
-        return LibraryView(shown, Library.groups(shown, q.groupBy), total, counts(all, emptyMap()), hasPhone = all.any { it.origin == app.grappin.phone.Origin.PHONE })
+        return LibraryView(shown, Library.groups(shown, q.groupBy), total, counts(all, emptyMap()), hasPhone = all.any { it.origin == app.grappin.phone.Origin.PHONE }, dates = dates)
     }
 
-    fun view(all: List<LibraryItem>, prefs: PlayerPrefs, search: String, positions: Map<String, PlaybackStateEntity>): LibraryView {
-        val v = list(all, prefs, search)
+    fun view(all: List<LibraryItem>, prefs: PlayerPrefs, search: String, positions: Map<String, PlaybackStateEntity>, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): LibraryView {
+        val v = list(all, prefs, search, zone)
         return v.copy(counts = v.counts.copy(videosInProgress = videosInProgress(all, positions)))
     }
 }

@@ -32,6 +32,8 @@ data class MediaEntry(
     val extractor: String? = null,
     /** True when the entry says it is DRM-protected / subscription-only (see CandidateFilter). */
     val protectedMedia: Boolean = false,
+    /** When the entry was published, when the listing says (a flat playlist often carries the upload date). */
+    val publishedAt: app.grappin.library.PublishedDate? = null,
 )
 
 /** Result of a metadata query: a single media, or a (flat) playlist. */
@@ -51,6 +53,8 @@ data class MediaInfo(
     /** A playable address found while the page was read (picture + sound, and sound only): "play now" starts from it without a second request. */
     val stream: app.grappin.player.ResolvedStream? = null,
     val audioStream: app.grappin.player.ResolvedStream? = null,
+    /** When the media was published (the engine's release date, else its upload date, else its timestamp); null when the site says nothing. */
+    val publishedAt: app.grappin.library.PublishedDate? = null,
 ) {
     /** Highest video height offered, null when unknown / audio only. */
     val maxHeight: Int? get() = formats.filter { it.hasVideo }.mapNotNull { it.height }.maxOrNull()
@@ -94,6 +98,7 @@ object YtDlpInfoParser {
             protectedMedia = !isPlaylist && (CandidateFilter.isProtected(o) || (o.has("formats") && o.optJSONArray("formats")?.length() == 0)),
             stream = if (isPlaylist) null else runCatching { app.grappin.player.StreamPick.fromInfo(o, false, System.currentTimeMillis()) }.getOrNull(),
             audioStream = if (isPlaylist) null else runCatching { app.grappin.player.StreamPick.fromInfo(o, true, System.currentTimeMillis()) }.getOrNull(),
+            publishedAt = if (isPlaylist) null else published(o),
         )
     }
 
@@ -123,11 +128,15 @@ object YtDlpInfoParser {
             out += MediaEntry(
                 id = e.str("id") ?: url, title = e.str("title") ?: url, url = url,
                 durationSec = e.num("duration")?.toLong(), uploader = e.str("uploader") ?: e.str("channel"),
-                thumbnail = thumbnail(e), extractor = e.str("ie_key"), protectedMedia = CandidateFilter.isProtected(e),
+                thumbnail = thumbnail(e), extractor = e.str("ie_key"), protectedMedia = CandidateFilter.isProtected(e), publishedAt = published(e),
             )
         }
         return out
     }
+
+    /** release_date ("yyyyMMdd"), else upload_date, else timestamp (seconds): see [app.grappin.library.ReleaseDates.fromEngine]. */
+    private fun published(o: JSONObject): app.grappin.library.PublishedDate? =
+        app.grappin.library.ReleaseDates.fromEngine(o.str("release_date"), o.str("upload_date"), o.num("timestamp")?.toLong())
 
     private fun thumbnail(o: JSONObject): String? {
         o.str("thumbnail")?.let { return it }

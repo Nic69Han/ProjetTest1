@@ -42,6 +42,8 @@ data class StreamTrack(
     val fromShare: Boolean = false,
     /** True when the track comes from another catalogue than the link's (see [AlbumFallback]): it is never better than "to check" until a version is found for it. */
     val otherCatalogue: Boolean = false,
+    /** The release date the service gives ("2019-03-04", "2019"); read with [app.grappin.library.ReleaseDates.parseCalendar] when the title is kept. */
+    val releaseDate: String? = null,
 ) {
     val artist: String get() = artists.joinToString(", ")
     val primaryArtist: String get() = artists.firstOrNull().orEmpty()

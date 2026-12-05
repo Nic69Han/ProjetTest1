@@ -91,6 +91,8 @@ data class ExplorerResult(
     val publishedMs: Long? = null,
     /** How long ago it was published, as the source worded it in the person's language ("il y a 3 heures"); used when [publishedMs] is unknown. */
     val agoText: String? = null,
+    /** True when [publishedMs] is worked out from words like "3 weeks ago" (good enough to order and group, not to date a kept file). */
+    val publishedApprox: Boolean = false,
 ) {
     /** A stable key for lists. */
     val key: String get() = "${source.name}|${type.name}|$url"

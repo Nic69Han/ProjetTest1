@@ -119,6 +119,11 @@ interface ExplorerActions {
     fun scope(s: ExplorerScope) {}
     /** The search field took the keyboard (asked once, when the page opens from the search field of the home page). */
     fun focusConsumed() {}
+    /** The order of the online results (relevance with the day's mix, newest, most viewed), the period chip, the album year chip and ⇄ "Shuffle". */
+    fun sort(s: app.grappin.explorer.OnlineSort) {}
+    fun period(p: app.grappin.explorer.Period) {}
+    fun albumYear(y: Int?) {}
+    fun shuffle() {}
     /** The chart page ("Classements" of the Music home). */
     fun openCharts() {}
     fun openLibraryArtist(key: String) {}
@@ -284,6 +289,10 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun musicSub(s: MusicSub) = vm.explorerMusicSub(s)
             override fun scope(s: ExplorerScope) = vm.explorerScope(s)
             override fun focusConsumed() = vm.explorerFocusConsumed()
+            override fun sort(s: app.grappin.explorer.OnlineSort) = vm.explorerSort(s)
+            override fun period(p: app.grappin.explorer.Period) = vm.explorerPeriod(p)
+            override fun albumYear(y: Int?) = vm.explorerAlbumYear(y)
+            override fun shuffle() = vm.explorerShuffle()
             override fun openCharts() = vm.open(Screen.Charts)
             override fun openLibraryArtist(key: String) = vm.open(Screen.Artist(key))
             override fun openLibraryAlbum(key: String) = vm.open(Screen.Album(key))
@@ -511,7 +520,11 @@ private fun ExplorerHome(state: ExplorerUiState, actions: ExplorerActions, list:
     // The tiles of the video categories (the Videos page and the row of the "All" page): the catalogue is read when one of them is shown.
     if (kind == ExplorerHomeKind.VIDEO_CATEGORIES || kind == ExplorerHomeKind.OVERVIEW) LaunchedEffect(kind) { actions.loadVideoCategories() }
     val vc = state.videos
-    ScrollEndEffect(list, state.lookahead, vc.loadingMore, vc.rows) { if (kind == ExplorerHomeKind.VIDEO_CATEGORIES && vc.category != null && vc.rows != null && !vc.loadFailed && !vc.failed) actions.loadMoreVideoCategory() }
+    val vcShown = remember(vc.rows, state.sort) { vc.rows?.let { app.grappin.explorer.ExplorerSorting.apply(it, state.sort, System.currentTimeMillis()) } }
+    val vcDry = remember(vc.category, state.sort) { DryPages() }
+    vcDry.observe(vc.rows, vcShown?.size ?: 0)
+    val vcAuto = vcDry.auto(narrows(state.sort))
+    ScrollEndEffect(list, state.lookahead, vc.loadingMore, vc.rows) { if (kind == ExplorerHomeKind.VIDEO_CATEGORIES && vc.category != null && vc.rows != null && !vc.loadFailed && !vc.failed && vcAuto) actions.loadMoreVideoCategory() }
     ScrollEndEffect(list, state.lookahead, ui.loadingMore, ui.shows) { if (kind == ExplorerHomeKind.PODCASTS && ui.category != null && !ui.loadFailed) actions.loadMorePodcasts() }
     ScrollEndEffect(list, state.lookahead, bh.loadingMore, bh.books) { if (kind == ExplorerHomeKind.BOOKS && bh.category != null && bh.books != null && !bh.failed) actions.loadMoreBookCategory() }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
@@ -524,7 +537,7 @@ private fun ExplorerHome(state: ExplorerUiState, actions: ExplorerActions, list:
             }
             ExplorerHomeKind.RADIOS -> radioHomeItems(state, actions)
             ExplorerHomeKind.NEWS -> newsHomeItems(state, actions)
-            ExplorerHomeKind.VIDEO_CATEGORIES -> videoHomeItems(state, actions)
+            ExplorerHomeKind.VIDEO_CATEGORIES -> videoHomeItems(state, actions, vcShown, vcAuto)
             ExplorerHomeKind.OVERVIEW -> allHomeItems(state, actions)
             ExplorerHomeKind.GENRES -> {
                 // The Music home starts with the charts; the genres follow.
@@ -598,7 +611,12 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
     val g = grappin
     // Every type of every source (the artists included) for the best result; each filter mixes its own type, so the cut never empties it.
     val mixed = remember(state.progress) { state.progress.mixed(ExplorerFilter.ALL, Int.MAX_VALUE) + state.progress.mixed(ExplorerFilter.ARTISTS, Int.MAX_VALUE) }
-    val shown = remember(state.progress, state.filter, state.paged, state.pagedFilter) { state.rows() }
+    val shown = remember(state.progress, state.filter, state.paged, state.pagedFilter, state.sort, state.seedDay, state.query) { state.rows() }
+    // The albums that say their release year ("Release year" chips); the year picked is not applied to them, or the others would vanish from the row.
+    val albumYears = remember(state.progress, state.filter, state.paged, state.pagedFilter, state.seedDay, state.query) {
+        if (state.filter == ExplorerFilter.ALBUMS) app.grappin.explorer.ExplorerSorting.albumYears(state.copy(sort = app.grappin.explorer.ExplorerSortState()).rows()) else emptyList()
+    }
+    val currentYear = rememberCurrentYear()
     // The free books: their own search, merged (no source floods, a book found twice comes once).
     val books = remember(state.books, state.bookLanguage) { BookMixer.mix(state.books.answers, state.bookLanguage) }
     val best = remember(mixed, state.query, state.filter) {
@@ -616,7 +634,12 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
     // The next page is asked when the last rows are near (read from the layout, not from every frame); also again after a page came and the end is still near.
     // Not after a load that failed everywhere: the footer's retry asks again (no request after request while offline).
     val loadFailed = state.loadFailed
-    ScrollEndEffect(listState, state.lookahead, state.loadingMore, state.paged) { if (!loadFailed) actions.loadMore() }
+    // A period (or a release year) can hide every new page: the list then stops asking by itself after a few pages that brought nothing (see DryPages).
+    val narrowing = narrows(state.sort)
+    val dry = remember(state.query, state.filter, state.sort, state.seedDay) { DryPages() }
+    dry.observe(state.paged, shown.size)
+    val autoMore = dry.auto(narrowing)
+    ScrollEndEffect(listState, state.lookahead, state.loadingMore, state.paged) { if (!loadFailed && autoMore) actions.loadMore() }
     val audio = LocalAudio.current
     val audioOn = state.filter == ExplorerFilter.BOOKS && audio.state.mode == BooksMode.AUDIO
     if (state.filter == ExplorerFilter.BOOKS) LaunchedEffect(audio.state.mode, state.bookLanguage, state.query) { audio.actions.sync(state.query, state.bookLanguage) }
@@ -627,6 +650,7 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
     ScrollEndEffect(listState, state.lookahead, radios.loadingMore, radios.list) { if (state.filter == ExplorerFilter.RADIOS && !radios.loadFailed) actions.loadMoreRadios() }
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
         item(key = "chips", contentType = "chips") { ExplorerHeader(state, actions) }
+        if (showsSortRow(state)) item(key = "sort-row", contentType = "chips") { ExplorerSortRow(state, actions, withPeriod = state.filter == ExplorerFilter.VIDEOS, albumYears = albumYears) }
         if (state.filter == ExplorerFilter.RADIOS) {
             radioSearchItems(state.radio, state.query, actions)
             return@LazyColumn
@@ -664,14 +688,16 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
         if (rows.isNotEmpty()) {
             item(key = "online-title") { SectionTitle(stringResource(when (state.filter) { ExplorerFilter.ALL -> R.string.ex_everywhere; ExplorerFilter.VIDEOS, ExplorerFilter.NEWS -> R.string.ex_filter_videos; else -> (ExplorerKinds.subOf(state.filter) ?: MusicSub.TRACKS).labelRes() }), Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) }
             // A list made only of videos: their long titles get two lines (the buttons go under them).
-            items(rows, key = { it.key }, contentType = { "row" }) { r -> ResultRow(r, actions, stacked = state.filter == ExplorerFilter.VIDEOS && r.type == ResultType.VIDEO) }
-            if (state.paged != null && state.pagedFilter == state.filter) listFooter(state.hasMore || state.loadingMore, state.loadFailed && !state.loadingMore, actions::loadMore)
+            resultItems(rows, state.sort.sort, currentYear) { r -> ResultRow(r, actions, stacked = state.filter == ExplorerFilter.VIDEOS && r.type == ResultType.VIDEO) }
+            if (state.paged != null && state.pagedFilter == state.filter) listFooter(state.hasMore || state.loadingMore, (state.loadFailed || !autoMore) && !state.loadingMore, actions::loadMore)
         }
+        val hiddenByPeriod = rows.isEmpty() && narrowing && p.done && (if (state.paged != null && state.pagedFilter == state.filter) state.paged else p.mixed(state.filter)).isNotEmpty()
+        if (hiddenByPeriod) periodEmptyItem(actions)
         val nothingElse = rows.isEmpty() && best == null && books.isEmpty() && author == null && state.podcast.row.isEmpty() && state.radio.row.isEmpty()
         when {
             !p.done && nothingElse -> item(key = "loading") { DiscoverSpinner() }
             p.allFailed && onPhone.isEmpty() && books.isEmpty() -> item(key = "offline") { DiscoverProblem(stringResource(R.string.ex_offline), actions::submit) }
-            p.done && state.books.done && nothingElse && onPhone.isEmpty() ->
+            p.done && state.books.done && nothingElse && onPhone.isEmpty() && !hiddenByPeriod ->
                 item(key = "none") { Text(stringResource(R.string.ex_none, state.query.trim()), color = g.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(20.dp)) }
         }
     }
@@ -1033,7 +1059,16 @@ private fun StackedResultRow(
             }
             // The details (the channel, the length, the views) take two short lines beside the buttons; they were already read with the title.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(meta, color = g.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 4.dp).clearAndSetSemantics {})
+                // A video's details go one to a line (the channel and the length, how long ago, the views): three short lines fit beside the 48 dp buttons
+                // and none of them is cut on a narrow phone, where one line of them all would be.
+                val lines = if (r.type == ResultType.VIDEO || r.type == ResultType.TRACK) listOfNotNull(
+                    listOfNotNull(r.subtitle, if (r.live) stringResource(R.string.ex_live) else ExplorerFormat.duration(r.durationSec)).joinToString(" · ").ifEmpty { null },
+                    // On a line of its own the age starts with a capital ("November 28", "3 days ago").
+                    ageLabel(r)?.replaceFirstChar { it.titlecase(appLocale()) }, audienceLabel(r),
+                ) else listOf(meta)
+                Column(Modifier.weight(1f).padding(end = 4.dp).clearAndSetSemantics {}) {
+                    lines.forEach { l -> Text(l, color = g.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = if (lines.size == 1) 2 else 1, overflow = TextOverflow.Ellipsis) }
+                }
                 ResultHeart(r, actions)
                 RowButton(LibGlyphs.Play, if (mark == ExplorerMark.PLAYING) stringResource(R.string.play_pause_cd, r.title) else play, mark = mark, readAloud = !ExplorerTap.hasCard(r)) { actions.play(r) }
                 if (r.type != ResultType.ARTIST && !r.live) RowButton(LibGlyphs.Download, keep) { actions.keep(r) }

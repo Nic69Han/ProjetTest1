@@ -34,7 +34,15 @@ data class LibraryItem(
     val audiobook: Boolean = false,
     /** The book a chapter belongs to (its item for a download, its folder for a file found on the disk); null for anything else. */
     val bookKey: String? = null,
+    /** When the title was published or released (see [app.grappin.library.ReleaseDates]); 0 while unknown (then the day it was added stands in). */
+    val publishedAt: Long = 0,
+    /** One of [app.grappin.library.DatePrecision]; NONE while [publishedAt] is unknown. */
+    val publishedPrecision: Int = 0,
 ) {
+    /** The date the release-date order and grouping use: the publication date, else the day it was added. */
+    val effectiveDate: app.grappin.library.EffectiveDate get() = app.grappin.library.ReleaseDates.effective(publishedAt, publishedPrecision, addedAt)
+    /** True when no publication date is known and the day it was added stands in (diagnostics and tests). */
+    val dateIsAdded: Boolean get() = effectiveDate.isAdded
     /** What the player shows under the title: the artist when known, else the package, so the list, the mini-player and the full player agree. */
     val subtitle: String get() = artist ?: packageName
     /** The artist a group is made under: the track artist, else the album artist. */
@@ -61,10 +69,22 @@ data class DiskMedia(
     val stamp: String = "",
     /** Download/Grappin, or elsewhere on the phone. */
     val origin: app.grappin.phone.Origin = app.grappin.phone.Origin.GRAPPIN,
+    /** The year MediaStore knows for an audio file (0 when it does not). */
+    val year: Int = 0,
+    /** When a video of the phone was taken (MediaStore's DATE_TAKEN, epoch millis); 0 when unknown. */
+    val takenMs: Long = 0,
 )
 
 enum class LibraryFilter { ALL, VIDEOS, MUSIC }
-enum class LibrarySort { DATE_ADDED, TITLE, DURATION, PACKAGE }
+enum class LibrarySort {
+    DATE_ADDED, TITLE, DURATION, PACKAGE,
+
+    /** The publication date (the release date of a title, the upload date of a video): the first view of the music and the videos. */
+    RELEASE_DATE;
+
+    /** The orders the lists show under month (or year) headers. */
+    val isDate: Boolean get() = this == DATE_ADDED || this == RELEASE_DATE
+}
 
 /** How the music list is split in groups (NONE: one flat list). */
 enum class LibraryGroupBy { NONE, ARTIST, ALBUM, FOLDER }
@@ -76,6 +96,8 @@ data class LibraryQuery(
     val groupBy: LibraryGroupBy = LibraryGroupBy.NONE,
     /** The Tout / Grappin / Téléphone chip. */
     val origin: app.grappin.phone.OriginFilter = app.grappin.phone.OriginFilter.ALL,
+    /** The order the other way round: oldest first, Z to A, shortest first. */
+    val reversed: Boolean = false,
 )
 
 /**
@@ -112,12 +134,17 @@ object Library {
      * [available] says whether the file can still be opened.
      */
     fun fromDownloads(
-        all: List<DownloadEntity>, durations: Map<String, Long>, tags: Map<String, MediaTags> = emptyMap(), available: (String) -> Boolean,
+        all: List<DownloadEntity>, durations: Map<String, Long>, tags: Map<String, MediaTags> = emptyMap(),
+        dates: Map<String, app.grappin.library.StoredDate> = emptyMap(), available: (String) -> Boolean,
     ): List<LibraryItem> =
         all.mapNotNull { d ->
             if (d.status != DownloadStatus.COMPLETED) return@mapNotNull null
             val q = QueueBuilder.toItem(d) ?: return@mapNotNull null
+            // The date the download was made with (the engine's upload / release date), else what the background pass found in the file.
+            val published = if (d.publishedPrecision != 0 && (d.publishedAt ?: 0L) > 0) app.grappin.library.PublishedDate(d.publishedAt!!, d.publishedPrecision)
+                else dates[q.location]?.takeIf { it.precision != 0 && it.publishedAt > 0 }?.let { app.grappin.library.PublishedDate(it.publishedAt, it.precision) }
             LibraryItem(
+                publishedAt = published?.epochMs ?: 0, publishedPrecision = published?.precision ?: 0,
                 id = d.id, location = q.location, title = q.title, fileName = d.fileName, packageName = d.packageName, kind = q.kind,
                 thumbnailUrl = d.thumbnailUrl, addedAt = d.completedAt ?: d.createdAt, durationMs = durations[q.location] ?: 0L,
                 position = d.position, available = available(q.location),
@@ -127,11 +154,17 @@ object Library {
         }
 
     /** Files on disk that no download row points to. */
-    fun fromDisk(disk: List<DiskMedia>, knownLocations: Set<String>, tags: Map<String, MediaTags> = emptyMap()): List<LibraryItem> =
+    fun fromDisk(
+        disk: List<DiskMedia>, knownLocations: Set<String>, tags: Map<String, MediaTags> = emptyMap(), dates: Map<String, app.grappin.library.StoredDate> = emptyMap(),
+    ): List<LibraryItem> =
         disk.mapNotNull { f ->
             if (f.location in knownLocations) return@mapNotNull null
             val kind = MediaKinds.of(f.fileName, f.mimeType) ?: return@mapNotNull null
+            // What the scan already knows (MediaStore's year, a video's date taken), else what the background pass found in the file.
+            val published = dates[f.location]?.takeIf { it.precision != 0 && it.publishedAt > 0 }?.let { app.grappin.library.PublishedDate(it.publishedAt, it.precision) }
+                ?: app.grappin.library.DateBackfill.free(f, kind)
             LibraryItem(
+                publishedAt = published?.epochMs ?: 0, publishedPrecision = published?.precision ?: 0,
                 id = diskId(f.stableId), location = f.location, title = MediaKinds.displayTitle(f.fileName), fileName = f.fileName,
                 packageName = f.folder.ifBlank { DEFAULT_PACKAGE }, kind = kind, thumbnailUrl = null, addedAt = f.addedAtMs,
                 durationMs = f.durationMs, position = 0, available = true,
@@ -149,7 +182,7 @@ object Library {
     }
 
     /** Unavailable items hidden, then filter, search and sort. */
-    fun apply(items: List<LibraryItem>, q: LibraryQuery): List<LibraryItem> {
+    fun apply(items: List<LibraryItem>, q: LibraryQuery, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<LibraryItem> {
         val tokens = normalize(q.search).split(' ').filter { it.isNotEmpty() }
         val filtered = items.filter { it.available && q.origin.matches(it.origin) }
             .filter {
@@ -165,17 +198,21 @@ object Library {
                     tokens.all { it in hay }
                 }
             }
-        return sort(filtered, q.sort)
+        return sort(filtered, q.sort, q.reversed, zone)
     }
 
-    fun sort(items: List<LibraryItem>, by: LibrarySort): List<LibraryItem> = when (by) {
-        LibrarySort.DATE_ADDED -> items.sortedWith(compareByDescending<LibraryItem> { it.addedAt }.thenByDescending { it.id })
-        LibrarySort.TITLE -> items.sortedWith(compareBy<LibraryItem> { normalize(it.title) }.thenBy { it.id })
-        // Longest first; unknown durations last.
-        LibrarySort.DURATION -> items.sortedWith(
-            compareBy<LibraryItem> { if (it.durationMs > 0) 0 else 1 }.thenByDescending { it.durationMs }.thenBy { normalize(it.title) }.thenBy { it.id },
-        )
-        LibrarySort.PACKAGE -> items.sortedWith(compareBy<LibraryItem> { normalize(it.packageName) }.thenBy { it.position }.thenBy { it.id })
+    fun sort(items: List<LibraryItem>, by: LibrarySort, reversed: Boolean = false, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<LibraryItem> {
+        val sorted = when (by) {
+            LibrarySort.DATE_ADDED -> app.grappin.library.DateGrouping.sortByDate(items, app.grappin.library.DateField.ADDED, zone)
+            LibrarySort.RELEASE_DATE -> app.grappin.library.DateGrouping.sortByDate(items, app.grappin.library.DateField.RELEASE, zone)
+            LibrarySort.TITLE -> items.sortedWith(compareBy<LibraryItem> { normalize(it.title) }.thenBy { it.id })
+            // Longest first; unknown durations last.
+            LibrarySort.DURATION -> items.sortedWith(
+                compareBy<LibraryItem> { if (it.durationMs > 0) 0 else 1 }.thenByDescending { it.durationMs }.thenBy { normalize(it.title) }.thenBy { it.id },
+            )
+            LibrarySort.PACKAGE -> items.sortedWith(compareBy<LibraryItem> { normalize(it.packageName) }.thenBy { it.position }.thenBy { it.id })
+        }
+        return if (reversed) sorted.asReversed() else sorted
     }
 
     /** Groups by package; groups come in the order of their first item, items keep their order. */

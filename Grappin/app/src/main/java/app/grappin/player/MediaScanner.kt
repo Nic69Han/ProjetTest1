@@ -41,6 +41,10 @@ data class ScanRow(
     val origin: app.grappin.phone.Origin = app.grappin.phone.Origin.GRAPPIN,
     /** MediaStore calls this audio a podcast or an audiobook (phone scan): it is filed under Podcasts, not Music. */
     val podcast: Boolean = false,
+    /** The year MediaStore knows for an audio file (0: none). */
+    val year: Int = 0,
+    /** When a video of the phone was taken (MediaStore's DATE_TAKEN, epoch millis; 0: unknown). */
+    val takenMs: Long = 0,
 )
 
 /** Reads the rows of Downloads/Grappin from one collection. Blocking. Faked in the tests. */
@@ -83,7 +87,7 @@ object ScanMerge {
             media += DiskMedia(
                 r.uri, r.name, r.mime, folder, r.addedSeconds * 1000, r.durationMs, r.id,
                 artist = tags.artist, album = tags.album, albumArtist = tags.albumArtist,
-                stamp = TagCache.stamp(r.sizeBytes, r.modifiedSeconds), origin = r.origin,
+                stamp = TagCache.stamp(r.sizeBytes, r.modifiedSeconds), origin = r.origin, year = r.year, takenMs = r.takenMs,
             )
         }
         return DiskScan(media, subs)
@@ -100,6 +104,7 @@ class MediaStoreScanSource(private val resolver: ContentResolver, private val ow
             MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.ARTIST, MediaStore.MediaColumns.ALBUM, MediaStore.MediaColumns.ALBUM_ARTIST,
             MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, MediaStore.MediaColumns.OWNER_PACKAGE_NAME,
+            MediaStore.MediaColumns.YEAR,
         )
         val out = ArrayList<ScanRow>()
         resolver.query(uri, proj, "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("${ScanMerge.BASE}%"), null)?.use { c ->
@@ -118,6 +123,7 @@ class MediaStoreScanSource(private val resolver: ContentResolver, private val ow
                     uri = ContentUris.withAppendedId(uri, id).toString(),
                     height = shortSide(if (c.isNull(11)) 0 else c.getInt(11), if (c.isNull(12)) 0 else c.getInt(12)),
                     owned = ownPackage == null || c.getString(13) == ownPackage,
+                    year = if (c.isNull(14)) 0 else c.getInt(14),
                 )
             }
         }

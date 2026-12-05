@@ -163,6 +163,11 @@ object NewPipeExplorerMapping {
             if (source == ExplorerSource.YOUTUBE) ResultType.VIDEO else ResultType.TRACK, title, url, source,
             subtitle = i.uploaderName?.trim()?.ifEmpty { null }, durationSec = i.duration.takeIf { it > 0 },
             coverUrl = ExplorerUrls.safeCover(i.thumbnails.maxByOrNull { it.height.coerceAtLeast(0) }?.url),
+            // When it was published and how often it was seen, as the listing says (the dates of "Newest" and the count of "Most viewed").
+            viewCount = i.viewCount.takeIf { it >= 0 },
+            publishedMs = if (i.streamType == org.schabi.newpipe.extractor.stream.StreamType.LIVE_STREAM || i.streamType == org.schabi.newpipe.extractor.stream.StreamType.AUDIO_LIVE_STREAM) null
+                else runCatching { i.uploadDate?.instant?.toEpochMilli() }.getOrNull(),
+            publishedApprox = runCatching { i.uploadDate?.isApproximation == true }.getOrDefault(true),
         )
         return r.takeIf { ExplorerUrls.isOfficial(source, it.url) }
     }

@@ -559,6 +559,7 @@ internal class GrabberController(
             packageName = p.name, url = it.url, fileName = it.media?.title ?: it.fileName,
             kind = DownloadKind.MEDIA, ytdlpOptions = MediaOptionsCodec.toJson(opts), thumbnailUrl = it.media?.thumbnail,
             mediaKey = it.media?.key,
+            publishedAt = it.media?.publishedAt?.epochMs, publishedPrecision = it.media?.publishedAt?.precision ?: 0,
         )
     }
 
@@ -577,7 +578,7 @@ internal class GrabberController(
             val ent = mediaEntity(p, item)
             val spec = app.grappin.player.StreamSpec(
                 item.url, direct = false, prefetched = if (audio) m.audioStream else m.stream,
-                keep = app.grappin.player.KeepTemplate(DownloadKind.MEDIA, p.name, ent.fileName, ent.ytdlpOptions, null, null, ent.thumbnailUrl),
+                keep = app.grappin.player.KeepTemplate(DownloadKind.MEDIA, p.name, ent.fileName, ent.ytdlpOptions, null, null, ent.thumbnailUrl, publishedAt = ent.publishedAt, publishedPrecision = ent.publishedPrecision),
             )
             app.grappin.player.QueueItem.streamed(spec, m.title, m.uploader.orEmpty(), if (audio) app.grappin.player.MediaKind.AUDIO else app.grappin.player.MediaKind.VIDEO, m.thumbnail)
         } else {

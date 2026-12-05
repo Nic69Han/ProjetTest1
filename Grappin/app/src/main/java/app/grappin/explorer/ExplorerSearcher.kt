@@ -18,6 +18,10 @@ data class SearchProgress(
 ) {
     val done: Boolean get() = pending.isEmpty()
 
+    /** The same answers with each source's first page in the day's mix (what [ExplorerPager.start] does to them): the list shown before the pager is ready is the one the pager starts from. */
+    fun arranged(arrange: ((ExplorerSource, Int, List<ExplorerResult>) -> List<ExplorerResult>)?): SearchProgress =
+        if (arrange == null) this else copy(answers = answers.mapValues { (s, l) -> arrange(s, 0, l) })
+
     /** Every source failed and none answered: the person is told the search needs the network. */
     val allFailed: Boolean get() = done && answers.isEmpty() && failed.isNotEmpty()
 

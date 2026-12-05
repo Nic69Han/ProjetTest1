@@ -51,6 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
@@ -150,6 +152,22 @@ fun MediaPagesScreen(
     val listState = rememberLazyListState()
     val collapse = rememberCollapseFraction(listState)
     val tab = prefs.tab
+    // The date block (month headers and the titles under them): where it starts among the items of the list, to scroll to a year; the year being read.
+    val dateBase = remember { IntArray(1) }
+    val dateScope = androidx.compose.runtime.rememberCoroutineScope()
+    val animate = explorerAnimationsOn()
+    val readYear by remember(view.dates) {
+        androidx.compose.runtime.derivedStateOf { view.dates?.let { d -> (listState.firstVisibleItemIndex - dateBase[0]).takeIf { it >= 0 }?.let { d.yearAt(it) } } }
+    }
+    val jumpToYear: (Int) -> Unit = { y ->
+        val at = view.dates?.yearItem?.get(y)
+        if (at != null) dateScope.launch { if (animate) listState.animateScrollToItem(dateBase[0] + at) else listState.scrollToItem(dateBase[0] + at) }
+    }
+    val jumpToTop: () -> Unit = { dateScope.launch { if (animate) listState.animateScrollToItem(0) else listState.scrollToItem(0) } }
+    // Read at every recomposition (not remembered): a list left open over New Year's night names the months of the new year right.
+    val currentYear = java.time.LocalDate.now().year
+    // Room for the month header that sticks under the collapsed title bar (see the first item).
+    val pinInset = 56.dp
     val title = if (onBack == null) stringResource(R.string.tab_player) else stringResource(
         when (tab) { LibraryTab.MUSIC -> R.string.lib_tab_music; LibraryTab.VIDEOS -> R.string.lib_tab_videos; LibraryTab.LISTS -> R.string.lib_tab_lists },
     )
@@ -172,14 +190,22 @@ fun MediaPagesScreen(
         LazyColumn(
             state = listState, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp + (if (tab != LibraryTab.LISTS) pinInset else 0.dp),
                 // The mini-player and the navigation bar float over the list: LocalBottomBarInset covers both.
                 bottom = LocalBottomBarInset.current + 16.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        ) { CountingScope(this).run {
             item(key = "header") {
-                Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The month header sticks under the collapsed title bar: the list starts one bar lower and this first item moves up into that room, so it looks as before.
+                val lift = if (tab != LibraryTab.LISTS) with(androidx.compose.ui.platform.LocalDensity.current) { pinInset.roundToPx() } else 0
+                Row(
+                    Modifier.layout { m, c ->
+                        val p = m.measure(c)
+                        layout(p.width, (p.height - lift).coerceAtLeast(0)) { p.place(0, -lift) }
+                    }.padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (onBack != null) RoundGlyphButton(LibGlyphs.ChevronLeft, stringResource(R.string.rule_back), onBack, Modifier.padding(end = 4.dp))
                     LargeTitleHeader(
                         title, summaryLine(tab, view.counts, playlists.size), Modifier.weight(1f),
@@ -226,13 +252,18 @@ fun MediaPagesScreen(
                 item(key = "find-files") { FindFilesCard(findFiles, Modifier.padding(horizontal = 20.dp)) }
             }
             when (tab) {
-                LibraryTab.MUSIC -> musicSection(host, view, groups, prefs.sort, search, st.mediaId, st.isPlaying, positions, favorites, resumeAudio.takeIf { !st.loaded && search.isBlank() }) { pickFor = it }
-                LibraryTab.VIDEOS -> videosSection(host, view, sections, prefs.videoSort, search, st.mediaId, st.isPlaying, positions, favorites) { pickFor = it }
+                LibraryTab.MUSIC -> musicSection(host, view, groups, prefs, search, st.mediaId, st.isPlaying, positions, favorites, resumeAudio.takeIf { !st.loaded && search.isBlank() }, DateWiring(dateBase, currentYear, jumpToYear)) { pickFor = it }
+                LibraryTab.VIDEOS -> videosSection(host, view, sections, prefs, search, st.mediaId, st.isPlaying, positions, favorites, DateWiring(dateBase, currentYear, jumpToYear), readYear, jumpToTop) { pickFor = it }
                 LibraryTab.LISTS -> listsSection(host, playlists, favItems.count { it.item != null }, recents.size, onNew = { newList = true })
             }
             if (tab != LibraryTab.LISTS && view.hasPhone && phone.added > 0 && search.isBlank()) item(key = "phone-note") {
                 PhoneSummaryNote(phone.added, phone.ignored, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp))
             }
+        } }
+        // The year rail of the music: on the edge, over the list, while the list is ordered by a date and covers several years.
+        val rail = view.dates
+        if (tab == LibraryTab.MUSIC && rail != null && rail.years.size >= 2) {
+            YearRail(rail.years, readYear ?: rail.years.first(), jumpToYear, Modifier.align(Alignment.CenterEnd).padding(end = 4.dp))
         }
         CollapsedTopBar(title, collapse, Modifier.align(Alignment.TopCenter))
     }
@@ -257,12 +288,12 @@ private fun summaryLine(tab: LibraryTab, c: app.grappin.player.LibraryCounts, li
 
 // ------------------------------------------------------------------ music
 
-/** The three sorts of the titles list (the albums and artists rows replaced the grouped views). */
-private val TitleSorts = listOf(MusicSortChoice.RECENT, MusicSortChoice.TITLE, MusicSortChoice.DURATION)
+/** What the date block of a list needs from the screen: where it starts (filled in as the list is built), the year in progress, and the jump to a year. */
+internal class DateWiring(val base: IntArray, val currentYear: Int, val jump: (Int) -> Unit)
 
 private fun LazyListScope.musicSection(
-    host: MediaHost, view: LibraryView, groups: MusicGroups, sort: LibrarySort, search: String, currentId: Long?, playing: Boolean,
-    positions: Map<String, PlaybackStateEntity>, favorites: Set<String>, resume: ResumeInfo?, onPlaylist: (List<String>) -> Unit,
+    host: MediaHost, view: LibraryView, groups: MusicGroups, prefs: app.grappin.player.PlayerPrefs, search: String, currentId: Long?, playing: Boolean,
+    positions: Map<String, PlaybackStateEntity>, favorites: Set<String>, resume: ResumeInfo?, dates: DateWiring, onPlaylist: (List<String>) -> Unit,
 ) {
     item(key = "music-actions") {
         val haptic = rememberHaptic()
@@ -281,9 +312,11 @@ private fun LazyListScope.musicSection(
     if (resume != null) item(key = "music-resume") { Box(Modifier.padding(horizontal = 20.dp)) { ResumeRow(resume) { host.playLibraryItem(resume.item.id) } } }
     if (search.isBlank() && groups.albums.isNotEmpty()) {
         item(key = "albums-title") { SectionTitle(stringResource(R.string.mp_albums), Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) }
+        // Ordered by release date (the newest album first) when the list is: an album is as new as its newest track.
+        val albums = if (prefs.sort == LibrarySort.RELEASE_DATE) MediaPages.albumsByRelease(groups.albums, prefs.musicReversed) else groups.albums
         item(key = "albums-row") {
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(groups.albums, key = { it.key }) { a -> AlbumCard(a, 140.dp) { host.open(Screen.Album(a.key)) } }
+                items(albums, key = { it.key }) { a -> AlbumCard(a, 140.dp) { host.open(Screen.Album(a.key)) } }
             }
         }
     }
@@ -296,16 +329,27 @@ private fun LazyListScope.musicSection(
         }
     }
     item(key = "tracks-title") {
-        val choice = MusicSortChoice.of(sort, LibraryGroupBy.NONE)
+        val choice = MusicSortChoice.of(prefs.sort, LibraryGroupBy.NONE)
         SectionTitle(stringResource(R.string.mp_all_tracks), Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) {
-            SortButton(
-                stringResource(musicChoiceLabel(choice)),
-                TitleSorts.map { c -> SortEntry(stringResource(musicChoiceLabel(c)), c == choice) { host.updatePlayerPrefs { p -> p.copy(sort = c.sort, groupBy = LibraryGroupBy.NONE) } } },
-            )
+            MusicSortButton(host, choice, prefs.musicReversed, view.dates, dates.jump)
         }
     }
     if (view.items.isEmpty()) {
         item(key = "music-empty") { EmptyNote(if (view.total == 0) stringResource(R.string.lib_empty_music) else stringResource(R.string.lib_no_match, search.trim().ifBlank { "…" }), Modifier.padding(horizontal = 20.dp)) }
+        return
+    }
+    val dl = view.dates
+    if (dl != null && dl.sections.isNotEmpty()) {
+        // Under month headers (the sticky ones): the titles of each month; the rail on the edge leaves it room.
+        dates.base[0] = (this as? CountingScope)?.count ?: 0
+        val end = if (dl.years.size >= 2) 44.dp else 12.dp
+        for (s in dl.sections) {
+            stickyHeader(key = "dh-${s.key.year}-${s.key.month}", contentType = "date-header") { DateSectionHeader(s.key, s.count, dates.currentYear) }
+            items(s.rows, key = { "i-${it[0].id}" }, contentType = { "music-row" }) { row ->
+                val i = row[0]
+                Box(Modifier.padding(start = 12.dp, end = end)) { MusicRow(i, host, currentId == i.id, playing, positions[i.location], i.location in favorites, onPlaylist) }
+            }
+        }
         return
     }
     items(view.items, key = { "i-${it.id}" }) { i ->
@@ -314,12 +358,51 @@ private fun LazyListScope.musicSection(
 }
 
 private fun musicChoiceLabel(c: MusicSortChoice): Int = when (c) {
-    MusicSortChoice.RECENT -> R.string.lib_sort_recent
-    MusicSortChoice.TITLE -> R.string.lib_sort_title
-    MusicSortChoice.DURATION -> R.string.lib_sort_duration
+    MusicSortChoice.RELEASE -> R.string.dt_sort_release
+    MusicSortChoice.RECENT -> R.string.dt_sort_added
+    MusicSortChoice.TITLE -> R.string.dt_sort_title
+    MusicSortChoice.DURATION -> R.string.dt_sort_duration
     MusicSortChoice.BY_ARTIST -> R.string.lib_sort_artist
     MusicSortChoice.BY_ALBUM -> R.string.lib_sort_album
     MusicSortChoice.BY_FOLDER -> R.string.lib_sort_folder
+}
+
+/** The four orders of the titles; the sheet remembers the choice (and its direction) for the music. */
+private val TitleSorts = listOf(MusicSortChoice.RELEASE, MusicSortChoice.RECENT, MusicSortChoice.TITLE, MusicSortChoice.DURATION)
+
+@Composable
+private fun MusicSortButton(host: MediaHost, choice: MusicSortChoice, reversed: Boolean, dates: app.grappin.library.DateList?, jump: (Int) -> Unit) {
+    SortSheetButton(stringResource(musicChoiceLabel(choice))) { dismiss -> MusicSortSheetBody(host, choice, reversed, dates, jump, dismiss) }
+}
+
+/** The inside of the music's sort sheet (a function of its own so that a screenshot can draw it). */
+@Composable
+internal fun MusicSortSheetBody(host: MediaHost, choice: MusicSortChoice, reversed: Boolean, dates: app.grappin.library.DateList?, jump: (Int) -> Unit, dismiss: () -> Unit) {
+    SortSheetContent(
+        stringResource(R.string.dt_sort_by),
+        TitleSorts.map { c ->
+            SortChoice(stringResource(musicChoiceLabel(c)), musicChoiceHint(c), c == choice) { host.updatePlayerPrefs { p -> p.copy(sort = c.sort, groupBy = LibraryGroupBy.NONE) }; dismiss() }
+        },
+        order = sortOrderOf(choice.sort, reversed) { r -> host.updatePlayerPrefs { p -> p.copy(musicReversed = r) } },
+        years = dates?.years?.takeIf { it.size > 1 }?.let { YearGo(it) { y -> dismiss(); jump(y) } },
+    )
+}
+
+@Composable
+private fun musicChoiceHint(c: MusicSortChoice): String? = when (c) {
+    MusicSortChoice.RELEASE -> stringResource(R.string.dt_sort_release_music)
+    MusicSortChoice.RECENT -> stringResource(R.string.dt_sort_added_hint)
+    MusicSortChoice.TITLE -> stringResource(R.string.dt_sort_title_hint)
+    MusicSortChoice.DURATION -> stringResource(R.string.dt_sort_duration_hint)
+    else -> null
+}
+
+/** The direction switch of an order: newest / oldest for a date, A to Z / Z to A for the title, longest / shortest for the duration. */
+@Composable
+private fun sortOrderOf(sort: LibrarySort, reversed: Boolean, onChange: (Boolean) -> Unit): SheetOrder = when (sort) {
+    LibrarySort.TITLE -> SheetOrder(stringResource(R.string.dt_order_az), stringResource(R.string.dt_order_za), reversed, onChange)
+    LibrarySort.DURATION -> SheetOrder(stringResource(R.string.dt_order_longest), stringResource(R.string.dt_order_shortest), reversed, onChange)
+    else -> SheetOrder(stringResource(R.string.dt_order_newest), stringResource(R.string.dt_order_oldest), reversed, onChange)
 }
 
 /** A big rounded button of the top of the music page. [flow]: the amber one, with the conic ring of the home. */
@@ -377,9 +460,10 @@ internal fun ArtistCircle(a: LibraryGroup, size: androidx.compose.ui.unit.Dp, on
 // ------------------------------------------------------------------ videos
 
 private fun LazyListScope.videosSection(
-    host: MediaHost, view: LibraryView, sections: VideoSections, sort: LibrarySort, search: String, currentId: Long?, playing: Boolean,
-    positions: Map<String, PlaybackStateEntity>, favorites: Set<String>, onPlaylist: (List<String>) -> Unit,
+    host: MediaHost, view: LibraryView, sections: VideoSections, prefs: app.grappin.player.PlayerPrefs, search: String, currentId: Long?, playing: Boolean,
+    positions: Map<String, PlaybackStateEntity>, favorites: Set<String>, dates: DateWiring, readYear: Int?, onTop: () -> Unit, onPlaylist: (List<String>) -> Unit,
 ) {
+    val sort = prefs.videoSort
     val browsing = search.isBlank()
     // The hero and the rows are hidden while searching: they are not search results.
     sections.hero?.takeIf { browsing }?.let { h ->
@@ -413,29 +497,66 @@ private fun LazyListScope.videosSection(
     }
     item(key = "videos-head") {
         SectionTitle(stringResource(R.string.lib_all_videos), Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) {
-            SortButton(
-                stringResource(videoSortLabel(sort)),
-                VideoSorts.map { s -> SortEntry(stringResource(videoSortLabel(s)), s == sort) { host.updatePlayerPrefs { p -> p.copy(videoSort = s) } } },
-            )
+            VideoSortButton(host, sort, prefs.videoReversed, view.dates, dates.jump)
         }
     }
+    // The years the list covers: a tap goes to the first video of that year.
+    val dl = view.dates
+    if (dl != null && dl.years.size > 1) item(key = "year-chips") { YearChips(dl.years, readYear, onTop, dates.jump) }
     if (view.items.isEmpty()) {
         item(key = "videos-empty") { EmptyNote(if (view.total == 0) stringResource(R.string.lib_empty_videos) else stringResource(R.string.lib_no_match, search.trim().ifBlank { "…" }), Modifier.padding(horizontal = 20.dp)) }
         return
     }
     // A two-column grid: rows of two tiles (a lazy list item per row keeps long libraries cheap).
-    items(view.items.chunked(2), key = { row -> "v-" + row.first().id }) { row ->
+    val tiles: @Composable (List<LibraryItem>) -> Unit = { row ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (i in row) VideoTile(i, host, currentId == i.id, playing, positions[i.location], i.location in favorites, onPlaylist, Modifier.weight(1f))
             if (row.size == 1) Spacer(Modifier.weight(1f))
         }
     }
+    if (dl != null && dl.sections.isNotEmpty()) {
+        dates.base[0] = (this as? CountingScope)?.count ?: 0
+        for (s in dl.sections) {
+            stickyHeader(key = "dh-${s.key.year}-${s.key.month}", contentType = "date-header") { DateSectionHeader(s.key, s.count, dates.currentYear) }
+            items(s.rows, key = { row -> "v-" + row.first().id }, contentType = { "video-row" }) { row -> tiles(row) }
+        }
+        return
+    }
+    items(view.items.chunked(2), key = { row -> "v-" + row.first().id }) { row -> tiles(row) }
+}
+
+@Composable
+private fun VideoSortButton(host: MediaHost, sort: LibrarySort, reversed: Boolean, dates: app.grappin.library.DateList?, jump: (Int) -> Unit) {
+    SortSheetButton(stringResource(videoSortLabel(sort))) { dismiss -> VideoSortSheetBody(host, sort, reversed, dates, jump, dismiss) }
+}
+
+/** The inside of the videos' sort sheet (a function of its own so that a screenshot can draw it). */
+@Composable
+internal fun VideoSortSheetBody(host: MediaHost, sort: LibrarySort, reversed: Boolean, dates: app.grappin.library.DateList?, jump: (Int) -> Unit, dismiss: () -> Unit) {
+    SortSheetContent(
+        stringResource(R.string.dt_sort_by),
+        VideoSorts.map { v ->
+            SortChoice(stringResource(videoSortLabel(v)), videoSortHint(v), v == sort) { host.updatePlayerPrefs { p -> p.copy(videoSort = v) }; dismiss() }
+        },
+        order = sortOrderOf(sort, reversed) { r -> host.updatePlayerPrefs { p -> p.copy(videoReversed = r) } },
+        years = dates?.years?.takeIf { it.size > 1 }?.let { YearGo(it) { y -> dismiss(); jump(y) } },
+    )
+}
+
+@Composable
+private fun videoSortHint(s: LibrarySort): String? = when (s) {
+    LibrarySort.RELEASE_DATE -> stringResource(R.string.dt_sort_release_video)
+    LibrarySort.DATE_ADDED -> stringResource(R.string.dt_sort_added_hint)
+    LibrarySort.TITLE -> stringResource(R.string.dt_sort_title_hint)
+    LibrarySort.DURATION -> stringResource(R.string.dt_sort_duration_hint)
+    else -> null
 }
 
 private fun videoSortLabel(s: LibrarySort): Int = when (s) {
-    LibrarySort.TITLE -> R.string.lib_sort_title
-    LibrarySort.DURATION -> R.string.lib_sort_duration
-    else -> R.string.lib_sort_recent_videos
+    LibrarySort.TITLE -> R.string.dt_sort_title
+    LibrarySort.DURATION -> R.string.dt_sort_duration
+    LibrarySort.DATE_ADDED -> R.string.dt_sort_added
+    else -> R.string.dt_sort_release
 }
 
 /** The big "Resume" card: a 16:9 frame with the title, what is left, a play button and the red progress. */

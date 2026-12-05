@@ -36,6 +36,7 @@ import app.grappin.util.Priority
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import app.grappin.explorer.ExplorerSortState
 import app.grappin.explorer.ExplorerPlayback
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -184,7 +185,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     val discover = DiscoverController(env, downloads, libIndex.entries, streaming, playNow::play)
     /** "☁ Read" and "↓ Keep" of the text books, and the temporary space page. */
     val tempSpace = TempSpaceController(env, discover, audiobooks, downloads)
-    private val explorerCtl = ExplorerController(env, freeBooks = { l, u, force -> discover.freeBooks(l, u, force) }, radioStations = { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }, radioQuery = { q -> discover.stations(q) }, radioCatalog = discover.radioCatalog, localBooks = discover.catalogue, siteHealth = discover.siteHealth, catalogueProgress = discover.catalogue.progress)
+    private val explorerCtl = ExplorerController(env, initialSort = ExplorerSortState.decode(saved.get<String>(SAVED_EXPLORER_SORT)), onSortChanged = { saved[SAVED_EXPLORER_SORT] = it.encode() }, freeBooks = { l, u, force -> discover.freeBooks(l, u, force) }, radioStations = { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }, radioQuery = { q -> discover.stations(q) }, radioCatalog = discover.radioCatalog, localBooks = discover.catalogue, siteHealth = discover.siteHealth, catalogueProgress = discover.catalogue.progress)
     /** The running downloads' progress (the bar of a free book being fetched). */
     val discoverProgress = c.engine.progress
     /** "Resume reading": the pill above the mini-player and the poster of the home page. */
@@ -219,6 +220,10 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     }
     /** The ▶ of a row that is the one playing: pause or resume it (never a restart). */
     fun explorerToggle() = playerToggle()
+    fun explorerSort(s: app.grappin.explorer.OnlineSort) = explorerCtl.setSort(s)
+    fun explorerPeriod(p: app.grappin.explorer.Period) = explorerCtl.setPeriod(p)
+    fun explorerAlbumYear(y: Int?) = explorerCtl.setAlbumYear(y)
+    fun explorerShuffle() = explorerCtl.reshuffle()
     fun explorerQuery(q: String) = explorerCtl.setQuery(q)
     fun explorerSubmit() = explorerCtl.submit()
     fun explorerFilter(f: app.grappin.explorer.ExplorerFilter) = explorerCtl.setFilter(f)
@@ -557,7 +562,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
                             // A video shared and put in a list is still a video when it is played again.
                             val kind = if (row?.kind == "VIDEO") app.grappin.player.MediaKind.VIDEO else item.kind
                             val keep = row?.let { r ->
-                                app.grappin.player.KeepTemplate(app.grappin.data.DownloadKind.valueOf(r.dlKind), r.packageName, r.fileName, r.ytdlpOptions, r.headers, r.mimeType, r.thumbnailUrl)
+                                app.grappin.player.KeepTemplate(app.grappin.data.DownloadKind.valueOf(r.dlKind), r.packageName, r.fileName, r.ytdlpOptions, r.headers, r.mimeType, r.thumbnailUrl, publishedAt = r.publishedAt, publishedPrecision = r.publishedPrecision)
                             }
                             loc to app.grappin.player.QueueItem.streamed(app.grappin.player.StreamSpec(url, direct = app.grappin.player.Favorites.isDirectAudio(url), keep = keep), item.title, item.subtitle, kind, item.thumbnailUrl)
                         }
@@ -945,6 +950,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
 
     private companion object {
         const val SAVED_TAB = "nav_tab"
+        const val SAVED_EXPLORER_SORT = "ex_sort"
         const val SAVED_LIBRARY = "nav_library"
     }
 }
