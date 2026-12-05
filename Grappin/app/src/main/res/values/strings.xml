@@ -662,6 +662,11 @@
     <string name="queue_next">Up next</string>
     <string name="player_continuous">Continuous playback</string>
     <string name="player_more">More player options</string>
+    <string name="mini_video_badge">Video</string>
+    <string name="mini_video_playing">Video playing</string>
+    <string name="mini_video_paused">Video paused</string>
+    <string name="mini_audio_playing">Audio playing</string>
+    <string name="mini_audio_paused">Audio paused</string>
     <string name="player_subtitles">Subtitles</string>
     <string name="player_subtitles_off">Off</string>
     <string name="player_audio_track">Audio track</string>

@@ -1,5 +1,6 @@
 package app.grappin.ui
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,15 +71,15 @@ fun LiveBadge(modifier: Modifier = Modifier) {
 
 /** "↓ Keep": queues the normal download of the streamed item. */
 @Composable
-fun KeepButton(title: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun KeepButton(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, label: String? = null, description: String? = null) {
     val g = grappin
-    val cd = stringResource(R.string.stream_keep_cd, title)
+    val cd = description ?: stringResource(R.string.stream_keep_cd, title)
     Box(
-        modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, g.amber, RoundedCornerShape(18.dp))
+        modifier.minimumInteractiveComponentSize().heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, g.amber, RoundedCornerShape(18.dp))
             .clickable(role = Role.Button, onClickLabel = cd, onClick = onClick).padding(horizontal = 14.dp)
             .semantics { contentDescription = cd },
         contentAlignment = Alignment.Center,
-    ) { Text(stringResource(R.string.stream_keep), color = g.amber, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold) }
+    ) { Text(label ?: stringResource(R.string.stream_keep), color = g.amber, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold) }
 }
 
 /** "46 % downloaded · 12 MB/s". */

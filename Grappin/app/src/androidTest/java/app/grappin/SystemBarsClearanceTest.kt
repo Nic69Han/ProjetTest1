@@ -196,7 +196,7 @@ class SystemBarsClearanceTest {
         compose.waitForIdle()
         compose.onNode(hasText(title) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil(20_000) { shown(hasTestTag("player_transport")) }
-        for (tag in listOf("player_transport", "player_options")) {
+        for (tag in listOf("player_transport", "player_more")) {
             compose.onNodeWithTag(tag).performScrollTo()
             compose.waitForIdle()
             assertClearOfBars("full player $tag", boundsOf(tag))

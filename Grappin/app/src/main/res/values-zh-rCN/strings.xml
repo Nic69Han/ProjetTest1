@@ -631,6 +631,11 @@
     <string name="queue_next">接下来播放</string>
     <string name="player_continuous">连续播放</string>
     <string name="player_more">更多播放器选项</string>
+    <string name="mini_video_badge">视频</string>
+    <string name="mini_video_playing">正在播放视频</string>
+    <string name="mini_video_paused">视频已暂停</string>
+    <string name="mini_audio_playing">正在播放音频</string>
+    <string name="mini_audio_paused">音频已暂停</string>
     <string name="player_subtitles">字幕</string>
     <string name="player_subtitles_off">关</string>
     <string name="player_audio_track">音轨</string>

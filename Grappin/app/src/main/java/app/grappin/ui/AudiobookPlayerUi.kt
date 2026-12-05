@@ -21,6 +21,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.ui.semantics.heading
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -111,28 +115,69 @@ internal fun AudiobookPage(
             PlayerIconButton(Icons.Filled.Close, stringResource(R.string.player_stop), { vm.playerStop() }, tint = Ink)
         }
     }
-    val cover: @Composable (Dp) -> Unit = { size ->
+    var more by remember { mutableStateOf(false) }
+    var speedSheet by remember { mutableStateOf(false) }
+    val cover: @Composable (Dp, Boolean) -> Unit = { size, bleed ->
         SmartCover(
             CoverSource(st.artworkData, st.thumbnailUrl ?: tag.coverUrl, null, st.location), tag.bookTitle,
-            Modifier.size(size).shadow(22.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black, spotColor = Color.Black).clip(RoundedCornerShape(16.dp)),
+            Modifier.size(size).then(if (bleed) Modifier else Modifier.shadow(22.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black, spotColor = Color.Black).clip(RoundedCornerShape(16.dp))),
             onTint = onTint,
         )
     }
-    val info: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(tag.chapterTitle.ifBlank { st.title }, color = Ink, fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(tag.bookTitle, tag.author).joinToString(" · "), color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val titleRow: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(tag.chapterTitle.ifBlank { st.title }, color = Ink, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(tag.bookTitle, tag.author).joinToString(" · "), color = Soft, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             HeartButton(favorite, { if (diskOnly) vm.toggleFavorite(st.location) else vm.toggleFavorite(ref.key, ref) }, title = tag.bookTitle)
-            PlayerIconButton(Icons.Filled.Bookmark, stringResource(R.string.ab_bookmark_add), { haptic(HapticFeedbackType.TextHandleMove); vm.audiobookAddBookmark() }, tint = Ink)
+            PlayerMoreButton({ more = true })
         }
-        BookSeek(vm, tag, st.speed, Modifier.padding(top = 12.dp))
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        val hint = when {
+            resumed == tag.bookId -> stringResource(if (streaming) R.string.ab_hint_stream_resumed else R.string.ab_hint_phone_resumed)
+            streaming -> stringResource(R.string.ab_hint_stream)
+            else -> stringResource(R.string.ab_hint_phone)
+        }
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SourceMark(!streaming, size = 12.sp)
+            Text(hint, color = Color(0xFF9AA0B4), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // "Keep" stays one tap away, next to the heart's row.
+            if (!isKept) KeepButton(tag.bookTitle, { vm.playerKeep() }, label = stringResource(R.string.ab_keep), description = stringResource(R.string.ab_keep_cd, tag.bookTitle))
+        }
+    }
+    val controls: @Composable () -> Unit = {
+        BookSeek(vm, tag, st.speed, Modifier.padding(top = 4.dp))
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            val position = stringResource(R.string.player_queue_position, st.index + 1, st.count.coerceAtLeast(st.index + 1))
+            val chaptersLabel = stringResource(R.string.ab_chapters)
+            Row(
+                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClickLabel = chaptersLabel) { chaptersSheet = true }
+                    .semantics(mergeDescendants = true) { contentDescription = "$chaptersLabel: $position" }.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                GlyphIcon(AudioGlyphs.List, Soft, 18.dp)
+                Text(position, color = Soft, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PlayerIconButton(Icons.Filled.Bookmark, stringResource(R.string.ab_bookmark_add), { haptic(HapticFeedbackType.TextHandleMove); vm.audiobookAddBookmark() }, tint = Ink)
+                val speedLabel = PlayerFormat.speed(st.speed)
+                val onSpeed = kotlin.math.abs(st.speed - 1f) > 0.01f
+                Box(
+                    Modifier.widthIn(min = 54.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
+                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.ab_speed_cd, speedLabel)) { speedSheet = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(if (onSpeed) g.amber else Color(0xE614161E)).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        Text(speedLabel, color = if (onSpeed) g.onAmber else Soft, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             PlayerIconButton(Icons.Filled.SkipPrevious, stringResource(R.string.ab_prev_chapter_cd), { vm.playerPrevious() }, tint = Ink, enabled = st.loaded, size = 48.dp, iconSize = 28.dp)
             SkipButton(AudiobookSkip.BACK_MS / 1000, false, stringResource(R.string.ab_back30_cd), st.loaded, Ink) { haptic(HapticFeedbackType.TextHandleMove); vm.playerSkipBook(-AudiobookSkip.BACK_MS) }
             Box(
-                Modifier.size(74.dp).clip(CircleShape).background(g.amber)
+                Modifier.size(72.dp).clip(CircleShape).background(g.amber)
                     .clickable(role = Role.Button, onClickLabel = stringResource(if (st.showsPause) R.string.player_pause else R.string.player_play)) { haptic(HapticFeedbackType.TextHandleMove); vm.playerToggle() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -141,62 +186,37 @@ internal fun AudiobookPage(
             SkipButton(AudiobookSkip.FORWARD_MS / 1000, true, stringResource(R.string.ab_forward30_cd), st.loaded, Ink) { haptic(HapticFeedbackType.TextHandleMove); vm.playerSkipBook(AudiobookSkip.FORWARD_MS) }
             PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.ab_next_chapter_cd), { vm.playerNext() }, tint = Ink, enabled = st.hasNext, size = 48.dp, iconSize = 28.dp)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            AudiobookSpeeds.ALL.forEach { sp ->
-                val on = kotlin.math.abs(st.speed - sp) < 0.01f
-                val label = PlayerFormat.speed(sp)
-                Box(
-                    Modifier.widthIn(min = 54.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.RadioButton, onClickLabel = stringResource(R.string.ab_speed_cd, label)) { vm.playerSetSpeed(sp) }
-                        .semantics { this.selected = on },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) g.amber else Color(0xE614161E)).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                        Text(label, color = if (on) g.onAmber else Soft, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                    }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val sleepLabel = if (sleep.active) (sleep.label(android.os.SystemClock.elapsedRealtime()) ?: stringResource(R.string.ab_sleep_end_short)) else stringResource(R.string.ab_sleep)
-            UtilButton(AudioGlyphs.Clock, sleepLabel, stringResource(R.string.player_sleep), sleep.active, Modifier.weight(1f)) { sleepSheet = true }
-            UtilButton(AudioGlyphs.List, stringResource(R.string.ab_chapters), stringResource(R.string.ab_chapters), false, Modifier.weight(1f)) { chaptersSheet = true }
-            UtilButton(
-                if (isKept) LibGlyphs.Check else LibGlyphs.Download, stringResource(if (isKept) R.string.ab_kept_short else R.string.ab_keep),
-                stringResource(if (isKept) R.string.ab_on_phone else R.string.ab_keep), isKept, Modifier.weight(1f),
-            ) { if (!isKept) vm.playerKeep() }
-            // "Bookmarks" until there is one, then only their number under the glyph (the full "3 marque-pages" does not fit a quarter of the width).
-            UtilButton(
-                AudioGlyphs.Bookmark, if (bookmarks.isEmpty()) stringResource(R.string.ab_bookmarks) else bookmarks.size.toString(),
-                stringResource(R.string.ab_bookmarks), false, Modifier.weight(1f),
-            ) { bookmarksSheet = true }
-        }
-        val hint = when {
-            resumed == tag.bookId -> stringResource(if (streaming) R.string.ab_hint_stream_resumed else R.string.ab_hint_phone_resumed)
-            streaming -> stringResource(R.string.ab_hint_stream)
-            else -> stringResource(R.string.ab_hint_phone)
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            SourceMark(!streaming, size = 12.sp)
-            Text(hint, color = Color(0xFF9AA0B4), fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        }
     }
     if (landscape) {
-        val size = (maxHeight - 40.dp).coerceAtMost(maxWidth / 2 - 48.dp).coerceAtLeast(120.dp)
+        val size = PlayerLayout.landscapeCover(maxWidth.value, maxHeight.value).dp
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) { cover(size) }
-            Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 12.dp)) { header(); info() }
+            Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) { cover(size, false) }
+            Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 12.dp)) { header(); titleRow(); controls() }
         }
     } else {
         val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-        val reserved = 520.dp * (1f + (fontScale - 1f).coerceAtLeast(0f) * 0.6f)
-        val size = (maxHeight - reserved).coerceIn(150.dp, maxOf(150.dp, maxWidth - 88.dp)).coerceAtMost(maxWidth - 88.dp)
+        val m = PlayerLayout.portrait(maxWidth.value, maxHeight.value, PlayerLayout.Kind.BOOK, true, fontScale)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.padding(horizontal = 12.dp)) { header() }
-            Spacer(Modifier.height(10.dp))
-            cover(size)
-            Column(Modifier.padding(horizontal = 24.dp)) { info() }
+            Column(Modifier.widthIn(max = m.contentWidth.dp).fillMaxWidth().heightIn(min = maxHeight)) {
+                Box(Modifier.padding(horizontal = 12.dp)) { header() }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { cover(m.cover.dp, m.fullBleed) }
+                Column(Modifier.padding(horizontal = 24.dp)) { titleRow() }
+                Spacer(Modifier.weight(1f))
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = PlayerLayout.BOTTOM_PAD.dp)) { controls() }
+            }
         }
     }
+    if (more) BookMoreSheet(
+        sleepLabel = if (sleep.active) (sleep.label(android.os.SystemClock.elapsedRealtime()) ?: stringResource(R.string.ab_sleep_end_short)) else stringResource(R.string.player_sleep_off),
+        bookmarks = bookmarks.size, kept = isKept, onDismiss = { more = false },
+        onSleep = { more = false; sleepSheet = true }, onChapters = { more = false; chaptersSheet = true },
+        onBookmarks = { more = false; bookmarksSheet = true }, onKeep = { more = false; vm.playerKeep() },
+    )
+    if (speedSheet) ChoiceSheet(
+        stringResource(R.string.player_speed),
+        AudiobookSpeeds.ALL.map { sp -> ChoiceOption(PlayerFormat.speed(sp), kotlin.math.abs(st.speed - sp) < 0.01f) { vm.playerSetSpeed(sp); speedSheet = false } },
+        onDismiss = { speedSheet = false },
+    )
     if (sleepSheet) ChapterSleepSheet(vm) { sleepSheet = false }
     if (chaptersSheet) ChaptersSheet(vm, st) { chaptersSheet = false }
     if (bookmarksSheet) BookmarksSheet(vm, tag, bookmarks, progress.positionMs) { bookmarksSheet = false }
@@ -231,17 +251,22 @@ private fun BookSeek(vm: PlayerHost, tag: AudiobookTag, speed: Float, modifier: 
     }
 }
 
+/** The "⋯" of the book: the sleep timer, the chapters, the bookmarks and "Keep" (the speed, the bookmark and the heart are on the page). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun UtilButton(glyph: app.grappin.ui.settings.Glyph, label: String, description: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun BookMoreSheet(
+    sleepLabel: String, bookmarks: Int, kept: Boolean, onDismiss: () -> Unit,
+    onSleep: () -> Unit, onChapters: () -> Unit, onBookmarks: () -> Unit, onKeep: () -> Unit,
+) {
     val g = grappin
-    Column(
-        modifier.heightIn(min = 54.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xE614161E)).clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = if (label == description) label else "$description: $label" }.padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-    ) {
-        GlyphIcon(glyph, if (on) g.amber else Ink, 18.dp)
-        // Two lines: "3 marque-pages", "fin du chapitre" are longer than a quarter of the width in some languages.
-        Text(label, color = if (on) g.amber else Ink, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = g.card, contentColor = g.ink) {
+        Column(Modifier.fillMaxWidth().sheetBody().padding(bottom = 16.dp)) {
+            Text(stringResource(R.string.player_plus), color = g.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).semantics { heading() })
+            PlusRow(Icons.Filled.Timer, stringResource(R.string.player_sleep), onSleep) { PlusValue(sleepLabel) }
+            PlusRow(Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.ab_chapters), onChapters) { PlusChevron() }
+            PlusRow(Icons.Filled.Bookmark, stringResource(R.string.ab_bookmarks), onBookmarks) { if (bookmarks > 0) PlusValue(bookmarks.toString()) else PlusChevron() }
+            PlusRow(Icons.Filled.Download, stringResource(if (kept) R.string.ab_kept_short else R.string.ab_keep), onKeep, enabled = !kept, divider = false) { }
+        }
     }
 }
 

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -85,24 +86,75 @@ private val Tnum = TextStyle(fontFeatureSettings = "tnum")
 internal class PlusActions(
     val sleep: () -> Unit, val equalizer: () -> Unit, val queue: () -> Unit, val subtitles: () -> Unit,
     val audioTrack: () -> Unit, val pip: () -> Unit, val addToPlaylist: () -> Unit,
+    val speed: () -> Unit = {}, val lyrics: (() -> Unit)? = null,
 )
 
+/** The round "⋯" of the title row: opens the More sheet (add to a playlist, lyrics, queue, speed, sleep timer, equalizer...). 48 dp touch target. */
+@Composable
+internal fun PlayerMoreButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val cd = stringResource(R.string.player_more)
+    Box(
+        // The whole 48 dp is the touch target (and the node TalkBack and the scanners measure); the visible disc is 44 dp.
+        modifier.size(48.dp).clip(CircleShape).testTag("player_more")
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = cd, onClick = onClick)
+            .padding(2.dp).clip(CircleShape).background(grappin.ink.copy(alpha = 0.10f)),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Filled.MoreHoriz, cd, Modifier.size(24.dp), tint = if (enabled) grappin.ink else grappin.muted) }
+}
+
 /**
- * The one row of options under the transport controls: Shuffle, Repeat, Speed and More. Everything else (sleep timer, equalizer, queue,
- * continuous playback, subtitles, audio track, picture-in-picture, add to a playlist) is in the More sheet.
+ * The More sheet and every sheet it opens (speed, sleep timer, equalizer, subtitles, audio track, add to a playlist). [open] shows the sheet;
+ * [shuffleRepeat] adds shuffle and repeat to it (the page has no room for them next to the transport: a podcast, a video).
  */
 @Composable
-internal fun PlayerOptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier, shuffleRepeat: Boolean = true, onLyrics: (() -> Unit)? = null) {
+internal fun PlayerMoreMenu(vm: PlayerHost, st: PlayerState, open: Boolean, onClose: () -> Unit, onLyrics: (() -> Unit)? = null, shuffleRepeat: Boolean = false) {
     val ctx = LocalContext.current
     var speedSheet by remember { mutableStateOf(false) }
-    var plus by remember { mutableStateOf(false) }
     var sleepSheet by remember { mutableStateOf(false) }
     var eqSheet by remember { mutableStateOf(false) }
     var subSheet by remember { mutableStateOf(false) }
     var audioSheet by remember { mutableStateOf(false) }
-    var pick by remember { mutableStateOf<List<String>?>(null) }
+    var addSheet by remember { mutableStateOf(false) }
     val tracks by vm.playerTracks.collectAsStateWithLifecycle()
+    if (open) PlusSheet(vm, st, onDismiss = onClose, PlusActions(
+        sleep = { onClose(); sleepSheet = true }, equalizer = { onClose(); eqSheet = true },
+        queue = { onClose(); vm.openQueue() }, subtitles = { onClose(); subSheet = true }, audioTrack = { onClose(); audioSheet = true },
+        pip = { onClose(); (ctx.findActivity() as? app.grappin.MainActivity)?.enterPip() },
+        addToPlaylist = { onClose(); addSheet = true }, speed = { onClose(); speedSheet = true },
+        lyrics = onLyrics?.let { l -> { onClose(); l() } },
+    ), shuffleRepeat)
+    if (speedSheet) ChoiceSheet(
+        stringResource(R.string.player_speed),
+        PlaybackSpeeds.all.map { s -> ChoiceOption(PlayerFormat.speed(s), st.speed == s) { vm.playerSetSpeed(s); speedSheet = false } },
+        onDismiss = { speedSheet = false },
+    )
+    if (sleepSheet) SleepSheet(vm) { sleepSheet = false }
+    if (eqSheet) EqualizerSheet(vm) { eqSheet = false }
+    if (addSheet) AddToPlaylistSheet(vm) { addSheet = false }
+    if (subSheet) ChoiceSheet(
+        stringResource(R.string.player_subtitles),
+        buildList {
+            add(ChoiceOption(stringResource(R.string.player_subtitles_off), !tracks.textEnabled) { vm.selectSubtitle(null); subSheet = false })
+            tracks.text.forEach { t -> add(ChoiceOption(t.label, tracks.textEnabled && t.selected) { vm.selectSubtitle(t); subSheet = false }) }
+        },
+        onDismiss = { subSheet = false },
+    )
+    if (audioSheet) ChoiceSheet(
+        stringResource(R.string.player_audio_track),
+        tracks.audio.map { t -> ChoiceOption(t.label, t.selected) { vm.selectAudioTrack(t); audioSheet = false } },
+        onDismiss = { audioSheet = false },
+    )
+}
 
+/**
+ * The one row of options of the fullscreen video (over the picture): Shuffle, Repeat, Speed and More. The pages of the player have the "⋯" button
+ * of their title row instead; everything else (sleep timer, equalizer, queue, continuous playback, subtitles, audio track, picture-in-picture,
+ * add to a playlist) is in the More sheet.
+ */
+@Composable
+internal fun PlayerOptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean = false, modifier: Modifier = Modifier, shuffleRepeat: Boolean = true, onLyrics: (() -> Unit)? = null) {
+    var speedSheet by remember { mutableStateOf(false) }
+    var plus by remember { mutableStateOf(false) }
     val repeatText = stringResource(when (st.repeat) { Repeat.OFF -> R.string.player_repeat_off; Repeat.ALL -> R.string.player_repeat_all; Repeat.ONE -> R.string.player_repeat_one })
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (shuffleRepeat) {
@@ -129,28 +181,7 @@ internal fun PlayerOptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean =
         PlaybackSpeeds.all.map { s -> ChoiceOption(PlayerFormat.speed(s), st.speed == s) { vm.playerSetSpeed(s); speedSheet = false } },
         onDismiss = { speedSheet = false },
     )
-    if (plus) PlusSheet(vm, st, onDismiss = { plus = false }, PlusActions(
-        sleep = { plus = false; sleepSheet = true }, equalizer = { plus = false; eqSheet = true },
-        queue = { plus = false; vm.openQueue() }, subtitles = { plus = false; subSheet = true }, audioTrack = { plus = false; audioSheet = true },
-        pip = { plus = false; (ctx.findActivity() as? app.grappin.MainActivity)?.enterPip() },
-        addToPlaylist = { plus = false; pick = listOf(st.location) },
-    ))
-    if (sleepSheet) SleepSheet(vm) { sleepSheet = false }
-    if (eqSheet) EqualizerSheet(vm) { eqSheet = false }
-    if (subSheet) ChoiceSheet(
-        stringResource(R.string.player_subtitles),
-        buildList {
-            add(ChoiceOption(stringResource(R.string.player_subtitles_off), !tracks.textEnabled) { vm.selectSubtitle(null); subSheet = false })
-            tracks.text.forEach { t -> add(ChoiceOption(t.label, tracks.textEnabled && t.selected) { vm.selectSubtitle(t); subSheet = false }) }
-        },
-        onDismiss = { subSheet = false },
-    )
-    if (audioSheet) ChoiceSheet(
-        stringResource(R.string.player_audio_track),
-        tracks.audio.map { t -> ChoiceOption(t.label, t.selected) { vm.selectAudioTrack(t); audioSheet = false } },
-        onDismiss = { audioSheet = false },
-    )
-    PlaylistPicker(vm, pick) { pick = null }
+    PlayerMoreMenu(vm, st, plus, { plus = false }, onLyrics = null, shuffleRepeat = false)
 }
 
 /**
@@ -249,22 +280,21 @@ internal fun UpNextBar(vm: PlayerHost, st: PlayerState, modifier: Modifier = Mod
 // ------------------------------------------------------------------ the "More" sheet
 
 @Composable
-internal fun PlusSheet(vm: PlayerHost, st: PlayerState, onDismiss: () -> Unit, actions: PlusActions) {
+internal fun PlusSheet(vm: PlayerHost, st: PlayerState, onDismiss: () -> Unit, actions: PlusActions, shuffleRepeat: Boolean = false) {
     val g = grappin
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = g.card, contentColor = g.ink) {
-        PlusSheetBody(vm, st, actions)
+        PlusSheetBody(vm, st, actions, shuffleRepeat = shuffleRepeat)
     }
 }
 
 /** The content of the sheet (separate from the modal window so the screenshot tests can draw it). */
 @Composable
-internal fun PlusSheetBody(vm: PlayerHost, st: PlayerState, actions: PlusActions, modifier: Modifier = Modifier) {
+internal fun PlusSheetBody(vm: PlayerHost, st: PlayerState, actions: PlusActions, modifier: Modifier = Modifier, shuffleRepeat: Boolean = false) {
     val g = grappin
     val sleep by vm.playerSleep.collectAsStateWithLifecycle()
     val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
     val tracks by vm.playerTracks.collectAsStateWithLifecycle()
     val pipOk = st.isVideo && prefs.pip
-    val moreRows = st.isVideo && (tracks.text.isNotEmpty() || tracks.audio.size > 1) || pipOk
     Column(modifier.fillMaxWidth().sheetBody().padding(bottom = 16.dp)) {
         Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             PlayerArtwork(st, Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)), 26.dp)
@@ -277,6 +307,13 @@ internal fun PlusSheetBody(vm: PlayerHost, st: PlayerState, actions: PlusActions
             }
         }
         Column(Modifier.padding(top = 8.dp)) {
+            val repeatText = stringResource(when (st.repeat) { Repeat.OFF -> R.string.player_repeat_off; Repeat.ALL -> R.string.player_repeat_all; Repeat.ONE -> R.string.player_repeat_one })
+            if (canAddToPlaylist(st)) PlusRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.pl_add_cd), actions.addToPlaylist) { PlusChevron() }
+            actions.lyrics?.let { l -> PlusRow(Icons.Filled.Lyrics, stringResource(R.string.lyrics_title), l, enabled = st.loaded, modifier = Modifier.testTag("player_lyrics")) { PlusChevron() } }
+            PlusRow(Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.queue_title), actions.queue, enabled = st.loaded) {
+                if (st.count > 0) PlusValue(stringResource(R.string.player_queue_position, st.index + 1, st.count))
+            }
+            PlusRow(Icons.Filled.Speed, stringResource(R.string.player_speed), actions.speed) { PlusValue(PlayerFormat.speed(st.speed)) }
             PlusRow(Icons.Filled.Timer, stringResource(R.string.player_sleep), actions.sleep) {
                 if (sleep.active) { if (sleep.deadlineMs != null) SleepLabel(sleep, g.muted) else PlusValue(stringResource(R.string.player_sleep_end)) }
                 else PlusValue(stringResource(R.string.player_sleep_off))
@@ -284,29 +321,29 @@ internal fun PlusSheetBody(vm: PlayerHost, st: PlayerState, actions: PlusActions
             PlusRow(Icons.Filled.Equalizer, stringResource(R.string.player_equalizer), actions.equalizer) {
                 PlusValue(if (prefs.eq.enabled) presetLabel(prefs.eq.preset) else stringResource(R.string.sum_off))
             }
-            PlusToggleRow(Icons.Filled.PlaylistPlay, stringResource(R.string.player_continuous), prefs.continuous) { v -> vm.updatePlayerPrefs { it.copy(continuous = v) } }
-            PlusRow(Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.queue_title), actions.queue, enabled = st.loaded) {
-                if (st.count > 0) PlusValue(stringResource(R.string.player_queue_position, st.index + 1, st.count))
+            if (shuffleRepeat) {
+                PlusToggleRow(Icons.Filled.Shuffle, stringResource(R.string.player_shuffle), st.shuffle) { vm.playerToggleShuffle() }
+                PlusRow(if (st.repeat == Repeat.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, repeatText, { vm.playerCycleRepeat() }, enabled = st.loaded) { }
             }
-            PlusRow(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(R.string.pl_pick), actions.addToPlaylist, enabled = st.location.isNotEmpty() && st.source == app.grappin.player.PlaySource.LOCAL, divider = moreRows) { Chevron() }
-            if (st.isVideo && tracks.text.isNotEmpty()) PlusRow(Icons.Filled.ClosedCaption, stringResource(R.string.player_subtitles), actions.subtitles, divider = tracks.audio.size > 1 || pipOk) {
+            PlusToggleRow(Icons.Filled.PlaylistPlay, stringResource(R.string.player_continuous), prefs.continuous) { v -> vm.updatePlayerPrefs { it.copy(continuous = v) } }
+            if (st.isVideo && tracks.text.isNotEmpty()) PlusRow(Icons.Filled.ClosedCaption, stringResource(R.string.player_subtitles), actions.subtitles) {
                 PlusValue(tracks.text.firstOrNull { it.selected && tracks.textEnabled }?.label ?: stringResource(R.string.player_subtitles_off))
             }
-            if (st.isVideo && tracks.audio.size > 1) PlusRow(Icons.Filled.Audiotrack, stringResource(R.string.player_audio_track), actions.audioTrack, divider = pipOk) {
+            if (st.isVideo && tracks.audio.size > 1) PlusRow(Icons.Filled.Audiotrack, stringResource(R.string.player_audio_track), actions.audioTrack) {
                 PlusValue(tracks.audio.firstOrNull { it.selected }?.label.orEmpty())
             }
-            if (pipOk) PlusRow(Icons.Filled.PictureInPictureAlt, stringResource(R.string.player_pip), actions.pip, divider = false) { Chevron() }
+            if (pipOk) PlusRow(Icons.Filled.PictureInPictureAlt, stringResource(R.string.player_pip), actions.pip, divider = false) { PlusChevron() }
         }
     }
 }
 
 @Composable
-private fun PlusValue(text: String) {
+internal fun PlusValue(text: String) {
     Text(text, color = grappin.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
 }
 
 @Composable
-private fun Chevron() { Icon(Icons.Filled.ChevronRight, null, tint = grappin.muted) }
+internal fun PlusChevron() { Icon(Icons.Filled.ChevronRight, null, tint = grappin.muted) }
 
 @Composable
 private fun PlusIcon(icon: ImageVector) {
@@ -315,10 +352,10 @@ private fun PlusIcon(icon: ImageVector) {
 }
 
 @Composable
-private fun PlusRow(icon: ImageVector, label: String, onClick: () -> Unit, enabled: Boolean = true, divider: Boolean = true, value: @Composable () -> Unit) {
+internal fun PlusRow(icon: ImageVector, label: String, onClick: () -> Unit, enabled: Boolean = true, divider: Boolean = true, modifier: Modifier = Modifier, value: @Composable () -> Unit) {
     val g = grappin
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 24.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 24.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         PlusIcon(icon)

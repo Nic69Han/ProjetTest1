@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -116,8 +118,10 @@ internal fun rememberWaveform(st: PlayerState): FloatArray? {
 }
 
 /**
- * The page of a music item: header, swipeable cover, title with the heart, waveform seek bar, the five transport buttons, then the
- * secondary options and "up next". Room is kept under the page for the lyrics card of the next release.
+ * The page of a music item, in the "compact" layout: the header, the cover as wide as the phone allows (the whole width when the screen is tall
+ * enough), the title with the heart (and "Keep" for a streamed title) and the "⋯" button, then the waveform and the five transport buttons pinned
+ * to the bottom. Speed, lyrics, the queue, the sleep timer, the equalizer and "Add to playlist" are in the More sheet of the "⋯". The links
+ * between media ("Also in your library") follow below the controls.
  */
 @Composable
 internal fun MusicPage(
@@ -133,48 +137,69 @@ internal fun MusicPage(
         LyricsPage(vm, st, { lyricsOpen = false }, onTint)
         return
     }
+    var more by remember { mutableStateOf(false) }
+    val longForm = rememberLongForm(vm, st)
+    // A podcast swaps shuffle / repeat for the skip buttons: they stay reachable in the More sheet.
+    PlayerMoreMenu(vm, st, more, { more = false }, onLyrics = if (canLyrics) ({ lyricsOpen = true }) else null, shuffleRepeat = longForm)
     val header: @Composable () -> Unit = { MusicHeader(vm, st, onCollapse) }
-    val info: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(st.title, color = Color(0xFFF2F3F7), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (st.subtitle.isNotBlank()) Text(st.subtitle, color = HeaderInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (st.source != PlaySource.STREAM) AddToPlaylistButton(vm, st, Modifier.padding(end = 4.dp))
-            FavoriteButton(vm, st)
-        }
-        StreamStatusRow(st, download, { vm.playerKeep() }, Modifier.padding(top = 4.dp), extra = { AddToPlaylistButton(vm, st) })
-        MusicSeek(vm, st, download, Modifier.padding(top = 14.dp))
-        val longForm = rememberLongForm(vm, st)
-        MusicTransport(vm, st, longForm, Modifier.padding(top = 6.dp).testTag("player_transport"))
-        // A podcast swaps shuffle / repeat for the skip buttons: they stay reachable in the options row.
-        PlayerOptionsRow(vm, st, modifier = Modifier.padding(top = 10.dp).testTag("player_options"), shuffleRepeat = longForm, onLyrics = if (canLyrics) ({ lyricsOpen = true }) else null)
-        UpNextBar(vm, st, Modifier.padding(top = 10.dp, bottom = 8.dp))
+    val controls: @Composable () -> Unit = {
+        if (!st.live) MusicSeek(vm, st, download, Modifier.padding(top = 8.dp))
+        MusicTransport(vm, st, longForm, Modifier.padding(top = 4.dp).testTag("player_transport"))
+    }
+    val related: @Composable () -> Unit = {
         // What the library holds that goes with the song (its clip, a live version, the interview...): nothing is drawn when there is none.
         if (st.loaded && st.source != PlaySource.STREAM && st.location.isNotBlank()) RelatedFor(vm, listOf(st.location), Modifier.padding(top = 8.dp, bottom = 28.dp), collapsedCount = 2)
     }
     if (landscape) {
-        val cover = (maxHeight - 40.dp).coerceAtMost(maxWidth / 2 - 48.dp).coerceAtLeast(120.dp)
+        val cover = PlayerLayout.landscapeCover(maxWidth.value, maxHeight.value).dp
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
                 CoverPager(vm, st, queue, cover, maxWidth / 2 - 24.dp, onTint)
             }
             Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 12.dp)) {
                 header()
-                info()
+                TitleActionsRow(vm, st, { more = true }, Modifier.padding(top = 8.dp), titleLines = 2)
+                StreamStatusRow(st, download, { vm.playerKeep() }, Modifier.padding(top = 4.dp))
+                controls()
+                related()
             }
         }
     } else {
-        // The cover takes what the controls leave; they need more room when the font is large.
         val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-        val reserved = 470.dp * (1f + (fontScale - 1f).coerceAtLeast(0f) * 0.6f)
-        val cover = (maxHeight - reserved).coerceIn(150.dp, maxOf(150.dp, maxWidth - 88.dp)).coerceAtMost(maxWidth - 88.dp)
+        val statusRow = st.live || st.source == PlaySource.STREAM
+        val m = PlayerLayout.portrait(maxWidth.value, maxHeight.value, PlayerLayout.Kind.MUSIC, statusRow, fontScale, seek = !st.live)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.padding(horizontal = 12.dp)) { header() }
-            Spacer(Modifier.height(10.dp))
-            CoverPager(vm, st, queue, cover, maxWidth, onTint)
-            Column(Modifier.padding(horizontal = 24.dp)) { info() }
+            Column(Modifier.widthIn(max = m.contentWidth.dp).fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().heightIn(min = maxHeight)) {
+                    Box(Modifier.padding(horizontal = 12.dp)) { header() }
+                    CoverPager(vm, st, queue, m.cover.dp, m.contentWidth.dp, onTint, fullBleed = m.fullBleed)
+                    Column(Modifier.padding(horizontal = 24.dp)) {
+                        TitleActionsRow(vm, st, { more = true }, Modifier.padding(top = 8.dp))
+                        StreamStatusRow(st, download, { vm.playerKeep() }, Modifier.padding(top = 2.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = PlayerLayout.BOTTOM_PAD.dp)) { controls() }
+                }
+                Column(Modifier.padding(horizontal = 24.dp)) { related() }
+            }
         }
+    }
+}
+
+/**
+ * Title and artist, the heart, and the "⋯" that opens the More sheet: the row under the picture of every page of the player. One title line in
+ * the portrait page ([PlayerLayout.TITLE_BLOCK] counts one: a second line would push the pinned controls off the screen); the landscape page
+ * scrolls and takes two.
+ */
+@Composable
+internal fun TitleActionsRow(vm: PlayerHost, st: PlayerState, onMore: () -> Unit, modifier: Modifier = Modifier, title: String = st.title, subtitle: String = st.subtitle, titleLines: Int = 1) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = grappin.ink, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotBlank()) Text(subtitle, color = if (grappin.dark) HeaderInk else grappin.muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        FavoriteButton(vm, st)
+        PlayerMoreButton(onMore, enabled = st.loaded)
     }
 }
 
@@ -194,7 +219,7 @@ private fun MusicHeader(vm: PlayerHost, st: PlayerState, onCollapse: () -> Unit)
 
 /** The current cover with the previous and next ones peeking at the edges; swiping moves through the queue, and the queue moves the cover. */
 @Composable
-internal fun CoverPager(vm: PlayerHost, st: PlayerState, queue: List<QueueEntry>, cover: Dp, width: Dp, onTint: (Int?) -> Unit) {
+internal fun CoverPager(vm: PlayerHost, st: PlayerState, queue: List<QueueEntry>, cover: Dp, width: Dp, onTint: (Int?) -> Unit, fullBleed: Boolean = false) {
     val count = max(queue.size, 1)
     val index = st.index.coerceIn(0, count - 1)
     val pager = rememberPagerState(initialPage = index) { count }
@@ -219,7 +244,7 @@ internal fun CoverPager(vm: PlayerHost, st: PlayerState, queue: List<QueueEntry>
     val pad = ((width - cover) / 2).coerceAtLeast(0.dp)
     val coverCd = stringResource(R.string.player_full_cover_cd, st.title)
     HorizontalPager(
-        pager, Modifier.fillMaxWidth().height(cover + 36.dp), contentPadding = PaddingValues(horizontal = pad), pageSpacing = 8.dp,
+        pager, Modifier.fillMaxWidth().height(cover + if (fullBleed) 0.dp else PlayerLayout.COVER_SLACK.dp), contentPadding = PaddingValues(horizontal = pad), pageSpacing = if (fullBleed) 0.dp else 8.dp,
         verticalAlignment = Alignment.CenterVertically,
     ) { page ->
         val entry = queue.getOrNull(page)
@@ -241,7 +266,7 @@ internal fun CoverPager(vm: PlayerHost, st: PlayerState, queue: List<QueueEntry>
         ) {
             SmartCover(
                 source, seed,
-                Modifier.size(cover).shadow(22.dp, RoundedCornerShape(CoverRadius), ambientColor = Color.Black, spotColor = Color.Black).clip(RoundedCornerShape(CoverRadius))
+                Modifier.size(cover).then(if (fullBleed) Modifier else Modifier.shadow(22.dp, RoundedCornerShape(CoverRadius), ambientColor = Color.Black, spotColor = Color.Black).clip(RoundedCornerShape(CoverRadius)))
                     .then(if (current) Modifier.semantics { contentDescription = coverCd } else Modifier),
                 onTint = if (current) onTint else null,
             )
@@ -280,7 +305,9 @@ internal fun SkipButton(seconds: Long, forward: Boolean, cd: String, enabled: Bo
             tint = tint, enabled = enabled, size = size, iconSize = iconSize,
         )
         Text(
-            seconds.toString(), color = tint.copy(alpha = if (enabled) 1f else 0.38f), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold,
+            // Drawn inside the arrow: it keeps the size of the icon whatever the font size (at 200 % it overflowed the circle).
+            seconds.toString(), color = tint.copy(alpha = if (enabled) 1f else 0.38f), fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 9.dp.toSp() },
+            fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.padding(top = 3.dp).clearAndSetSemantics { }, // the button already says it
         )
     }

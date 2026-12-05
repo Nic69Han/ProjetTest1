@@ -131,7 +131,10 @@ class KeepAwakeTest {
 
     @Test fun the_screen_is_only_kept_on_from_the_video_surface_and_the_window_is_cleaned_on_destroy() {
         val ui = File("src/main/java/app/grappin/ui/PlayerUi.kt").let { if (it.isFile) it else File("app/src/main/java/app/grappin/ui/PlayerUi.kt") }.readText()
-        assertTrue(ui.contains("KeepScreenOnWhileWatching(vm)"))
+        // the page and the mini-player's live picture hold it through the same rule, each with its own surface owner, and only while it owns the video slot
+        assertEquals(2, Regex("""KeepScreenOnWhileWatching\(vm, owner = owner\)""").findAll(ui).count())
+        assertTrue(ui.contains("VideoSurfaceSlots.Owner(main = true)") && ui.contains("VideoSurfaceSlots.Owner(main = false)"))
+        assertTrue(ui.contains("holder === owner"))
         val main = File("src/main/java/app/grappin/MainActivity.kt").let { if (it.isFile) it else File("app/src/main/java/app/grappin/MainActivity.kt") }.readText()
         assertTrue(main.contains("ScreenAwake.app.releaseAll()"))
         val reader = File("src/main/java/app/grappin/reader").let { if (it.isDirectory) it else File("app/src/main/java/app/grappin/reader") }

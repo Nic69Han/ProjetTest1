@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +59,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import app.grappin.player.PlaySource
+import app.grappin.player.VideoSurfaceSlots
+import app.grappin.player.MiniThumb
+import androidx.media3.common.Player
 import app.grappin.player.TwoLevelProgress
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.PlaylistPlay
@@ -78,6 +82,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
@@ -284,13 +290,15 @@ internal fun SleepLabel(sleep: SleepTimer, color: Color, long: Boolean = false, 
 
 /** Docked above the floating navigation bar, in the same frosted style. */
 @Composable
-fun MiniPlayer(vm: MainViewModel, hazeState: HazeState, modifier: Modifier = Modifier) = MiniPlayer(remember(vm) { VmPlayerHost(vm) }, hazeState, modifier)
+fun MiniPlayer(vm: MainViewModel, hazeState: HazeState, modifier: Modifier = Modifier, liveVideo: Boolean = true) =
+    MiniPlayer(remember(vm) { VmPlayerHost(vm) }, hazeState, modifier, liveVideo)
+
+/** [liveVideo]: false for a mini-player covered by a page that shows its own (it keeps a still and never takes the video surface). */
+@Composable
+fun MiniPlayer(vm: PlayerHost, hazeState: HazeState, modifier: Modifier = Modifier, liveVideo: Boolean = true) = CappedFontScale { MiniPlayerBody(vm, hazeState, modifier, liveVideo) }
 
 @Composable
-fun MiniPlayer(vm: PlayerHost, hazeState: HazeState, modifier: Modifier = Modifier) = CappedFontScale { MiniPlayerBody(vm, hazeState, modifier) }
-
-@Composable
-private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modifier) {
+private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modifier, liveVideo: Boolean) {
     val real by vm.playerState.collectAsStateWithLifecycle()
     val feedback by PlayFeedback.status.collectAsStateWithLifecycle()
     // Something was just tapped and is not playing yet: the mini-player already shows it, with a progress circle instead of play / pause.
@@ -308,6 +316,26 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
     val haptic = rememberHaptic()
     val shape = RoundedCornerShape(24.dp)
     val open = stringResource(R.string.player_open)
+    val audioMode by app.grappin.player.VideoAudioSignals.audioMode.collectAsStateWithLifecycle()
+    val inPip by app.grappin.player.VideoAudioSignals.inPip.collectAsStateWithLifecycle()
+    val holder by VideoSurfaceSlots.app.holder.collectAsStateWithLifecycle()
+    val lowTier = remember { app.grappin.DeviceProfile.current.tier == app.grappin.explorer.DeviceTier.LOW }
+    fun thumbInputs(slotFree: Boolean) = MiniThumb.Inputs(st.isVideo, st.live, lowTier, audioMode, preparing || st.ended, inPip, slotFree, liveVideo)
+    // Each mini-player is its own surface (one can sit under a page that shows another one): it asks for the slot when it would show the
+    // video; the page takes it back by itself.
+    val owner = remember { VideoSurfaceSlots.Owner(main = false) }
+    val wantsLive = MiniThumb.kind(thumbInputs(true)) == MiniThumb.Kind.VIDEO_LIVE
+    DisposableEffect(wantsLive, holder == null || holder === owner) {
+        if (wantsLive) VideoSurfaceSlots.app.acquire(owner)
+        onDispose { VideoSurfaceSlots.app.release(owner) }
+    }
+    val thumb = thumbInputs(holder === owner)
+    val thumbKind = MiniThumb.kind(thumb)
+    val isVideoItem = MiniThumb.badge(thumb)
+    val playingNow = st.showsPause
+    val stateText = stringResource(
+        when { isVideoItem && playingNow -> R.string.mini_video_playing; isVideoItem -> R.string.mini_video_paused; playingNow -> R.string.mini_audio_playing; else -> R.string.mini_audio_paused },
+    )
     var menu by remember { mutableStateOf(false) }
     var addSheet by remember { mutableStateOf(false) }
     if (addSheet) AddToPlaylistSheet(vm) { addSheet = false }
@@ -319,11 +347,13 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
             .shadow(if (g.dark) 0.dp else 12.dp, shape, ambientColor = g.ink.copy(alpha = 0.08f), spotColor = g.ink.copy(alpha = 0.10f))
             .clip(shape)
             .hazeChild(hazeState, shape, frostedStyle())
-            .clickable(enabled = !preparing, role = Role.Button, onClickLabel = open) { vm.expandPlayer() },
+            .clickable(enabled = !preparing, role = Role.Button, onClickLabel = open) { vm.expandPlayer() }
+            .semantics { stateDescription = stateText },
     ) {
         Row(Modifier.fillMaxSize().padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            PlayerArtwork(st, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), 22.dp)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            MiniLeading(vm, st, thumbKind, isVideoItem, owner)
+            // A video's thumbnail is wider: its title takes the room up to the buttons.
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = if (isVideoItem) 4.dp else 12.dp)) {
                 Text(st.title, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (st.live) LiveBadge()
                 else if (st.audiobook != null) AudiobookMiniLine(vm, st.audiobook!!, st.source == PlaySource.STREAM)
@@ -334,7 +364,7 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
             }
             if (st.source == PlaySource.STREAM && !st.live && dl == null && !preparing) PlayerIconButton(Icons.Filled.Download, stringResource(R.string.stream_keep_cd, st.title), { vm.playerKeep() }, tint = g.amber, size = MiniButton)
             if (st.audiobook != null) SkipButton(30, false, stringResource(R.string.ab_back30_cd), st.loaded && !preparing, g.ink, MiniButton, 26.dp) { vm.playerSkipBook(-app.grappin.audiobooks.AudiobookSkip.BACK_MS) }
-            else PlayerIconButton(
+            else if (!isVideoItem) PlayerIconButton(
                 Icons.Filled.SkipPrevious, stringResource(R.string.player_previous), { vm.playerPrevious() }, enabled = st.loaded && !preparing,
                 size = MiniButton, iconSize = 24.dp,
             )
@@ -350,10 +380,21 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
                 if (buffering && st.playWhenReady) androidx.compose.material3.CircularProgressIndicator(Modifier.size(MiniButton - 4.dp), color = g.amber, strokeWidth = 2.dp)
             }
             if (st.audiobook != null) SkipButton(30, true, stringResource(R.string.ab_forward30_cd), st.loaded && !preparing, g.ink, MiniButton, 26.dp) { vm.playerSkipBook(app.grappin.audiobooks.AudiobookSkip.FORWARD_MS) }
-            else PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), { vm.playerNext() }, enabled = st.hasNext && !preparing, size = MiniButton, iconSize = 24.dp)
+            else if (!isVideoItem) PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.player_next), { vm.playerNext() }, enabled = st.hasNext && !preparing, size = MiniButton, iconSize = 24.dp)
             Box {
                 PlayerIconButton(Icons.Filled.MoreVert, stringResource(R.string.player_more), { menu = true }, enabled = !preparing, size = MiniButton)
                 DropdownMenu(menu, { menu = false }) {
+                    // The thumbnail of a video takes the room of two buttons: they are here.
+                    if (isVideoItem) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.player_previous)) }, leadingIcon = { Icon(Icons.Filled.SkipPrevious, null) },
+                            enabled = st.loaded && !preparing, onClick = { menu = false; vm.playerPrevious() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.player_next)) }, leadingIcon = { Icon(Icons.Filled.SkipNext, null) },
+                            enabled = st.hasNext && !preparing, onClick = { menu = false; vm.playerNext() },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.player_shuffle) + if (st.shuffle) " ✓" else "") },
                         leadingIcon = { Icon(Icons.Filled.Shuffle, null) }, onClick = { menu = false; vm.playerToggleShuffle() },
@@ -375,6 +416,37 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
     }
 }
 
+/** Size of the picture of a video in the mini-player (16:9); the cover of a song stays the 44 dp square. */
+internal val MiniVideoThumbWidth = 96.dp
+internal val MiniVideoThumbHeight = 54.dp
+
+/**
+ * The leading picture of the mini-player: the cover for a song, and for a video its live picture (a still on a weak phone, with the screen-off
+ * audio mode, while it prepares), a small "video" badge in the corner either way. The cover stays over the live surface until its first frame.
+ */
+@Composable
+private fun MiniLeading(vm: PlayerHost, st: PlayerState, kind: MiniThumb.Kind, video: Boolean, owner: VideoSurfaceSlots.Owner) {
+    if (!video) { PlayerArtwork(st, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), 22.dp); return }
+    val player by vm.playerSurface.collectAsStateWithLifecycle()
+    val shape = RoundedCornerShape(10.dp)
+    // Set once a frame is drawn on this surface (each time it attaches): until then the cover hides the black of an empty surface.
+    val drawnAtStart = LocalVideoSurfaceOverride.current != null
+    var drawn by remember { mutableStateOf(drawnAtStart) }
+    Box(Modifier.size(MiniVideoThumbWidth, MiniVideoThumbHeight).clip(shape).background(Color.Black)) {
+        if (kind == MiniThumb.Kind.VIDEO_LIVE) {
+            KeepScreenOnWhileWatching(vm, owner = owner)
+            PlayerSurfaceView(player, false, Modifier.fillMaxSize(), attached = true, onFirstFrame = { drawn = it })
+        }
+        if (kind != MiniThumb.Kind.VIDEO_LIVE || MiniThumb.coverOverSurface(drawn)) PlayerArtwork(st, Modifier.fillMaxSize(), 22.dp)
+        val badge = stringResource(R.string.mini_video_badge)
+        Icon(
+            Icons.Filled.Videocam, badge,
+            Modifier.align(Alignment.BottomStart).padding(3.dp).size(18.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(2.dp),
+            tint = Color.White,
+        )
+    }
+}
+
 // ------------------------------------------------------------------ full player
 
 /** The video surface: Media3's PlayerView used only to draw frames; the controls are ours. */
@@ -384,7 +456,35 @@ internal fun VideoSurface(vm: MainViewModel, modifier: Modifier = Modifier, fill
 @Composable
 internal fun VideoSurface(vm: PlayerHost, modifier: Modifier = Modifier, fill: Boolean = false) {
     val player by vm.playerSurface.collectAsStateWithLifecycle()
-    KeepScreenOnWhileWatching(vm)
+    // The page (or picture-in-picture) always takes the one video slot: the mini-player's surface lets go first. Its view attaches only while
+    // it holds the slot (a page that overlaps another one for a moment never fights it for the surface).
+    val owner = remember { VideoSurfaceSlots.Owner(main = true) }
+    DisposableEffect(owner) {
+        VideoSurfaceSlots.app.acquire(owner)
+        onDispose { VideoSurfaceSlots.app.release(owner) }
+    }
+    val holder by VideoSurfaceSlots.app.holder.collectAsStateWithLifecycle()
+    KeepScreenOnWhileWatching(vm, owner = owner)
+    PlayerSurfaceView(player, fill, modifier, attached = holder === owner)
+}
+
+/** Screenshot tests cannot build a PlayerView: they draw a placeholder picture instead. */
+internal val LocalVideoSurfaceOverride = androidx.compose.runtime.staticCompositionLocalOf<(@Composable (Modifier) -> Unit)?> { null }
+
+/**
+ * Media3's PlayerView used only to draw frames (the controls are ours). It is given the player only while [attached] (it holds the video slot)
+ * and lets go of it when it leaves the screen; PlayerView clears only its own surface, so a view letting go never blanks the one that took over.
+ * [onFirstFrame] says when a frame is drawn on this surface (false again when it detaches).
+ */
+@Composable
+internal fun PlayerSurfaceView(player: Player?, fill: Boolean, modifier: Modifier, attached: Boolean, onFirstFrame: ((Boolean) -> Unit)? = null) {
+    LocalVideoSurfaceOverride.current?.let { it(modifier); return }
+    val target = if (attached) player else null
+    if (onFirstFrame != null) DisposableEffect(target) {
+        val l = object : Player.Listener { override fun onRenderedFirstFrame() { onFirstFrame(true) } }
+        target?.addListener(l)
+        onDispose { target?.removeListener(l); onFirstFrame(false) }
+    }
     AndroidView(
         factory = { ctx ->
             PlayerView(ctx).apply {
@@ -394,7 +494,7 @@ internal fun VideoSurface(vm: PlayerHost, modifier: Modifier = Modifier, fill: B
                 setKeepContentOnPlayerReset(true)
             }
         },
-        update = { it.player = player; it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT },
+        update = { it.player = target; it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT },
         onRelease = { it.player = null },
         modifier = modifier,
     )
@@ -405,7 +505,12 @@ internal fun VideoSurface(vm: PlayerHost, modifier: Modifier = Modifier, fill: B
  * released a minute after a pause, at once when the setting goes off, the video stops, the app leaves the screen or this surface leaves the composition.
  */
 @Composable
-internal fun KeepScreenOnWhileWatching(vm: PlayerHost, awake: app.grappin.player.ScreenAwake = app.grappin.player.ScreenAwake.app) {
+internal fun KeepScreenOnWhileWatching(
+    vm: PlayerHost, owner: VideoSurfaceSlots.Owner, awake: app.grappin.player.ScreenAwake = app.grappin.player.ScreenAwake.app,
+    slots: VideoSurfaceSlots = VideoSurfaceSlots.app,
+) {
+    // Only the surface that holds the video slot may hold the screen on: two surfaces never take a hold each.
+    val holder by slots.holder.collectAsStateWithLifecycle()
     val st by vm.playerState.collectAsStateWithLifecycle()
     val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
     val audioMode by app.grappin.player.VideoAudioSignals.audioMode.collectAsStateWithLifecycle()
@@ -419,7 +524,7 @@ internal fun KeepScreenOnWhileWatching(vm: PlayerHost, awake: app.grappin.player
     LaunchedEffect(wanting) {
         if (wanting) hold = true else { kotlinx.coroutines.delay(app.grappin.player.KeepAwake.PAUSE_GRACE_MS); hold = false }
     }
-    val active = hold && prefs.keepScreenOn && (resumed || pip) && st.loaded && st.isVideo && !audioMode
+    val active = hold && holder === owner && prefs.keepScreenOn && (resumed || pip) && st.loaded && st.isVideo && !audioMode
     DisposableEffect(active) {
         val release = if (active) awake.acquire() else ({ })
         onDispose { release() }
@@ -543,57 +648,56 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
                         PlayerIconButton(Icons.Filled.Close, stringResource(R.string.player_stop), { vm.playerStop() })
                     }
                 }
-                val media: @Composable () -> Unit = {
-                    if (st.isVideo) {
-                        val aspect = (if (st.videoAspect > 0f) st.videoAspect else 16f / 9f).coerceIn(0.4f, 2.4f)
-                        Box(
-                            (if (aspect < 1f) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()).aspectRatio(aspect)
-                                .clip(RoundedCornerShape(20.dp)).background(Color.Black),
-                        ) {
-                            VideoSurface(vm, Modifier.fillMaxSize(), fill)
-                            VideoOverlay(vm, st, controls, { controls = !controls }, fullscreen = false, onFullscreen = { fullscreen = true }, fill = fill, onFill = { fill = it })
-                        }
-                    } else {
-                        PlayerArtwork(st, Modifier.aspectRatio(1f).clip(RoundedCornerShape(28.dp)), 96.dp)
+                var more by remember { mutableStateOf(false) }
+                PlayerMoreMenu(vm, st, more, { more = false }, shuffleRepeat = true)
+                val media: @Composable (Modifier, Boolean) -> Unit = { mod, rounded ->
+                    Box(mod.then(if (rounded) Modifier.clip(RoundedCornerShape(20.dp)) else Modifier).background(Color.Black)) {
+                        VideoSurface(vm, Modifier.fillMaxSize(), fill)
+                        VideoOverlay(vm, st, controls, { controls = !controls }, fullscreen = false, onFullscreen = { fullscreen = true }, fill = fill, onFill = { fill = it })
                     }
                 }
                 val controlsBlock: @Composable () -> Unit = {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(st.title, color = g.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (st.source != PlaySource.STREAM) AddToPlaylistButton(vm, st, Modifier.padding(end = 4.dp))
-                        FavoriteButton(vm, st)
-                    }
-                    StreamStatusRow(st, dl, { vm.playerKeep() }, Modifier.padding(top = 4.dp), extra = { AddToPlaylistButton(vm, st) })
                     SeekBar(vm, Modifier.padding(top = 8.dp))
                     TransportRow(vm, st, modifier = Modifier.padding(top = 4.dp).testTag("player_transport"))
-                    PlayerOptionsRow(vm, st, modifier = Modifier.padding(top = 6.dp).testTag("player_options"))
-                    UpNextBar(vm, st, Modifier.padding(top = 8.dp, bottom = 8.dp))
+                }
+                val related: @Composable () -> Unit = {
                     if (st.loaded && st.source != app.grappin.player.PlaySource.STREAM && st.location.isNotBlank()) RelatedFor(vm, listOf(st.location), Modifier.padding(top = 8.dp, bottom = 24.dp), collapsedCount = 2)
                 }
                 if (landscape) {
+                    val aspect = (if (st.videoAspect > 0f) st.videoAspect else 16f / 9f).coerceIn(0.4f, 2.4f)
                     Row(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { media() }
+                        Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                            media((if (aspect < 1f) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()).aspectRatio(aspect), true)
+                        }
                         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                             header()
-                            Spacer(Modifier.height(8.dp))
+                            TitleActionsRow(vm, st, { more = true }, Modifier.padding(top = 8.dp), titleLines = 2)
+                            StreamStatusRow(st, dl, { vm.playerKeep() }, Modifier.padding(top = 2.dp))
                             controlsBlock()
+                            related()
                         }
                     }
                 } else {
-                    // The picture takes what the controls leave; they need more room when the font is large.
+                    // Compact layout: the picture edge to edge under the header, the controls pinned to the bottom, the rest in the More sheet.
                     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-                    val reserved = 400.dp * (1f + (fontScale - 1f).coerceAtLeast(0f) * 0.6f)
-                    val mediaHeight = (maxHeight - reserved).coerceIn(150.dp, maxOf(150.dp, maxWidth - 48.dp))
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        header()
-                        Box(Modifier.fillMaxWidth().height(mediaHeight).padding(vertical = 12.dp), contentAlignment = Alignment.Center) { media() }
-                        controlsBlock()
+                    val statusRow = st.live || st.source == app.grappin.player.PlaySource.STREAM
+                    val pageHeight = maxHeight
+                    val box = PlayerLayout.video(maxWidth.value, pageHeight.value, st.videoAspect, statusRow, fontScale)
+                    val bleed = box.width >= maxWidth.value - 0.5f
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.widthIn(max = PlayerLayout.MAX_CONTENT.dp).fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().heightIn(min = pageHeight)) {
+                                Box(Modifier.padding(horizontal = 12.dp)) { header() }
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { media(Modifier.size(box.width.dp, box.height.dp), !bleed) }
+                                Column(Modifier.padding(horizontal = 24.dp)) {
+                                    TitleActionsRow(vm, st, { more = true }, Modifier.padding(top = 8.dp))
+                                    StreamStatusRow(st, dl, { vm.playerKeep() }, Modifier.padding(top = 2.dp))
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = PlayerLayout.BOTTOM_PAD.dp)) { controlsBlock() }
+                            }
+                            Column(Modifier.padding(horizontal = 24.dp)) { related() }
+                        }
                     }
                 }
             }

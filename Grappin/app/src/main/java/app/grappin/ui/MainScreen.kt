@@ -176,7 +176,8 @@ fun MainScreen(vm: MainViewModel) {
             hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
-        if (miniVisible) MiniPlayer(vm, hazeState, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + 8.dp))
+        // Under a page (which shows its own mini-player, or none) this one keeps a still: only the visible one takes the video surface.
+        if (miniVisible) MiniPlayer(vm, hazeState, Modifier.align(Alignment.BottomCenter).padding(bottom = navInset + 8.dp), liveVideo = screens.isEmpty())
         // The book is opened by the reader (its own task), at the saved position.
         val bookCtx = androidx.compose.ui.platform.LocalContext.current
         AnimatedVisibility(

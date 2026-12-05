@@ -653,6 +653,11 @@
     <string name="queue_next">A seguir</string>
     <string name="player_continuous">Reprodução contínua</string>
     <string name="player_more">Mais opções do player</string>
+    <string name="mini_video_badge">Vídeo</string>
+    <string name="mini_video_playing">Reproduzindo vídeo</string>
+    <string name="mini_video_paused">Vídeo pausado</string>
+    <string name="mini_audio_playing">Reproduzindo áudio</string>
+    <string name="mini_audio_paused">Áudio pausado</string>
     <string name="player_subtitles">Legendas</string>
     <string name="player_subtitles_off">Desativadas</string>
     <string name="player_audio_track">Faixa de áudio</string>
