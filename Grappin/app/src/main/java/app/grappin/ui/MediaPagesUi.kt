@@ -563,7 +563,7 @@ private fun PlaylistTile(p: PlaylistView, host: MediaHost, modifier: Modifier) {
     val (local, cloud) = StreamingPlaylists.split(p.items)
     val sub = listOfNotNull(
         pluralStringResource(R.plurals.lib_items, usable.size, usable.size),
-        if (p.streaming != null && cloud > 0) "☁" else null,
+        if (cloud > 0) "☁" else null,
     ).joinToString(" · ")
     TileFrame(modifier, p.name, sub, { host.open(Screen.Playlist(p.id)) }) { m ->
         val cover = p.streaming?.coverUrl

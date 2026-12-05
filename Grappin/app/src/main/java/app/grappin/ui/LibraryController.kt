@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -459,14 +460,98 @@ internal class LibraryController(
         messages.tryEmit(str(R.string.pl_added))
     }
     fun removeFromPlaylist(id: Long, index: Int) {
-        scope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().replaceItems(id, PlaylistOps.remove(playlistLocations(id), index)) }
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val before = playlistLocations(id)
+            c.db.playerDao().replaceItems(id, PlaylistOps.remove(before, index))
+            before.getOrNull(index)?.takeIf { StreamLocations.isStream(it) }?.let { c.db.playerDao().deleteStream(id, it) }
+        }
     }
     /** The ticked entries leave a playlist (a link is removed, never a file). */
     fun removeFromPlaylist(id: Long, locations: Collection<String>) {
         val gone = locations.toSet()
-        scope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().replaceItems(id, playlistLocations(id).filter { it !in gone }) }
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            c.db.playerDao().replaceItems(id, playlistLocations(id).filter { it !in gone })
+            gone.filter { StreamLocations.isStream(it) }.forEach { c.db.playerDao().deleteStream(id, it) }
+        }
         messages.tryEmit(env.app.resources.getQuantityString(R.plurals.sel_removed_list, gone.size, gone.size))
     }
+    /** What the "+" of the player (or a shared link) puts in a playlist: a file, or a streamed title with what the list shows of it. */
+    data class PlaylistTarget(
+        val location: String, val title: String, val artist: String, val coverUrl: String?, val durationMs: Long, val video: Boolean,
+        val keep: app.grappin.player.KeepTemplate?,
+    )
+
+    /**
+     * Puts [t] in the playlist [id]: a streamed title keeps its title, artist and cover (the list shows it with a cloud, plays it from its source and
+     * keeps it with "Keep"); a title already kept goes in as its file; the same title is never there twice. Off the main thread.
+     * Returns false when it was there already.
+     */
+    suspend fun addTargetTo(id: Long, t: PlaylistTarget): Boolean = playlistWrites.withLock { addTargetLocked(id, t) }
+
+    /**
+     * The read-modify-write of a playlist's entries by the "+", the shares and the re-keying after a "Keep": one at a time, so two shares at once
+     * never make two "Shared" playlists nor lose an entry.
+     */
+    private val playlistWrites = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun addTargetLocked(id: Long, t: PlaylistTarget): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val dao = c.db.playerDao()
+        val files = fileByUrl.value
+        val urlOfFile = HashMap<String, String>().also { m -> for ((u, f) in files) m.putIfAbsent(f, u) }
+        val stream = StreamLocations.isStream(t.location)
+        // Already kept: the file goes in (the list shows a tick), not a cloud entry that would resolve to the same file.
+        val location = if (stream) files[app.grappin.dupes.UrlNormalizer.normalize(StreamLocations.urlOf(t.location))] ?: t.location else t.location
+        val next = app.grappin.share.PlaylistAdd.added(dao.playlistLocations(id), location) { urlOfFile[it] } ?: return@withContext false
+        if (StreamLocations.isStream(location)) {
+            val url = StreamLocations.urlOf(location)
+            val k = t.keep
+            // The record "Keep" and the replays read: what it takes to download this title again.
+            c.db.streamDao().upsert(
+                url, t.title, t.artist, if (t.video) "VIDEO" else "AUDIO", t.coverUrl ?: k?.thumbnailUrl, System.currentTimeMillis(),
+                (k?.dlKind ?: app.grappin.data.DownloadKind.MEDIA).name, k?.packageName ?: t.artist.ifBlank { t.title }, k?.fileName ?: t.title, k?.ytdlpOptions, k?.headers, k?.mimeType,
+            )
+            dao.saveStreams(listOf(app.grappin.data.PlaylistStreamEntity(id, location, t.title, t.artist, t.coverUrl, t.durationMs)))
+        }
+        dao.replaceItems(id, next)
+        true
+    }
+
+    /** The playlist [id] when it still exists, else a new one named [name] (made unique); its id. */
+    suspend fun ensurePlaylist(id: Long, name: String): Long = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val dao = c.db.playerDao()
+        if (id > 0 && dao.playlistCount(id) > 0) id
+        else dao.insertPlaylist(PlaylistEntity(name = PlaylistOps.uniqueName(PlaylistOps.cleanName(name) ?: name, dao.playlistNames())))
+    }
+
+    suspend fun playlistName(id: Long): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().playlistNameOf(id) }
+
+    /** The "+" sheet's pick: puts [t] in [id], remembers it as the last one and says so. */
+    fun addTargetFromSheet(id: Long, t: PlaylistTarget) {
+        scope.launch {
+            val name = playlistName(id) ?: return@launch
+            addTargetTo(id, t)
+            c.playerPrefs.update { it.copy(lastPlaylistId = id) }
+            messages.tryEmit(str(R.string.pl_added_to, name))
+        }
+    }
+
+    /** The "+" sheet's "New playlist": created with [t] as its first title. */
+    fun addTargetToNew(name: String, t: PlaylistTarget) {
+        val clean = app.grappin.share.PlaylistAdd.newName(name, playlists.value.map { it.name }) ?: return
+        scope.launch {
+            val id = playlistWrites.withLock { ensurePlaylist(0, clean).also { addTargetLocked(it, t) } }
+            c.playerPrefs.update { it.copy(lastPlaylistId = id) }
+            messages.tryEmit(str(R.string.pl_added_to, playlistName(id) ?: clean))
+        }
+    }
+
+    /** A shared link goes to the "Shared" playlist, made by the first one; the same title is not added twice. */
+    suspend fun addToShared(t: PlaylistTarget) = playlistWrites.withLock {
+        val id = ensurePlaylist(c.playerPrefs.current.sharedPlaylistId, str(R.string.pl_shared_name))
+        if (id != c.playerPrefs.current.sharedPlaylistId) c.playerPrefs.update { it.copy(sharedPlaylistId = id) }
+        addTargetLocked(id, t)
+    }
+
     fun removeFavorites(locations: Collection<String>) {
         val gone = locations.toSet()
         for (l in gone) removeFavorite(l)
@@ -485,6 +570,29 @@ internal class LibraryController(
             }
         }
         refreshLibrary()
+        // A title added from a stream and kept since: its playlist entry becomes the file (never both). Streaming playlists keep their own way.
+        scope.launch {
+            combine(playlists, fileByUrl) { pls, files -> pls to files }.collect { (pls, files) ->
+                if (files.isEmpty()) return@collect
+                for (p in pls) {
+                    if (p.streaming != null || p.locations.none { StreamLocations.isStream(it) }) continue
+                    if (app.grappin.share.PlaylistAdd.rekey(p.locations, files) == p.locations) continue
+                    playlistWrites.withLock {
+                        withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching {
+                                // Read again under the lock: an entry added since the list was shown is not lost.
+                                val now = c.db.playerDao().playlistLocations(p.id)
+                                val after = app.grappin.share.PlaylistAdd.rekey(now, files)
+                                if (after != now) {
+                                    c.db.playerDao().replaceItems(p.id, after)
+                                    app.grappin.share.PlaylistAdd.replacedStreams(now, after).forEach { c.db.playerDao().deleteStream(p.id, it) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // A tap the database confirmed is no longer pending; a streamed favourite whose title was kept points at the file from then on.
         scope.launch { storedKeys.collect { stored -> pendingFavorites.update { Favorites.settle(it, stored) } } }
         scope.launch {

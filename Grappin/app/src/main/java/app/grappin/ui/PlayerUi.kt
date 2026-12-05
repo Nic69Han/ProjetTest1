@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import app.grappin.player.PlaySource
@@ -308,6 +309,8 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
     val shape = RoundedCornerShape(24.dp)
     val open = stringResource(R.string.player_open)
     var menu by remember { mutableStateOf(false) }
+    var addSheet by remember { mutableStateOf(false) }
+    if (addSheet) AddToPlaylistSheet(vm) { addSheet = false }
     Box(
         modifier
             .padding(horizontal = 20.dp)
@@ -359,6 +362,10 @@ private fun MiniPlayerBody(vm: PlayerHost, hazeState: HazeState, modifier: Modif
                         text = { Text(stringResource(when (st.repeat) { Repeat.OFF -> R.string.player_repeat_off; Repeat.ALL -> R.string.player_repeat_all; Repeat.ONE -> R.string.player_repeat_one })) },
                         leadingIcon = { Icon(if (st.repeat == Repeat.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, null) }, onClick = { menu = false; vm.playerCycleRepeat() },
                     )
+                    // The mini-player is narrow: "+" lives in this menu so the title keeps its room (the full player has it at one tap).
+                    if (canAddToPlaylist(st)) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.pl_add_cd)) }, leadingIcon = { Icon(Icons.Filled.Add, null) }, onClick = { menu = false; addSheet = true },
+                    )
                     DropdownMenuItem(text = { Text(stringResource(R.string.queue_open)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null) }, onClick = { menu = false; vm.openQueue() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.player_stop)) }, leadingIcon = { Icon(Icons.Filled.Close, null) }, onClick = { menu = false; vm.playerStop() })
                 }
@@ -377,6 +384,7 @@ internal fun VideoSurface(vm: MainViewModel, modifier: Modifier = Modifier, fill
 @Composable
 internal fun VideoSurface(vm: PlayerHost, modifier: Modifier = Modifier, fill: Boolean = false) {
     val player by vm.playerSurface.collectAsStateWithLifecycle()
+    KeepScreenOnWhileWatching(vm)
     AndroidView(
         factory = { ctx ->
             PlayerView(ctx).apply {
@@ -390,6 +398,32 @@ internal fun VideoSurface(vm: PlayerHost, modifier: Modifier = Modifier, fill: B
         onRelease = { it.player = null },
         modifier = modifier,
     )
+}
+
+/**
+ * Keeps the screen on while this video surface is on screen and the video plays (or buffers to play); [KeepAwake] holds the rules. The hold is
+ * released a minute after a pause, at once when the setting goes off, the video stops, the app leaves the screen or this surface leaves the composition.
+ */
+@Composable
+internal fun KeepScreenOnWhileWatching(vm: PlayerHost, awake: app.grappin.player.ScreenAwake = app.grappin.player.ScreenAwake.app) {
+    val st by vm.playerState.collectAsStateWithLifecycle()
+    val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
+    val audioMode by app.grappin.player.VideoAudioSignals.audioMode.collectAsStateWithLifecycle()
+    val resumed by app.grappin.engine.AppForeground.resumed.collectAsStateWithLifecycle()
+    val pip by app.grappin.player.VideoAudioSignals.inPip.collectAsStateWithLifecycle()
+    val wanting = st.loaded && (resumed || pip) && app.grappin.player.KeepAwake.wantsAwake(
+        app.grappin.player.KeepAwake.Inputs(prefs.keepScreenOn, st.isVideo, st.playWhenReady || st.isPlaying, st.ended, audioMode),
+    )
+    var hold by remember { mutableStateOf(wanting) }
+    // Never held when it is not wanted at once; kept for a while after a pause.
+    LaunchedEffect(wanting) {
+        if (wanting) hold = true else { kotlinx.coroutines.delay(app.grappin.player.KeepAwake.PAUSE_GRACE_MS); hold = false }
+    }
+    val active = hold && prefs.keepScreenOn && (resumed || pip) && st.loaded && st.isVideo && !audioMode
+    DisposableEffect(active) {
+        val release = if (active) awake.acquire() else ({ })
+        onDispose { release() }
+    }
 }
 
 @Composable
@@ -529,9 +563,10 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
                             Text(st.title, color = g.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (st.subtitle.isNotBlank()) Text(st.subtitle, color = g.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        if (st.source != PlaySource.STREAM) AddToPlaylistButton(vm, st, Modifier.padding(end = 4.dp))
                         FavoriteButton(vm, st)
                     }
-                    StreamStatusRow(st, dl, { vm.playerKeep() }, Modifier.padding(top = 4.dp))
+                    StreamStatusRow(st, dl, { vm.playerKeep() }, Modifier.padding(top = 4.dp), extra = { AddToPlaylistButton(vm, st) })
                     SeekBar(vm, Modifier.padding(top = 8.dp))
                     TransportRow(vm, st, modifier = Modifier.padding(top = 4.dp).testTag("player_transport"))
                     PlayerOptionsRow(vm, st, modifier = Modifier.padding(top = 6.dp).testTag("player_options"))

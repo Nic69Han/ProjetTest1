@@ -431,6 +431,9 @@ abstract class PlayerDao {
     @Query("SELECT name FROM playlists")
     abstract suspend fun playlistNames(): List<String>
 
+    @Query("SELECT name FROM playlists WHERE id = :id")
+    abstract suspend fun playlistNameOf(id: Long): String?
+
     @Query("SELECT COUNT(*) FROM playlists WHERE id = :id")
     abstract suspend fun playlistCount(id: Long): Int
 

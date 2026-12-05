@@ -113,7 +113,7 @@ internal class GrabberController(
     )
 
     /** Extracts URLs from [text] and adds the new ones as a package. Returns the number of links added. */
-    fun addText(text: String, packageName: String?, mediaMode: MediaMode? = null, deepAnalysis: Boolean? = null): Int {
+    fun addText(text: String, packageName: String?, mediaMode: MediaMode? = null, deepAnalysis: Boolean? = null, silent: Boolean = false): Int {
         // Streaming links never go through the generic link analysis: they are read as metadata only.
         val streamLinks = app.grappin.streaming.StreamLinks.find(text)
         val streamAdded = if (streamLinks.isNotEmpty()) onStreamLinks(streamLinks) else 0
@@ -138,15 +138,16 @@ internal class GrabberController(
             GrabItem(
                 id = ++idGen, url = u, fileName = app.grappin.util.FileNames.fromUrl(u),
                 presetOverride = override, deepOverride = deepAnalysis,
+                // A shared link that is about to play must not be started as a download by "start as soon as analysed".
+                autoStart = if (silent) false else null,
             )
         }
         val custom = packageName?.trim().orEmpty()
         val name = custom.ifBlank { str(R.string.grabber_package_default, ++pkgCounter) }
         mutate { it + GrabPackage(++idGen, name, items, userNamed = custom.isNotEmpty()) }
-        messages.tryEmit(str(R.string.grabber_added, items.size))
-        haptics.tryEmit(Haptic.ADD)
+        if (!silent) { messages.tryEmit(str(R.string.grabber_added, items.size)); haptics.tryEmit(Haptic.ADD) }
         items.forEach { resolve(it) }
-        openReview()
+        if (!silent) openReview()
         return items.size + streamAdded
     }
 

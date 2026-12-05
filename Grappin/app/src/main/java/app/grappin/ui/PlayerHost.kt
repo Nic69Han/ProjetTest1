@@ -86,6 +86,9 @@ interface PlayerHost {
     fun askDelete(item: LibraryItem) {}
     fun addToPlaylist(id: Long, locations: List<String>) {}
     fun createPlaylist(name: String, first: List<String> = emptyList()) {}
+    /** The "+" of the player: the item playing now goes in the playlist [id] (the sheet says "Added to <name>"). */
+    fun addPlayingToPlaylist(id: Long) {}
+    fun addPlayingToNewPlaylist(name: String) {}
     fun setLibrarySearch(q: String) {}
     /** Rescans Download/Grappin after the media permission was given (files left by an earlier install). */
     fun findExistingFiles() {}
@@ -171,6 +174,8 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override fun askDelete(item: LibraryItem) = vm.askDelete(item.location)
     override fun addToPlaylist(id: Long, locations: List<String>) = vm.addToPlaylist(id, locations)
     override fun createPlaylist(name: String, first: List<String>) = vm.createPlaylist(name, first)
+    override fun addPlayingToPlaylist(id: Long) = vm.addPlayingToPlaylist(id)
+    override fun addPlayingToNewPlaylist(name: String) = vm.addPlayingToNewPlaylist(name)
     override fun setLibrarySearch(q: String) = vm.setLibrarySearch(q)
     override fun findExistingFiles() = vm.findExistingFiles()
     override fun onTreePicked(uri: android.net.Uri) = vm.onTreePicked(uri)

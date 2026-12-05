@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Movie
@@ -191,8 +192,12 @@ fun PlaylistScreen(vm: MainViewModel, id: Long) {
         val count = p.items.count { it != null && it.available }
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(pluralStringResource(R.plurals.lib_items, count, count), color = g.muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            PlaylistButton(Icons.Filled.PlayArrow, stringResource(R.string.menu_play), count > 0) { vm.playItems(p.items, shuffle = false, from = p.name) }
-            PlaylistButton(Icons.Filled.Shuffle, stringResource(R.string.lib_shuffle_all), count > 0) { vm.playItems(p.items, shuffle = true, from = p.name) }
+            // A list that holds shared links mixes files (tick) and streamed titles (cloud): it plays through the mixed queue.
+            val mixed = p.locations.any { app.grappin.player.StreamLocations.isStream(it) }
+            val cloud = app.grappin.player.StreamingPlaylists.split(p.items).second
+            if (cloud > 0) PlaylistButton(Icons.Filled.Download, stringResource(R.string.mp_keep_all), true) { vm.keepPlaylist(id) }
+            PlaylistButton(Icons.Filled.PlayArrow, stringResource(R.string.menu_play), count > 0) { if (mixed) vm.playMixed(p.locations, p.items, p.name) else vm.playItems(p.items, shuffle = false, from = p.name) }
+            PlaylistButton(Icons.Filled.Shuffle, stringResource(R.string.lib_shuffle_all), count > 0) { if (mixed) vm.playMixed(p.locations, p.items, p.name, shuffle = true) else vm.playItems(p.items, shuffle = true, from = p.name) }
         }
         if (p.items.isEmpty()) Text(stringResource(R.string.pl_empty_detail), color = g.muted, modifier = Modifier.padding(24.dp))
         LazyColumn(
@@ -203,10 +208,11 @@ fun PlaylistScreen(vm: MainViewModel, id: Long) {
                 ReorderableItem(reorder, key = "pi-${p.locations[idx]}") { dragging ->
                     EditableRow(
                         item?.title ?: p.locations[idx].substringAfterLast('/'),
-                        if (item == null || !item.available) stringResource(R.string.lib_unavailable) else item.subtitle,
+                        if (item == null || !item.available) stringResource(R.string.lib_unavailable)
+                        else if (app.grappin.player.StreamLocations.isStream(item.location)) "☁ " + item.subtitle else item.subtitle,
                         item?.thumbnailUrl, item?.kind == app.grappin.player.MediaKind.VIDEO, item != null && item.id == st.mediaId,
                         stringResource(R.string.pl_remove), local = item?.localThumb(), onRemove = { vm.removeFromPlaylist(id, idx) },
-                        onClick = { if (item != null && item.available) vm.playItems(p.items, startId = item.id, from = p.name) },
+                        onClick = { if (item != null && item.available) { if (item.location.startsWith("stream:") || p.locations.any { app.grappin.player.StreamLocations.isStream(it) }) vm.playMixed(p.locations, p.items, p.name, startLocation = p.locations[idx]) else vm.playItems(p.items, startId = item.id, from = p.name) } },
                         handle = Modifier.draggableHandle(onDragStarted = { haptic(HapticFeedbackType.LongPress) }), dragging = dragging,
                         dimmed = item == null || !item.available, playing = st.isPlaying, pickIds = listOf(p.locations[idx]),
                     )

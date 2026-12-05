@@ -687,6 +687,8 @@
     <string name="st_resume_sub">Continua da posição guardada após 5 segundos e antes de 95 %</string>
     <string name="st_default_speed">Velocidade predefinido</string>
     <string name="st_equalizer">Equalizador</string>
+    <string name="st_keep_awake">Manter o ecrã ligado ao ver ou ler</string>
+    <string name="st_keep_awake_sub">O ecrã fica ligado enquanto um vídeo é reproduzido ou um livro está aberto, e adormece após uma pausa ou alguns minutos sem toque</string>
     <string name="st_pip">Picture-in-picture</string>
     <string name="st_pip_sub">Mantém um vídeo numa janela pequena ao sair da app</string>
     <string name="st_seek_step">Toque duplo para saltar</string>
@@ -835,6 +837,7 @@
     <string name="kw_player_resume">retomar posicao continuar de onde parou lembrar</string>
     <string name="kw_player_defaultspeed">velocidade reproducao ritmo padrao</string>
     <string name="kw_player_equalizer">equalizador eq graves agudos som audio efeitos</string>
+    <string name="kw_player_keepawake">ecrã ligado suspensão desligar vídeo livro leitura manter</string>
     <string name="kw_player_pip">picture in picture pip imagem em imagem janela flutuante mini</string>
     <string name="kw_player_seekstep">toque duplo pular avancar voltar segundos gesto</string>
     <string name="kw_page_stats">estatisticas gráfico volume histórico hosts velocidade</string>
@@ -1454,4 +1457,16 @@
         <item quantity="many">%d de ficheiros retirados do Grappin</item>
         <item quantity="other">%d ficheiros retirados do Grappin</item>
     </plurals>
+    <string name="st_share_title">Quando partilho uma ligação com o Grappin</string>
+    <string name="st_share_play">Reproduzir</string>
+    <string name="st_share_ask">Perguntar</string>
+    <string name="st_share_download">Transferir</string>
+    <string name="kw_downloads_share">partilhar ligação enviar abrir reproduzir perguntar transferir streaming partilhado outra aplicação</string>
+    <string name="pl_add_cd">Adicionar a uma lista de reprodução</string>
+    <string name="pl_added_to">Adicionado a %1$s</string>
+    <string name="pl_shared_name">Partilhados</string>
+    <string name="pl_recent">Última utilizada</string>
+    <string name="share_preparing">A preparar a sua ligação…</string>
+    <string name="share_review">Esta ligação precisa de ser vista primeiro</string>
+    <string name="pl_sheet_title">Adicionar a uma lista de reprodução</string>
 </resources>

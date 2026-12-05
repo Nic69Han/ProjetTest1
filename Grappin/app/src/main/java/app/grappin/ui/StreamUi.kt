@@ -103,13 +103,14 @@ fun TwoLevelLine(progress: PlayerProgress, d: StreamDownload, modifier: Modifier
 
 /** Status line under the title of the full player: the source badge, then the download progress or "Keep". */
 @Composable
-fun StreamStatusRow(st: PlayerState, download: StreamDownload?, onKeep: () -> Unit, modifier: Modifier = Modifier) {
+fun StreamStatusRow(st: PlayerState, download: StreamDownload?, onKeep: () -> Unit, modifier: Modifier = Modifier, extra: (@Composable () -> Unit)? = null) {
     if (st.live) { LiveBadge(modifier); return }
     if (st.source != PlaySource.STREAM) return
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SourceBadge(PlaySource.STREAM)
         if (download != null) Text(downloadLabel(download), color = grappin.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         else KeepButton(st.title, onKeep)
+        extra?.invoke()
     }
 }
 

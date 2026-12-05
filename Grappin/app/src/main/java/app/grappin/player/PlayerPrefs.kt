@@ -19,6 +19,8 @@ data class PlayerPrefs(
     val resume: Boolean = true,
     val defaultSpeed: Float = 1f,
     val pip: Boolean = true,
+    /** Keep the screen on while a video plays (see [KeepAwake]). */
+    val keepScreenOn: Boolean = true,
     val seekSeconds: Int = 10,
     val shuffle: Boolean = false,
     val repeat: Repeat = Repeat.OFF,
@@ -39,6 +41,10 @@ data class PlayerPrefs(
     val autoKeep: Boolean = true,
     /** Limit of the temporary stream cache (one of [StreamCachePolicy.LIMIT_CHOICES_MB]). */
     val streamCacheMb: Int = StreamCachePolicy.DEFAULT_MB,
+    /** The "Shared" playlist the shared links go to (0: not made yet). */
+    val sharedPlaylistId: Long = 0,
+    /** The playlist the "+" of the player used last (0: none). */
+    val lastPlaylistId: Long = 0,
 ) {
     val seekMs: Long get() = seekSeconds * 1000L
     val musicChoice: MusicSortChoice get() = MusicSortChoice.of(sort, groupBy)
@@ -68,7 +74,7 @@ object PlayerPrefsReset {
     /** Settings > Player "reset": the settings of that page only, not shuffle / repeat / library view / equalizer. */
     fun page(p: PlayerPrefs): PlayerPrefs {
         val d = PlayerPrefs()
-        return p.copy(continuous = d.continuous, backgroundVideoAudio = d.backgroundVideoAudio, audioOnScreenOff = d.audioOnScreenOff, resume = d.resume, defaultSpeed = d.defaultSpeed, pip = d.pip, seekSeconds = d.seekSeconds,
+        return p.copy(continuous = d.continuous, backgroundVideoAudio = d.backgroundVideoAudio, audioOnScreenOff = d.audioOnScreenOff, resume = d.resume, defaultSpeed = d.defaultSpeed, pip = d.pip, keepScreenOn = d.keepScreenOn, seekSeconds = d.seekSeconds,
             streamWifiOnly = d.streamWifiOnly, autoKeep = d.autoKeep, streamCacheMb = d.streamCacheMb)
     }
 }
@@ -94,6 +100,7 @@ class PlayerPrefsRepository(context: Context) {
         resume = prefs.getBoolean("resume", true),
         defaultSpeed = PlaybackSpeeds.clamp(prefs.getFloat("defaultSpeed", 1f)),
         pip = prefs.getBoolean("pip", true),
+        keepScreenOn = prefs.getBoolean("keepScreenOn", true),
         seekSeconds = prefs.getInt("seekSeconds", 10).let { if (it in PlayerPrefs.SEEK_CHOICES) it else 10 },
         shuffle = prefs.getBoolean("shuffle", false),
         repeat = parse(Repeat.entries.toTypedArray(), "repeat", Repeat.OFF),
@@ -112,17 +119,20 @@ class PlayerPrefsRepository(context: Context) {
         streamWifiOnly = prefs.getBoolean("streamWifiOnly", true),
         autoKeep = prefs.getBoolean("autoKeep", true),
         streamCacheMb = StreamCachePolicy.normalizeMb(prefs.getInt("streamCacheMb", StreamCachePolicy.DEFAULT_MB)),
+        sharedPlaylistId = prefs.getLong("sharedPlaylistId", 0L),
+        lastPlaylistId = prefs.getLong("lastPlaylistId", 0L),
     )
 
     fun update(block: (PlayerPrefs) -> PlayerPrefs) {
         val n = block(_flow.value)
         prefs.edit()
             .putBoolean("continuous", n.continuous).putBoolean("bgVideoAudio", n.backgroundVideoAudio).putBoolean("audioScreenOff", n.audioOnScreenOff).putBoolean("resume", n.resume)
-            .putFloat("defaultSpeed", PlaybackSpeeds.clamp(n.defaultSpeed)).putBoolean("pip", n.pip).putInt("seekSeconds", n.seekSeconds)
+            .putFloat("defaultSpeed", PlaybackSpeeds.clamp(n.defaultSpeed)).putBoolean("pip", n.pip).putBoolean("keepScreenOn", n.keepScreenOn).putInt("seekSeconds", n.seekSeconds)
             .putBoolean("shuffle", n.shuffle).putString("repeat", n.repeat.name)
             .putBoolean("eqOn", n.eq.enabled).putString("eqPreset", n.eq.preset).putString("eqLevels", n.eq.levelsMb.joinToString(","))
             .putString("libTab", n.tab.name).putString("libSort", n.sort.name).putString("libGroupBy", n.groupBy.name).putString("libVideoSort", n.videoSort.name).putString("libOrigin", n.origin.name)
             .putBoolean("streamWifiOnly", n.streamWifiOnly).putBoolean("autoKeep", n.autoKeep).putInt("streamCacheMb", StreamCachePolicy.normalizeMb(n.streamCacheMb))
+            .putLong("sharedPlaylistId", n.sharedPlaylistId).putLong("lastPlaylistId", n.lastPlaylistId)
             .apply()
         _flow.value = load()
     }

@@ -148,6 +148,7 @@ class VideoAudioModeCoordinator(
     private fun apply(on: Boolean) {
         if (active == on) return
         active = on
+        VideoAudioSignals.setAudioMode(on)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, on).build()
         facade.audioLine = if (on) line() else null
         facade.metadataChanged()
@@ -159,6 +160,6 @@ class VideoAudioModeCoordinator(
         pending?.cancel()
         player.removeListener(listener)
         if (receiverOn) { runCatching { context.unregisterReceiver(receiver) }; receiverOn = false }
-        if (active) { active = false; facade.audioLine = null; player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false).build() }
+        if (active) { active = false; VideoAudioSignals.setAudioMode(false); facade.audioLine = null; player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false).build() }
     }
 }

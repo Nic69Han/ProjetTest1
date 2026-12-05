@@ -99,6 +99,14 @@ fun DownloadsPage(vm: MainViewModel, onBack: () -> Unit) {
             }
             row {
                 SegmentedRow(
+                    stringResource(R.string.st_share_title),
+                    ShareOrder.map { stringResource(shareLabel(it)) }, ShareOrder.indexOf(s.shareMode).coerceAtLeast(0),
+                    { i -> vm.updateSettings { it.copy(shareMode = ShareOrder[i]) } },
+                    id = SettingId.SHARE_MODE,
+                )
+            }
+            row {
+                SegmentedRow(
                     stringResource(R.string.st_dup_title),
                     DupOrder.map { stringResource(dupLabel(it)) }, DupOrder.indexOf(s.duplicatePolicy).coerceAtLeast(0),
                     { i -> vm.updateSettings { it.copy(duplicatePolicy = DupOrder[i]) } },
@@ -164,6 +172,14 @@ fun DownloadsPage(vm: MainViewModel, onBack: () -> Unit) {
 }
 
 private val FtpTimeouts = listOf(10, 20, 30, 60)
+
+private val ShareOrder = listOf(app.grappin.data.ShareMode.PLAY, app.grappin.data.ShareMode.ASK, app.grappin.data.ShareMode.DOWNLOAD)
+
+private fun shareLabel(m: app.grappin.data.ShareMode) = when (m) {
+    app.grappin.data.ShareMode.PLAY -> R.string.st_share_play
+    app.grappin.data.ShareMode.ASK -> R.string.st_share_ask
+    app.grappin.data.ShareMode.DOWNLOAD -> R.string.st_share_download
+}
 
 private val DupOrder = listOf(DuplicatePolicy.ASK, DuplicatePolicy.SKIP, DuplicatePolicy.KEEP_BOTH, DuplicatePolicy.OVERWRITE)
 

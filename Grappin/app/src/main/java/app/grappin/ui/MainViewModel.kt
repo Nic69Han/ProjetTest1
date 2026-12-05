@@ -155,6 +155,22 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         showDownloadsTab = { _tab.value = Tab.DOWNLOADS }, warnPlainFtp = accountCtl::warnPlainFtp, onStreamLinks = streaming::add,
         onPlay = playNow::play,
     )
+    /** A link shared to the app: plays, asks or downloads by the setting "When I share a link" (see [ShareController]). */
+    private val share = ShareController(
+        env, grabber, streaming, playNow, lib, downloads, showReview = ::openReview, showDownloads = { navigate(DeepLinks.downloads()) }, expandPlayer = ::expandPlayer,
+    )
+    fun handleShare(text: String) = share.handle(text)
+
+    /** What the "+" of the player adds: the item playing now (null for a live station, an audiobook chapter or nothing). */
+    internal fun playlistTarget(): LibraryController.PlaylistTarget? {
+        val st = playerState.value
+        if (!st.loaded || st.live || st.audiobook != null || st.location.isBlank()) return null
+        val q = c.player.currentStreamItem()
+        return LibraryController.PlaylistTarget(st.location, st.title, st.subtitle, st.thumbnailUrl, c.player.progress.value.durationMs.coerceAtLeast(0), st.isVideo, q?.stream?.keep)
+    }
+    fun addPlayingToPlaylist(id: Long) { playlistTarget()?.let { lib.addTargetFromSheet(id, it) } }
+    fun addPlayingToNewPlaylist(name: String) { playlistTarget()?.let { lib.addTargetToNew(name, it) } }
+
     private val libIndex = LibraryIndexController(env, downloads, lib.libraryAll, lib.scanRows, refresh = lib::refreshLibrary)
     private val related = RelatedController(libIndex.entries, viewModelScope)
     /** "Aussi dans ta bibliothèque": what the library holds that goes with [locations]. */
@@ -531,10 +547,13 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
                         item == null || !item.available -> null
                         app.grappin.player.StreamLocations.isStream(item.location) -> {
                             val url = app.grappin.player.StreamLocations.urlOf(item.location)
-                            val keep = plays.get(url)?.let { r ->
+                            val row = plays.get(url)
+                            // A video shared and put in a list is still a video when it is played again.
+                            val kind = if (row?.kind == "VIDEO") app.grappin.player.MediaKind.VIDEO else item.kind
+                            val keep = row?.let { r ->
                                 app.grappin.player.KeepTemplate(app.grappin.data.DownloadKind.valueOf(r.dlKind), r.packageName, r.fileName, r.ytdlpOptions, r.headers, r.mimeType, r.thumbnailUrl)
                             }
-                            loc to app.grappin.player.QueueItem.streamed(app.grappin.player.StreamSpec(url, direct = app.grappin.player.Favorites.isDirectAudio(url), keep = keep), item.title, item.subtitle, item.kind, item.thumbnailUrl)
+                            loc to app.grappin.player.QueueItem.streamed(app.grappin.player.StreamSpec(url, direct = app.grappin.player.Favorites.isDirectAudio(url), keep = keep), item.title, item.subtitle, kind, item.thumbnailUrl)
                         }
                         else -> loc to item.toQueueItem()
                     }

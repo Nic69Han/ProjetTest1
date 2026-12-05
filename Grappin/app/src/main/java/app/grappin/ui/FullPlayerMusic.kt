@@ -140,9 +140,10 @@ internal fun MusicPage(
                 Text(st.title, color = Color(0xFFF2F3F7), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (st.subtitle.isNotBlank()) Text(st.subtitle, color = HeaderInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (st.source != PlaySource.STREAM) AddToPlaylistButton(vm, st, Modifier.padding(end = 4.dp))
             FavoriteButton(vm, st)
         }
-        StreamStatusRow(st, download, { vm.playerKeep() }, Modifier.padding(top = 4.dp))
+        StreamStatusRow(st, download, { vm.playerKeep() }, Modifier.padding(top = 4.dp), extra = { AddToPlaylistButton(vm, st) })
         MusicSeek(vm, st, download, Modifier.padding(top = 14.dp))
         val longForm = rememberLongForm(vm, st)
         MusicTransport(vm, st, longForm, Modifier.padding(top = 6.dp).testTag("player_transport"))

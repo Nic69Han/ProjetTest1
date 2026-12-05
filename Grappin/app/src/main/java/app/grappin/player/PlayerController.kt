@@ -721,6 +721,12 @@ class PlayerController(
         }
     }
 
+    /** The streamed queue item now playing (its address and what it takes to keep it); null for a file or when nothing plays. */
+    fun currentStreamItem(): QueueItem? {
+        val id = controller?.currentMediaItem?.mediaId?.toLongOrNull() ?: return null
+        return streamItems[id]
+    }
+
     /** "Keep": queues the normal download of the streamed item now playing. */
     fun keepCurrent() {
         val c = controller ?: return

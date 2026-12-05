@@ -54,6 +54,7 @@ object SettingsSearch {
         SettingEntry(SettingId.WIFI_ONLY, SettingsPage.DOWNLOADS, R.string.settings_wifi_only, keywordsRes = R.string.kw_downloads_wifionly),
         SettingEntry(SettingId.AUTO_START, SettingsPage.DOWNLOADS, R.string.st_auto_start, keywordsRes = R.string.kw_downloads_autostart),
         SettingEntry(SettingId.EXISTS, SettingsPage.DOWNLOADS, R.string.settings_exists, keywordsRes = R.string.kw_downloads_exists),
+        SettingEntry(SettingId.SHARE_MODE, SettingsPage.DOWNLOADS, R.string.st_share_title, keywordsRes = R.string.kw_downloads_share),
         SettingEntry(SettingId.DUPLICATES, SettingsPage.DOWNLOADS, R.string.st_dup_title, keywordsRes = R.string.kw_downloads_duplicates),
         SettingEntry(SettingId.CHUNKS, SettingsPage.DOWNLOADS, R.string.st_chunks, keywordsRes = R.string.kw_downloads_chunks),
 
@@ -102,6 +103,7 @@ object SettingsSearch {
         SettingEntry(SettingId.PLAYER_RESUME, SettingsPage.PLAYER, R.string.st_resume, keywordsRes = R.string.kw_player_resume),
         SettingEntry(SettingId.PLAYER_SPEED, SettingsPage.PLAYER, R.string.st_default_speed, keywordsRes = R.string.kw_player_defaultspeed),
         SettingEntry(SettingId.PLAYER_EQ, SettingsPage.PLAYER, R.string.st_equalizer, keywordsRes = R.string.kw_player_equalizer),
+        SettingEntry(SettingId.PLAYER_KEEP_AWAKE, SettingsPage.PLAYER, R.string.st_keep_awake, keywordsRes = R.string.kw_player_keepawake),
         SettingEntry(SettingId.PLAYER_PIP, SettingsPage.PLAYER, R.string.st_pip, keywordsRes = R.string.kw_player_pip),
         SettingEntry(SettingId.PLAYER_SEEK, SettingsPage.PLAYER, R.string.st_seek_step, keywordsRes = R.string.kw_player_seekstep),
         SettingEntry(SettingId.PLAYER_STREAM_WIFI, SettingsPage.PLAYER, R.string.st_stream_wifi, keywordsRes = R.string.kw_player_streamwifi),

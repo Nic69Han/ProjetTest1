@@ -36,6 +36,12 @@ enum class FtpEncoding { AUTO, UTF8 }
 /** What to do with a link that is already pending, being downloaded or downloaded (see the dupes package). */
 enum class DuplicatePolicy { ASK, SKIP, KEEP_BOTH, OVERWRITE }
 
+/**
+ * What happens when a link is shared to Grappin from another app: [PLAY] plays it at once (a single item; a list still opens the review page),
+ * [ASK] opens the review page (nothing starts by itself unless "Start downloads as soon as links are analysed" is on), [DOWNLOAD] queues it as soon as it is analysed.
+ */
+enum class ShareMode { PLAY, ASK, DOWNLOAD }
+
 data class AppSettings(
     val maxParallel: Int = 3,
     val chunks: Int = 2,
@@ -49,6 +55,8 @@ data class AppSettings(
     val existsPolicy: ExistsPolicy = ExistsPolicy.RENAME,
     val duplicatePolicy: DuplicatePolicy = DuplicatePolicy.ASK,
     val autoStart: Boolean = false,
+    /** "When I share a link to Grappin" (every install, old or new, starts on Play: the key did not exist before). */
+    val shareMode: ShareMode = ShareMode.PLAY,
     val schedule: ScheduleSettings = ScheduleSettings(),
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val deepAnalysis: Boolean = true,
@@ -164,6 +172,7 @@ class SettingsRepository(private val context: Context) {
         existsPolicy = ExistsPolicy.entries.firstOrNull { it.name == prefs.getString("existsPolicy", null) } ?: ExistsPolicy.RENAME,
         duplicatePolicy = DuplicatePolicy.entries.firstOrNull { it.name == prefs.getString("duplicatePolicy", null) } ?: DuplicatePolicy.ASK,
         autoStart = prefs.getBoolean("autoStart", false),
+        shareMode = ShareMode.entries.firstOrNull { it.name == prefs.getString("shareMode", null) } ?: ShareMode.PLAY,
         schedule = ScheduleSettings(
             startEnabled = prefs.getBoolean("schedStartOn", false),
             startMinute = prefs.getInt("schedStartMin", 22 * 60).coerceIn(0, 1439),
@@ -238,6 +247,7 @@ class SettingsRepository(private val context: Context) {
             .putString("existsPolicy", n.existsPolicy.name)
             .putString("duplicatePolicy", n.duplicatePolicy.name)
             .putBoolean("autoStart", n.autoStart)
+            .putString("shareMode", n.shareMode.name)
             .putBoolean("schedStartOn", n.schedule.startEnabled)
             .putInt("schedStartMin", n.schedule.startMinute)
             .putInt("schedStartDays", n.schedule.startDays)

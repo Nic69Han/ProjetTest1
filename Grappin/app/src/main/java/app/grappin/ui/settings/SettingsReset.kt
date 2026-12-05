@@ -10,7 +10,7 @@ object SettingsReset {
 
     fun downloads(s: AppSettings) = s.copy(
         maxParallel = d.maxParallel, chunks = d.chunks, wifiOnly = d.wifiOnly, speedLimitKb = d.speedLimitKb,
-        existsPolicy = d.existsPolicy, duplicatePolicy = d.duplicatePolicy, autoStart = d.autoStart,
+        existsPolicy = d.existsPolicy, duplicatePolicy = d.duplicatePolicy, autoStart = d.autoStart, shareMode = d.shareMode,
         ftpActive = d.ftpActive, ftpTimeoutSec = d.ftpTimeoutSec, ftpSegments = d.ftpSegments, ftpMaxPerServer = d.ftpMaxPerServer,
         ftpEncoding = d.ftpEncoding, ftpSubfolders = d.ftpSubfolders,
     )

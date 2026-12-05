@@ -74,7 +74,7 @@ internal class StreamingController(
     private fun get(id: Long) = _sessions.value.firstOrNull { it.id == id }
 
     /** Starts reading every streaming link found in pasted text. Returns the number of new sessions. */
-    fun add(found: List<StreamLinks.Found>): Int {
+    fun add(found: List<StreamLinks.Found>, show: Boolean = true): Int {
         var added = 0
         for (f in found) {
             val known = _sessions.value.firstOrNull { s -> s.sourceUrl == urlOf(f) }
@@ -99,7 +99,7 @@ internal class StreamingController(
             }
         }
         // Always show the page, even when every link was already there: a share must never look ignored.
-        if (found.isNotEmpty()) openReview()
+        if (found.isNotEmpty() && show) openReview()
         return added
     }
 

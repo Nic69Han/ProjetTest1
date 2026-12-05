@@ -102,6 +102,12 @@ object JournalEvents {
     fun streamSearch(warn: Boolean, message: String, code: String) =
         Journal.log.log(if (warn) JournalLevel.WARN else JournalLevel.INFO, JournalTag.NET, message, Journal.detail(code = code))
 
+    // ---- a link shared to the app (a mode, a shape and a code: never an address or a title) ----
+
+    /** [outcome] is "ok", or "fallback(<code>)" when the link went to the review page; [mode] play / ask / download, [shape] single / multi. */
+    fun share(mode: String, shape: String, outcome: String) =
+        Journal.log.log(if (outcome == "ok") JournalLevel.INFO else JournalLevel.WARN, JournalTag.PLAY, "Share · $mode · $shape · $outcome", Journal.detail(code = outcome))
+
     // ---- news and free books ----
 
     fun news(source: String, category: String, items: Int, code: String?, ok: Int, total: Int) {

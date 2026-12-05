@@ -17,6 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.grappin.GrappinApp
 import app.grappin.data.ThemeMode
 import app.grappin.ui.GrappinTheme
@@ -31,6 +34,14 @@ import org.readium.r2.navigator.epub.EpubNavigatorFragment
 class ReaderActivity : AppCompatActivity() {
     private val vm: ReaderViewModel by viewModels()
     private val holder = NavigatorHolder()
+    // Keeps the screen on while a book is read (see KeepAwake): this activity has its own window, hence its own holder.
+    private val awake = app.grappin.player.ScreenAwake {
+        app.grappin.player.AwakeSink { on ->
+            val f = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            if (on) window.addFlags(f) else window.clearFlags(f)
+        }
+    }
+    private val interactions = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // The page view is rebuilt from the saved position, never restored by the system: nothing from an earlier instance is read back.
@@ -44,6 +55,22 @@ class ReaderActivity : AppCompatActivity() {
         val c = (application as GrappinApp).container
         lifecycleScope.launch { runCatching { c.player.attachIfRunning() } }
         if (!handle(intent)) { finish(); return }
+        // Held only while the reader is on screen (resumed): leaving it, locking the phone or closing it always gives the flag back.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                var release: (() -> Unit)? = null
+                try {
+                    interactions.tryEmit(Unit)
+                    kotlinx.coroutines.flow.combine(
+                        c.playerPrefs.flow.map { it.keepScreenOn }, vm.state.map { it is ReaderState.Ready },
+                        app.grappin.player.KeepAwake.idleFlow(interactions),
+                    ) { on, shown, active -> active && app.grappin.player.KeepAwake.readerWants(on, shown) }
+                        .distinctUntilChanged().collect { want ->
+                            release?.invoke(); release = if (want) awake.acquire() else null
+                        }
+                } finally { release?.invoke(); release = null }
+            }
+        }
         setContent {
             // The app's own theme setting (system, light or dark) also applies to the reader's dialogs and sheets.
             val mode by remember { c.settings.flow.map { it.themeMode } }.collectAsStateWithLifecycle(ThemeMode.SYSTEM)
@@ -69,6 +96,17 @@ class ReaderActivity : AppCompatActivity() {
         return true
     }
 
+    /** Every touch is a sign of life: the screen stays on for another [app.grappin.player.KeepAwake.READER_IDLE_MS]. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) interactions.tryEmit(Unit)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onDestroy() {
+        awake.releaseAll()
+        super.onDestroy()
+    }
+
     override fun onStop() {
         vm.flush()
         super.onStop()
@@ -78,6 +116,7 @@ class ReaderActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val up = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP
         val down = event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (event.action == KeyEvent.ACTION_DOWN) interactions.tryEmit(Unit)
         if ((up || down) && ReaderKeys.turnsPages(vm.settings.value, vm.state.value is ReaderState.Ready)) {
             if (event.action == KeyEvent.ACTION_DOWN) holder.turn(forward = down)
             return true

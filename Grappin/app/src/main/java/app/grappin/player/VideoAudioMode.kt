@@ -59,4 +59,9 @@ object VideoAudioSignals {
     /** The main activity is in its picture-in-picture window. */
     val inPip: StateFlow<Boolean> = _inPip.asStateFlow()
     fun setInPip(v: Boolean) { _inPip.value = v }
+
+    private val _audioMode = MutableStateFlow(false)
+    /** The video track is switched off (audio when the screen is off): the screen needs no keeping on. */
+    val audioMode: StateFlow<Boolean> = _audioMode.asStateFlow()
+    fun setAudioMode(v: Boolean) { _audioMode.value = v }
 }

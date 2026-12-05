@@ -665,6 +665,8 @@
     <string name="st_resume_sub">从已保存的位置继续（播放超过 5 秒且未达 95 %）</string>
     <string name="st_default_speed">默认速度</string>
     <string name="st_equalizer">均衡器</string>
+    <string name="st_keep_awake">观看或阅读时保持屏幕常亮</string>
+    <string name="st_keep_awake_sub">播放视频或打开书籍时屏幕保持常亮，暂停或数分钟无操作后自动熄屏</string>
     <string name="st_pip">画中画</string>
     <string name="st_pip_sub">离开应用时，以小窗口继续播放视频</string>
     <string name="st_seek_step">双击跳转</string>
@@ -807,6 +809,7 @@
     <string name="kw_player_resume">继续 续播 位置 记住 上次 从上次位置 断点</string>
     <string name="kw_player_defaultspeed">速度 播放速度 倍速 默认</string>
     <string name="kw_player_equalizer">均衡器 eq 低音 高音 声音 音频 音效</string>
+    <string name="kw_player_keepawake">常亮 屏幕 熄屏 休眠 视频 书籍 阅读 保持</string>
     <string name="kw_player_pip">画中画 pip 悬浮窗 小窗 小窗口 视频</string>
     <string name="kw_player_seekstep">双击 跳转 快进 后退 秒 手势</string>
     <string name="kw_page_stats">统计 图表 流量 历史 热门主机 速度 数据</string>
@@ -1364,4 +1367,16 @@
     <plurals name="sources_hidden_title">
         <item quantity="other">已从 Grappin 移除 %d 个文件</item>
     </plurals>
+    <string name="st_share_title">当我向 Grappin 分享链接时</string>
+    <string name="st_share_play">播放</string>
+    <string name="st_share_ask">询问</string>
+    <string name="st_share_download">下载</string>
+    <string name="kw_downloads_share">分享 链接 发送 打开 播放 询问 下载 流媒体 其他应用</string>
+    <string name="pl_add_cd">添加到播放列表</string>
+    <string name="pl_added_to">已添加到 %1$s</string>
+    <string name="pl_shared_name">已分享</string>
+    <string name="pl_recent">上次使用</string>
+    <string name="share_preparing">正在准备你的链接…</string>
+    <string name="share_review">此链接需要先查看</string>
+    <string name="pl_sheet_title">添加到播放列表</string>
 </resources>

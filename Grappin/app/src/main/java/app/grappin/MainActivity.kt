@@ -26,12 +26,19 @@ import app.grappin.ui.DeepLinks
 
 class MainActivity : AppCompatActivity() {
     private val vm: MainViewModel by viewModels()
+    private val awakeSink = app.grappin.player.AwakeSink { on ->
+        val f = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (on) window.addFlags(f) else window.clearFlags(f)
+    }
 
     private val notifPermission =
         registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The flag is per window: a recreated activity (new window) becomes the sink; the video surface takes its hold again when it composes.
+        app.grappin.player.ScreenAwake.app.releaseAll()
+        app.grappin.player.ScreenAwake.current = awakeSink
         // While the first-launch welcome is pending it asks the notification question itself, right after its last page.
         if (Build.VERSION.SDK_INT >= 33 && !app.grappin.comfort.ComfortState.onboarding(this).pending &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -150,6 +157,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        // The screen is never left kept on by a window that is going away.
+        // Only this window's sink is dropped (a newer activity may already have taken over).
+        if (app.grappin.player.ScreenAwake.current === awakeSink) {
+            app.grappin.player.ScreenAwake.app.releaseAll()
+            app.grappin.player.ScreenAwake.current = null
+        }
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // Destroyed while in picture-in-picture: the receiver would leak the activity.
         if (pipReceiverOn) { runCatching { unregisterReceiver(pipReceiver) }; pipReceiverOn = false }
         super.onDestroy()
@@ -184,8 +198,8 @@ class MainActivity : AppCompatActivity() {
         if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (!text.isNullOrBlank()) {
-                vm.navigate(DeepLinks.downloads())
-                vm.addText(text, null)
+                // By the setting "When I share a link": play, ask or download (see ShareController).
+                vm.handleShare(text)
             }
         }
     }

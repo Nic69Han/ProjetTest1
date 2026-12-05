@@ -58,6 +58,12 @@ fun PlayerPage(vm: MainViewModel, onBack: () -> Unit) {
             }
             row {
                 SwitchRow(
+                    stringResource(R.string.st_keep_awake), p.keepScreenOn, { c -> vm.updatePlayerPrefs { it.copy(keepScreenOn = c) } },
+                    sub = stringResource(R.string.st_keep_awake_sub), id = SettingId.PLAYER_KEEP_AWAKE,
+                )
+            }
+            row {
+                SwitchRow(
                     stringResource(R.string.st_pip), p.pip, { c -> vm.updatePlayerPrefs { it.copy(pip = c) } },
                     sub = stringResource(R.string.st_pip_sub), id = SettingId.PLAYER_PIP,
                 )

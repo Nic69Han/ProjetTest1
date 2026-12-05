@@ -707,6 +707,8 @@
     <string name="st_resume_sub">Reprend à la position enregistrée après 5 secondes et avant 95 %</string>
     <string name="st_default_speed">Vitesse par défaut</string>
     <string name="st_equalizer">Égaliseur</string>
+    <string name="st_keep_awake">Garder l’écran allumé pendant les vidéos et la lecture</string>
+    <string name="st_keep_awake_sub">L’écran reste allumé pendant une vidéo ou la lecture d’un livre, et se met en veille après une pause ou quelques minutes sans toucher</string>
     <string name="st_pip">Picture-in-picture</string>
     <string name="st_pip_sub">Garder une vidéo dans une petite fenêtre quand vous quittez l’app</string>
     <string name="st_seek_step">Saut par double appui</string>
@@ -858,6 +860,7 @@
     <string name="kw_player_resume">reprendre position mémoriser</string>
     <string name="kw_player_defaultspeed">vitesse lecture par défaut</string>
     <string name="kw_player_equalizer">égaliseur basses aigus son</string>
+    <string name="kw_player_keepawake">écran allumé veille extinction vidéo livre lecture garder affichage</string>
     <string name="kw_player_pip">fenêtre flottante vidéo image dans l\'image</string>
     <string name="kw_player_seekstep">double appui saut avancer reculer secondes</string>
     <string name="kw_page_stats">statistiques graphique historique vitesse</string>
@@ -1469,4 +1472,16 @@
         <item quantity="many">%d de fichiers retirés de Grappin</item>
         <item quantity="other">%d fichiers retirés de Grappin</item>
     </plurals>
+    <string name="st_share_title">Quand je partage un lien vers Grappin</string>
+    <string name="st_share_play">Lire</string>
+    <string name="st_share_ask">Demander</string>
+    <string name="st_share_download">Télécharger</string>
+    <string name="kw_downloads_share">partager lien envoyer ouvrir lire demander télécharger streaming partagé autre application</string>
+    <string name="pl_add_cd">Ajouter à une liste de lecture</string>
+    <string name="pl_added_to">Ajouté à %1$s</string>
+    <string name="pl_shared_name">Partagés</string>
+    <string name="pl_recent">Dernière utilisée</string>
+    <string name="share_preparing">Préparation de votre lien…</string>
+    <string name="share_review">Ce lien demande un coup d’œil d’abord</string>
+    <string name="pl_sheet_title">Ajouter à une liste de lecture</string>
 </resources>
