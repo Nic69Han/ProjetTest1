@@ -62,10 +62,18 @@ data class BooksHomeUi(
 
 /** What the empty-text page shows under the chips of the Explorer: each filter has its own (never the music genres under "Books"). */
 enum class ExplorerHomeKind {
-    GENRES, PODCASTS, BOOKS, RADIOS, NEWS;
+    GENRES, PODCASTS, BOOKS, RADIOS, NEWS,
+
+    /** The Videos type: the categories of videos one can watch (comedy, clips, gaming, live…), never the music genres. */
+    VIDEO_CATEGORIES,
+
+    /** The "All" type: a short row of music genres and one of video categories, each with its "See all". */
+    OVERVIEW;
 
     companion object {
         fun of(f: ExplorerFilter): ExplorerHomeKind = when (f) {
+            ExplorerFilter.VIDEOS -> VIDEO_CATEGORIES
+            ExplorerFilter.ALL -> OVERVIEW
             ExplorerFilter.PODCASTS -> PODCASTS
             ExplorerFilter.BOOKS -> BOOKS
             ExplorerFilter.RADIOS -> RADIOS

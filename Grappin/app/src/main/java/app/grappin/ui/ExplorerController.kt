@@ -114,6 +114,8 @@ data class ExplorerUiState(
     val radio: ExplorerRadioUi = ExplorerRadioUi(),
     /** The Actus type: its categories, their shelves and the list of a shelf. */
     val news: app.grappin.explorer.NewsUi = app.grappin.explorer.NewsUi(),
+    /** The Videos type: the categories of videos, their covers and the page of an open category. */
+    val videos: app.grappin.explorer.VideoUi = app.grappin.explorer.VideoUi(),
 ) {
     /** The type chosen in the row (the filter of the pagers seen from the person's side). */
     val kind: ExplorerKind get() = ExplorerKinds.kindOf(filter)
@@ -203,6 +205,23 @@ internal class ExplorerController(
         catalog = radioCatalog ?: app.grappin.explorer.NoRadioCatalog,
     )
 
+    // The Videos: the categories (bundled), their covers and the pages of a category; their own breaker, short like the other sources of the Explorer.
+    private val videos = run {
+        val breaker = NewPipeBreaker(maxFailures = 4, pauseMs = BREAKER_PAUSE_MS)
+        ExplorerVideos(
+            env.scope, ::readVideoCategories, { live -> app.grappin.explorer.VideoCategoryClient({ NewPipeHolder.current }, breaker, live, NewPipeHolder::log) },
+            app.grappin.explorer.FileVideoCoverStore(File(env.app.filesDir, "explorer/video-covers.json")),
+            { _state.value.videos }, { f -> _state.update { it.copy(videos = f(it.videos)) } },
+            queryLanguage = app.grappin.explorer.VideoCategories.queryLanguageOf(deviceLocale),
+            pageSize = profile.pageSize, windowRows = profile.windowRows, indexMax = profile.indexMax, coversAtOnce = profile.concurrent,
+        )
+    }
+
+    /** The categories of videos bundled with the app. */
+    private suspend fun readVideoCategories(): app.grappin.explorer.VideoCategories = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching { env.app.assets.open(app.grappin.explorer.VideoCategories.ASSET).bufferedReader().use { app.grappin.explorer.VideoCategories.parse(it.readText()) } }.getOrDefault(app.grappin.explorer.VideoCategories.EMPTY)
+    }
+
     // The Actus: YouTube's TV page, the extractor's kiosks and Dailymotion's public listing, each behind its own breaker and throttle; the cache of
     // their answers is one small file per category and locale.
     private val news = run {
@@ -259,6 +278,7 @@ internal class ExplorerController(
         news.trim(keep)
         artistSession?.trim(keep)
         podcasts.trim(keep)
+        videos.trim(keep)
         publishPager()
     }
     // The books are asked in two parts: the quick sources for the row of the "All" page, the others only once the "Books" page is shown.
@@ -367,6 +387,8 @@ internal class ExplorerController(
         if (was == ExplorerFilter.BOOKS && f != ExplorerFilter.BOOKS) booksBrowser.close()
         // A list of the Actus left open does not wait under the shelves for the next visit.
         if (was == ExplorerFilter.NEWS && f != ExplorerFilter.NEWS) news.leave()
+        // A category of videos left open does not wait under another type for the next visit.
+        videos.onFilter(was, f)
         // Leaving the Podcasts or the Radios page: the music and the books of a text typed there were not asked yet.
         val q = _state.value.query
         val online = _state.value.scope == ExplorerScope.ONLINE
@@ -418,6 +440,15 @@ internal class ExplorerController(
 
     /** The keyboard was asked for once: it is not asked again by a rotation or a return to the page. */
     fun focusConsumed() = _state.update { it.copy(focusSearch = false) }
+
+    // ---- the Videos
+    fun loadVideoCategories() = videos.load()
+    fun openVideoCategory(c: app.grappin.explorer.VideoCategory) = videos.open(c)
+    fun retryVideoCategory() = videos.retry()
+    fun loadMoreVideoCategory() = videos.loadMore()
+    fun videoCategoryCover(key: String) = videos.cover(key)
+    /** True when a category page was open (and is now closed): the caller keeps its own back for the next press. Only while that page is what is shown. */
+    fun closeVideoCategory(): Boolean = _state.value.filter == ExplorerFilter.VIDEOS && !_state.value.searching && _state.value.scope == ExplorerScope.ONLINE && videos.close()
 
     // ---- the Actus
     fun loadNews(retry: Boolean = false) = news.load(retry)
@@ -683,7 +714,7 @@ internal class ExplorerController(
     /** Leaving the Explorer for good: what is in flight stops and the next visit starts from the genres. */
     fun reset() {
         searchJob?.cancel(); genreJob?.cancel(); booksJob?.cancel(); moreBooksJob?.cancel()
-        closeArtistWork(); moreJob?.cancel(); pager = null; podcasts.reset(); booksBrowser.reset(); radios.reset(); news.reset()
+        closeArtistWork(); moreJob?.cancel(); pager = null; podcasts.reset(); booksBrowser.reset(); radios.reset(); news.reset(); videos.reset()
         searchGen++; genreGen++; booksGen++; answeredQuery = null; answeredBooks = null; moreBooksKey = null
         quickBooks = SearchProgress(); moreBooks = SearchProgress()
         _state.update {
@@ -691,6 +722,7 @@ internal class ExplorerController(
                 genres = it.genres, bookLanguage = it.bookLanguage, lookahead = it.lookahead, scope = it.scope, musicSub = it.musicSub,
                 radio = ExplorerRadioUi(deviceCountry = it.radio.deviceCountry, recentCountries = it.radio.recentCountries, tags = it.radio.tags, tagCovers = it.radio.tagCovers),
                 news = app.grappin.explorer.NewsUi(category = it.news.category, rowItems = it.news.rowItems),
+                videos = app.grappin.explorer.VideoUi(categories = it.videos.categories, covers = it.videos.covers),
                 podcast = PodcastUi(language = it.podcast.defaultLanguage, defaultLanguage = it.podcast.defaultLanguage, tree = it.podcast.tree, covers = it.podcast.covers),
             )
         }

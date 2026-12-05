@@ -33,7 +33,10 @@ class BooksBrowserTest {
         assertEquals(ExplorerHomeKind.PODCASTS, ExplorerHomeKind.of(ExplorerFilter.PODCASTS))
         assertEquals(ExplorerHomeKind.RADIOS, ExplorerHomeKind.of(ExplorerFilter.RADIOS))
         assertEquals(ExplorerHomeKind.NEWS, ExplorerHomeKind.of(ExplorerFilter.NEWS))
-        ExplorerFilter.entries.filter { it != ExplorerFilter.BOOKS && it != ExplorerFilter.PODCASTS && it != ExplorerFilter.RADIOS && it != ExplorerFilter.NEWS }.forEach { assertEquals(it.name, ExplorerHomeKind.GENRES, ExplorerHomeKind.of(it)) }
+        // Videos: the categories of videos, never the music genres; All: the two short rows; the music filters: the genres.
+        assertEquals(ExplorerHomeKind.VIDEO_CATEGORIES, ExplorerHomeKind.of(ExplorerFilter.VIDEOS))
+        assertEquals(ExplorerHomeKind.OVERVIEW, ExplorerHomeKind.of(ExplorerFilter.ALL))
+        listOf(ExplorerFilter.TRACKS, ExplorerFilter.ARTISTS, ExplorerFilter.ALBUMS, ExplorerFilter.PLAYLISTS).forEach { assertEquals(it.name, ExplorerHomeKind.GENRES, ExplorerHomeKind.of(it)) }
     }
 
     @Test fun categoryAddressesStayOnTheCatalogue() {

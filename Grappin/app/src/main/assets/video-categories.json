@@ -1,0 +1,958 @@
+{
+ "v": 1,
+ "categories": [
+  {
+   "key": "comedy",
+   "en": "Comedy",
+   "glyph": "comedy",
+   "c": [
+    "#5B2A86",
+    "#C2410C"
+   ],
+   "l": {
+    "en": "Comedy",
+    "fr": "Humour",
+    "es": "Comedia",
+    "pt": "Comédia",
+    "pt-BR": "Comédia",
+    "zh-CN": "喜剧"
+   },
+   "q": {
+    "en": [
+     "stand-up comedy",
+     "funny sketches"
+    ],
+    "fr": [
+     "humour spectacle",
+     "sketchs drôles"
+    ],
+    "es": [
+     "comedia stand up",
+     "sketches de humor"
+    ],
+    "pt": [
+     "comédia stand up",
+     "esquetes engraçados"
+    ],
+    "zh": [
+     "脱口秀",
+     "搞笑视频"
+    ]
+   }
+  },
+  {
+   "key": "clips",
+   "en": "Music videos",
+   "glyph": "clips",
+   "c": [
+    "#8B1D3B",
+    "#E11D74"
+   ],
+   "l": {
+    "en": "Music videos",
+    "fr": "Clips",
+    "es": "Videoclips",
+    "pt": "Clipes",
+    "pt-BR": "Clipes",
+    "zh-CN": "音乐视频"
+   },
+   "q": {
+    "en": [
+     "music videos official",
+     "official music video"
+    ],
+    "fr": [
+     "clip officiel",
+     "clips musique officiels"
+    ],
+    "es": [
+     "video musical oficial",
+     "videoclips oficiales"
+    ],
+    "pt": [
+     "videoclipe oficial",
+     "clipes oficiais"
+    ],
+    "zh": [
+     "官方音乐视频",
+     "MV 官方"
+    ]
+   }
+  },
+  {
+   "key": "gaming",
+   "en": "Gaming",
+   "glyph": "gaming",
+   "c": [
+    "#1E3A8A",
+    "#7C3AED"
+   ],
+   "l": {
+    "en": "Gaming",
+    "fr": "Jeux vidéo",
+    "es": "Juegos",
+    "pt": "Jogos",
+    "pt-BR": "Jogos",
+    "zh-CN": "游戏"
+   },
+   "q": {
+    "en": [
+     "gaming gameplay",
+     "video game highlights"
+    ],
+    "fr": [
+     "gameplay jeux vidéo",
+     "meilleurs moments gaming"
+    ],
+    "es": [
+     "gameplay videojuegos",
+     "mejores momentos gaming"
+    ],
+    "pt": [
+     "gameplay jogos",
+     "melhores momentos gaming"
+    ],
+    "zh": [
+     "游戏实况",
+     "游戏精彩集锦"
+    ]
+   }
+  },
+  {
+   "key": "live",
+   "en": "Live",
+   "glyph": "live",
+   "c": [
+    "#9F1239",
+    "#F97316"
+   ],
+   "l": {
+    "en": "Live",
+    "fr": "En direct",
+    "es": "En directo",
+    "pt": "Ao vivo",
+    "pt-BR": "Ao vivo",
+    "zh-CN": "直播"
+   },
+   "q": {
+    "en": [
+     "live stream",
+     "live"
+    ],
+    "fr": [
+     "en direct",
+     "live"
+    ],
+    "es": [
+     "en directo",
+     "en vivo"
+    ],
+    "pt": [
+     "em direto",
+     "ao vivo"
+    ],
+    "pt-BR": [
+     "ao vivo",
+     "live"
+    ],
+    "zh": [
+     "直播",
+     "正在直播"
+    ]
+   },
+   "live": true
+  },
+  {
+   "key": "sport",
+   "en": "Sports",
+   "glyph": "sport",
+   "c": [
+    "#14532D",
+    "#0EA5E9"
+   ],
+   "l": {
+    "en": "Sports",
+    "fr": "Sport",
+    "es": "Deportes",
+    "pt": "Desporto",
+    "pt-BR": "Esportes",
+    "zh-CN": "体育"
+   },
+   "q": {
+    "en": [
+     "sport highlights",
+     "best sports moments"
+    ],
+    "fr": [
+     "résumé sport",
+     "meilleurs moments sport"
+    ],
+    "es": [
+     "resumen deportivo",
+     "mejores momentos deportes"
+    ],
+    "pt": [
+     "resumo desportivo",
+     "melhores momentos desporto"
+    ],
+    "pt-BR": [
+     "resumo esportivo",
+     "melhores momentos esportes"
+    ],
+    "zh": [
+     "体育集锦",
+     "精彩体育瞬间"
+    ]
+   }
+  },
+  {
+   "key": "trailers",
+   "en": "Movie trailers",
+   "glyph": "trailers",
+   "c": [
+    "#0F172A",
+    "#B91C1C"
+   ],
+   "l": {
+    "en": "Trailers",
+    "fr": "Cinéma",
+    "es": "Tráileres",
+    "pt": "Trailers",
+    "pt-BR": "Trailers",
+    "zh-CN": "电影预告"
+   },
+   "q": {
+    "en": [
+     "movie trailers",
+     "official trailer"
+    ],
+    "fr": [
+     "bande-annonce film",
+     "bande-annonce officielle"
+    ],
+    "es": [
+     "tráiler película",
+     "tráiler oficial"
+    ],
+    "pt": [
+     "trailer filme",
+     "trailer oficial"
+    ],
+    "zh": [
+     "电影预告片",
+     "官方预告"
+    ]
+   }
+  },
+  {
+   "key": "tutorials",
+   "en": "Tutorials",
+   "glyph": "tutorials",
+   "c": [
+    "#0C4A6E",
+    "#0D9488"
+   ],
+   "l": {
+    "en": "Tutorials",
+    "fr": "Tutoriels",
+    "es": "Tutoriales",
+    "pt": "Tutoriais",
+    "pt-BR": "Tutoriais",
+    "zh-CN": "教程"
+   },
+   "q": {
+    "en": [
+     "how to tutorial",
+     "step by step tutorial"
+    ],
+    "fr": [
+     "tutoriel comment faire",
+     "tuto pas à pas"
+    ],
+    "es": [
+     "tutorial cómo hacer",
+     "tutorial paso a paso"
+    ],
+    "pt": [
+     "tutorial como fazer",
+     "tutorial passo a passo"
+    ],
+    "zh": [
+     "教程 怎么做",
+     "手把手教学"
+    ]
+   }
+  },
+  {
+   "key": "kids",
+   "en": "Kids",
+   "glyph": "kids",
+   "c": [
+    "#9A3412",
+    "#EAB308"
+   ],
+   "l": {
+    "en": "Kids",
+    "fr": "Enfants",
+    "es": "Niños",
+    "pt": "Crianças",
+    "pt-BR": "Crianças",
+    "zh-CN": "儿童"
+   },
+   "q": {
+    "en": [
+     "cartoons for kids",
+     "nursery rhymes for kids"
+    ],
+    "fr": [
+     "dessins animés pour enfants",
+     "comptines pour enfants"
+    ],
+    "es": [
+     "dibujos animados para niños",
+     "canciones infantiles"
+    ],
+    "pt": [
+     "desenhos animados para crianças",
+     "canções infantis"
+    ],
+    "zh": [
+     "儿童动画片",
+     "儿歌"
+    ]
+   }
+  },
+  {
+   "key": "cooking",
+   "en": "Cooking",
+   "glyph": "cooking",
+   "c": [
+    "#7C2D12",
+    "#CA8A04"
+   ],
+   "l": {
+    "en": "Cooking",
+    "fr": "Cuisine",
+    "es": "Cocina",
+    "pt": "Cozinha",
+    "pt-BR": "Culinária",
+    "zh-CN": "美食"
+   },
+   "q": {
+    "en": [
+     "cooking recipes",
+     "easy recipes"
+    ],
+    "fr": [
+     "recettes de cuisine",
+     "recette facile"
+    ],
+    "es": [
+     "recetas de cocina",
+     "recetas fáciles"
+    ],
+    "pt": [
+     "receitas de cozinha",
+     "receitas fáceis"
+    ],
+    "zh": [
+     "美食做法",
+     "家常菜食谱"
+    ]
+   }
+  },
+  {
+   "key": "tech",
+   "en": "Tech",
+   "glyph": "tech",
+   "c": [
+    "#1E293B",
+    "#2563EB"
+   ],
+   "l": {
+    "en": "Tech",
+    "fr": "Tech",
+    "es": "Tecnología",
+    "pt": "Tecnologia",
+    "pt-BR": "Tecnologia",
+    "zh-CN": "科技"
+   },
+   "q": {
+    "en": [
+     "tech reviews",
+     "new gadgets review"
+    ],
+    "fr": [
+     "test high-tech",
+     "avis nouveaux gadgets"
+    ],
+    "es": [
+     "reseñas de tecnología",
+     "análisis de gadgets"
+    ],
+    "pt": [
+     "análises de tecnologia",
+     "review de gadgets"
+    ],
+    "zh": [
+     "数码测评",
+     "科技产品评测"
+    ]
+   }
+  },
+  {
+   "key": "travel",
+   "en": "Travel",
+   "glyph": "travel",
+   "c": [
+    "#164E63",
+    "#16A34A"
+   ],
+   "l": {
+    "en": "Travel",
+    "fr": "Voyages",
+    "es": "Viajes",
+    "pt": "Viagens",
+    "pt-BR": "Viagens",
+    "zh-CN": "旅行"
+   },
+   "q": {
+    "en": [
+     "travel vlog",
+     "travel guide"
+    ],
+    "fr": [
+     "vlog voyage",
+     "guide de voyage"
+    ],
+    "es": [
+     "vlog de viajes",
+     "guía de viaje"
+    ],
+    "pt": [
+     "vlog de viagem",
+     "guia de viagem"
+    ],
+    "zh": [
+     "旅行vlog",
+     "旅游攻略"
+    ]
+   }
+  },
+  {
+   "key": "documentaries",
+   "en": "Documentaries",
+   "glyph": "documentaries",
+   "c": [
+    "#292524",
+    "#B45309"
+   ],
+   "l": {
+    "en": "Docs",
+    "fr": "Docus",
+    "es": "Docus",
+    "pt": "Docs",
+    "pt-BR": "Docs",
+    "zh-CN": "纪录片"
+   },
+   "q": {
+    "en": [
+     "documentary",
+     "full documentary"
+    ],
+    "fr": [
+     "documentaire",
+     "documentaire complet"
+    ],
+    "es": [
+     "documental",
+     "documental completo"
+    ],
+    "pt": [
+     "documentário",
+     "documentário completo"
+    ],
+    "zh": [
+     "纪录片",
+     "纪录片 完整版"
+    ]
+   }
+  },
+  {
+   "key": "animation",
+   "en": "Animation",
+   "glyph": "animation",
+   "c": [
+    "#4C1D95",
+    "#DB2777"
+   ],
+   "l": {
+    "en": "Animation",
+    "fr": "Animation",
+    "es": "Animación",
+    "pt": "Animação",
+    "pt-BR": "Animação",
+    "zh-CN": "动画"
+   },
+   "q": {
+    "en": [
+     "animated short film",
+     "animation"
+    ],
+    "fr": [
+     "film d'animation",
+     "court métrage animé"
+    ],
+    "es": [
+     "cortometraje animado",
+     "animación"
+    ],
+    "pt": [
+     "curta de animação",
+     "animação"
+    ],
+    "zh": [
+     "动画短片",
+     "原创动画"
+    ]
+   }
+  },
+  {
+   "key": "vlogs",
+   "en": "Vlogs",
+   "glyph": "vlogs",
+   "c": [
+    "#831843",
+    "#EA580C"
+   ],
+   "l": {
+    "en": "Vlogs",
+    "fr": "Vlogs",
+    "es": "Vlogs",
+    "pt": "Vlogs",
+    "pt-BR": "Vlogs",
+    "zh-CN": "日常"
+   },
+   "q": {
+    "en": [
+     "vlogs",
+     "day in my life"
+    ],
+    "fr": [
+     "vlog",
+     "une journée avec moi"
+    ],
+    "es": [
+     "vlogs",
+     "un día conmigo"
+    ],
+    "pt": [
+     "vlogs",
+     "um dia comigo"
+    ],
+    "zh": [
+     "日常vlog",
+     "一天的生活"
+    ]
+   }
+  },
+  {
+   "key": "beauty",
+   "en": "Beauty",
+   "glyph": "beauty",
+   "c": [
+    "#9D174D",
+    "#C084FC"
+   ],
+   "l": {
+    "en": "Beauty",
+    "fr": "Beauté",
+    "es": "Belleza",
+    "pt": "Beleza",
+    "pt-BR": "Beleza",
+    "zh-CN": "美妆"
+   },
+   "q": {
+    "en": [
+     "makeup tutorial",
+     "beauty makeup"
+    ],
+    "fr": [
+     "tuto maquillage",
+     "maquillage beauté"
+    ],
+    "es": [
+     "maquillaje belleza",
+     "tutorial de maquillaje"
+    ],
+    "pt": [
+     "maquilhagem beleza",
+     "tutorial de maquilhagem"
+    ],
+    "pt-BR": [
+     "tutorial de maquiagem",
+     "maquiagem beleza"
+    ],
+    "zh": [
+     "美妆教程",
+     "化妆技巧"
+    ]
+   }
+  },
+  {
+   "key": "cars",
+   "en": "Cars",
+   "glyph": "cars",
+   "c": [
+    "#27272A",
+    "#DC2626"
+   ],
+   "l": {
+    "en": "Cars",
+    "fr": "Auto",
+    "es": "Coches",
+    "pt": "Carros",
+    "pt-BR": "Carros",
+    "zh-CN": "汽车"
+   },
+   "q": {
+    "en": [
+     "car review",
+     "supercars"
+    ],
+    "fr": [
+     "essai voiture",
+     "supercars"
+    ],
+    "es": [
+     "prueba de coches",
+     "superdeportivos"
+    ],
+    "pt": [
+     "teste de carros",
+     "superdesportivos"
+    ],
+    "pt-BR": [
+     "teste de carros",
+     "superesportivos"
+    ],
+    "zh": [
+     "汽车评测",
+     "超级跑车"
+    ]
+   }
+  },
+  {
+   "key": "science",
+   "en": "Science",
+   "glyph": "science",
+   "c": [
+    "#0B3B5B",
+    "#10B981"
+   ],
+   "l": {
+    "en": "Science",
+    "fr": "Science",
+    "es": "Ciencia",
+    "pt": "Ciência",
+    "pt-BR": "Ciência",
+    "zh-CN": "科学"
+   },
+   "q": {
+    "en": [
+     "science explained",
+     "how things work"
+    ],
+    "fr": [
+     "science expliquée",
+     "comment ça marche"
+    ],
+    "es": [
+     "ciencia explicada",
+     "cómo funcionan las cosas"
+    ],
+    "pt": [
+     "ciência explicada",
+     "como as coisas funcionam"
+    ],
+    "zh": [
+     "科普",
+     "科学原理"
+    ]
+   }
+  },
+  {
+   "key": "animals",
+   "en": "Animals",
+   "glyph": "animals",
+   "c": [
+    "#3F6212",
+    "#B45309"
+   ],
+   "l": {
+    "en": "Animals",
+    "fr": "Animaux",
+    "es": "Animales",
+    "pt": "Animais",
+    "pt-BR": "Animais",
+    "zh-CN": "动物"
+   },
+   "q": {
+    "en": [
+     "funny animals",
+     "cute animals"
+    ],
+    "fr": [
+     "animaux drôles",
+     "animaux mignons"
+    ],
+    "es": [
+     "animales graciosos",
+     "animales tiernos"
+    ],
+    "pt": [
+     "animais engraçados",
+     "animais fofos"
+    ],
+    "zh": [
+     "萌宠",
+     "可爱动物"
+    ]
+   }
+  },
+  {
+   "key": "fitness",
+   "en": "Fitness",
+   "glyph": "fitness",
+   "c": [
+    "#7F1D1D",
+    "#EA580C"
+   ],
+   "l": {
+    "en": "Fitness",
+    "fr": "Fitness",
+    "es": "Fitness",
+    "pt": "Fitness",
+    "pt-BR": "Fitness",
+    "zh-CN": "健身"
+   },
+   "q": {
+    "en": [
+     "fitness workout",
+     "home workout"
+    ],
+    "fr": [
+     "séance de fitness",
+     "entraînement à la maison"
+    ],
+    "es": [
+     "rutina de ejercicio",
+     "entrenamiento en casa"
+    ],
+    "pt": [
+     "treino fitness",
+     "treino em casa"
+    ],
+    "zh": [
+     "健身训练",
+     "居家健身"
+    ]
+   }
+  },
+  {
+   "key": "diy",
+   "en": "DIY",
+   "glyph": "diy",
+   "c": [
+    "#78350F",
+    "#0891B2"
+   ],
+   "l": {
+    "en": "DIY",
+    "fr": "Bricolage",
+    "es": "Bricolaje",
+    "pt": "Bricolage",
+    "pt-BR": "Faça você mesmo",
+    "zh-CN": "手工"
+   },
+   "q": {
+    "en": [
+     "diy crafts",
+     "diy projects"
+    ],
+    "fr": [
+     "bricolage diy",
+     "idées créatives faites maison"
+    ],
+    "es": [
+     "manualidades diy",
+     "proyectos hazlo tú mismo"
+    ],
+    "pt": [
+     "trabalhos manuais diy",
+     "projetos faça você mesmo"
+    ],
+    "zh": [
+     "手工DIY",
+     "创意手工"
+    ]
+   }
+  },
+  {
+   "key": "esports",
+   "en": "Esports",
+   "glyph": "esports",
+   "c": [
+    "#3B0764",
+    "#2563EB"
+   ],
+   "l": {
+    "en": "Esports",
+    "fr": "Esport",
+    "es": "Esports",
+    "pt": "Esports",
+    "pt-BR": "Esports",
+    "zh-CN": "电竞"
+   },
+   "q": {
+    "en": [
+     "esports tournament highlights",
+     "esports"
+    ],
+    "fr": [
+     "résumé tournoi esport",
+     "esport"
+    ],
+    "es": [
+     "resumen torneo esports",
+     "esports"
+    ],
+    "pt": [
+     "resumo torneio esports",
+     "esports"
+    ],
+    "zh": [
+     "电竞比赛集锦",
+     "电竞"
+    ]
+   }
+  },
+  {
+   "key": "anime",
+   "en": "Anime",
+   "glyph": "anime",
+   "c": [
+    "#6D28D9",
+    "#F472B6"
+   ],
+   "l": {
+    "en": "Anime",
+    "fr": "Animés",
+    "es": "Anime",
+    "pt": "Anime",
+    "pt-BR": "Anime",
+    "zh-CN": "动漫"
+   },
+   "q": {
+    "en": [
+     "anime official trailer",
+     "anime openings"
+    ],
+    "fr": [
+     "bande-annonce anime",
+     "génériques d'anime"
+    ],
+    "es": [
+     "tráiler oficial anime",
+     "openings de anime"
+    ],
+    "pt": [
+     "trailer oficial anime",
+     "aberturas de anime"
+    ],
+    "zh": [
+     "新番预告",
+     "动漫片头曲"
+    ]
+   }
+  },
+  {
+   "key": "interviews",
+   "en": "Interviews",
+   "glyph": "interviews",
+   "c": [
+    "#134E4A",
+    "#CA8A04"
+   ],
+   "l": {
+    "en": "Interviews",
+    "fr": "Interviews",
+    "es": "Entrevistas",
+    "pt": "Entrevistas",
+    "pt-BR": "Entrevistas",
+    "zh-CN": "访谈"
+   },
+   "q": {
+    "en": [
+     "full interview",
+     "podcast video interviews"
+    ],
+    "fr": [
+     "interview complète",
+     "podcast vidéo interview"
+    ],
+    "es": [
+     "entrevista completa",
+     "podcast en video entrevistas"
+    ],
+    "pt": [
+     "entrevista completa",
+     "podcast em vídeo entrevistas"
+    ],
+    "zh": [
+     "完整访谈",
+     "视频播客访谈"
+    ]
+   }
+  },
+  {
+   "key": "asmr",
+   "en": "ASMR",
+   "glyph": "asmr",
+   "c": [
+    "#312E81",
+    "#0EA5E9"
+   ],
+   "l": {
+    "en": "ASMR",
+    "fr": "ASMR",
+    "es": "ASMR",
+    "pt": "ASMR",
+    "pt-BR": "ASMR",
+    "zh-CN": "ASMR"
+   },
+   "q": {
+    "en": [
+     "asmr relaxing sounds",
+     "asmr sleep"
+    ],
+    "fr": [
+     "asmr relaxant",
+     "asmr pour dormir"
+    ],
+    "es": [
+     "asmr relajante",
+     "asmr para dormir"
+    ],
+    "pt": [
+     "asmr relaxante",
+     "asmr para dormir"
+    ],
+    "zh": [
+     "助眠ASMR",
+     "ASMR 放松"
+    ]
+   }
+  }
+ ]
+}

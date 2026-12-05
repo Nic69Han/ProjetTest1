@@ -146,6 +146,16 @@ interface ExplorerActions {
     /** The heart of a title or an episode that plays from its address: toggles its reference in the favourites (see [app.grappin.player.Favorites]). */
     fun toggleFavorite(ref: app.grappin.player.FavoriteRef) {}
     fun openGenre(g: Genre) {}
+    // ---- videos
+    /** The tiles of the video categories are about to be shown (the bundled catalogue is read). */
+    fun loadVideoCategories() {}
+    fun openVideoCategory(c: app.grappin.explorer.VideoCategory) {}
+    /** The back affordance of the page of a category. */
+    fun closeVideoCategory() {}
+    fun retryVideoCategory() {}
+    fun loadMoreVideoCategory() {}
+    /** The tile of a category is on screen: its cover is looked up. */
+    fun videoCategoryCover(key: String) {}
     fun genreFilter(f: GenreFilter) {}
     /** A tap on a row, its cover or its title: streams it at once (see [ExplorerTap]); an album or a playlist opens its tracks. */
     fun tap(r: ExplorerResult) {}
@@ -241,6 +251,7 @@ private fun hintOf(s: ExplorerUiState): Int = when {
     s.filter == ExplorerFilter.BOOKS -> R.string.ex_hint_books
     s.filter == ExplorerFilter.RADIOS -> R.string.ex_hint_radios
     s.filter == ExplorerFilter.NEWS -> R.string.ex_hint_news
+    s.filter == ExplorerFilter.VIDEOS -> R.string.ex_hint_videos
     s.filter == ExplorerFilter.ALL -> R.string.ex_hint_all
     else -> R.string.ex_hint
 }
@@ -262,10 +273,10 @@ fun ExplorerScreen(vm: MainViewModel) {
     val groups by vm.musicGroups.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.explorerLoadGenres(); vm.discover.loadFavorites(); vm.discover.loadRecents() }
-    BackHandler { if (!vm.explorerCloseNews() && !vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
+    BackHandler { if (!vm.explorerCloseNews() && !vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseVideoCategory() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
     val actions = remember(vm, ctx) {
         object : ExplorerActions {
-            override fun back() { if (!vm.explorerCloseNews() && !vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
+            override fun back() { if (!vm.explorerCloseNews() && !vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseVideoCategory() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
             override fun query(q: String) = vm.explorerQuery(q)
             override fun submit() = vm.explorerSubmit()
             override fun filter(f: ExplorerFilter) = vm.explorerFilter(f)
@@ -299,6 +310,12 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun newsTopic(id: String?) = vm.explorerNewsTopic(id)
             override fun newsRefresh() = vm.explorerRefreshNews()
             override fun openGenre(g: Genre) = vm.explorerOpenGenre(g)
+            override fun loadVideoCategories() = vm.explorerLoadVideoCategories()
+            override fun openVideoCategory(c: app.grappin.explorer.VideoCategory) = vm.explorerOpenVideoCategory(c)
+            override fun closeVideoCategory() { vm.explorerCloseVideoCategory() }
+            override fun retryVideoCategory() = vm.explorerRetryVideoCategory()
+            override fun loadMoreVideoCategory() = vm.explorerLoadMoreVideoCategory()
+            override fun videoCategoryCover(key: String) = vm.explorerVideoCategoryCover(key)
             override fun genreFilter(f: GenreFilter) = vm.explorerGenreFilter(f)
             // An artist has no page to paste: its works (all its albums, its best titles, all its tracks on demand) open instead.
             // A book has its own flow: the download of its EPUB, then the reader.
@@ -410,7 +427,7 @@ fun ExplorerContent(
     // Held here, not in the list: the results keep their place while an artist or a genre page is open over them.
     val resultsList = androidx.compose.runtime.key(state.searching) { rememberLazyListState() }
     // The same for the home (the open podcast category keeps its place while the page of one of its shows is open); a new one per filter and category.
-    val baseList = androidx.compose.runtime.key(state.filter, state.scope, state.podcast.category?.id, state.booksHome.category?.id, state.radio.view, state.news.category) { rememberLazyListState() }
+    val baseList = androidx.compose.runtime.key(state.filter, state.scope, state.podcast.category?.id, state.booksHome.category?.id, state.radio.view, state.news.category, state.videos.category?.key) { rememberLazyListState() }
     // The list of a shelf or of a topic has its own (a new one per topic): the shelves keep their place under it, back finds them where they were.
     val newsList = androidx.compose.runtime.key(state.news.category, state.news.topic, state.news.listing?.title, state.news.listing?.key) { rememberLazyListState() }
     val homeList = if (state.news.listing != null && state.filter == ExplorerFilter.NEWS && state.scope == ExplorerScope.ONLINE) newsList else baseList
@@ -491,6 +508,10 @@ private fun ExplorerHome(state: ExplorerUiState, actions: ExplorerActions, list:
     val audioOn = kind == ExplorerHomeKind.BOOKS && audio.state.mode == BooksMode.AUDIO
     if (kind == ExplorerHomeKind.BOOKS) LaunchedEffect(audio.state.mode, state.bookLanguage, state.query) { audio.actions.sync(state.query, state.bookLanguage) }
     ScrollEndEffect(list, state.lookahead, audio.state.loadingMore, audio.state.works) { if (audioOn && audio.state.listing && audio.state.hasMore && !audio.state.failed) audio.actions.more() }
+    // The tiles of the video categories (the Videos page and the row of the "All" page): the catalogue is read when one of them is shown.
+    if (kind == ExplorerHomeKind.VIDEO_CATEGORIES || kind == ExplorerHomeKind.OVERVIEW) LaunchedEffect(kind) { actions.loadVideoCategories() }
+    val vc = state.videos
+    ScrollEndEffect(list, state.lookahead, vc.loadingMore, vc.rows) { if (kind == ExplorerHomeKind.VIDEO_CATEGORIES && vc.category != null && vc.rows != null && !vc.loadFailed && !vc.failed) actions.loadMoreVideoCategory() }
     ScrollEndEffect(list, state.lookahead, ui.loadingMore, ui.shows) { if (kind == ExplorerHomeKind.PODCASTS && ui.category != null && !ui.loadFailed) actions.loadMorePodcasts() }
     ScrollEndEffect(list, state.lookahead, bh.loadingMore, bh.books) { if (kind == ExplorerHomeKind.BOOKS && bh.category != null && bh.books != null && !bh.failed) actions.loadMoreBookCategory() }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalBottomBarInset.current + 24.dp)) {
@@ -503,9 +524,11 @@ private fun ExplorerHome(state: ExplorerUiState, actions: ExplorerActions, list:
             }
             ExplorerHomeKind.RADIOS -> radioHomeItems(state, actions)
             ExplorerHomeKind.NEWS -> newsHomeItems(state, actions)
+            ExplorerHomeKind.VIDEO_CATEGORIES -> videoHomeItems(state, actions)
+            ExplorerHomeKind.OVERVIEW -> allHomeItems(state, actions)
             ExplorerHomeKind.GENRES -> {
                 // The Music home starts with the charts; the genres follow.
-                if (state.kind == ExplorerKind.MUSIC) item(key = "charts", contentType = "charts") { ChartsRow(actions) }
+                item(key = "charts", contentType = "charts") { ChartsRow(actions) }
                 genreItems(state.genres, actions)
             }
         }
@@ -551,7 +574,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.genreItems(genres: Li
 }
 
 @Composable
-private fun GenreTile(genre: Genre, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun GenreTile(genre: Genre, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val label = genre.label(LocalContext.current.resources.configuration.locales[0]?.language ?: "en")
     val cd = stringResource(R.string.ex_genre_cd, label)
     Box(
@@ -640,7 +663,8 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
         }
         if (rows.isNotEmpty()) {
             item(key = "online-title") { SectionTitle(stringResource(when (state.filter) { ExplorerFilter.ALL -> R.string.ex_everywhere; ExplorerFilter.VIDEOS, ExplorerFilter.NEWS -> R.string.ex_filter_videos; else -> (ExplorerKinds.subOf(state.filter) ?: MusicSub.TRACKS).labelRes() }), Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) }
-            items(rows, key = { it.key }, contentType = { "row" }) { r -> ResultRow(r, actions) }
+            // A list made only of videos: their long titles get two lines (the buttons go under them).
+            items(rows, key = { it.key }, contentType = { "row" }) { r -> ResultRow(r, actions, stacked = state.filter == ExplorerFilter.VIDEOS && r.type == ResultType.VIDEO) }
             if (state.paged != null && state.pagedFilter == state.filter) listFooter(state.hasMore || state.loadingMore, state.loadFailed && !state.loadingMore, actions::loadMore)
         }
         val nothingElse = rows.isEmpty() && best == null && books.isEmpty() && author == null && state.podcast.row.isEmpty() && state.radio.row.isEmpty()
@@ -836,9 +860,13 @@ internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun SeeAll(text: String, onClick: () -> Unit) {
+internal fun SeeAll(text: String, onClick: () -> Unit, description: String? = null) {
     val g = grappin
-    Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
         Text("$text ›", color = if (g.dark) g.amber else g.navy, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
     }
 }
@@ -934,8 +962,12 @@ private fun LibraryRow(e: LibraryEntry, actions: ExplorerActions) {
     }
 }
 
+/**
+ * A result. [stacked] (the lists made only of videos): the title takes two lines over the whole width beside the picture and the buttons sit under
+ * it, beside the details, so a long video title stays readable on a narrow phone.
+ */
 @Composable
-internal fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
+internal fun ResultRow(r: ExplorerResult, actions: ExplorerActions, stacked: Boolean = false) {
     val g = grappin
     val isArtist = r.type == ResultType.ARTIST
     val play = stringResource(if (isArtist) R.string.ex_see_works_cd else R.string.ex_play_cd, r.title)
@@ -951,6 +983,10 @@ internal fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
     val marked = marks.marked(r)
     val onPhone = remember(marks, r.key) { marked && marks.isOnPhone(r) }
     val where = if (marked) stringResource(if (onPhone) R.string.stream_cd_local else R.string.stream_cd_cloud) else null
+    if (stacked) {
+        StackedResultRow(r, actions, mark, active, meta, marked, onPhone, where, play, keep)
+        return
+    }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).resultTap(r, actions, tapLabel(r, mark), if (ExplorerTap.hasCard(r)) markText(mark) else null).padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -973,6 +1009,36 @@ internal fun ResultRow(r: ExplorerResult, actions: ExplorerActions) {
         RowButton(LibGlyphs.Play, if (mark == ExplorerMark.PLAYING) stringResource(R.string.play_pause_cd, r.title) else play, mark = mark, readAloud = !ExplorerTap.hasCard(r)) { actions.play(r) }
         // A broadcast has no end: it is not kept.
         if (!isArtist && !r.live) RowButton(LibGlyphs.Download, keep) { actions.keep(r) }
+    }
+}
+
+/** [ResultRow] for a list of videos: the picture, then the title on two lines and, under it, the details beside the buttons (the same ones, in the same order). */
+@Composable
+private fun StackedResultRow(
+    r: ExplorerResult, actions: ExplorerActions, mark: ExplorerMark, active: Boolean, meta: String, marked: Boolean, onPhone: Boolean, where: String?, play: String, keep: String,
+) {
+    val g = grappin
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).resultTap(r, actions, tapLabel(r, mark), if (ExplorerTap.hasCard(r)) markText(mark) else null).padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // The picture is decorative: the title says the same.
+        Cover(r.coverUrl, r.title, Modifier.padding(top = 2.dp).size(52.dp).clearAndSetSemantics {}, RoundedCornerShape(10.dp))
+        Column(Modifier.weight(1f)) {
+            // The title and its details are read once, as the row (the buttons follow).
+            Row(Modifier.padding(end = 12.dp).clearAndSetSemantics { contentDescription = r.title + ", " + meta + (where?.let { ", $it" } ?: "") }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (active) NowPlayingBars(mark == ExplorerMark.PLAYING, Modifier, g.accent)
+                Text(r.title, color = if (active) g.accent else g.ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (marked) SourceMark(onPhone, describe = false)
+            }
+            // The details (the channel, the length, the views) take two short lines beside the buttons; they were already read with the title.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(meta, color = g.muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 4.dp).clearAndSetSemantics {})
+                ResultHeart(r, actions)
+                RowButton(LibGlyphs.Play, if (mark == ExplorerMark.PLAYING) stringResource(R.string.play_pause_cd, r.title) else play, mark = mark, readAloud = !ExplorerTap.hasCard(r)) { actions.play(r) }
+                if (r.type != ResultType.ARTIST && !r.live) RowButton(LibGlyphs.Download, keep) { actions.keep(r) }
+            }
+        }
     }
 }
 
