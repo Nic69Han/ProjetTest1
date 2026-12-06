@@ -156,6 +156,8 @@ internal fun LazyListScope.newsHomeItems(state: ExplorerUiState, actions: Explor
             // Only part of the page could be built: the line says so with one "Réessayer" (it takes the place of the refresh affordance), never "that's everything".
             if (ui.partial) item(key = "news-partial", contentType = "news-partial") { NewsPartialRow(ui.refreshing, actions) }
             else item(key = "news-refresh", contentType = "news-refresh") { NewsRefreshRow(ui.refreshing, actions) }
+            // English news shown because nothing was found in the language of the app: said once, in one line (never a silent switch of language).
+            if (ui.fallback) item(key = "news-fallback", contentType = "news-fallback") { NewsFallbackRow() }
             shelves.forEach { shelf ->
             item(key = "news-title-" + shelf.id, contentType = "news-title") { NewsShelfTitle(shelf) { actions.newsOpenShelf(shelf) } }
             item(key = "news-row-" + shelf.id, contentType = "news-row") {
@@ -197,6 +199,12 @@ private fun NewsRefreshRow(refreshing: Boolean, actions: ExplorerActions) {
             Text("↻ $label", color = if (g.dark) g.amber else g.navy, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
     }
+}
+
+/** "Showing English news: nothing found in your language yet.": the page is the English one because the language of the app gave nothing. */
+@Composable
+private fun NewsFallbackRow() {
+    Text(stringResource(R.string.news_fallback), color = grappin.muted, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp))
 }
 
 /** "Only part of the news could be loaded. ↻ Try again": an honest line when a source failed, with one retry (a small spinner while it runs). */

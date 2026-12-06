@@ -2,11 +2,16 @@ package app.grappin.ui
 
 import android.app.Application
 import app.grappin.data.PlaybackStateEntity
+import app.grappin.discover.ChartRegion
+import app.grappin.explorer.NewsLocale
+import app.grappin.i18n.ContentLocales
 import app.grappin.library.DiscoverCovers
 import app.grappin.library.DiscoverCoversLoader
 import app.grappin.library.HomeLogic
 import app.grappin.library.LibraryEntry
 import app.grappin.library.LibraryType
+import app.grappin.library.ResumeBookLogic
+import app.grappin.library.ResumeSlot
 import app.grappin.player.PlayerState
 import app.grappin.reader.ReaderSettings
 import kotlinx.coroutines.CoroutineScope
@@ -21,7 +26,7 @@ import kotlinx.coroutines.launch
 
 /** What the home page draws, computed off the main thread and published only when it really changed. */
 class HomeController(
-    app: Application,
+    private val app: Application,
     entries: StateFlow<List<LibraryEntry>>,
     counts: StateFlow<Map<LibraryType, Int>>,
     positions: StateFlow<Map<String, PlaybackStateEntity>>,
@@ -32,7 +37,12 @@ class HomeController(
     render: StateFlow<app.grappin.moments.RenderState>,
     private val scope: CoroutineScope,
 ) {
-    private val region = app.discoverRegion()
+    /** The content language and region now in force (see [app.grappin.i18n.ContentLocale]): the charts' country and the language of the "Discover" pictures follow it. */
+    private fun contentLocale() = ContentLocales.current(app)
+    private fun region() = ChartRegion.forCountry(contentLocale().region)
+    private var localeKey = contentLocale().key
+    /** Bumped when the language or the country of the content changed: the page is built again with the new region. */
+    private val localeTick = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     /** The few fields of the player that the music card shows: a position tick must not rebuild the page. */
     private data class Now(val loaded: Boolean, val video: Boolean, val playing: Boolean, val title: String, val subtitle: String, val thumbnail: String?, val location: String)
@@ -43,11 +53,10 @@ class HomeController(
     private val library = combine(entries, counts, positions) { e, c, pos -> Triple(e, c, pos) }
     private val reading = combine(poster, readerSettings, now) { book, rs, n -> Triple(book, rs, n) }
 
-    private val momentsPart = combine(moments, render) { m, r -> m to r }
-    val data: StateFlow<HomeData> = combine(library, reading, momentsPart) { (e, c, pos), (book, rs, n), (m, r) -> build(e, c, pos, book, rs, n, m, r) }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), HomeData(chartsRegion = region))
+    private val momentsPart = combine(moments, render, localeTick) { m, r, _ -> m to r }
+    val data: StateFlow<HomeData> = combine(library, reading, momentsPart) { (e, c, pos), (book, rs, n), (m, r) -> build(e, c, pos, book, rs, n, m, r) }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), HomeData(chartsRegion = region()))
 
     private val filesDir = app.filesDir
-    private val language = (app.resources.configuration.locales[0] ?: java.util.Locale.getDefault()).language
     private val _covers = kotlinx.coroutines.flow.MutableStateFlow(DiscoverCovers())
     /** The pictures of the "Discover" cards, from what the Explorer already keeps on the phone. */
     val covers: StateFlow<DiscoverCovers> = _covers
@@ -55,7 +64,10 @@ class HomeController(
     /** The home page opens: the pictures are read again (the Explorer may have found new ones since). Off the main thread. */
     fun refreshCovers() {
         scope.launch(Dispatchers.IO) {
-            val c = runCatching { DiscoverCoversLoader.load(filesDir, language) }.getOrNull() ?: return@launch
+            // The language of the app may have changed since the last visit: the charts' region and the pictures of the cards follow it.
+            val content = contentLocale()
+            if (content.key != localeKey) { localeKey = content.key; localeTick.value++ }
+            val c = runCatching { DiscoverCoversLoader.load(filesDir, content.language, NewsLocale.of(content).key) }.getOrNull() ?: return@launch
             if (c != _covers.value) _covers.value = c
         }
     }
@@ -73,14 +85,11 @@ class HomeController(
         val t = System.currentTimeMillis()
         return HomeData(
             total = entries.size, counts = counts,
-            resume = (app.grappin.library.ResumeBookLogic.slot(entries, positions, t) as? app.grappin.library.ResumeSlot.Media)?.pick,
+            resume = (ResumeBookLogic.slot(entries, positions, t) as? ResumeSlot.Media)?.pick,
             book = book, bookTheme = rs.theme, music = music,
             canFlow = (counts[LibraryType.MUSIC] ?: 0) > 0, souvenirs = HomeLogic.souvenirs(entries, t),
-            recent = HomeLogic.recentlyAdded(entries), chartsRegion = region,
+            recent = HomeLogic.recentlyAdded(entries), chartsRegion = region(),
             moment = m.suggestions.firstOrNull(), momentRender = r, hasMoments = m.suggestions.isNotEmpty() || m.films.isNotEmpty(),
         )
     }
 }
-
-private fun Application.discoverRegion() =
-    app.grappin.discover.ChartRegion.forCountry((resources.configuration.locales[0] ?: java.util.Locale.getDefault()).country)

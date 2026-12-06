@@ -26,4 +26,5 @@
     <string name="home_news_sub">Notícias, desporto, gaming, direto</string>
     <string name="home_videos_sub">As mais vistas</string>
     <string name="news_partial">Só foi possível carregar uma parte das notícias.</string>
+    <string name="news_fallback">A mostrar notícias em inglês: ainda não foi encontrado nada no seu idioma.</string>
 </resources>

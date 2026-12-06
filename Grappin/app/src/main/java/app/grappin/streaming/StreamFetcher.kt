@@ -31,7 +31,11 @@ interface StreamFetcher {
     suspend fun finalUrl(url: String): String
 }
 
-class OkHttpStreamFetcher(private val client: OkHttpClient) : StreamFetcher {
+class OkHttpStreamFetcher(
+    private val client: OkHttpClient,
+    /** The language the service pages are asked in: the content language of the app (see [app.grappin.i18n.ContentLocale]); the phone's own when none is given. */
+    private val pageLocale: () -> java.util.Locale = { java.util.Locale.getDefault() },
+) : StreamFetcher {
     private fun request(url: String, minimal: Boolean = false): Request.Builder {
         if (minimal) return Request.Builder().url(url).header("User-Agent", PHONE_UA).header("Accept", "*/*")
         val b = Request.Builder().url(url).header("User-Agent", BROWSER_UA)
@@ -40,7 +44,7 @@ class OkHttpStreamFetcher(private val client: OkHttpClient) : StreamFetcher {
         if (!isServicePage(url)) {
             b.header("Accept-Language", "en-US,en;q=0.8").header("Accept", "text/html,application/json;q=0.9,*/*;q=0.5")
         } else {
-            b.header("Accept", PAGE_ACCEPT).header("Accept-Language", acceptLanguage())
+            b.header("Accept", PAGE_ACCEPT).header("Accept-Language", acceptLanguage(pageLocale()))
                 .header("Upgrade-Insecure-Requests", "1").header("Sec-Fetch-Dest", "document").header("Sec-Fetch-Mode", "navigate")
                 .header("Sec-Fetch-Site", "none").header("Sec-Fetch-User", "?1")
         }

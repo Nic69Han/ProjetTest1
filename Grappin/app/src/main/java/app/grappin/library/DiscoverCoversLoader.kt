@@ -36,21 +36,23 @@ object DiscoverCoversLoader {
      * A thumbnail of the cached shelves of an Actus category (the newest file of that category, whatever its locale): a video that is not a live
      * broadcast first. Reads one small file; null when there is none (the card is then a colour).
      */
-    fun newsCover(newsDir: File, categoryId: String): String? {
-        val file = newsDir.listFiles { f -> f.isFile && f.name.startsWith("news_${categoryId}_") && f.name.endsWith(".json") }?.maxByOrNull { it.lastModified() } ?: return null
+    fun newsCover(newsDir: File, categoryId: String, localeKey: String? = null): String? {
+        // The file of the language and country now in force first (a picture of news in another language is only the last resort).
+        val own = localeKey?.let { File(newsDir, "news_${categoryId}_${it.replace(Regex("[^A-Za-z0-9_-]"), "")}.json") }?.takeIf { it.isFile }
+        val file = own ?: newsDir.listFiles { f -> f.isFile && f.name.startsWith("news_${categoryId}_") && f.name.endsWith(".json") }?.maxByOrNull { it.lastModified() } ?: return null
         val snapshot = runCatching { NewsCacheCodec.decode(file.readText()) }.getOrNull() ?: return null
         val items = snapshot.shelves.flatMap { it.items }
         return (items.firstOrNull { !it.live && it.coverUrl != null } ?: items.firstOrNull { it.coverUrl != null })?.coverUrl
     }
 
     /** Reads the small files; off the main thread. */
-    fun load(filesDir: File, language: String): DiscoverCovers {
+    fun load(filesDir: File, language: String, newsKey: String? = null): DiscoverCovers {
         val snapshot = FileGenreStore(File(filesDir, "explorer/genres.json")).load()
         val genres = if (snapshot == null) emptyList() else GenreCatalog.build(snapshot.deezer, snapshot.subCovers)
         val podcasts = FilePodcastCoverStore(File(filesDir, "explorer/podcast_covers.json")).load()?.covers.orEmpty()
         val books = FileBooksStore(File(filesDir, "discover/books"))
         val saved = books.load(language, null) ?: books.load("en", null)
         val newsDir = File(filesDir, "explorer/news")
-        return pick(genres, podcasts, saved?.books?.map { it.coverUrl }.orEmpty(), newsCover(newsDir, "gaming"), newsCover(newsDir, "news"))
+        return pick(genres, podcasts, saved?.books?.map { it.coverUrl }.orEmpty(), newsCover(newsDir, "gaming", newsKey), newsCover(newsDir, "news", newsKey))
     }
 }

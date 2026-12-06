@@ -180,7 +180,7 @@ class NewsLiveSmokeTest {
         say("NewsLiveSmokeTest tier=$tier budget=$budget rowItems=${NewsRows.rowItems(tier)} channels=${catalog.channels.size}")
         for (locale in locales) {
             // NewPipe is a singleton: its localization follows the scenario (the engine initialises it on first use).
-            val engine = NewPipeEngine(client) { Locale(locale.lang, locale.gl) }
+            val engine = NewPipeEngine(client) { app.grappin.i18n.ContentLocale.of(locale.lang, null, null, locale.gl) }
             runBlocking { runCatching { engine.search(SearchSource.YOUTUBE, "test", 1) } }
             NewPipe.setupLocalization(Localization(locale.lang, locale.gl), ContentCountry(locale.gl))
             val httpRecs = RecHttp(OkHttpNewsHttp(client, ua))

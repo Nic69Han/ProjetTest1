@@ -56,7 +56,7 @@ internal class StreamingController(
 ) {
     private val c = env.c
     private val scope = env.scope
-    private val fetcher: StreamFetcher = OkHttpStreamFetcher(c.plainClient)
+    private val fetcher: StreamFetcher = OkHttpStreamFetcher(c.plainClient) { app.grappin.i18n.ContentLocales.current(env.app).localizationLocale }
     private val reader = StreamReader(fetcher)
     private fun str(id: Int, vararg a: Any) = env.str(id, *a)
     private val playlistStore = StreamingPlaylistStore(c)

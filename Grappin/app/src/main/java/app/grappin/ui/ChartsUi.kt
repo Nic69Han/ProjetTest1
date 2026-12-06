@@ -137,8 +137,9 @@ private val sourceColors = mapOf(
 @Composable
 fun ChartsScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
-    val locale = ctx.resources.configuration.locales[0] ?: Locale.getDefault()
-    val regions = remember(locale) { ChartRegion.chips(locale.country) }
+    // The charts of the phone's own country (the content region of the app, see ContentLocale).
+    val country = remember(ctx) { app.grappin.i18n.ContentLocales.current(ctx).region }
+    val regions = remember(country) { ChartRegion.chips(country) }
     var regionName by rememberSaveable { mutableStateOf(regions.first().name) }
     val region = ChartRegion.valueOf(regionName)
     var sourceName by rememberSaveable { mutableStateOf(ChartSource.SPOTIFY.name) }

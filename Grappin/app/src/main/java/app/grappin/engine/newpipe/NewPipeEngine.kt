@@ -2,6 +2,7 @@ package app.grappin.engine.newpipe
 
 import android.util.Log
 import app.grappin.BuildConfig
+import app.grappin.i18n.ContentLocale
 import app.grappin.streaming.SearchSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,32 +13,19 @@ import org.schabi.newpipe.extractor.StreamingService
 import org.schabi.newpipe.extractor.exceptions.PaidContentException
 import org.schabi.newpipe.extractor.exceptions.SoundCloudGoPlusContentException
 import org.schabi.newpipe.extractor.exceptions.YoutubeMusicPremiumContentException
-import org.schabi.newpipe.extractor.localization.ContentCountry
-import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
-import java.util.Locale
 
 /**
  * The real [NewPipeGateway]: NewPipeExtractor on the app's HTTP stack. The extractor is initialised once, lazily, on the IO dispatcher
  * (never on the main thread); every call runs there too.
  */
-class NewPipeEngine(private val client: OkHttpClient, private val locale: () -> Locale = { Locale.getDefault() }) : NewPipeGateway {
+class NewPipeEngine(client: OkHttpClient, setup: NewPipeSetup = RealNewPipeSetup(client), content: () -> ContentLocale = { ContentLocale.FALLBACK }) : NewPipeGateway {
 
-    private val initLock = Any()
-    @Volatile private var ready = false
+    private val localization = NewPipeLocalization(content, setup)
 
-    private fun ensureInit() {
-        if (ready) return
-        synchronized(initLock) {
-            if (ready) return
-            val l = locale()
-            val country = l.country.takeIf { it.length == 2 } ?: "US"
-            NewPipe.init(NewPipeDownloader(client), Localization.fromLocale(l), ContentCountry(country))
-            ready = true
-        }
-    }
+    private fun ensureInit() = localization.ensure()
 
     private fun service(source: SearchSource): StreamingService = when (source) {
         SearchSource.YOUTUBE -> ServiceList.YouTube
@@ -163,7 +151,7 @@ object NewPipeHolder {
     /** Shared by search and stream resolution: one site change must pause both. */
     val breaker = NewPipeBreaker()
 
-    fun install(client: OkHttpClient, locale: () -> Locale = { Locale.getDefault() }) { if (current == null) current = NewPipeEngine(client, locale) }
+    fun install(client: OkHttpClient, content: () -> ContentLocale = { ContentLocale.FALLBACK }) { if (current == null) current = NewPipeEngine(client, content = content) }
     fun installForTest(g: NewPipeGateway?) { current = g }
 
     fun log(message: String) {

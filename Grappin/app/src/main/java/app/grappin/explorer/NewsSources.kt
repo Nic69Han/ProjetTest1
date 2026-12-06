@@ -322,12 +322,18 @@ class NewsRepository(
      * Shows the saved shelves through [publish] at once, then renews them when they are old and the network may be used ([viewing]: the person
      * looks at the page; [onWifi]); [publish] is called again with the new ones (row by row when nothing was saved). [force] asks again whatever the age (the retry card).
      */
-    suspend fun load(category: NewsCategory, locale: NewsLocale, viewing: Boolean, onWifi: Boolean, force: Boolean = false, publish: (List<NewsShelf>, stale: Boolean) -> Unit): NewsLoad {
+    suspend fun load(
+        category: NewsCategory, locale: NewsLocale, viewing: Boolean, onWifi: Boolean, force: Boolean = false,
+        /** Told before each [publish]: the shelves about to be shown are the English fallback (see [NewsPage.fallback]). */
+        onFallback: (Boolean) -> Unit = {},
+        publish: (List<NewsShelf>, stale: Boolean) -> Unit,
+    ): NewsLoad {
         val saved = cached(category, locale)
         // A saved page that is only broadcasts (an answer kept by an earlier version, or a thin one) is shown but is never "fresh": it is renewed at once.
         val whole = saved != null && !NewsQuality.thin(saved.shelves, category)
-        val fresh = whole && saved != null && now() - saved.savedAt < category.ttlMs
-        if (saved != null) { publish(saved.shelves, !fresh); logPage(app.grappin.journal.JournalNews.CACHE, category, saved.shelves, partial = false) }
+        // An English page kept for want of the language of the app is never "fresh": the language is asked again at the next visit.
+        val fresh = whole && saved != null && !saved.fallback && now() - saved.savedAt < category.ttlMs
+        if (saved != null) { onFallback(saved.fallback); publish(saved.shelves, !fresh); logPage(app.grappin.journal.JournalNews.CACHE, category, saved.shelves, partial = false) }
         if (fresh && !force) return NewsLoad.CACHED
         if (!NewsPolicy.mayFetch(viewing, onWifi)) return if (saved != null) NewsLoad.STALE else NewsLoad.NOTHING
         val holdKey = category.id + "|" + locale.key
@@ -335,6 +341,7 @@ class NewsRepository(
         else synchronized(partials) { partials[holdKey]?.takeIf { now() - it.first in 0 until PARTIAL_HOLD_MS } }?.let { (_, page) ->
             // A partial page was built a moment ago: it is shown again (a whole older page wins), the network is left alone until the hold ends or the retry.
             if (whole) { app.grappin.journal.JournalNews.dropped(app.grappin.journal.JournalNews.DROP_OLDER_KEPT, category.name, page.shelves.size); return NewsLoad.STALE }
+            onFallback(page.fallback)
             publish(page.shelves, false)
             logPage(app.grappin.journal.JournalNews.SAVED_PARTIAL, category, page.shelves, partial = true)
             return NewsLoad.PARTIAL
@@ -342,18 +349,23 @@ class NewsRepository(
         NewsDiagnostics.network(metered = !onWifi)
         // The retry is a person asking again: nothing a source kept back (a paused breaker, channels left alone) stands in the way.
         if (force) for (s in byId.values) try { s.reset() } catch (e: CancellationException) { throw e } catch (e: Exception) { }
-        val answer = ask(category, locale) { page -> if (saved == null) publish(page.shelves, false) }
+        // An English page kept for want of the language, still young: the language is asked again, the English page is not (it stays on screen if the
+        // language still gives nothing), so a visit costs one round of requests, not two.
+        val keepFallback = !force && saved != null && saved.fallback && whole && now() - saved.savedAt in 0 until category.ttlMs
+        val answer = ask(category, locale, keepFallback = keepFallback) { page -> if (saved == null) { onFallback(page.fallback); publish(page.shelves, false) } }
         if (answer == null) return if (saved != null) NewsLoad.STALE else NewsLoad.NOTHING
         if (answer.partial) {
             // Only part of the page could be built: it is never kept as the answer (it would be served as fresh for minutes), and a whole older page wins.
             synchronized(partials) { partials[holdKey] = now() to answer }
             if (whole) { app.grappin.journal.JournalNews.dropped(app.grappin.journal.JournalNews.DROP_OLDER_KEPT, category.name, answer.shelves.size); return NewsLoad.STALE }
+            onFallback(answer.fallback)
             publish(answer.shelves, false)
             logPage(app.grappin.journal.JournalNews.NETWORK, category, answer.shelves, partial = true)
             return NewsLoad.PARTIAL
         }
         synchronized(partials) { partials.remove(holdKey) }
-        withContext(Dispatchers.IO) { store.save(category, locale, NewsCacheCodec.Snapshot(now(), answer.from, answer.shelves)) }
+        withContext(Dispatchers.IO) { store.save(category, locale, NewsCacheCodec.Snapshot(now(), answer.from, answer.shelves, answer.fallback)) }
+        onFallback(answer.fallback)
         publish(answer.shelves, false)
         logPage(app.grappin.journal.JournalNews.NETWORK, category, answer.shelves, partial = false)
         return NewsLoad.FRESH
@@ -364,10 +376,17 @@ class NewsRepository(
         app.grappin.journal.JournalNews.page(origin, category.name, shelves.map { it.id to it.items.size }, partial)
 
     /** The shelves of the sources for [category]; [progress] sees the partial page each time a row arrives. Null when nothing answered. */
-    suspend fun ask(category: NewsCategory, locale: NewsLocale, progress: ((NewsPage) -> Unit)? = null): NewsPage? {
+    suspend fun ask(category: NewsCategory, locale: NewsLocale, keepFallback: Boolean = false, progress: ((NewsPage) -> Unit)? = null): NewsPage? {
         val first = gather(category, locale, progress)
         if (first.page != null) return first.page
-        if (first.answeredEmpty && !locale.isFallback) return gather(category, NewsLocale.FALLBACK, progress).page
+        // [keepFallback]: the English page already saved is still young; it is not asked again.
+        if (first.answeredEmpty && keepFallback) return null
+        // Only when every source of the language of the app answered with nothing: the English page of the United States then stands in, and says so
+        // (an English app on another country gets the same page without a word: it is still its language).
+        if (first.answeredEmpty && !locale.isFallback) {
+            val flag = locale.lang != "en"
+            return gather(category, NewsLocale.FALLBACK, progress?.let { p -> { page: NewsPage -> p(page.copy(fallback = flag)) } }).page?.copy(fallback = flag)
+        }
         return null
     }
 

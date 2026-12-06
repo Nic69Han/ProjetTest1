@@ -3,6 +3,7 @@ package app.grappin
 import app.grappin.tempspace.TempBooks
 import app.grappin.adult.AdultHub
 import app.grappin.explorer.PhoneRegion
+import app.grappin.i18n.ContentLocales
 import app.grappin.explorer.BookRedirectGuard
 import app.grappin.explorer.PodcastEnclosures
 import app.grappin.explorer.PodcastGuard
@@ -114,11 +115,8 @@ class AppContainer(private val app: Application) {
     val plainClient: OkHttpClient = client.newBuilder().apply { networkInterceptors().clear() }.build()
     /** NewPipeExtractor for fast search and stream addresses (its HTTP layer is the cookie-free client). */
     init {
-        NewPipeHolder.install(plainClient) {
-            // The app's language, the phone's own country (SIM first): an English app on a French operator reads France's results.
-            val l = app.resources.configuration.locales[0] ?: java.util.Locale.getDefault()
-            java.util.Locale(l.language, PhoneRegion.of(app, l.country) ?: l.country)
-        }
+        // The language and country of the app's content (see ContentLocale), read at every call: a change of language in Settings reaches the extractor at once.
+        NewPipeHolder.install(plainClient) { ContentLocales.current(app) }
     }
     val fileStore = FileStore(app)
     /** Moments: the suggestions put aside and the music chosen for a film. */

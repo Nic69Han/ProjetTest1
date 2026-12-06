@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
 internal class ExplorerNews(
     private val scope: CoroutineScope,
     private val repo: NewsRepository,
-    private val locale: NewsLocale,
+    locale: NewsLocale,
     private val onWifi: suspend () -> Boolean,
     /** Videos kept in the vertical list of a shelf (a knob of the phone's profile). */
     private val window: Int,
@@ -35,6 +35,8 @@ internal class ExplorerNews(
     /** The bundled topics and channels. */
     private val catalog: suspend () -> NewsCatalog = { NewsCatalog.EMPTY },
 ) {
+    /** The language and country the shelves are asked in: the content language of the app, changed by [setLocale] when the person picks another one. */
+    private var locale: NewsLocale = locale
     private var job: Job? = null
     private var topicsJob: Job? = null
     private var moreJob: Job? = null
@@ -46,6 +48,20 @@ internal class ExplorerNews(
     private val memory = HashMap<NewsCategory, List<NewsShelf>>()
     /** When each category's shelves were last known fresh: a page asked again within the time to live is not asked again. */
     private val freshAt = HashMap<NewsCategory, Long>()
+    /** The categories whose shelves in [memory] are the English fallback. */
+    private val fallbackOf = HashMap<NewsCategory, Boolean>()
+
+    /**
+     * The language of the app changed: what was in memory is in the old language and is never shown again; the page on screen goes back to its first
+     * load (the cache files are keyed by language, so the saved shelves of the new language, if any, come at once). No-op for the same locale.
+     */
+    fun setLocale(l: NewsLocale) {
+        if (l == locale) return
+        locale = l
+        job?.cancel(); moreJob?.cancel(); gen++; listGen++; emptyPages = 0
+        memory.clear(); freshAt.clear(); fallbackOf.clear()
+        write { it.copy(shelves = null, listing = null, topic = null, failed = false, stale = false, loading = false, refreshing = false, partial = false, fallback = false) }
+    }
 
     /** The Actus page is shown: the category on screen is asked (the saved shelves first). */
     fun load(retry: Boolean = false) {
@@ -61,10 +77,11 @@ internal class ExplorerNews(
             var error: String? = null
             // The rows of an answer arrive one by one: an answer that is not shown is written once, not once per row.
             var droppedLogged = false
+            var fallback = false
             val result = try {
                 val wifi = withContext(Dispatchers.IO) { onWifi() }
-                repo.load(c, locale, viewing = true, onWifi = wifi, force = retry) { shelves, stale ->
-                    if (my == gen && read().category == c) { memory[c] = shelves; write { it.copy(shelves = shelves, stale = stale, failed = false) } }
+                repo.load(c, locale, viewing = true, onWifi = wifi, force = retry, onFallback = { fallback = it }) { shelves, stale ->
+                    if (my == gen && read().category == c) { memory[c] = shelves; fallbackOf[c] = fallback; val fb = fallback; write { it.copy(shelves = shelves, stale = stale, failed = false, fallback = fb) } }
                     else if (!droppedLogged) { droppedLogged = true; JournalNews.dropped(if (my != gen) JournalNews.DROP_NEWER_REQUEST else JournalNews.DROP_CATEGORY_LEFT, c.name, shelves.size) }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -130,7 +147,7 @@ internal class ExplorerNews(
         job?.cancel(); closeList()
         gen++
         // [refreshing] too: the renewal of the category left was cut short, and nothing else would clear its spinner (and the disabled "Actualiser") when this one is fresh.
-        write { it.copy(category = c, shelves = memory[c], failed = false, stale = false, loading = false, refreshing = false, partial = false) }
+        write { it.copy(category = c, shelves = memory[c], failed = false, stale = false, loading = false, refreshing = false, partial = false, fallback = fallbackOf[c] == true && memory[c] != null) }
         load()
     }
 

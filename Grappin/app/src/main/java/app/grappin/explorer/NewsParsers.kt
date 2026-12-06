@@ -196,6 +196,7 @@ object NewsDailymotion {
                 ResultType.VIDEO, title, url, ExplorerSource.DAILYMOTION, subtitle = v.optString("owner.screenname", "").trim().ifEmpty { null },
                 durationSec = seconds, coverUrl = ExplorerUrls.safeCover(v.optString("thumbnail_360_url", "")), live = live, viewCount = count,
                 publishedMs = v.optLong("created_time", 0).takeIf { it > 0 && !live }?.let { it * 1000 },
+                language = ResultLanguage.code(v.optString("language", "")),
             ))
         }
         return Listing(out.values.toList(), o.optBoolean("has_more", false))
@@ -249,7 +250,7 @@ object NewsKiosk {
 object NewsCacheCodec {
     const val VERSION = 3
 
-    class Snapshot(val savedAt: Long, val from: NewsSourceId, val shelves: List<NewsShelf>)
+    class Snapshot(val savedAt: Long, val from: NewsSourceId, val shelves: List<NewsShelf>, val fallback: Boolean = false)
 
     fun encode(s: Snapshot): String {
         val shelves = JSONArray()
@@ -268,7 +269,7 @@ object NewsCacheCodec {
             sh.more?.let { m -> o.put("more", JSONObject().put("s", m.source.name).put("a", m.arg).also { j -> m.token?.let { j.put("t", it) }; if (m.page > 0) j.put("p", m.page) }) }
             shelves.put(o)
         }
-        return JSONObject().put("v", VERSION).put("at", s.savedAt).put("from", s.from.name).put("shelves", shelves).toString()
+        return JSONObject().put("v", VERSION).put("at", s.savedAt).put("from", s.from.name).put("shelves", shelves).also { if (s.fallback) it.put("fb", true) }.toString()
     }
 
     fun decode(text: String): Snapshot? = try {
@@ -276,7 +277,7 @@ object NewsCacheCodec {
         if (o.optInt("v") != VERSION) null
         else {
             val shelves = o.getJSONArray("shelves").let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(::shelf) } }
-            Snapshot(o.getLong("at"), NewsSourceId.valueOf(o.getString("from")), shelves)
+            Snapshot(o.getLong("at"), NewsSourceId.valueOf(o.getString("from")), shelves, o.optBoolean("fb", false))
         }
     } catch (e: Exception) { null }
 

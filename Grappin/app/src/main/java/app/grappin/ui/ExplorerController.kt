@@ -120,13 +120,15 @@ data class ExplorerUiState(
     val sort: app.grappin.explorer.ExplorerSortState = app.grappin.explorer.ExplorerSortState(),
     /** The day (epoch day) the mix of the best results was seeded for: asked when the search began, so a search left open over midnight keeps its order. 0: none yet. */
     val seedDay: Long = 0,
+    /** The language of the app (two letters): the videos in it come first in the day's mix; null when not known. */
+    val contentLanguage: String? = null,
 ) {
     /** The type chosen in the row (the filter of the pagers seen from the person's side). */
     val kind: ExplorerKind get() = ExplorerKinds.kindOf(filter)
 
     /** The day's mix of the best results of a page (see [app.grappin.explorer.ResultArranger]); null before a search has begun. */
     fun arranger(): ((ExplorerSource, Int, List<ExplorerResult>) -> List<ExplorerResult>)? =
-        if (seedDay == 0L) null else app.grappin.explorer.ResultArranger(seedDay, app.grappin.explorer.ResultArranger.keyOf(query), filter.name, sort.salt)::arrange
+        if (seedDay == 0L) null else app.grappin.explorer.ResultArranger(seedDay, app.grappin.explorer.ResultArranger.keyOf(query), filter.name, sort.salt, language = contentLanguage)::arrange
 
     /**
      * The rows of the list under the current filter: the paged ones when they are ready, else the mix of the first answers (both in the day's mix of the
@@ -162,6 +164,8 @@ internal class ExplorerController(
     private val localBooks: app.grappin.discover.LocalBookPages? = null,
     private val siteHealth: app.grappin.discover.SiteHealth? = null,
     private val catalogueProgress: kotlinx.coroutines.flow.StateFlow<app.grappin.discover.CatalogueProgress>? = null,
+    /** The language and region the content is asked in (see [ContentLocale]); read again by [syncContentLocale] when the person may have changed the app's language. */
+    private val contentLocale: () -> app.grappin.i18n.ContentLocale = { app.grappin.i18n.ContentLocales.current(env.app) },
 ) {
     private val c = env.c
     private val userAgent = "Grappin/${app.grappin.BuildConfig.VERSION_NAME}"
@@ -184,13 +188,14 @@ internal class ExplorerController(
     private val genreRepo = GenreRepository(deezer, FileGenreStore(File(env.app.filesDir, "explorer/genres.json")))
     private val genreLoader = GenreLoader(deezer, extractors, radioStations)
 
-    private val deviceLocale: java.util.Locale = env.app.resources.configuration.locales[0] ?: java.util.Locale.getDefault()
-    private val podcastLanguage = PodcastLanguages.default(deviceLocale.language)
+    /** The content language and region now in force: the app's language (the phone's when it follows the system) and the phone's country. */
+    private var content: app.grappin.i18n.ContentLocale = contentLocale()
+    private val podcastLanguage = PodcastLanguages.default(content.language)
     private val _state = MutableStateFlow(
         ExplorerUiState(
-            lookahead = profile.lookahead, bookLanguage = BookLanguages.default(deviceLocale.language),
+            lookahead = profile.lookahead, bookLanguage = BookLanguages.default(content.language), contentLanguage = content.language,
             podcast = PodcastUi(language = podcastLanguage, defaultLanguage = podcastLanguage),
-            radio = ExplorerRadioUi(deviceCountry = deviceLocale.country.takeIf { it.length == 2 }?.uppercase()),
+            radio = ExplorerRadioUi(deviceCountry = content.region),
             news = app.grappin.explorer.NewsUi(rowItems = app.grappin.explorer.NewsRows.rowItems(profile.tier)),
             sort = initialSort,
         ),
@@ -207,7 +212,7 @@ internal class ExplorerController(
             env, profile, dir, OkHttpPodcastFeedHttp(c.plainClient, userAgent),
             PodcastCategoryRepository(podcastHttp, FilePodcastTreeStore(folder), ::loadPodcastTree),
             PodcastCategoryCovers(podcastHttp, apple, FilePodcastCoverStore(File(folder, "podcast_covers.json"))),
-            PodcastLanguages.namesStorefront(deviceLocale.language, deviceLocale.country),
+            PodcastLanguages.namesStorefront(content.language, content.tagRegion),
             { _state.value.podcast }, { f -> _state.update { it.copy(podcast = f(it.podcast)) } },
         )
     }
@@ -232,7 +237,7 @@ internal class ExplorerController(
             app.grappin.explorer.FileVideoCoverStore(File(env.app.filesDir, "explorer/video-covers.json")),
             { _state.value.videos }, { f -> _state.update { it.copy(videos = f(it.videos)) } },
             sortOf = { _state.value.sort }, dayOf = today,
-            queryLanguage = app.grappin.explorer.VideoCategories.queryLanguageOf(deviceLocale),
+            queryLanguage = content.queryLanguage,
             pageSize = profile.pageSize, windowRows = profile.windowRows, indexMax = profile.indexMax, coversAtOnce = profile.concurrent,
         )
     }
@@ -263,7 +268,7 @@ internal class ExplorerController(
             catalog = catalog::get, parallel = budget.parallel, topicRows = budget.topicRows,
         )
         ExplorerNews(
-            env.scope, repo, app.grappin.explorer.NewsLocale.of(deviceLocale.language, app.grappin.explorer.PhoneRegion.of(env.app, deviceLocale.country)), { c.network.isAllowed(wifiOnly = true) },
+            env.scope, repo, app.grappin.explorer.NewsLocale.of(content), { c.network.isAllowed(wifiOnly = true) },
             app.grappin.explorer.NewsRows.listWindow(profile), { _state.value.news }, { f -> _state.update { it.copy(news = f(it.news)) } },
             catalog = catalog::get,
         )
@@ -385,7 +390,7 @@ internal class ExplorerController(
     }
 
     /** The "Books" page is shown without a text: the content of its home is asked (once per language). */
-    fun loadBooksHome(retry: Boolean = false) = booksBrowser.load(_state.value.bookLanguage, retry)
+    fun loadBooksHome(retry: Boolean = false) { syncContentLocale(); booksBrowser.load(_state.value.bookLanguage, retry) }
     fun openBookCategory(c: app.grappin.explorer.BookCategory) = booksBrowser.open(c)
     /** "Réessayer" under a list that came from a copy: the open subject asks the live catalogue again. */
     fun retryBookCategory() {
@@ -453,9 +458,44 @@ internal class ExplorerController(
 
     /** The Explorer opens: on a card of the home page (a type's home) or on the search field of the home page (the keyboard). */
     fun enter(e: ExplorerEntry) {
+        syncContentLocale()
         if (e.filter == ExplorerFilter.NEWS) news.leave()
         _state.update { it.copy(scope = e.scope, focusSearch = e.focusSearch) }
         setFilter(e.filter)
+    }
+
+    /**
+     * The language of the app (or the phone's country) may have changed since the last visit: every list that was asked in the old language is dropped and
+     * is asked again in the new one (the saved answers are kept by language, so the new language's own come back at once). Nothing happens when nothing
+     * changed. Cheap: called by each page as it opens.
+     */
+    fun syncContentLocale() {
+        val now = contentLocale()
+        val was = content
+        if (now == was) return
+        content = now
+        news.setLocale(app.grappin.explorer.NewsLocale.of(now))
+        videos.setQueryLanguage(now.queryLanguage)
+        radios.setDevice(now.region)
+        _state.update { it.copy(contentLanguage = now.language) }
+        // The language tag, not the bare language: Portuguese of Portugal and of Brazil have their own podcast names and video words.
+        if (now.hl != was.hl) {
+            podcasts.setNamesStorefront(PodcastLanguages.namesStorefront(now.language, now.tagRegion))
+            podcasts.reset()
+            booksBrowser.reset()
+            val podcastDefault = PodcastLanguages.default(now.language)
+            _state.update {
+                it.copy(
+                    bookLanguage = BookLanguages.default(now.language), booksHome = app.grappin.explorer.BooksHomeUi(), books = SearchProgress(),
+                    podcast = PodcastUi(language = podcastDefault, defaultLanguage = podcastDefault),
+                )
+            }
+            // The text on screen is asked again in the new language (the order of the videos also follows it).
+            // On the library side, the online side asks again when it is chosen (nothing answered in the old language is taken as answered).
+            answeredQuery = null; answeredBooks = null
+            val q = _state.value.query
+            if (ExplorerQuery.searchable(q) && _state.value.scope == ExplorerScope.ONLINE) askOnline(q, immediate = true)
+        } else rebuildPager()
     }
 
     /** The keyboard was asked for once: it is not asked again by a rotation or a return to the page. */
@@ -485,7 +525,7 @@ internal class ExplorerController(
     }
 
     // ---- the Videos
-    fun loadVideoCategories() = videos.load()
+    fun loadVideoCategories() { syncContentLocale(); videos.load() }
     fun openVideoCategory(c: app.grappin.explorer.VideoCategory) = videos.open(c)
     fun retryVideoCategory() = videos.retry()
     fun loadMoreVideoCategory() = videos.loadMore()
@@ -494,7 +534,7 @@ internal class ExplorerController(
     fun closeVideoCategory(): Boolean = _state.value.filter == ExplorerFilter.VIDEOS && !_state.value.searching && _state.value.scope == ExplorerScope.ONLINE && videos.close()
 
     // ---- the Actus
-    fun loadNews(retry: Boolean = false) = news.load(retry)
+    fun loadNews(retry: Boolean = false) { syncContentLocale(); news.load(retry) }
     fun setNewsCategory(c: app.grappin.explorer.NewsCategory) = news.setCategory(c)
     fun openNewsShelf(s: app.grappin.explorer.NewsShelf) = news.openShelf(s)
     fun loadMoreNews() = news.loadMore()
@@ -504,7 +544,7 @@ internal class ExplorerController(
     fun closeNews(): Boolean = _state.value.filter == ExplorerFilter.NEWS && _state.value.scope == ExplorerScope.ONLINE && news.closeListing()
 
     // ---- the radios
-    fun loadRadioHome(retry: Boolean = false) = radios.loadHome(retry)
+    fun loadRadioHome(retry: Boolean = false) { syncContentLocale(); radios.loadHome(retry) }
     fun setRadioCountry(code: String?) = radios.setCountry(code, _state.value.query, _state.value.filter == ExplorerFilter.RADIOS)
     fun setRadioLanguage(name: String?) = radios.setLanguage(name, _state.value.query, _state.value.filter == ExplorerFilter.RADIOS)
     fun loadRadioRow(row: app.grappin.explorer.RadioRow, retry: Boolean = false) = radios.loadRow(row, retry)
@@ -704,6 +744,8 @@ internal class ExplorerController(
 
     /** The grid of genres: what is kept on the phone first, then what the network adds (covers). Once per launch of the page. */
     fun loadGenres() {
+        // The Explorer's screen is shown again (a return from Settings, a screen rebuilt after a change of language): the content language is checked first.
+        syncContentLocale()
         if (gridJob?.isActive == true) return
         gridJob = env.scope.launch {
             if (_state.value.genres.isEmpty()) _state.update { it.copy(genres = genreRepo.cached()) }
@@ -766,6 +808,7 @@ internal class ExplorerController(
         _state.update {
             ExplorerUiState(
                 genres = it.genres, bookLanguage = it.bookLanguage, lookahead = it.lookahead, scope = it.scope, musicSub = it.musicSub, sort = it.sort,
+                contentLanguage = it.contentLanguage,
                 radio = ExplorerRadioUi(deviceCountry = it.radio.deviceCountry, recentCountries = it.radio.recentCountries, tags = it.radio.tags, tagCovers = it.radio.tagCovers),
                 news = app.grappin.explorer.NewsUi(category = it.news.category, rowItems = it.news.rowItems),
                 videos = app.grappin.explorer.VideoUi(categories = it.videos.categories, covers = it.videos.covers),

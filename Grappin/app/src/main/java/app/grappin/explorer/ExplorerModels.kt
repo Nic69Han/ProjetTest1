@@ -93,6 +93,8 @@ data class ExplorerResult(
     val agoText: String? = null,
     /** True when [publishedMs] is worked out from words like "3 weeks ago" (good enough to order and group, not to date a kept file). */
     val publishedApprox: Boolean = false,
+    /** The language the source itself says the video is in (two letters, e.g. Dailymotion's "language" field); null when it says none (see [ResultLanguage]). */
+    val language: String? = null,
 ) {
     /** A stable key for lists. */
     val key: String get() = "${source.name}|${type.name}|$url"

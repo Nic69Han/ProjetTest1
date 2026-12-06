@@ -53,7 +53,11 @@ data class NewsMore(val source: NewsSourceId, val arg: String, val token: String
 data class NewsShelf(val id: String, val title: String?, val key: NewsShelfKey?, val items: List<ExplorerResult>, val more: NewsMore? = null)
 
 /** What one source answers for one step: its shelves (never empty ones). */
-data class NewsPage(val shelves: List<NewsShelf>, val from: NewsSourceId, val partial: Boolean = false)
+data class NewsPage(
+    val shelves: List<NewsShelf>, val from: NewsSourceId, val partial: Boolean = false,
+    /** The page is the English one of the United States, asked only because nothing at all came in the language of the app: the page says so. */
+    val fallback: Boolean = false,
+)
 
 /** What makes a page of a category "whole" enough to be kept as the answer: some videos that are not only broadcasts. */
 object NewsQuality {
@@ -70,7 +74,7 @@ object NewsQuality {
 data class NewsMorePage(val items: List<ExplorerResult>, val next: NewsMore?)
 
 /** The language and the country a page is asked in: the phone's own, with US / English as the retry. */
-data class NewsLocale(val hl: String, val gl: String) {
+data class NewsLocale(val hl: String, val gl: String, val terms: String? = null) {
     val isFallback: Boolean get() = hl == "en" && gl == "US"
 
     /** The language of [hl] without its script ("zh-TW" -> "zh"): the key of the labels. */
@@ -81,10 +85,10 @@ data class NewsLocale(val hl: String, val gl: String) {
      * English labels). An English app (the language every unsupported one falls back to) on a phone of another country (a French operator): the
      * country's language, so that the topics are the ones the person reads.
      */
-    val queryLang: String get() = COUNTRY_LANG[gl] ?: if (lang == "en") REGION_LANG[gl] ?: lang else lang
+    val queryLang: String get() = terms ?: COUNTRY_LANG[gl] ?: if (lang == "en") REGION_LANG[gl] ?: lang else lang
 
     /** The key part of the cache file name: a locale never shares its answers with another. */
-    val key: String get() = "${hl}_$gl"
+    val key: String get() = "${hl}_$gl" + if (terms != null) "_s" else ""
 
     companion object {
         val FALLBACK = NewsLocale("en", "US")
@@ -98,9 +102,14 @@ data class NewsLocale(val hl: String, val gl: String) {
         )
 
         /** The phone's region: its SIM's country, else the network's, else the country of the app's locale (each a two-letter code, or null). */
-        fun region(sim: String?, network: String?, locale: String?): String? =
-            listOf(sim, network, locale).firstNotNullOfOrNull { c -> c?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.length == 2 && it.all { ch -> ch in 'A'..'Z' } } }
+        fun region(sim: String?, network: String?, locale: String?): String? = app.grappin.i18n.PhoneCountry.pick(sim, network, locale)
         private val DEFAULT_COUNTRY = mapOf("en" to "US", "fr" to "FR", "es" to "ES", "pt" to "BR", "zh" to "TW")
+
+        /**
+         * The locale of the content language of the app ([app.grappin.i18n.ContentLocale]): its language is the app's (the terms searched too, whatever
+         * the phone's country says), its country the phone's own. A language the app does not have keeps the country's own terms.
+         */
+        fun of(c: app.grappin.i18n.ContentLocale): NewsLocale = NewsLocale(c.hl, c.region, terms = if (c.supported) c.language else null)
 
         /** [hl] from the app's language (English when the app has none of its own), [gl] from the phone's country (the language's usual one when it says none). */
         fun of(language: String?, country: String?): NewsLocale {
@@ -149,6 +158,8 @@ data class NewsUi(
     val refreshing: Boolean = false,
     /** Only part of the page could be built (a source failed): the page says so, with one retry, instead of looking complete. */
     val partial: Boolean = false,
+    /** What is shown is English news, shown only because nothing was found in the language of the app: one short line says so (never silent). */
+    val fallback: Boolean = false,
 )
 
 /** The vertical list of a shelf: its videos so far, and the page that follows them. */

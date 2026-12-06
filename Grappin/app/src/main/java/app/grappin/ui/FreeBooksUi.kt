@@ -86,7 +86,8 @@ private fun languageName(code: String): String =
 @Composable
 fun FreeBooksScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
-    val device = (ctx.resources.configuration.locales[0] ?: Locale.getDefault()).language
+    // The books are first offered in the language of the app (see ContentLocale).
+    val device = remember(ctx) { app.grappin.i18n.ContentLocales.current(ctx).language }
     val languages = remember(device) { FreeBookLanguages.chips(device) }
     var language by rememberSaveable { mutableStateOf(languages.first()) }
     var books by remember(language) { mutableStateOf<List<FreeBook>>(emptyList()) }

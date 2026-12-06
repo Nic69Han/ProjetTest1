@@ -1,6 +1,7 @@
 package app.grappin.i18n
 
 import android.app.Application
+import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
@@ -23,6 +24,12 @@ object AppLocale {
 
     /** The language currently applied (the system option when none was chosen). */
     fun current(context: Context): AppLanguage {
+        if (Build.VERSION.SDK_INT >= 33) {
+            // The platform's own record, read through the application context: AppCompat answers only while one of its activities is alive (a
+            // service or a worker would read "System"), and it walks its list of activities without a lock (unsafe off the main thread).
+            val list = try { context.applicationContext.getSystemService(LocaleManager::class.java)?.applicationLocales } catch (e: Exception) { null }
+            if (list != null) return if (list.isEmpty) AppLanguage.SYSTEM else AppLanguage.fromTag(list[0].toLanguageTag())
+        }
         val fromPlatform = AppCompatDelegate.getApplicationLocales()
         if (!fromPlatform.isEmpty) return AppLanguage.fromTag(fromPlatform.toLanguageTags().substringBefore(','))
         return if (Build.VERSION.SDK_INT >= 33) AppLanguage.SYSTEM else stored(context)

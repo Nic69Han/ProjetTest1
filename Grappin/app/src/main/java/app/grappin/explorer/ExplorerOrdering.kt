@@ -70,11 +70,16 @@ object SeededShuffle {
  * The mix of the best results. The seed is (the day, the words searched or the category, the kind of list, the "Shuffle" number, the source, the page): the
  * order is the same all day, through a rotation, a return to the page and a restart, and is another one tomorrow. Only the top [slice] results of each
  * source's page are mixed, so what the platform ranks first stays near the top, and a page that is added later has its own mix: the rows already on
- * screen never move.
+ * screen never move. The language of the app is a preference inside that page, not a filter: after the mix, the videos in the app's language
+ * are placed first (the mix is kept inside each group), so the seed and the number of results never change.
  */
-class ResultArranger(private val epochDay: Long, private val key: String, private val kind: String, private val salt: Int, private val slice: Int = SLICE) {
+class ResultArranger(
+    private val epochDay: Long, private val key: String, private val kind: String, private val salt: Int, private val slice: Int = SLICE,
+    /** The language of the app (two letters): the videos in it come first in each page, then the unknown ones, then the others (see [ResultLanguage.prefer]); null: no preference. */
+    private val language: String? = null,
+) {
     fun arrange(source: ExplorerSource, page: Int, results: List<ExplorerResult>): List<ExplorerResult> =
-        SeededShuffle.topSlice(results, SeededShuffle.seedOf(epochDay, key, kind, salt, source.name, page), slice)
+        ResultLanguage.prefer(SeededShuffle.topSlice(results, SeededShuffle.seedOf(epochDay, key, kind, salt, source.name, page), slice), language)
 
     companion object {
         /** Results of a source's page that are mixed (the first of the page). */

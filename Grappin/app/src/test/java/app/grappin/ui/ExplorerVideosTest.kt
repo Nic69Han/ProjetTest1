@@ -297,13 +297,13 @@ class ExplorerVideosTest {
         // The fake's most viewed video of the first page is its last one (views = id).
         assertEquals("https://i.ytimg.com/vi/4/hq.jpg", r.ui.covers["gaming"])
         assertEquals(1, r.fake.asked.size)
-        assertEquals("https://i.ytimg.com/vi/4/hq.jpg", r.store.data["gaming"]!!.url)
+        assertEquals("https://i.ytimg.com/vi/4/hq.jpg", r.store.data["en|gaming"]!!.url)
         r.videos.cover("gaming"); advanceUntilIdle()
         assertEquals("not asked again", 1, r.fake.asked.size)
     }
 
     @Test fun aKeptCoverIsUsedWithoutTheNetworkForAWeekThenRenewed() = runTest {
-        val store = MemoryStore(mapOf("tech" to VideoCover("https://i.ytimg.com/vi/old/hq.jpg", 1_000_000L)))
+        val store = MemoryStore(mapOf("en|tech" to VideoCover("https://i.ytimg.com/vi/old/hq.jpg", 1_000_000L)))
         val r = Rig(this, store = store, clock = 1_000_000L + 3600_000L)
         r.videos.load(); advanceUntilIdle()
         r.videos.cover("tech"); advanceUntilIdle()
@@ -318,7 +318,7 @@ class ExplorerVideosTest {
 
     @Test fun anOldCoverStillServesWhenTheNetworkIsDown() = runTest {
         val fake = Fake(pages = 1, size = 3).also { it.down = true }
-        val r = Rig(this, fake, MemoryStore(mapOf("cars" to VideoCover("https://i.ytimg.com/vi/old/hq.jpg", 1L))), clock = 1L + ExplorerVideos.COVER_TTL_MS * 2)
+        val r = Rig(this, fake, MemoryStore(mapOf("en|cars" to VideoCover("https://i.ytimg.com/vi/old/hq.jpg", 1L))), clock = 1L + ExplorerVideos.COVER_TTL_MS * 2)
         r.videos.load(); advanceUntilIdle()
         r.videos.cover("cars"); advanceUntilIdle()
         assertEquals("https://i.ytimg.com/vi/old/hq.jpg", r.ui.covers["cars"])
@@ -357,13 +357,24 @@ class ExplorerVideosTest {
         assertEquals(1, r.store.saves)
     }
 
+    @Test fun aCoverKeptForAnotherLanguageIsNeverReused() = runTest {
+        // Found with the French words while the app was in French, then the app was set to English while closed: the tile asks again in English.
+        val store = MemoryStore(mapOf("fr|tech" to VideoCover("https://i.ytimg.com/vi/old/hq.jpg", 1_000_000L)))
+        val r = Rig(this, store = store, clock = 1_000_000L + 3600_000L)
+        r.videos.load(); advanceUntilIdle()
+        r.videos.cover("tech"); advanceUntilIdle()
+        assertEquals(1, r.fake.asked.size)
+        assertEquals("https://i.ytimg.com/vi/4/hq.jpg", r.ui.covers["tech"])
+        assertEquals("https://i.ytimg.com/vi/4/hq.jpg", r.store.data["en|tech"]!!.url)
+    }
+
     @Test fun theStoreIsBounded() = runTest {
         val old = (0 until 70).associate { "k$it" to VideoCover("https://i.ytimg.com/vi/$it/hq.jpg", it.toLong()) }
         val r = Rig(this, store = MemoryStore(old), clock = 1_000_000L)
         r.videos.load(); advanceUntilIdle()
         r.videos.cover("anime"); advanceUntilIdle()
         assertEquals(ExplorerVideos.MAX_COVERS, r.store.data.size)
-        assertTrue(r.store.data.containsKey("anime"))
+        assertTrue(r.store.data.containsKey("en|anime"))
         assertFalse("the oldest is forgotten", r.store.data.containsKey("k0"))
     }
 

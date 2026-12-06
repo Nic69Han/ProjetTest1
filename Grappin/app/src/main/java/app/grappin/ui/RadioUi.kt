@@ -89,7 +89,8 @@ fun genreLabel(g: RadioGenre): String = stringResource(
 @Composable
 fun RadioScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
-    val device = (ctx.resources.configuration.locales[0] ?: Locale.getDefault()).country.takeIf { it.length == 2 }?.uppercase()
+    // The radios of the phone's own country (the content region of the app, see ContentLocale).
+    val device = remember(ctx) { app.grappin.i18n.ContentLocales.current(ctx).region }
     var country by rememberSaveable { mutableStateOf(device.orEmpty()) }
     var genreName by rememberSaveable { mutableStateOf("") }
     var favOnly by rememberSaveable { mutableStateOf(false) }

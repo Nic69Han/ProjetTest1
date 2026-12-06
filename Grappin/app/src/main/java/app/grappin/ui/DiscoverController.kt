@@ -60,7 +60,7 @@ class DiscoverController internal constructor(
 ) {
     private val c = env.c
     private val userAgent = "Grappin/${app.grappin.BuildConfig.VERSION_NAME}"
-    private val charts = ChartRepository(OkHttpStreamFetcher(c.plainClient), FileChartStore(File(env.app.filesDir, "discover/charts")))
+    private val charts = ChartRepository(OkHttpStreamFetcher(c.plainClient) { app.grappin.i18n.ContentLocales.current(env.app).localizationLocale }, FileChartStore(File(env.app.filesDir, "discover/charts")))
     private val radio = RadioApi(
         c.plainClient, userAgent, cache = app.grappin.discover.RadioCache(File(env.app.cacheDir, "radio")),
         bundledTags = { withContext(Dispatchers.IO) { runCatching { env.app.assets.open("radio-tags.json").bufferedReader().use { it.readText() } }.getOrDefault("[]") } },

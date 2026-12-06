@@ -41,7 +41,7 @@ internal class ExplorerVideos(
     private val sortOf: () -> app.grappin.explorer.ExplorerSortState = { app.grappin.explorer.ExplorerSortState() },
     private val dayOf: () -> Long = { java.time.LocalDate.now().toEpochDay() },
     /** The language group of the words searched ("en", "fr", "es", "pt", "zh"). */
-    private val queryLanguage: String,
+    queryLanguage: String,
     private val pageSize: Int,
     private val windowRows: Int = Int.MAX_VALUE,
     private val indexMax: Int = Int.MAX_VALUE,
@@ -50,6 +50,8 @@ internal class ExplorerVideos(
     /** Where the files are read and written (the tests keep it on their own scheduler). */
     private val io: kotlin.coroutines.CoroutineContext = Dispatchers.IO,
 ) {
+    /** The language group of the words searched: follows the language of the app (see [setQueryLanguage]). */
+    private var queryLanguage: String = queryLanguage
     private var pager: ExplorerPager? = null
     private var firstJob: Job? = null
     private var moreJob: Job? = null
@@ -64,6 +66,19 @@ internal class ExplorerVideos(
     private val coverJobs: MutableMap<String, Job> = ConcurrentHashMap()
     /** When the cover of a category last got no answer: a tile scrolled in and out does not ask again before [COVER_RETRY_MS]. */
     private val coverFailedAt: MutableMap<String, Long> = ConcurrentHashMap()
+
+    /**
+     * The language of the app changed: the covers (the pictures found with the words of the old language) and the open category are dropped, and the
+     * tiles ask again in the new language when they are shown. The copy of the covers kept on the phone is emptied too. No-op for the same language.
+     */
+    fun setQueryLanguage(language: String) {
+        if (language == queryLanguage) return
+        queryLanguage = language
+        cancelCovers(); firstJob?.cancel(); moreJob?.cancel(); gen++; pager = null
+        coverAsked.clear(); coverFailedAt.clear()
+        write { VideoUi(categories = it.categories) }
+        scope.launch { storeLock.withLock { withContext(io) { covers.save(emptyMap()) } } }
+    }
 
     // ---- the tiles
 
@@ -84,11 +99,14 @@ internal class ExplorerVideos(
         if (read().covers.containsKey(key)) return
         coverFailedAt[key]?.let { at -> if (now() - at in 0 until COVER_RETRY_MS) return }
         if (!coverAsked.add(key)) return
+        // The copy kept on the phone is by language: a picture found with the words of another language (a change made while the app was closed) is never reused.
+        val lang = queryLanguage
+        val storeKey = "$lang|$key"
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 val c = (loaded ?: withContext(io) { catalog() }.also { loaded = it }).find(key)
                 if (c == null) { coverAsked.remove(key); return@launch }
-                val kept = withContext(io) { covers.load() }[key]
+                val kept = withContext(io) { covers.load() }[storeKey]
                 if (kept != null && now() - kept.at in 0 until COVER_TTL_MS) { setCover(key, kept.url); return@launch }
                 val url = try { coverGate.withPermit { findCover(c) } } catch (e: CancellationException) { throw e } catch (e: Exception) {
                     // No answer (offline, the engine paused): an old picture still does, else the tile asks again the next time it is shown.
@@ -96,7 +114,7 @@ internal class ExplorerVideos(
                     return@launch
                 }
                 coverFailedAt.remove(key)
-                if (url != null) { setCover(key, url); remember(key, url) }
+                if (url != null && lang == queryLanguage) { setCover(key, url); remember(storeKey, url) }
             } catch (e: CancellationException) {
                 coverAsked.remove(key); throw e
             } finally { coverJobs.remove(key) }
@@ -136,7 +154,7 @@ internal class ExplorerVideos(
         firstJob?.cancel(); moreJob?.cancel()
         val g = ++gen
         pager = null
-        arranger = app.grappin.explorer.ResultArranger(dayOf(), c.key, "CATEGORY", sortOf().salt)
+        arranger = app.grappin.explorer.ResultArranger(dayOf(), c.key, "CATEGORY", sortOf().salt, language = queryLanguage.substringBefore('-'))
         write { it.copy(category = c, rows = null, loading = true, loadingMore = false, hasMore = false, failed = false, loadFailed = false) }
         firstJob = scope.launch { loadFirst(c, g) }
     }
@@ -154,7 +172,7 @@ internal class ExplorerVideos(
             pager = p
             publish(p, loading = false)
             // The open page is the cheapest place to learn the cover of its tile.
-            bestCover(page.results)?.let { url -> if (!read().covers.containsKey(c.key)) { setCover(c.key, url); remember(c.key, url) } }
+            bestCover(page.results)?.let { url -> if (!read().covers.containsKey(c.key)) { setCover(c.key, url); remember("$queryLanguage|${c.key}", url) } }
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             if (g == gen) write { it.copy(rows = emptyList(), loading = false, failed = true) }
         }

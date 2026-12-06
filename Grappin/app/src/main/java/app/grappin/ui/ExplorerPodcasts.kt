@@ -44,10 +44,12 @@ internal class ExplorerPodcasts(
     private val categories: PodcastCategoryRepository,
     private val covers: PodcastCategoryCovers,
     /** The storefront whose names of the categories the directory is asked for (null: English). */
-    private val namesStorefront: String?,
+    namesStorefront: String?,
     private val state: () -> PodcastUi,
     private val update: ((PodcastUi) -> PodcastUi) -> Unit,
 ) {
+    /** The storefront whose names of the categories are asked: follows the language of the app (see [setNamesStorefront]). */
+    private var namesStorefront: String? = namesStorefront
     private var pager: PodcastPager? = null
     private var sourcesById: Map<String, PodcastSource> = emptyMap()
     private var listingGen = 0L
@@ -65,6 +67,13 @@ internal class ExplorerPodcasts(
     private val feedCache = LinkedHashMap<String, Pair<Long, PodcastFeedData>>()
 
     private val episodePage: Int get() = profile.pageSize.coerceAtMost(EPISODE_PAGE)
+
+    /** The language of the app changed: what is in flight stops, and the grid of categories is read again, in the new language, the next time the page opens. */
+    fun setNamesStorefront(storefront: String?) {
+        if (storefront == namesStorefront) return
+        namesStorefront = storefront
+        reset()
+    }
 
     // ---- the language chips
 
