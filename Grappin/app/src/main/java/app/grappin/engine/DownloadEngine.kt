@@ -465,7 +465,7 @@ class DownloadEngine(
         if (hold) setSuspended(true) // before the cancel: any launch from now on is refused
         scope.launch {
             launchControl.exclusive {
-                jobs.keys.toList().forEach { stopReason[it] = DownloadStatus.QUEUED; jobs[it]?.cancel() }
+                ArrayList(jobs.keys).forEach { stopReason[it] = DownloadStatus.QUEUED; jobs[it]?.cancel() }
             }
             kick()
         }
@@ -564,8 +564,9 @@ class DownloadEngine(
             launchControl.stopAll(
                 pauseQueued = { dao.moveStatuses(listOf(DownloadStatus.QUEUED, DownloadStatus.WAITING_SPACE), DownloadStatus.PAUSED) },
                 cancelRunning = {
-                    val running = jobs.values.toList()
-                    jobs.keys.toList().forEach { stopReason[it] = DownloadStatus.PAUSED; jobs[it]?.cancel() }
+                    // ArrayList(...) copies through toArray(), which tolerates a job ending meanwhile; Iterable.toList() does not for one element.
+                    val running = ArrayList(jobs.values)
+                    ArrayList(jobs.keys).forEach { stopReason[it] = DownloadStatus.PAUSED; jobs[it]?.cancel() }
                     running
                 },
             )

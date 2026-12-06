@@ -466,7 +466,7 @@ class DownloadTransferTest {
 
         suspend fun stopAll() = ctl.stopAll(
             pauseQueued = { status.replaceAll { _, v -> if (v == "QUEUED") "PAUSED" else v } },
-            cancelRunning = { val l = jobs.values.toList(); l.forEach { it.cancel() }; l },
+            cancelRunning = { val l = ArrayList(jobs.values); l.forEach { it.cancel() }; l },
         )
     }
 
