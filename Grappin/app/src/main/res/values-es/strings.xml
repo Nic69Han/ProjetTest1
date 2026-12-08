@@ -694,7 +694,7 @@
     <string name="st_equalizer">Ecualizador</string>
     <string name="st_keep_awake">Mantener la pantalla encendida al ver o leer</string>
     <string name="st_keep_awake_sub">La pantalla sigue encendida mientras se reproduce un vídeo o hay un libro abierto, y se apaga tras una pausa o unos minutos sin tocarla</string>
-    <string name="st_pip">Imagen en imagen</string>
+    <string name="st_pip">Ventana mini automática</string>
     <string name="st_pip_sub">Mantiene un vídeo en una ventana pequeña al salir de la app</string>
     <string name="st_seek_step">Doble toque para saltar</string>
     <string name="st_seek_seconds">%1$d segundos</string>

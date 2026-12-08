@@ -50,9 +50,9 @@ object PlayerFormat {
 }
 
 object PlaybackSpeeds {
-    val all = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
-    const val MIN = 0.5f
-    const val MAX = 2f
+    val all = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
+    const val MIN = 0.25f
+    const val MAX = 3f
     fun clamp(s: Float) = s.coerceIn(MIN, MAX)
 }
 

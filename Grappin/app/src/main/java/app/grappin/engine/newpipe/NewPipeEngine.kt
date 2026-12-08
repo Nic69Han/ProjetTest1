@@ -144,6 +144,7 @@ class NewPipeEngine(client: OkHttpClient, setup: NewPipeSetup = RealNewPipeSetup
                     hlsUrl = runCatching { ex.hlsUrl }.getOrNull()?.ifBlank { null },
                     live = live,
                     lengthSec = runCatching { ex.length }.getOrNull(),
+                    segments = if (live) emptyList() else runCatching { ex.streamSegments.map { it.title.orEmpty() to it.startTimeSeconds } }.getOrDefault(emptyList()),
                 )
             } catch (e: PaidContentException) {
                 NpStreams(protectedMedia = true)

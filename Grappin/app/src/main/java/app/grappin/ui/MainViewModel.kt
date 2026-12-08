@@ -24,6 +24,8 @@ import app.grappin.library.LibraryType
 import app.grappin.player.PlayerPrefs
 import app.grappin.player.SleepOption
 import app.grappin.player.TrackOption
+import app.grappin.player.LangTrack
+import app.grappin.player.SubtitleSelection
 import app.grappin.remote.ServerAccount
 import app.grappin.space.FreedResult
 import app.grappin.space.LinkCheck
@@ -122,6 +124,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     /** Where the Bibliothèque tab is (empty = its home); these pages sit under the navigation bar. */
     private val _libraryStack = MutableStateFlow<List<LibraryRoute>>(saved.get<ArrayList<String>>(SAVED_LIBRARY)?.mapNotNull(NavSaved::route).orEmpty())
     init {
+        c.player.isPodcast = { id -> libIndex.entries.value.any { it.mediaId == id && it.type == LibraryType.PODCASTS } }
         viewModelScope.launch {
             kotlinx.coroutines.flow.combine(_tab, _libraryStack) { t, l -> t to l }.collect { (t, l) ->
                 saved[SAVED_TAB] = t.name
@@ -931,7 +934,12 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun clearQueue() = c.player.clearQueue()
     fun jumpToQueueItem(index: Int) = c.player.jumpTo(index)
     fun playerSkipBook(deltaMs: Long) = c.player.skipBook(deltaMs)
-    fun selectSubtitle(o: TrackOption?) = c.player.selectText(o)
+    fun selectSubtitle(o: TrackOption?) {
+        c.player.selectText(o)
+        c.playerPrefs.update { it.copy(subtitleLang = SubtitleSelection.storeChoice(o?.let { t -> LangTrack(0, t.language) })) }
+    }
+    /** The speed of a long press on the picture: not remembered. */
+    fun playerHoldSpeed(s: Float) = c.player.setSpeed(s, remember = false)
     fun selectAudioTrack(o: TrackOption) = c.player.selectAudio(o)
 
     /** The app went to the background: pause a video unless "keep playing audio" is on or the picture-in-picture window is up. */

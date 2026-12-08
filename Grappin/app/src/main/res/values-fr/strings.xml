@@ -714,7 +714,7 @@
     <string name="st_equalizer">Égaliseur</string>
     <string name="st_keep_awake">Garder l’écran allumé pendant les vidéos et la lecture</string>
     <string name="st_keep_awake_sub">L’écran reste allumé pendant une vidéo ou la lecture d’un livre, et se met en veille après une pause ou quelques minutes sans toucher</string>
-    <string name="st_pip">Picture-in-picture</string>
+    <string name="st_pip">Mini fenêtre automatique</string>
     <string name="st_pip_sub">Garder une vidéo dans une petite fenêtre quand vous quittez l’app</string>
     <string name="st_seek_step">Saut par double appui</string>
     <string name="st_seek_seconds">%1$d secondes</string>

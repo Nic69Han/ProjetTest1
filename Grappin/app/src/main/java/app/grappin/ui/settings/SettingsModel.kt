@@ -75,6 +75,7 @@ object SettingId {
     const val PLAYER_SPEED = "player.defaultSpeed"
     const val PLAYER_EQ = "player.equalizer"
     const val PLAYER_PIP = "player.pip"
+    const val PLAYER_SKIP_INTRO = "player.skipIntro"
     const val PLAYER_KEEP_AWAKE = "player.keepAwake"
     const val PLAYER_SEEK = "player.seekStep"
     const val PLAYER_STREAM_WIFI = "player.streamWifi"

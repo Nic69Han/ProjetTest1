@@ -68,6 +68,12 @@ fun PlayerPage(vm: MainViewModel, onBack: () -> Unit) {
                     sub = stringResource(R.string.st_pip_sub), id = SettingId.PLAYER_PIP,
                 )
             }
+            row {
+                SwitchRow(
+                    stringResource(R.string.vp_st_skip_intro), p.skipIntro, { c -> vm.updatePlayerPrefs { it.copy(skipIntro = c) } },
+                    sub = stringResource(R.string.vp_st_skip_intro_sub), id = SettingId.PLAYER_SKIP_INTRO,
+                )
+            }
             row { ValueRow(stringResource(R.string.st_seek_step), stringResource(R.string.st_seek_seconds, p.seekSeconds), { seekSheet = true }, id = SettingId.PLAYER_SEEK) }
         }
         SettingsGroup(header = stringResource(R.string.st_sec_audio)) {

@@ -104,6 +104,7 @@ object NewPipeStreamPick {
             url = chosenUrl, headers = headers, hls = hls, mimeType = mime, durationSec = s.lengthSec?.takeIf { it > 0 },
             expiresAtMs = StreamExpiry.expiresAt(chosenUrl, now),
             formatTag = "$tag:${mime ?: ""}:${if (hls) "hls" else "file"}",
+            chapters = app.grappin.player.ChapterParsers.fromSegments(s.segments, (s.lengthSec ?: 0L) * 1000),
         )
     }
 

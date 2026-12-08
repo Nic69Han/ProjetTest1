@@ -15,6 +15,8 @@ data class NpStreams(
     val lengthSec: Long? = null,
     /** The page is behind a subscription / payment / DRM (Go+, Premium, paid, members): never played. */
     val protectedMedia: Boolean = false,
+    /** The chapters the page declares (title, start in seconds); empty when it has none. */
+    val segments: List<Pair<String, Int>> = emptyList(),
 )
 
 /** A playlist found by a search, reduced to what a result row shows. */

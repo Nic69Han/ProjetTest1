@@ -6,6 +6,7 @@ import app.grappin.explorer.RadioNow
 import app.grappin.analytics.Analytics
 import app.grappin.analytics.FeatureProp
 import app.grappin.R
+import app.grappin.i18n.ContentLocales
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import android.content.ComponentName
@@ -92,7 +93,7 @@ data class PlayerState(
 data class QueueEntry(val index: Int, val id: Long, val title: String, val subtitle: String, val isVideo: Boolean, val thumbnailUrl: String?, val stream: Boolean = false, val location: String = "")
 
 /** A selectable audio or subtitle track of the current media. */
-data class TrackOption(val label: String, val groupIndex: Int, val trackIndex: Int, val selected: Boolean)
+data class TrackOption(val label: String, val groupIndex: Int, val trackIndex: Int, val selected: Boolean, val language: String? = null)
 
 data class TrackChoices(val text: List<TrackOption> = emptyList(), val audio: List<TrackOption> = emptyList(), val textEnabled: Boolean = false)
 
@@ -333,13 +334,41 @@ class PlayerController(
                     val f = g.getTrackFormat(ti)
                     val lang = f.language?.takeIf { it != "und" }?.let { l -> java.util.Locale.forLanguageTag(l).getDisplayLanguage().ifBlank { l } }
                     val label = f.label?.let { l -> lang?.takeIf { l.length <= 3 } ?: l } ?: lang ?: "#${size + 1}"
-                    add(TrackOption(label, gi, ti, g.isTrackSelected(ti)))
+                    add(TrackOption(label, gi, ti, g.isTrackSelected(ti), f.language?.takeIf { it != "und" }))
                 }
             }
         }
         val text = options(C.TRACK_TYPE_TEXT)
+        val audio = options(C.TRACK_TYPE_AUDIO)
+        autoSelectText(c, text, audio.firstOrNull { it.selected }?.language)
         _tracks.value = TrackChoices(text, options(C.TRACK_TYPE_AUDIO), textEnabled = text.any { it.selected } && !c.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT))
     }
+
+    /** The item whose subtitles were already chosen by the stored language (the choice is made once per item; the person's own pick then stays). */
+    private var textAutoFor: String? = null
+
+    /**
+     * Switches on the subtitles the stored choice asks for, once per item: the stored language, else the language of the content, then English;
+     * nothing when the sound is already in that language, or when the choice is "off" (see [SubtitleSelection]).
+     */
+    private fun autoSelectText(c: MediaController, text: List<TrackOption>, audioLanguage: String?) {
+        val id = c.currentMediaItem?.mediaId ?: return
+        if (text.isEmpty() || textAutoFor == id || !_state.value.isVideo) return
+        textAutoFor = id
+        val stored = prefs.current.subtitleLang
+        val pick = SubtitleSelection.pick(text.map { LangTrack(it.groupIndex * 1000 + it.trackIndex, it.language) }, stored, contentLanguage(), audioLanguage)
+        when {
+            pick != null -> text.firstOrNull { it.groupIndex * 1000 + it.trackIndex == pick.index }?.let { if (!it.selected) selectText(it) }
+            stored == SubtitleSelection.OFF -> if (text.any { it.selected }) selectText(null)
+        }
+    }
+
+    private fun contentLanguage(): String = runCatching { ContentLocales.current(app).language }.getOrDefault("en")
+
+    /** Set by the app: whether the library item [id] is a podcast episode (its speed is remembered apart, see [SpeedMemory]). */
+    var isPodcast: (Long) -> Boolean = { false }
+
+    private fun speedKind(isVideo: Boolean, id: Long?): SpeedMemory.Kind = SpeedMemory.kindOf(isVideo, id != null && isPodcast(id))
 
     /**
      * Continuous playback keeps appending to the queue; after days of listening the played part would grow without
@@ -455,7 +484,7 @@ class PlayerController(
         else {
             c.setMediaItems(queue.items.map { if (first != null && it.id == start?.id) first else mediaItem(it) }, queue.startIndex, startPositionMs)
             // A book keeps its own speed (the pitch stays: the player's speed never changes it).
-            c.setPlaybackSpeed(if (start?.audiobook != null) audiobookSpeed() else prefs.current.defaultSpeed)
+            c.setPlaybackSpeed(if (start?.audiobook != null) audiobookSpeed() else SpeedMemory.startSpeed(prefs.current, speedKind(start?.kind == MediaKind.VIDEO, start?.id)))
             pruneStreamState()
         }
         playingFrom = queue.from
@@ -486,7 +515,15 @@ class PlayerController(
         val c = controller ?: return
         seekTo(PlayerFormat.skip(c.currentPosition, c.duration.takeIf { it > 0 } ?: -1, deltaMs))
     }
-    fun setSpeed(s: Float) { controller?.setPlaybackSpeed(PlaybackSpeeds.clamp(s)) }
+    /** Sets the speed; a video's or a podcast's choice is remembered for the next one of its kind. [remember] false: a temporary speed (the long press of the picture). */
+    fun setSpeed(s: Float, remember: Boolean = true) {
+        val c = controller ?: return
+        c.setPlaybackSpeed(PlaybackSpeeds.clamp(s))
+        if (remember && _state.value.audiobook == null) {
+            val kind = speedKind(_state.value.isVideo, _state.value.mediaId)
+            if (kind != SpeedMemory.Kind.OTHER) prefs.update { SpeedMemory.remember(it, kind, s) }
+        }
+    }
     fun cycleRepeat() {
         val next = prefs.current.repeat.next()
         prefs.update { it.copy(repeat = next) }

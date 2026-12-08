@@ -123,22 +123,14 @@ internal fun PlayerMoreMenu(vm: PlayerHost, st: PlayerState, open: Boolean, onCl
         addToPlaylist = { onClose(); addSheet = true }, speed = { onClose(); speedSheet = true },
         lyrics = onLyrics?.let { l -> { onClose(); l() } },
     ), shuffleRepeat)
-    if (speedSheet) ChoiceSheet(
-        stringResource(R.string.player_speed),
-        PlaybackSpeeds.all.map { s -> ChoiceOption(PlayerFormat.speed(s), st.speed == s) { vm.playerSetSpeed(s); speedSheet = false } },
-        onDismiss = { speedSheet = false },
-    )
+    if (speedSheet) SpeedSheet(st.speed, { sp -> vm.playerSetSpeed(sp); speedSheet = false }, { speedSheet = false }, remembered = st.isVideo && st.audiobook == null)
     if (sleepSheet) SleepSheet(vm) { sleepSheet = false }
     if (eqSheet) EqualizerSheet(vm) { eqSheet = false }
     if (addSheet) AddToPlaylistSheet(vm) { addSheet = false }
-    if (subSheet) ChoiceSheet(
-        stringResource(R.string.player_subtitles),
-        buildList {
-            add(ChoiceOption(stringResource(R.string.player_subtitles_off), !tracks.textEnabled) { vm.selectSubtitle(null); subSheet = false })
-            tracks.text.forEach { t -> add(ChoiceOption(t.label, tracks.textEnabled && t.selected) { vm.selectSubtitle(t); subSheet = false }) }
-        },
-        onDismiss = { subSheet = false },
-    )
+    if (subSheet) {
+        val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
+        SubtitleSheet(tracks, prefs.subtitleStyle, { n -> vm.updatePlayerPrefs { it.copy(subtitleStyle = n) } }, { o -> vm.selectSubtitle(o) }, { subSheet = false })
+    }
     if (audioSheet) ChoiceSheet(
         stringResource(R.string.player_audio_track),
         tracks.audio.map { t -> ChoiceOption(t.label, t.selected) { vm.selectAudioTrack(t); audioSheet = false } },
@@ -176,11 +168,7 @@ internal fun PlayerOptionsRow(vm: PlayerHost, st: PlayerState, onDark: Boolean =
         )
         OptionButton(stringResource(R.string.player_plus), onDark, false, true, Modifier.weight(1f), icon = Icons.Filled.MoreHoriz, click = { plus = true })
     }
-    if (speedSheet) ChoiceSheet(
-        stringResource(R.string.player_speed),
-        PlaybackSpeeds.all.map { s -> ChoiceOption(PlayerFormat.speed(s), st.speed == s) { vm.playerSetSpeed(s); speedSheet = false } },
-        onDismiss = { speedSheet = false },
-    )
+    if (speedSheet) SpeedSheet(st.speed, { sp -> vm.playerSetSpeed(sp); speedSheet = false }, { speedSheet = false }, remembered = st.isVideo && st.audiobook == null)
     PlayerMoreMenu(vm, st, plus, { plus = false }, onLyrics = null, shuffleRepeat = false)
 }
 
@@ -294,7 +282,7 @@ internal fun PlusSheetBody(vm: PlayerHost, st: PlayerState, actions: PlusActions
     val sleep by vm.playerSleep.collectAsStateWithLifecycle()
     val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
     val tracks by vm.playerTracks.collectAsStateWithLifecycle()
-    val pipOk = st.isVideo && prefs.pip
+    val pipOk = st.isVideo && androidx.compose.ui.platform.LocalContext.current.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
     Column(modifier.fillMaxWidth().sheetBody().padding(bottom = 16.dp)) {
         Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             PlayerArtwork(st, Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)), 26.dp)

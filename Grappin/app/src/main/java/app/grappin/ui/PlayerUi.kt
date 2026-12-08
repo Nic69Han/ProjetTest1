@@ -104,6 +104,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -114,6 +116,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import app.grappin.player.Chapter
+import app.grappin.player.Chapters
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -136,6 +142,8 @@ import app.grappin.player.FullscreenOrientation
 import app.grappin.player.PlaybackSpeeds
 import app.grappin.player.PlayerFormat
 import app.grappin.player.PlayerState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import app.grappin.player.Repeat
 import app.grappin.player.SleepOption
 import app.grappin.player.SleepTimer
@@ -193,9 +201,13 @@ private fun ProgressLine(vm: PlayerHost, modifier: Modifier) {
     }
 }
 
-/** Seek bar with elapsed and remaining time (tabular figures). [onDark] draws it white for use over a video. */
+/**
+ * Seek bar with elapsed and remaining time (tabular figures). [onDark] draws it white for use over a video. With [chapters] the bar is cut into one
+ * segment per chapter and the name of the chapter under the thumb shows above it while scrubbing; without, it is the plain bar. [onScrub] says
+ * when a finger is on it (the controls over a video stay while it is).
+ */
 @Composable
-internal fun SeekBar(vm: PlayerHost, modifier: Modifier = Modifier, onDark: Boolean = false) {
+internal fun SeekBar(vm: PlayerHost, modifier: Modifier = Modifier, onDark: Boolean = false, chapters: List<Chapter> = emptyList(), onScrub: (Boolean) -> Unit = {}) {
     val p by vm.playerProgress.collectAsStateWithLifecycle()
     val dl by vm.playerDownload.collectAsStateWithLifecycle()
     val g = grappin
@@ -206,18 +218,55 @@ internal fun SeekBar(vm: PlayerHost, modifier: Modifier = Modifier, onDark: Bool
     val sub = if (onDark) Color.White.copy(alpha = 0.8f) else g.muted
     val active = if (onDark) Color.White else g.accent
     val seekLabel = stringResource(R.string.player_seek)
+    val colors = SliderDefaults.colors(
+        thumbColor = active, activeTrackColor = active, inactiveTrackColor = ink.copy(alpha = 0.18f),
+        disabledThumbColor = sub, disabledActiveTrackColor = sub, disabledInactiveTrackColor = ink.copy(alpha = 0.12f),
+    )
+    val onChange: (Float) -> Unit = { if (drag == null) onScrub(true); drag = it }
+    val onFinish: () -> Unit = { drag?.let { f -> if (p.durationMs > 0) vm.playerSeekTo((f * p.durationMs).toLong()) }; drag = null; onScrub(false) }
     Column(modifier) {
-        Slider(
-            value = fraction,
-            onValueChange = { drag = it },
-            onValueChangeFinished = { drag?.let { f -> if (p.durationMs > 0) vm.playerSeekTo((f * p.durationMs).toLong()) }; drag = null },
-            enabled = p.durationMs > 0,
-            colors = SliderDefaults.colors(
-                thumbColor = active, activeTrackColor = active, inactiveTrackColor = ink.copy(alpha = 0.18f),
-                disabledThumbColor = sub, disabledActiveTrackColor = sub, disabledInactiveTrackColor = ink.copy(alpha = 0.12f),
-            ),
+        if (chapters.isNotEmpty()) {
+            // The chapter under the thumb, above the bar while a finger is on it.
+            val under = if (drag != null) Chapters.atFraction(chapters, p.durationMs, fraction) else null
+            Text(
+                under?.title.orEmpty(), color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp).padding(horizontal = 4.dp),
+            )
+        }
+        if (chapters.isEmpty()) Slider(
+            value = fraction, onValueChange = onChange, onValueChangeFinished = onFinish, enabled = p.durationMs > 0, colors = colors,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = seekLabel },
-        )
+        ) else {
+            val ci = Chapters.indexAt(chapters, shownPos)
+            val state = stringResource(R.string.vp_a11y_chapter_state, ci + 1, chapters.size)
+            val aPrev = stringResource(R.string.vp_a11y_prev_chapter); val aNext = stringResource(R.string.vp_a11y_next_chapter)
+            val segs = Chapters.fractions(chapters, p.durationMs)
+            val gap = 3.dp
+            Slider(
+                value = fraction, onValueChange = onChange, onValueChangeFinished = onFinish, enabled = p.durationMs > 0, colors = colors,
+                track = { _ ->
+                    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+                        val gp = gap.toPx()
+                        val rest = ink.copy(alpha = if (p.durationMs > 0) 0.18f else 0.12f)
+                        segs.forEachIndexed { i, (s0, e0) ->
+                            val x0 = s0 * size.width + if (i == 0) 0f else gp / 2
+                            val x1 = e0 * size.width - if (i == segs.lastIndex) 0f else gp / 2
+                            if (x1 <= x0) return@forEachIndexed
+                            drawRoundRect(rest, Offset(x0, 0f), Size(x1 - x0, size.height), CornerRadius(size.height / 2))
+                            val done = (fraction.coerceIn(s0, e0) - s0) / (e0 - s0).coerceAtLeast(0.0001f)
+                            if (done > 0f) drawRoundRect(active, Offset(x0, 0f), Size((x1 - x0) * done, size.height), CornerRadius(size.height / 2))
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().semantics {
+                    contentDescription = seekLabel; stateDescription = state
+                    customActions = listOf(
+                        CustomAccessibilityAction(aPrev) { chapters.getOrNull(ci)?.let { c -> vm.playerSeekTo(if (shownPos - c.startMs > 3000 || ci == 0) c.startMs else chapters[ci - 1].startMs) }; true },
+                        CustomAccessibilityAction(aNext) { chapters.getOrNull(ci + 1)?.let { c -> vm.playerSeekTo(c.startMs) }; true },
+                    )
+                },
+            )
+        }
         dl?.let { d -> TwoLevelLine(p, d, Modifier.padding(horizontal = 16.dp), onDark = onDark) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             Text(PlayerFormat.clock(shownPos), style = Tnum.copy(color = sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
@@ -465,7 +514,19 @@ internal fun VideoSurface(vm: PlayerHost, modifier: Modifier = Modifier, fill: B
     }
     val holder by VideoSurfaceSlots.app.holder.collectAsStateWithLifecycle()
     KeepScreenOnWhileWatching(vm, owner = owner)
-    PlayerSurfaceView(player, fill, modifier, attached = holder === owner)
+    PlayerSurfaceView(
+        player, fill,
+        // Where the picture is: the start of the picture-in-picture animation (not while the window itself is the picture).
+        modifier.androidx_pipHint(),
+        attached = holder === owner,
+    )
+}
+
+private fun Modifier.androidx_pipHint(): Modifier = onGloballyPositioned { c ->
+    if (!app.grappin.player.VideoAudioSignals.inPip.value && c.isAttached) {
+        val r = c.boundsInWindow()
+        app.grappin.player.PipHints.set(android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt()))
+    }
 }
 
 /** Screenshot tests cannot build a PlayerView: they draw a placeholder picture instead. */
@@ -482,6 +543,8 @@ internal fun PlayerSurfaceView(
 ) {
     LocalVideoSurfaceOverride.current?.let { it(modifier); return }
     val target = if (attached) player else null
+    val subtitleStyle = LocalSubtitleStyle.current
+    val subtitlesRaised by SkipIntroShown.flow.collectAsStateWithLifecycle()
     if (onFirstFrame != null) DisposableEffect(target) {
         val l = object : Player.Listener { override fun onRenderedFirstFrame() { onFirstFrame(true) } }
         target?.addListener(l)
@@ -498,7 +561,7 @@ internal fun PlayerSurfaceView(
                 setKeepContentOnPlayerReset(true)
             }
         },
-        update = { it.player = target; it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT },
+        update = { it.player = target; it.applySubtitleStyle(subtitleStyle, subtitlesRaised); it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT },
         onRelease = { it.player = null },
         modifier = modifier,
     )
@@ -551,6 +614,21 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
     var fill by remember { mutableStateOf(false) }
     var tint by remember { mutableStateOf<Int?>(null) }
     val offset = remember { Animatable(0f) }
+    // The video's own extras: chapters (from the source or the file), a drag on the bar or the picture, the sheets of the pills.
+    var scrubbing by remember { mutableStateOf(false) }
+    var touchStamp by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var sheet by remember { mutableStateOf(VideoSheet.NONE) }
+    var chapters by remember(st.location, st.sourceUrl) { mutableStateOf(emptyList<Chapter>()) }
+    val durationKnown by remember(vm) { vm.playerProgress.map { it.durationMs > 0 }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+    // A stream's chapters arrive with its address, often after the page opened: the store's version brings them in.
+    val chapterVersion by app.grappin.player.ChapterStore.version.collectAsStateWithLifecycle()
+    LaunchedEffect(st.location, st.sourceUrl, st.isVideo, st.live, durationKnown, chapterVersion) {
+        if (!st.isVideo || st.audiobook != null || st.live) { chapters = emptyList(); return@LaunchedEffect }
+        val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { vm.loadChapters(st, vm.playerProgress.value.durationMs) }.getOrDefault(emptyList()) }
+        if (found.isNotEmpty() || chapters.isNotEmpty()) chapters = found
+    }
+    val pipAvailable = remember(ctx) { ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+    val enterPip = { (ctx.findActivity() as? app.grappin.MainActivity)?.enterPip(); Unit }
 
     // Fullscreen = landscape + hidden system bars. Leaving (button, back, rotating to portrait, a non-video item,
     // or the player closing) always restores auto-rotate and the system bars.
@@ -593,8 +671,9 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
     LaunchedEffect(fullscreen) { if (fullscreen) controls = true }
     LaunchedEffect(st.isVideo) { if (!st.isVideo) fullscreen = false }
     // Controls over the video hide by themselves while playing.
-    LaunchedEffect(controls, st.isPlaying) {
-        if (controls && st.isPlaying) { kotlinx.coroutines.delay(3500); controls = false }
+    // Three seconds after the last touch, while it plays: never while a finger is on the bar, a sheet is open or it is paused.
+    LaunchedEffect(controls, st.isPlaying, scrubbing, touchStamp, sheet) {
+        if (controls && st.isPlaying && !scrubbing && sheet == VideoSheet.NONE) { kotlinx.coroutines.delay(3000); controls = false }
     }
     BackHandler { if (fullscreen) fullscreen = false else onCollapse() }
     // The music page is dark whatever the theme: the system bars keep light icons while it is shown.
@@ -626,7 +705,10 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
         if (fullscreen && st.isVideo) {
             Box(Modifier.fillMaxSize()) {
                 VideoSurface(vm, Modifier.fillMaxSize(), fill)
-                VideoOverlay(vm, st, controls, { controls = !controls }, fullscreen = true, onFullscreen = { fullscreen = false }, fill = fill, onFill = { fill = it })
+                VideoOverlay(
+                    vm, st, controls, { controls = !controls }, fullscreen = true, onFullscreen = { fullscreen = false }, fill = fill, onFill = { fill = it },
+                    chapters = chapters, onScrub = { scrubbing = it }, onInteract = { touchStamp++ }, onSheet = { sheet = it }, onPip = enterPip, pipAvailable = pipAvailable,
+                )
             }
         } else {
             // Not fullscreen: the page. Portrait stacks the picture over the controls; landscape puts them side by side. Whatever
@@ -657,12 +739,23 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
                 val media: @Composable (Modifier, Boolean) -> Unit = { mod, rounded ->
                     Box(mod.then(if (rounded) Modifier.clip(RoundedCornerShape(20.dp)) else Modifier).background(Color.Black)) {
                         VideoSurface(vm, Modifier.fillMaxSize(), fill)
-                        VideoOverlay(vm, st, controls, { controls = !controls }, fullscreen = false, onFullscreen = { fullscreen = true }, fill = fill, onFill = { fill = it })
+                        VideoOverlay(
+                            vm, st, controls, { controls = !controls }, fullscreen = false, onFullscreen = { fullscreen = true }, fill = fill, onFill = { fill = it },
+                            chapters = chapters, onScrub = { scrubbing = it }, onInteract = { touchStamp++ }, onSheet = { sheet = it }, onPip = enterPip, pipAvailable = pipAvailable,
+                        )
                     }
                 }
                 val controlsBlock: @Composable () -> Unit = {
-                    SeekBar(vm, Modifier.padding(top = 8.dp))
+                    SeekBar(vm, Modifier.padding(top = 8.dp), chapters = chapters)
                     TransportRow(vm, st, modifier = Modifier.padding(top = 4.dp).testTag("player_transport"))
+                }
+                // Under the title: where we are (chapter and time) and the pills (subtitles, speed, wide screen, mini window, screen off).
+                val extras: @Composable () -> Unit = {
+                    VideoInfoLine(vm, chapters, { sheet = VideoSheet.CHAPTERS }, Modifier.padding(top = 2.dp))
+                    VideoPillRow(
+                        vm, st.speed, fill, { fill = it }, { sheet = VideoSheet.SUBTITLES }, { sheet = VideoSheet.SPEED }, enterPip,
+                        Modifier.padding(top = 4.dp), pipAvailable = pipAvailable,
+                    )
                 }
                 val related: @Composable () -> Unit = {
                     if (st.loaded && st.source != app.grappin.player.PlaySource.STREAM && st.location.isNotBlank()) RelatedFor(vm, listOf(st.location), Modifier.padding(top = 8.dp, bottom = 24.dp), collapsedCount = 2)
@@ -677,6 +770,7 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
                             header()
                             TitleActionsRow(vm, st, { more = true }, Modifier.padding(top = 8.dp), titleLines = 2)
                             StreamStatusRow(st, dl, { vm.playerKeep() }, Modifier.padding(top = 2.dp))
+                            extras()
                             controlsBlock()
                             related()
                         }
@@ -696,6 +790,7 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
                                 Column(Modifier.padding(horizontal = 24.dp)) {
                                     TitleActionsRow(vm, st, { more = true }, Modifier.padding(top = 8.dp))
                                     StreamStatusRow(st, dl, { vm.playerKeep() }, Modifier.padding(top = 2.dp))
+                                    extras()
                                 }
                                 Spacer(Modifier.weight(1f))
                                 Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = PlayerLayout.BOTTOM_PAD.dp)) { controlsBlock() }
@@ -706,6 +801,26 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
                 }
             }
         }
+        VideoSheets(vm, st, sheet, chapters) { sheet = VideoSheet.NONE }
+    }
+}
+
+/** Which sheet of the video player is open. */
+internal enum class VideoSheet { NONE, SUBTITLES, SPEED, CHAPTERS }
+
+/** The sheets behind the pills and the info line: subtitles, speed, chapters. */
+@Composable
+internal fun VideoSheets(vm: PlayerHost, st: PlayerState, which: VideoSheet, chapters: List<Chapter>, onClose: () -> Unit) {
+    val tracks by vm.playerTracks.collectAsStateWithLifecycle()
+    val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
+    when (which) {
+        VideoSheet.NONE -> Unit
+        VideoSheet.SUBTITLES -> SubtitleSheet(tracks, prefs.subtitleStyle, { n -> vm.updatePlayerPrefs { it.copy(subtitleStyle = n) } }, { o -> vm.selectSubtitle(o) }, onClose)
+        VideoSheet.SPEED -> SpeedSheet(st.speed, { s -> vm.playerSetSpeed(s); onClose() }, onClose)
+        VideoSheet.CHAPTERS -> {
+            val p by vm.playerProgress.collectAsStateWithLifecycle()
+            ChaptersSheet(chapters, p.positionMs, { c -> vm.playerSeekTo(c.startMs); onClose() }, onClose)
+        }
     }
 }
 
@@ -713,11 +828,19 @@ fun FullPlayer(vm: PlayerHost, onCollapse: () -> Unit) {
 @Composable
 private fun BoxScope.VideoOverlay(
     vm: PlayerHost, st: PlayerState, visible: Boolean, onToggle: () -> Unit, fullscreen: Boolean, onFullscreen: () -> Unit,
-    fill: Boolean, onFill: (Boolean) -> Unit,
+    fill: Boolean, onFill: (Boolean) -> Unit, chapters: List<Chapter>, onScrub: (Boolean) -> Unit, onInteract: () -> Unit,
+    onSheet: (VideoSheet) -> Unit, onPip: () -> Unit, pipAvailable: Boolean,
 ) {
     val haptic = rememberHaptic()
     val seekMs = vm.playerPrefs.collectAsStateWithLifecycle().value.seekMs
-    VideoGestureLayer(vm, seekMs, fill, onFill, onToggle)
+    var more by remember { mutableStateOf(false) }
+    VideoGestureLayer(vm, seekMs, fill, onFill, onToggle, onScrub, onInteract)
+    // "Skip intro": the one amber thing; it stays whether the controls show or not (in fullscreen it rises above the bars while they show).
+    SkipIntroOverlay(
+        vm, chapters,
+        // Low on the picture (the subtitles rise above it while it shows, see SkipIntroShown); in fullscreen above the bars while they show.
+        Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(end = 12.dp, bottom = if (fullscreen && visible) 168.dp else if (fullscreen) 24.dp else 8.dp),
+    )
     AnimatedVisibility(visible, Modifier.matchParentSize(), enter = fadeIn(), exit = fadeOut()) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) {
             if (fullscreen) {
@@ -728,8 +851,9 @@ private fun BoxScope.VideoOverlay(
                     }
                     Spacer(Modifier.weight(1f))
                     TransportRow(vm, st, onDark = true)
-                    SeekBar(vm, onDark = true)
-                    PlayerOptionsRow(vm, st, onDark = true)
+                    SeekBar(vm, onDark = true, chapters = chapters, onScrub = onScrub)
+                    VideoInfoLine(vm, chapters, { onSheet(VideoSheet.CHAPTERS) }, onDark = true)
+                    VideoPillRow(vm, st.speed, fill, onFill, { onSheet(VideoSheet.SUBTITLES) }, { onSheet(VideoSheet.SPEED) }, onPip, onDark = true, pipAvailable = pipAvailable, onMore = { more = true })
                 }
             } else {
                 PlayerIconButton(
@@ -740,11 +864,12 @@ private fun BoxScope.VideoOverlay(
                 )
                 PlayerIconButton(
                     Icons.Filled.Fullscreen, stringResource(R.string.player_fullscreen), onFullscreen,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp), tint = Color.White,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(4.dp), tint = Color.White,
                 )
             }
         }
     }
+    if (fullscreen) PlayerMoreMenu(vm, st, more, { more = false }, shuffleRepeat = true)
 }
 
 /** Subtitle colour of the current item's row: amber reads on dark cards, the accent (navy) keeps contrast on white ones. */

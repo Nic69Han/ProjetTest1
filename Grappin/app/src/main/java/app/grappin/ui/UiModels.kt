@@ -162,3 +162,6 @@ enum class MediaMode { VIDEO, AUDIO, CUSTOM }
 
 /** Light haptic cues requested by the view model (the UI performs them). */
 enum class Haptic { ADD, START, DONE }
+
+/** A page whose window is kept out of every picture of the screen is in the stack: no picture-in-picture window then. */
+fun List<Screen>.hasPrivatePage(): Boolean = any { it is Screen.Adult }

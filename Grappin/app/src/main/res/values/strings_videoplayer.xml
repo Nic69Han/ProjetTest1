@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vp_pill_cc">CC</string>
+    <string name="vp_pill_wide">Wide screen</string>
+    <string name="vp_pill_pip">Mini window</string>
+    <string name="vp_pill_screen_off">Screen off</string>
+    <string name="vp_chapter_n">Chapter %1$d</string>
+    <string name="vp_chapter_named">Chapter %1$d · %2$s</string>
+    <string name="vp_chapters">Chapters</string>
+    <string name="vp_chapters_open">Show the chapters</string>
+    <string name="vp_skip_intro">Skip intro</string>
+    <string name="vp_skip_intro_cd">Skip the intro and go to %1$s</string>
+    <string name="vp_subs_language">Language</string>
+    <string name="vp_subs_none">No subtitles in this video</string>
+    <string name="vp_subs_size">Size</string>
+    <string name="vp_subs_bg">Background</string>
+    <string name="vp_subs_edge">Edge</string>
+    <string name="vp_bg_none">None</string>
+    <string name="vp_bg_dark">Dark</string>
+    <string name="vp_bg_solid">Solid</string>
+    <string name="vp_edge_none">None</string>
+    <string name="vp_edge_outline">Outline</string>
+    <string name="vp_edge_shadow">Shadow</string>
+    <string name="vp_size_step">Size %1$d of %2$d</string>
+    <string name="vp_subs_preview">The climb starts at kilometre 40</string>
+    <string name="vp_speed_hint">Kept for your next videos. The voice keeps its pitch.</string>
+    <string name="vp_hud_hold">%1$s while you hold</string>
+    <string name="vp_a11y_surface">Video. Double tap to show or hide the controls.</string>
+    <string name="vp_a11y_toggle_controls">Show or hide the controls</string>
+    <string name="vp_a11y_brightness_up">Brightness up</string>
+    <string name="vp_a11y_brightness_down">Brightness down</string>
+    <string name="vp_a11y_volume_up">Volume up</string>
+    <string name="vp_a11y_volume_down">Volume down</string>
+    <string name="vp_a11y_skip_fwd">Skip forward %1$d seconds</string>
+    <string name="vp_a11y_skip_back">Skip back %1$d seconds</string>
+    <string name="vp_a11y_prev_chapter">Previous chapter</string>
+    <string name="vp_a11y_next_chapter">Next chapter</string>
+    <string name="vp_a11y_chapter_state">Chapter %1$d of %2$d</string>
+    <string name="vp_st_skip_intro">Skip intro button</string>
+    <string name="vp_st_skip_intro_sub">Offer to skip the opening when the video’s chapters name it</string>
+    <string name="vp_kw_skip_intro">skip intro opening recap</string>
+</resources>

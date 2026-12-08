@@ -703,7 +703,7 @@
     <string name="st_equalizer">Equalizer</string>
     <string name="st_keep_awake">Keep the screen on while watching or reading</string>
     <string name="st_keep_awake_sub">The screen stays on while a video plays or a book is open, and sleeps after a pause or a few minutes without a touch</string>
-    <string name="st_pip">Picture-in-picture</string>
+    <string name="st_pip">Automatic mini window</string>
     <string name="st_pip_sub">Keep a video playing in a small window when you leave the app</string>
     <string name="st_seek_step">Double-tap to skip</string>
     <string name="st_seek_seconds">%1$d seconds</string>

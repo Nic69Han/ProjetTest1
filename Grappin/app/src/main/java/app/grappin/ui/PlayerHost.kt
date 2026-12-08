@@ -64,6 +64,10 @@ interface PlayerHost {
     fun playerSeekTo(ms: Long) {}
     fun playerSkip(deltaMs: Long) {}
     fun playerSetSpeed(s: Float) {}
+    /** The speed of a long press on the picture (double while held): not remembered. */
+    fun playerHoldSpeed(s: Float) {}
+    /** The chapters of the item now playing (what the source declares or the file holds); empty when it has none. Blocking work: called off the main thread. */
+    fun loadChapters(st: PlayerState, durationMs: Long): List<app.grappin.player.Chapter> = emptyList()
     fun playerCycleRepeat() {}
     fun playerToggleShuffle() {}
     fun playerSetSleep(o: SleepOption) {}
@@ -159,6 +163,8 @@ class VmPlayerHost(private val vm: MainViewModel) : PlayerHost {
     override fun playerSeekTo(ms: Long) = vm.playerSeekTo(ms)
     override fun playerSkip(deltaMs: Long) = vm.playerSkip(deltaMs)
     override fun playerSetSpeed(s: Float) = vm.playerSetSpeed(s)
+    override fun playerHoldSpeed(s: Float) = vm.playerHoldSpeed(s)
+    override fun loadChapters(st: PlayerState, durationMs: Long) = app.grappin.player.VideoChapterLoader.load(st.sourceUrl, st.location, durationMs)
     override fun playerCycleRepeat() = vm.playerCycleRepeat()
     override fun playerToggleShuffle() = vm.playerToggleShuffle()
     override fun playerSetSleep(o: SleepOption) = vm.playerSetSleep(o)

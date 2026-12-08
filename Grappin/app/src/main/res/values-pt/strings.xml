@@ -694,7 +694,7 @@
     <string name="st_equalizer">Equalizador</string>
     <string name="st_keep_awake">Manter o ecrã ligado ao ver ou ler</string>
     <string name="st_keep_awake_sub">O ecrã fica ligado enquanto um vídeo é reproduzido ou um livro está aberto, e adormece após uma pausa ou alguns minutos sem toque</string>
-    <string name="st_pip">Picture-in-picture</string>
+    <string name="st_pip">Mini janela automática</string>
     <string name="st_pip_sub">Mantém um vídeo numa janela pequena ao sair da app</string>
     <string name="st_seek_step">Toque duplo para saltar</string>
     <string name="st_seek_seconds">%1$d segundos</string>

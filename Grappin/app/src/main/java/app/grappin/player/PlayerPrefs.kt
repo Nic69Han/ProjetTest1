@@ -18,7 +18,16 @@ data class PlayerPrefs(
     val audioOnScreenOff: Boolean = true,
     val resume: Boolean = true,
     val defaultSpeed: Float = 1f,
+    /** The speed videos and podcasts start at: the last one chosen for that kind (see [SpeedMemory]). */
+    val videoSpeed: Float = 1f,
+    val podcastSpeed: Float = 1f,
+    /** "Automatic mini window": a video that plays goes on in a small window when the app is left. */
     val pip: Boolean = true,
+    /** "Skip intro" button over a video whose chapters name its opening (see [SkipIntro]). */
+    val skipIntro: Boolean = true,
+    /** How the subtitles look and which language is switched on (see [SubtitleSelection]). */
+    val subtitleStyle: SubtitleStyle = SubtitleStyle(),
+    val subtitleLang: String = SubtitleSelection.AUTO,
     /** Keep the screen on while a video plays (see [KeepAwake]). */
     val keepScreenOn: Boolean = true,
     val seekSeconds: Int = 10,
@@ -83,7 +92,7 @@ object PlayerPrefsReset {
     /** Settings > Player "reset": the settings of that page only, not shuffle / repeat / library view / equalizer. */
     fun page(p: PlayerPrefs): PlayerPrefs {
         val d = PlayerPrefs()
-        return p.copy(continuous = d.continuous, backgroundVideoAudio = d.backgroundVideoAudio, audioOnScreenOff = d.audioOnScreenOff, resume = d.resume, defaultSpeed = d.defaultSpeed, pip = d.pip, keepScreenOn = d.keepScreenOn, seekSeconds = d.seekSeconds,
+        return p.copy(continuous = d.continuous, backgroundVideoAudio = d.backgroundVideoAudio, audioOnScreenOff = d.audioOnScreenOff, resume = d.resume, defaultSpeed = d.defaultSpeed, pip = d.pip, skipIntro = d.skipIntro, keepScreenOn = d.keepScreenOn, seekSeconds = d.seekSeconds,
             streamWifiOnly = d.streamWifiOnly, autoKeep = d.autoKeep, streamCacheMb = d.streamCacheMb)
     }
 }
@@ -108,7 +117,12 @@ class PlayerPrefsRepository(context: Context) {
         audioOnScreenOff = prefs.getBoolean("audioScreenOff", true),
         resume = prefs.getBoolean("resume", true),
         defaultSpeed = PlaybackSpeeds.clamp(prefs.getFloat("defaultSpeed", 1f)),
+        videoSpeed = PlaybackSpeeds.clamp(prefs.getFloat("videoSpeed", 1f)),
+        podcastSpeed = PlaybackSpeeds.clamp(prefs.getFloat("podcastSpeed", 1f)),
         pip = prefs.getBoolean("pip", true),
+        skipIntro = prefs.getBoolean("skipIntro", true),
+        subtitleStyle = SubtitleStyle.decode(prefs.getString("subStyle", null)),
+        subtitleLang = prefs.getString("subLang", SubtitleSelection.AUTO) ?: SubtitleSelection.AUTO,
         keepScreenOn = prefs.getBoolean("keepScreenOn", true),
         seekSeconds = prefs.getInt("seekSeconds", 10).let { if (it in PlayerPrefs.SEEK_CHOICES) it else 10 },
         shuffle = prefs.getBoolean("shuffle", false),
@@ -139,7 +153,8 @@ class PlayerPrefsRepository(context: Context) {
         val n = block(_flow.value)
         prefs.edit()
             .putBoolean("continuous", n.continuous).putBoolean("bgVideoAudio", n.backgroundVideoAudio).putBoolean("audioScreenOff", n.audioOnScreenOff).putBoolean("resume", n.resume)
-            .putFloat("defaultSpeed", PlaybackSpeeds.clamp(n.defaultSpeed)).putBoolean("pip", n.pip).putBoolean("keepScreenOn", n.keepScreenOn).putInt("seekSeconds", n.seekSeconds)
+            .putFloat("defaultSpeed", PlaybackSpeeds.clamp(n.defaultSpeed)).putFloat("videoSpeed", PlaybackSpeeds.clamp(n.videoSpeed)).putFloat("podcastSpeed", PlaybackSpeeds.clamp(n.podcastSpeed))
+            .putBoolean("pip", n.pip).putBoolean("skipIntro", n.skipIntro).putString("subStyle", n.subtitleStyle.encode()).putString("subLang", n.subtitleLang).putBoolean("keepScreenOn", n.keepScreenOn).putInt("seekSeconds", n.seekSeconds)
             .putBoolean("shuffle", n.shuffle).putString("repeat", n.repeat.name)
             .putBoolean("eqOn", n.eq.enabled).putString("eqPreset", n.eq.preset).putString("eqLevels", n.eq.levelsMb.joinToString(","))
             .putString("libTab", n.tab.name).putString("libSort", n.sort.name).putString("libGroupBy", n.groupBy.name).putString("libVideoSort", n.videoSort.name).putString("libOrigin", n.origin.name)

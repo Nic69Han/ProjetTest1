@@ -672,7 +672,7 @@
     <string name="st_equalizer">均衡器</string>
     <string name="st_keep_awake">观看或阅读时保持屏幕常亮</string>
     <string name="st_keep_awake_sub">播放视频或打开书籍时屏幕保持常亮，暂停或数分钟无操作后自动熄屏</string>
-    <string name="st_pip">画中画</string>
+    <string name="st_pip">自动小窗</string>
     <string name="st_pip_sub">离开应用时，以小窗口继续播放视频</string>
     <string name="st_seek_step">双击跳转</string>
     <string name="st_seek_seconds">%1$d 秒</string>

@@ -105,6 +105,7 @@ object SettingsSearch {
         SettingEntry(SettingId.PLAYER_EQ, SettingsPage.PLAYER, R.string.st_equalizer, keywordsRes = R.string.kw_player_equalizer),
         SettingEntry(SettingId.PLAYER_KEEP_AWAKE, SettingsPage.PLAYER, R.string.st_keep_awake, keywordsRes = R.string.kw_player_keepawake),
         SettingEntry(SettingId.PLAYER_PIP, SettingsPage.PLAYER, R.string.st_pip, keywordsRes = R.string.kw_player_pip),
+        SettingEntry(SettingId.PLAYER_SKIP_INTRO, SettingsPage.PLAYER, R.string.vp_st_skip_intro, keywordsRes = R.string.vp_kw_skip_intro),
         SettingEntry(SettingId.PLAYER_SEEK, SettingsPage.PLAYER, R.string.st_seek_step, keywordsRes = R.string.kw_player_seekstep),
         SettingEntry(SettingId.PLAYER_STREAM_WIFI, SettingsPage.PLAYER, R.string.st_stream_wifi, keywordsRes = R.string.kw_player_streamwifi),
         SettingEntry(SettingId.PLAYER_AUTO_KEEP, SettingsPage.PLAYER, R.string.st_auto_keep, keywordsRes = R.string.kw_player_autokeep),

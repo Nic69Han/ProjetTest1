@@ -83,7 +83,10 @@ class StreamResolver(
     }
 
     /** [fresh] asks for a new address even when a remembered one is still valid (the old one was refused: signed links can be revoked early). */
-    suspend fun resolve(spec: StreamSpec, audioOnly: Boolean, fresh: Boolean = false): ResolvedStream {
+    suspend fun resolve(spec: StreamSpec, audioOnly: Boolean, fresh: Boolean = false): ResolvedStream =
+        resolveInner(spec, audioOnly, fresh).also { if (it.chapters.isNotEmpty()) ChapterStore.put(spec.url, it.chapters) }
+
+    private suspend fun resolveInner(spec: StreamSpec, audioOnly: Boolean, fresh: Boolean): ResolvedStream {
         if (spec.direct) {
             val r = DirectStreams.resolve(spec.url, spec.headers, now())
             // A radio that says it is HLS without ending its address in ".m3u8" (the prefetched hint carries what the directory says).

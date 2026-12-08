@@ -116,10 +116,10 @@ class PlayerLogicTest {
         assertEquals("1×", PlayerFormat.speed(1f))
         assertEquals("1.5×", PlayerFormat.speed(1.5f))
         assertEquals("0.75×", PlayerFormat.speed(0.75f))
-        assertEquals(0.5f, PlaybackSpeeds.all.first(), 0f)
-        assertEquals(2f, PlaybackSpeeds.all.last(), 0f)
-        assertEquals(2f, PlaybackSpeeds.clamp(3f), 0f)
-        assertEquals(0.5f, PlaybackSpeeds.clamp(0.1f), 0f)
+        assertEquals(0.25f, PlaybackSpeeds.all.first(), 0f)
+        assertEquals(3f, PlaybackSpeeds.all.last(), 0f)
+        assertEquals(3f, PlaybackSpeeds.clamp(5f), 0f)
+        assertEquals(0.25f, PlaybackSpeeds.clamp(0.1f), 0f)
     }
 
     @Test fun repeatCycle() {

@@ -179,6 +179,8 @@ data class ResolvedStream(
      * run after the other): some CDNs refuse a request without the cookie their page handed out. See [StreamCookies].
      */
     val cookies: String? = null,
+    /** The chapters the page declares (empty when none): handed to the player's chapter bar by [ChapterStore]. */
+    val chapters: List<Chapter> = emptyList(),
 )
 
 /**
@@ -324,6 +326,7 @@ object StreamPick {
                 expiresAtMs = StreamExpiry.expiresAt(url, now),
                 formatTag = tagOf(best),
                 cookies = best.str("cookies") ?: info.str("cookies"),
+                chapters = ChapterParsers.fromYtDlp(info.optJSONArray("chapters"), ((info.num("duration") ?: 0.0) * 1000).toLong()),
             )
         }
     }
@@ -346,7 +349,8 @@ object StreamPick {
     /** A page that is itself one file: the dict's own address. */
     private fun directUrl(info: JSONObject, now: Long): ResolvedStream? {
         val url = info.str("url")?.takeIf { it.startsWith("http") } ?: return null
-        return ResolvedStream(url, headersOf(info), isHls(info.str("protocol")), null, info.num("duration")?.toLong(), StreamExpiry.expiresAt(url, now), formatTag = "yt:d:${info.str("format_id") ?: ""}:${info.str("ext") ?: ""}", cookies = info.str("cookies"))
+        return ResolvedStream(url, headersOf(info), isHls(info.str("protocol")), null, info.num("duration")?.toLong(), StreamExpiry.expiresAt(url, now), formatTag = "yt:d:${info.str("format_id") ?: ""}:${info.str("ext") ?: ""}", cookies = info.str("cookies"),
+            chapters = ChapterParsers.fromYtDlp(info.optJSONArray("chapters"), ((info.num("duration") ?: 0.0) * 1000).toLong()))
     }
 
     private fun firstWithFormats(root: JSONObject): JSONObject? {
