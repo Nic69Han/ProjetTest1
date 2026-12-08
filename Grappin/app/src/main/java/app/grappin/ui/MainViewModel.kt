@@ -186,7 +186,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     val discover = DiscoverController(env, downloads, libIndex.entries, streaming, playNow::play)
     /** "☁ Read" and "↓ Keep" of the text books, and the temporary space page. */
     val tempSpace = TempSpaceController(env, discover, audiobooks, downloads)
-    private val explorerCtl = ExplorerController(env, initialSort = ExplorerSortState.decode(saved.get<String>(SAVED_EXPLORER_SORT)), onSortChanged = { saved[SAVED_EXPLORER_SORT] = it.encode() }, freeBooks = { l, u, force -> discover.freeBooks(l, u, force) }, radioStations = { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }, radioQuery = { q -> discover.stations(q) }, radioCatalog = discover.radioCatalog, localBooks = discover.catalogue, siteHealth = discover.siteHealth, catalogueProgress = discover.catalogue.progress)
+    private val explorerCtl = ExplorerController(env, initialSort = ExplorerSortState.decode(saved.get<String>(SAVED_EXPLORER_SORT)), onSortChanged = { saved[SAVED_EXPLORER_SORT] = it.encode() }, freeBooks = { l, u, force -> discover.freeBooks(l, u, force) }, radioStations = { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }, radioQuery = { q -> discover.stations(q) }, radioCatalog = discover.radioCatalog, localBooks = discover.catalogue, siteHealth = discover.siteHealth, catalogueProgress = discover.catalogue.progress, readList = { url -> streaming.readList(url) })
     /** The running downloads' progress (the bar of a free book being fetched). */
     val discoverProgress = c.engine.progress
     /** "Resume reading": the pill above the mini-player and the poster of the home page. */
@@ -299,6 +299,80 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         val urls = w.top.mapNotNull { app.grappin.explorer.ExplorerUrls.pasteUrl(it) }
         if (urls.isNotEmpty()) addText(urls.joinToString("\n"), null, MediaMode.AUDIO)
     }
+
+    // ---- the page of an album or a playlist (its titles; the play button of the list on a row is unchanged)
+
+    fun explorerOpenList(r: app.grappin.explorer.ExplorerResult) = explorerCtl.openList(r)
+    fun explorerCloseList(): Boolean = explorerCtl.closeList()
+    fun explorerListMore() = explorerCtl.listMore()
+    fun explorerListRetry() = explorerCtl.listRetry()
+
+    /**
+     * "Tout lire" ([all]) or a tap on the row [index]: the list plays from there and goes on with the titles after it. A list read as metadata is played like a
+     * chart (the sound is found on the supported sources, never on the catalogue that listed it); a list of addresses plays from them. The streaming rules
+     * (Wi-Fi only, protected versions, what is replayed is kept) are the player's.
+     */
+    fun explorerListPlay(index: Int, all: Boolean) {
+        val p = explorer.value.list ?: return
+        val logic = app.grappin.explorer.ExplorerListLogic
+        if (!logic.canAct(p)) return
+        val start = index.coerceIn(0, p.rows.size - 1)
+        explorerStopFinding()
+        explorerStarted.value = null
+        // The button of "Tout lire" waits with a spinner; a tapped row has its own (the chart's pending row).
+        if (all) explorerCtl.setFinding(p.result.key)
+        val gen = ++explorerPlayGen
+        explorerPlayJob = viewModelScope.launch {
+            try {
+                when (p.kind) {
+                    app.grappin.explorer.ListKind.CHART -> {
+                        streaming.playChart(logic.chartOf(p, System.currentTimeMillis()), start, fromRow = true)
+                        explorerAwaitChart()
+                    }
+                    app.grappin.explorer.ListKind.STREAM -> {
+                        val items = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { logic.queueOf(p, explorerKeepOptions()) }
+                        if (items.isEmpty()) env.messages.tryEmit(env.str(R.string.ex_play_failed, p.title))
+                        else {
+                            playNow.play(items, logic.queueIndex(p, start), p.title)
+                            explorerStarted.value = p.result.key to p.title
+                        }
+                    }
+                }
+            } finally {
+                if (gen == explorerPlayGen) explorerCtl.setFinding(null)
+            }
+        }
+    }
+
+    /** The ↓ of a row of the page: that title is kept (a list of addresses through the usual download of a title, a list read as metadata like a chart's title). */
+    fun explorerListKeep(index: Int) {
+        val p = explorer.value.list ?: return
+        val row = p.rows.getOrNull(index) ?: return
+        when (p.kind) {
+            app.grappin.explorer.ListKind.CHART -> streaming.keepChartTrack(app.grappin.explorer.ExplorerListLogic.chartOf(p, System.currentTimeMillis()), index)
+            app.grappin.explorer.ListKind.STREAM -> row.url?.let { explorerPaste(it, MediaMode.AUDIO) }
+        }
+    }
+
+    /** "Tout garder": only the titles that are not on the phone, not kept already and not twice the same (see [app.grappin.explorer.ExplorerListLogic.toKeep]). */
+    fun explorerListKeepAll() {
+        val p = explorer.value.list ?: return
+        val logic = app.grappin.explorer.ExplorerListLogic
+        if (!logic.canAct(p)) return
+        viewModelScope.launch {
+            val marks = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { discover.marksFor() }
+            val onPhone: (app.grappin.streaming.StreamTrack) -> Boolean = logic.onPhoneFor(p.kind, marks::isOnPhone)
+            when (p.kind) {
+                // The chart's own "Keep all" skips what is on the phone and what is already kept or being kept.
+                app.grappin.explorer.ListKind.CHART -> streaming.keepChart(logic.chartOf(p, System.currentTimeMillis()), onPhone)
+                app.grappin.explorer.ListKind.STREAM -> {
+                    val urls = logic.toKeep(p, onPhone).mapNotNull { p.rows[it].url }
+                    if (urls.isEmpty()) env.messages.tryEmit(env.str(R.string.disc_chart_nothing_to_keep)) else addText(urls.joinToString("\n"), null, MediaMode.AUDIO)
+                }
+            }
+        }
+    }
+
     // ---- podcasts of the Explorer
 
     fun explorerPodcastLanguage(code: String) = explorerCtl.setPodcastLanguage(code)

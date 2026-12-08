@@ -302,7 +302,11 @@ class OrderedRelease<T : Any>(private val size: Int) {
 }
 
 /** Progress of "Tout lire" / "Tout garder" while the titles of a chart are being found. */
-data class ChartWork(val title: String, val kind: Kind, val done: Int, val total: Int) {
+data class ChartWork(
+    val title: String, val kind: Kind, val done: Int, val total: Int,
+    /** The address of the chart being worked on ([Chart.key]'s source address), so that a page shows only its own progress. */
+    val chartUrl: String = "",
+) {
     enum class Kind { PLAY, KEEP }
 }
 

@@ -104,6 +104,31 @@ class NewPipeEngine(client: OkHttpClient, setup: NewPipeSetup = RealNewPipeSetup
         }
     }
 
+    override suspend fun playlistPage(url: String, after: Any?): NpPlaylistPage = withContext(Dispatchers.IO) {
+        timed("playlist page") {
+            ensureInit()
+            val service = NewPipe.getServiceByUrl(url)
+            val ex = service.getPlaylistExtractor(url)
+            val p = if (after is org.schabi.newpipe.extractor.Page) ex.getPage(after) else { ex.fetchPage(); ex.initialPage }
+            val entries = p.items.filterIsInstance<StreamInfoItem>().filter(::playableStream).mapNotNull { i ->
+                val u = i.url?.takeIf { it.startsWith("http") } ?: return@mapNotNull null
+                val t = i.name?.trim().orEmpty().ifEmpty { return@mapNotNull null }
+                NpEntry(
+                    u, t, i.uploaderName?.trim()?.ifEmpty { null }, i.duration.takeIf { it > 0 }, i.thumbnails.maxByOrNull { it.height.coerceAtLeast(0) }?.url,
+                    protectedMedia = i.contentAvailability == org.schabi.newpipe.extractor.stream.ContentAvailability.PAID || i.contentAvailability == org.schabi.newpipe.extractor.stream.ContentAvailability.MEMBERSHIP,
+                )
+            }
+            val first = after !is org.schabi.newpipe.extractor.Page
+            NpPlaylistPage(
+                if (first) runCatching { ex.name }.getOrNull()?.trim()?.ifEmpty { null } else null,
+                if (first) runCatching { ex.uploaderName }.getOrNull()?.trim()?.ifEmpty { null } else null,
+                if (first) runCatching { ex.thumbnails.maxByOrNull { it.height.coerceAtLeast(0) }?.url }.getOrNull() else null,
+                if (first) runCatching { ex.streamCount }.getOrDefault(-1L) else -1L,
+                entries, p.nextPage?.takeIf { p.hasNextPage() },
+            )
+        }
+    }
+
     override suspend fun streams(url: String): NpStreams = withContext(Dispatchers.IO) {
         timed("streams") {
             ensureInit()

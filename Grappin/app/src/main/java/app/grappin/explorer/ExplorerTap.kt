@@ -6,7 +6,7 @@ enum class TapAction {
     PLAY,
     /** The result is the one that plays (or is paused): pause or resume it, never a restart. */
     TOGGLE,
-    /** An album or a playlist: its page with the tracks opens (and plays from there). */
+    /** An album or a playlist: its page with the titles opens (a tap on a title plays from there); the link is never added to the downloads. */
     OPEN_PAGE,
     /** A free book: it opens in the reader. */
     OPEN_READER,
@@ -50,6 +50,9 @@ object ExplorerTap {
 
     /** True when a row offers "Ouvrir la fiche (aperçu et format)" (a long press): the results whose tap no longer opens the pasted-link flow. */
     fun hasCard(r: ExplorerResult): Boolean = r.type == ResultType.TRACK || r.type == ResultType.VIDEO
+
+    /** True when carrying out [a] goes through the pasted-link flow (preview, format choice, the downloads list): only the "Ouvrir la fiche" action does. */
+    fun pastesLink(a: TapAction): Boolean = a == TapAction.OPEN_LINK
 
     /** The action of "Ouvrir la fiche": what a tap on the row did before. */
     fun card(): TapAction = TapAction.OPEN_LINK

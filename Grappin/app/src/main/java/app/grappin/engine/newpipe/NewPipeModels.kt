@@ -20,6 +20,12 @@ data class NpStreams(
 /** A playlist found by a search, reduced to what a result row shows. */
 data class NpPlaylist(val url: String, val name: String, val uploader: String?, val streamCount: Long, val thumbnail: String?)
 
+/** One entry of a playlist (a YouTube playlist, a SoundCloud set), reduced to what a row of the page of a list shows. */
+data class NpEntry(val url: String, val title: String, val uploader: String?, val durationSec: Long?, val thumbnail: String?, val protectedMedia: Boolean = false)
+
+/** One page of the entries of a playlist: its header (name, owner, picture, number of entries when known) and [next], the handle of the following page (null: the last one). */
+class NpPlaylistPage(val name: String?, val uploader: String?, val thumbnail: String?, val streamCount: Long, val entries: List<NpEntry>, val next: Any? = null)
+
 /** One page of a search: its [items] and [next], the extractor's own handle of the following page (null: it was the last one). */
 class NpPage<T>(val items: List<T>, val next: Any? = null)
 
@@ -53,5 +59,11 @@ interface NewPipeGateway {
      * [after] is null, else the one [after] points to. Unlike a search, live streams are kept (the Actus type lists them). A gateway that has no
      * kiosks fails, and the caller asks its next source.
      */
+    /**
+     * The entries of the playlist at [url], page after page (the first one when [after] is null, else the one [after] points to). A gateway that does
+     * not read playlists fails, and the caller asks yt-dlp.
+     */
+    suspend fun playlistPage(url: String, after: Any?): NpPlaylistPage = throw java.io.IOException("no playlists")
+
     suspend fun kiosk(source: SearchSource, kioskId: String, after: Any?): NpPage<StreamInfoItem> = throw java.io.IOException("no kiosks")
 }

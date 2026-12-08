@@ -96,4 +96,12 @@
     <string name="ex_books_categories">Categorias</string>
     <string name="ex_hint_books">Título, autor, tema…</string>
     <string name="ex_bcat_cd">%1$s, livros</string>
+    <string name="ex_list_on_phone">%1$d no telemóvel</string>
+    <string name="ex_list_none">Não há títulos para mostrar nesta lista.</string>
+    <string name="ex_list_failed">Não é possível ler esta lista neste momento. Tente novamente daqui a pouco.</string>
+    <string name="ex_list_offline">Sem ligação. Os títulos aparecem assim que estiver novamente online.</string>
+    <string name="ex_list_play_all_cd">Reproduzir tudo: %1$s</string>
+    <string name="ex_list_keep_all_cd">Guardar tudo: %1$s</string>
+    <string name="ex_list_loading_cd">A carregar os títulos</string>
+    <string name="ex_list_play_first">Reproduza primeiro um título desta lista</string>
 </resources>

@@ -403,6 +403,15 @@ internal class StreamingController(
         } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
     }
 
+    /**
+     * The public tracks of a Deezer album / playlist address for the page of a list: the same reader as [readTracks], but the reason of a failure
+     * is kept ([app.grappin.streaming.StreamReadException]: offline, not found, unreadable), off the main thread.
+     */
+    suspend fun readList(url: String): StreamCollection {
+        val link = StreamLinks.parse(url) ?: throw app.grappin.streaming.StreamReadException(app.grappin.streaming.StreamReadException.Reason.UNREADABLE, "not a list")
+        return kotlinx.coroutines.withContext(Dispatchers.Default) { reader.read(link) }
+    }
+
     fun cancelChartWork() { chartJob?.cancel(); chartJob = null; _chartWork.value = null; _chartRows.update { it.playCleared() } }
 
     /**
@@ -439,7 +448,7 @@ internal class StreamingController(
         val release = app.grappin.discover.OrderedRelease<Pair<Int, app.grappin.player.QueueItem>>(total)
         val ready = kotlinx.coroutines.channels.Channel<Pair<Int, app.grappin.player.QueueItem>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
         // The progress line only shows while titles are really searched.
-        _chartWork.value = if (plan.wanted.isEmpty()) null else app.grappin.discover.ChartWork(chart.title, app.grappin.discover.ChartWork.Kind.PLAY, 0, plan.wanted.size)
+        _chartWork.value = if (plan.wanted.isEmpty()) null else app.grappin.discover.ChartWork(chart.title, app.grappin.discover.ChartWork.Kind.PLAY, 0, plan.wanted.size, url)
         _chartRows.update { if (fromRow) it.playRequested(url, first) else it.playCleared() }
         val job = scope.launch {
             try {
@@ -560,7 +569,7 @@ internal class StreamingController(
         var s = chartSession(chart)
         val plan = chartMatches.plan(chart, 0) { !onPhone(it) }
         // The progress line only shows while titles are really searched.
-        _chartWork.value = if (plan.wanted.isEmpty()) null else app.grappin.discover.ChartWork(chart.title, app.grappin.discover.ChartWork.Kind.KEEP, 0, plan.wanted.size)
+        _chartWork.value = if (plan.wanted.isEmpty()) null else app.grappin.discover.ChartWork(chart.title, app.grappin.discover.ChartWork.Kind.KEEP, 0, plan.wanted.size, chart.key.sourceUrl)
         // The play job cancelled above no longer owns the waiting row: it stops waiting here.
         _chartRows.update { it.playCleared() }
         chartJob = scope.launch {

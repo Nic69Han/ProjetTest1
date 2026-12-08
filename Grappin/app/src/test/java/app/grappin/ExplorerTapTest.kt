@@ -35,6 +35,17 @@ class ExplorerTapTest {
             assertEquals(TapAction.OPEN_PAGE, ExplorerTap.of(r(t, src), m))
     }
 
+    @Test fun aTapOnAListNeverPastesItsLink() {
+        // The page of the list opens instead of the pasted-link flow (which put the link in the downloads and never showed the titles).
+        for (src in listOf(ExplorerSource.DEEZER, ExplorerSource.YOUTUBE, ExplorerSource.SOUNDCLOUD)) for (t in ResultType.entries) for (m in ExplorerMark.entries)
+            if (t == ResultType.ALBUM || t == ResultType.PLAYLIST) assertFalse(ExplorerTap.pastesLink(ExplorerTap.of(r(t, src), m)))
+        assertTrue(ExplorerTap.pastesLink(ExplorerTap.card()))
+        assertFalse(ExplorerTap.pastesLink(TapAction.OPEN_PAGE))
+        // "Ouvrir la fiche" stays for a title or a video only: the long press of a list keeps doing what it did (nothing new).
+        assertFalse(ExplorerTap.hasCard(r(ResultType.ALBUM, ExplorerSource.DEEZER)))
+        assertFalse(ExplorerTap.hasCard(r(ResultType.PLAYLIST, ExplorerSource.YOUTUBE)))
+    }
+
     @Test fun artistsBooksAndShowsKeepTheirOwnPage() {
         for (m in ExplorerMark.entries) {
             assertEquals(TapAction.OPEN_ARTIST, ExplorerTap.of(r(ResultType.ARTIST, ExplorerSource.DEEZER), m))
@@ -55,7 +66,7 @@ class ExplorerTapTest {
     @Test fun theLinkFlowStaysReachable() {
         assertTrue(ExplorerTap.hasCard(r(ResultType.TRACK, ExplorerSource.DEEZER)))
         assertTrue(ExplorerTap.hasCard(r(ResultType.VIDEO, ExplorerSource.YOUTUBE)))
-        // An album or a playlist already opens that flow on a tap; an artist and a book have no link flow.
+        // An album or a playlist has its own page; an artist and a book have no link flow.
         assertFalse(ExplorerTap.hasCard(r(ResultType.ALBUM, ExplorerSource.DEEZER)))
         assertFalse(ExplorerTap.hasCard(r(ResultType.ARTIST, ExplorerSource.DEEZER)))
         assertFalse(ExplorerTap.hasCard(r(ResultType.BOOK, ExplorerSource.GUTENBERG)))

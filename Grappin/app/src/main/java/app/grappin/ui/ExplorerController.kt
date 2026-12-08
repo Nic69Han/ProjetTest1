@@ -102,6 +102,8 @@ data class ExplorerUiState(
     val lookahead: Int = ExplorerPager.LOOKAHEAD,
     /** The works of an artist, when its page is open. */
     val artist: ArtistWorks? = null,
+    /** The titles of an album or a playlist, when its page is open (it opens over the artist's page, or over the results). */
+    val list: app.grappin.explorer.ExplorerListPage? = null,
     /** The podcasts: language chips, categories, shows, the "All" row and the page of a show. */
     val podcast: PodcastUi = PodcastUi(),
     /** The "Books" page while nothing is typed: the most downloaded books and the subjects. */
@@ -166,6 +168,8 @@ internal class ExplorerController(
     private val catalogueProgress: kotlinx.coroutines.flow.StateFlow<app.grappin.discover.CatalogueProgress>? = null,
     /** The language and region the content is asked in (see [ContentLocale]); read again by [syncContentLocale] when the person may have changed the app's language. */
     private val contentLocale: () -> app.grappin.i18n.ContentLocale = { app.grappin.i18n.ContentLocales.current(env.app) },
+    /** The public titles of a Deezer album / playlist (metadata only), failing with a [app.grappin.streaming.StreamReadException] that says why. */
+    private val readList: suspend (String) -> app.grappin.streaming.StreamCollection = { throw java.io.IOException("no reader") },
 ) {
     private val c = env.c
     private val userAgent = "Grappin/${app.grappin.BuildConfig.VERSION_NAME}"
@@ -284,6 +288,12 @@ internal class ExplorerController(
     private var artistGen = 0L
     // One call at a time on the artist's catalogue (albums, top, tracks): one request of the source in flight.
     private val artistLock = Mutex()
+    // The page of an album or a playlist: one call at a time on its source too (first titles, next titles, retry). The lock is the page's own: a
+    // new page never waits for the read of the one it replaces (a blocking read of the extractor ends only when its answer comes).
+    private var listSession: app.grappin.explorer.ExplorerListSession? = null
+    private var listJob: Job? = null
+    private var listGen = 0L
+    private var listLock = Mutex()
 
     // Memory is short: the pictures in memory go, and the lists keep only their last rows.
     private val memoryCallbacks = object : android.content.ComponentCallbacks2 {
@@ -327,8 +337,9 @@ internal class ExplorerController(
     /** The text changed: the previous query is cancelled, the new one is asked after a short pause (each source on its own). */
     fun setQuery(raw: String) {
         if (raw == _state.value.query) return
-        _state.update { it.copy(query = raw, progress = SearchProgress(), books = SearchProgress(), artist = null) }
+        _state.update { it.copy(query = raw, progress = SearchProgress(), books = SearchProgress(), artist = null, list = null) }
         closeArtistWork()
+        closeListWork()
         // A search replaces the books home: its open subject is not kept under the results (clearing the text shows the home).
         if (ExplorerQuery.searchable(raw)) booksBrowser.close()
         // The Podcasts and Radios pages ask their own catalogues only: the music and the books are asked when another filter is chosen (see [setFilter]).
@@ -742,6 +753,65 @@ internal class ExplorerController(
         return true
     }
 
+    // ---- the page of an album or a playlist
+
+    /**
+     * The page of an album or a playlist: its titles are read (a Deezer list as public metadata, a YouTube / SoundCloud list from its own entries)
+     * and shown, the first hundred at once. A long list shows more as it is scrolled ([listMore]). Opens over the artist's page when it comes from there.
+     */
+    fun openList(r: ExplorerResult) {
+        val kind = app.grappin.explorer.ExplorerListSources.kindOf(r) ?: return
+        closeListWork()
+        val gen = ++listGen
+        val source: app.grappin.explorer.ListSource = when (kind) {
+            app.grappin.explorer.ListKind.CHART -> app.grappin.explorer.DeezerListSource(r, readList)
+            app.grappin.explorer.ListKind.STREAM -> app.grappin.explorer.StreamListSource(
+                r, { NewPipeHolder.current }, { url -> c.ytdlp.fetchInfo(url) }, online = { c.network.isAllowed(wifiOnly = false) }, log = NewPipeHolder::log,
+            )
+        }
+        val session = app.grappin.explorer.ExplorerListSession(
+            r, source, app.grappin.explorer.ExplorerListSession.pageSizeFor(profile.tier), app.grappin.explorer.ExplorerListSession.maxRowsFor(profile),
+        )
+        listSession = session
+        val lock = Mutex().also { listLock = it }
+        _state.update { it.copy(list = session.state) }
+        listJob = env.scope.launch { lock.withLock { if (gen == listGen) session.load { publishList(gen, it) } } }
+    }
+
+    private fun publishList(gen: Long, p: app.grappin.explorer.ExplorerListPage) { if (gen == listGen) _state.update { it.copy(list = p) } }
+
+    /** The end of the list is near: the next titles are shown (or read). */
+    fun listMore() {
+        val s = listSession ?: return
+        if (listJob?.isActive == true) return
+        val gen = listGen
+        val lock = listLock
+        listJob = env.scope.launch { lock.withLock { if (gen == listGen) s.more { publishList(gen, it) } } }
+    }
+
+    /** "Réessayer" of the page (the first read, or the next titles). */
+    fun listRetry() {
+        val s = listSession ?: return
+        if (listJob?.isActive == true) return
+        val gen = listGen
+        val lock = listLock
+        listJob = env.scope.launch { lock.withLock { if (gen == listGen) s.retry { publishList(gen, it) } } }
+    }
+
+    private fun closeListWork() {
+        listGen++
+        listJob?.cancel()
+        listSession = null
+    }
+
+    /** True when the page of a list was open (and is now closed): the caller keeps its own back for the next press. */
+    fun closeList(): Boolean {
+        if (_state.value.list == null) return false
+        closeListWork()
+        _state.update { it.copy(list = null) }
+        return true
+    }
+
     /** The grid of genres: what is kept on the phone first, then what the network adds (covers). Once per launch of the page. */
     fun loadGenres() {
         // The Explorer's screen is shown again (a return from Settings, a screen rebuilt after a change of language): the content language is checked first.
@@ -802,7 +872,7 @@ internal class ExplorerController(
     /** Leaving the Explorer for good: what is in flight stops and the next visit starts from the genres. */
     fun reset() {
         searchJob?.cancel(); genreJob?.cancel(); booksJob?.cancel(); moreBooksJob?.cancel()
-        closeArtistWork(); moreJob?.cancel(); pager = null; podcasts.reset(); booksBrowser.reset(); radios.reset(); news.reset(); videos.reset()
+        closeArtistWork(); closeListWork(); moreJob?.cancel(); pager = null; podcasts.reset(); booksBrowser.reset(); radios.reset(); news.reset(); videos.reset()
         searchGen++; genreGen++; booksGen++; answeredQuery = null; answeredBooks = null; moreBooksKey = null
         quickBooks = SearchProgress(); moreBooks = SearchProgress()
         _state.update {

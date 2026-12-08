@@ -198,6 +198,20 @@ interface ExplorerActions {
     fun artistPlay() {}
     /** "Tout garder": the popular titles are kept. */
     fun artistKeepAll() {}
+    // ---- the page of an album or a playlist
+    /** "Tout lire" ([all]) or a tap on the title at [index]: the list plays from there. */
+    fun listPlay(index: Int, all: Boolean) {}
+    /** The ↓ of one title. */
+    fun listKeep(index: Int) {}
+    fun listKeepAll() {}
+    /** The end of the list is near (or the retry of its last page was tapped). */
+    fun listMore() {}
+    /** "Réessayer" under a page that could not be read. */
+    fun listRetry() {}
+    /** Pauses or resumes what plays (a tap on the row that plays). */
+    fun toggle() {}
+    /** "Arrêter" of the progress line of "Tout garder" / "Tout lire". */
+    fun listStop() {}
     // ---- the Actus type
     /** The Actus page is shown without a text: its category's shelves are asked (a retry when [retry]). */
     fun newsHome(retry: Boolean = false) {}
@@ -280,10 +294,10 @@ fun ExplorerScreen(vm: MainViewModel) {
     val groups by vm.musicGroups.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.explorerLoadGenres(); vm.discover.loadFavorites(); vm.discover.loadRecents() }
-    BackHandler { if (!vm.explorerCloseNews() && !vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseVideoCategory() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
+    BackHandler { if (!vm.explorerCloseList() && !vm.explorerCloseNews() && !vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseVideoCategory() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
     val actions = remember(vm, ctx) {
         object : ExplorerActions {
-            override fun back() { if (!vm.explorerCloseNews() && !vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseVideoCategory() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
+            override fun back() { if (!vm.explorerCloseList() && !vm.explorerCloseNews() && !vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseVideoCategory() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
             override fun query(q: String) = vm.explorerQuery(q)
             override fun submit() = vm.explorerSubmit()
             override fun filter(f: ExplorerFilter) = vm.explorerFilter(f)
@@ -330,7 +344,7 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun genreFilter(f: GenreFilter) = vm.explorerGenreFilter(f)
             // An artist has no page to paste: its works (all its albums, its best titles, all its tracks on demand) open instead.
             // A book has its own flow: the download of its EPUB, then the reader.
-            override fun open(r: ExplorerResult) { when (r.type) { ResultType.ARTIST -> vm.explorerOpenArtist(r); ResultType.BOOK -> openBook(r); else -> vm.explorerOpen(r) } }
+            override fun open(r: ExplorerResult) { when (r.type) { ResultType.ARTIST -> vm.explorerOpenArtist(r); ResultType.BOOK -> openBook(r); ResultType.ALBUM, ResultType.PLAYLIST -> vm.explorerOpenList(r); else -> vm.explorerOpen(r) } }
             override fun tap(r: ExplorerResult) {
                 // The spinner is read from the state itself, not from the last frame: a quick second tap does not start the search twice.
                 when (ExplorerTap.of(r, ExplorerNowPlaying.markOf(r, playbackNow.value, vm.explorer.value.finding))) {
@@ -338,7 +352,9 @@ fun ExplorerScreen(vm: MainViewModel) {
                     TapAction.TOGGLE -> vm.explorerToggle()
                     TapAction.OPEN_READER -> openBook(r)
                     TapAction.OPEN_ARTIST -> vm.explorerOpenArtist(r)
-                    TapAction.OPEN_PAGE, TapAction.OPEN_LINK -> vm.explorerOpen(r)
+                    // A list opens its page of titles; only "Ouvrir la fiche" goes through the pasted-link flow.
+                    TapAction.OPEN_PAGE -> vm.explorerOpenList(r)
+                    TapAction.OPEN_LINK -> vm.explorerOpen(r)
                     TapAction.OPEN_SHOW, TapAction.OPEN_STATION, TapAction.WAIT -> Unit
                 }
             }
@@ -350,6 +366,13 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun artistTopAll() = vm.explorerArtistExpandTop()
             override fun artistPlay() = vm.explorerArtistPlay()
             override fun artistKeepAll() = vm.explorerArtistKeepAll()
+            override fun listPlay(index: Int, all: Boolean) = vm.explorerListPlay(index, all)
+            override fun listKeep(index: Int) = vm.explorerListKeep(index)
+            override fun listKeepAll() = vm.explorerListKeepAll()
+            override fun listMore() = vm.explorerListMore()
+            override fun listRetry() = vm.explorerListRetry()
+            override fun toggle() = vm.explorerToggle()
+            override fun listStop() = vm.discover.cancelChartWork()
             // The result that plays (or is paused) is paused / resumed by its ▶, never restarted; a spinner row is left alone.
             private fun playOrToggle(r: ExplorerResult) {
                 when (ExplorerNowPlaying.markOf(r, playbackNow.value, findingNow.value)) {
@@ -410,10 +433,33 @@ fun ExplorerScreen(vm: MainViewModel) {
         AudioUi(audioState, audioActions, now.audiobook?.bookId, now.isPlaying, kept, keptHits)
     }
     val playerHost = remember(vm) { VmPlayerHost(vm) }
+    // The page of an album or a playlist: its marks (what the library holds, matched off the main thread), the row that plays or waits, "Tout garder" progress.
+    val listPage = state.list
+    val chartRows by vm.discover.chartRows.collectAsStateWithLifecycle()
+    val chartWork by vm.discover.chartWork.collectAsStateWithLifecycle()
+    val chartPlaying by vm.discover.chartPlaying.collectAsStateWithLifecycle(null)
+    val listMarks by androidx.compose.runtime.produceState<app.grappin.discover.ChartMarks?>(null, entries, listPage?.result?.key) {
+        value = if (listPage == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { vm.discover.marksFor() }
+    }
+    val listKind = listPage?.kind ?: app.grappin.explorer.ListKind.CHART
+    val onPhoneNow: (app.grappin.streaming.StreamTrack) -> Boolean = remember(listMarks, listKind) {
+        app.grappin.explorer.ExplorerListLogic.onPhoneFor(listKind) { t -> listMarks?.isOnPhone(t) == true }
+    }
+    val onPhoneCount by androidx.compose.runtime.produceState(0, listPage?.rows, listMarks) {
+        val l = listPage
+        value = if (l == null || listMarks == null) 0 else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { app.grappin.explorer.ExplorerListLogic.onPhoneCount(l, onPhoneNow) }
+    }
+    val listPlaying = remember(listPage, playback, chartPlaying) {
+        listPage?.let { app.grappin.explorer.ExplorerListLogic.playingOfChart(it, chartPlaying) ?: app.grappin.explorer.ExplorerListLogic.playingOfStream(it, playback) }
+    }
+    val listPending = listPage?.let { chartRows.pendingFor(app.grappin.explorer.ExplorerPlay.chartUrlOf(it.result)) }
+    val listUi = remember(onPhoneNow, onPhoneCount, chartRows, listPlaying, listPending, chartWork, playerHost, now, listPage?.result?.key) {
+        ExplorerListUi(onPhoneNow, onPhoneCount, chartRows, listPlaying, listPending, listPage?.let { app.grappin.explorer.ExplorerListLogic.workOf(it, chartWork) }, playerHost, now)
+    }
     // The video or the title that plays opens in its row (one at a time); leaving the Explorer closes it.
     androidx.compose.runtime.CompositionLocalProvider(LocalInlineHost provides playerHost, LocalInlineScope provides "explorer") {
         InlineScreenGuard("explorer")
-        ExplorerContent(state, entries, actions, playback = playback, bookState = { r -> vm.explorerBookState(r, downloads, live) }, extras = extras, favorites = favoriteKeys, audio = audio)
+        ExplorerContent(state, entries, actions, playback = playback, bookState = { r -> vm.explorerBookState(r, downloads, live) }, extras = extras, favorites = favoriteKeys, audio = audio, list = listUi)
     }
 }
 
@@ -427,6 +473,8 @@ fun ExplorerContent(
     favorites: Set<String> = emptySet(),
     /** The audio side of the Books page (the audiobooks): its state and what its buttons do. */
     audio: AudioUi = AudioUi(),
+    /** What the page of an album or a playlist shows besides its titles (marks, progress, the title that plays). */
+    list: ExplorerListUi = ExplorerListUi(),
 ) {
     val g = grappin
     // One pass over the library, shared by the rows: "on the phone" (a tick) or streamed (a cloud).
@@ -451,7 +499,9 @@ fun ExplorerContent(
         val genre = state.genre
         val artist = state.artist
         val podcastShow = state.podcast.show
-        if (podcastShow != null) PodcastShowContent(podcastShow, state.lookahead, actions)
+        val listPage = state.list
+        if (listPage != null) ExplorerListPageContent(listPage, list, state.lookahead, actions)
+        else if (podcastShow != null) PodcastShowContent(podcastShow, state.lookahead, actions)
         else if (artist != null) ArtistWorksContent(artist, state.query, state.lookahead, actions)
         else if (genre != null) GenrePageContent(genre, state, actions)
         else Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
@@ -1302,7 +1352,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.listFooter(more: Boo
 }
 
 @Composable
-private fun MoreRow(failed: Boolean, retry: () -> Unit) {
+internal fun MoreRow(failed: Boolean, retry: () -> Unit) {
     val g = grappin
     val cd = stringResource(if (failed) R.string.ex_retry_more_cd else R.string.ex_loading_more_cd)
     val animated = explorerAnimationsOn()
