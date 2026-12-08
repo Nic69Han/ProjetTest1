@@ -205,13 +205,13 @@ object NewsDailymotion {
 
 /** The extractor's kiosk items (YouTube's live / gaming / podcasts pages, SoundCloud's "New & hot") as cards. */
 object NewsKiosk {
-    fun result(i: StreamInfoItem, source: ExplorerSource, nowMs: Long = System.currentTimeMillis()): ExplorerResult? {
+    fun result(i: StreamInfoItem, source: ExplorerSource, nowMs: Long = System.currentTimeMillis(), allowShort: Boolean = false): ExplorerResult? {
         val url = i.url?.takeIf { it.startsWith("https://") } ?: return null
         val title = i.name?.replace(Regex("\\s+"), " ")?.trim().orEmpty().ifEmpty { return null }
         // Paid and members-only pages could not be played: never a card.
         if (i.contentAvailability == ContentAvailability.PAID || i.contentAvailability == ContentAvailability.MEMBERSHIP) return null
-        // A Short is not a video to watch here.
-        if (i.isShortFormContent) return null
+        // A Short is not a video to watch here (the vertical feed is the one place that wants them: [allowShort]).
+        if (i.isShortFormContent && !allowShort) return null
         // Nothing to play yet, or not a stream at all.
         if (i.streamType == StreamType.NONE) return null
         val live = i.streamType == StreamType.LIVE_STREAM || i.streamType == StreamType.AUDIO_LIVE_STREAM

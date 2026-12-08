@@ -55,7 +55,7 @@ class MainActivity : AppCompatActivity() {
             // and the player's state changes for many reasons that do not touch the window. Each update is a call to the system.
             @OptIn(kotlinx.coroutines.FlowPreview::class)
             val rect = app.grappin.player.PipHints.rect.debounce(250)
-            kotlinx.coroutines.flow.combine(vm.playerState, vm.playerPrefs, vm.playerExpanded, privateOpen(), rect) { s, p, e, a, r -> pipKey(s, p, e, a) to r }
+            kotlinx.coroutines.flow.combine(vm.playerState, vm.playerPrefs, vm.playerExpanded, pipBlocked(), rect) { s, p, e, a, r -> pipKey(s, p, e, a.first, a.second) to r }
                 .distinctUntilChanged()
                 .collect { runCatching { setPictureInPictureParams(pipParams()) } }
         }
@@ -124,7 +124,7 @@ class MainActivity : AppCompatActivity() {
     private fun pipParams(): android.app.PictureInPictureParams {
         val st = vm.playerState.value
         val prefs = vm.playerPrefs.value
-        val spec = pipKey(st, prefs, vm.playerExpanded.value, isPrivateOpen()).first
+        val spec = pipKey(st, prefs, vm.playerExpanded.value, isPrivateOpen(), isFeedOpen()).first
         val sec = (prefs.seekMs / 1000).toInt()
         val b = android.app.PictureInPictureParams.Builder()
         b.setAspectRatio(android.util.Rational(spec.numerator, spec.denominator))
@@ -142,23 +142,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** What the window is made of (its spec and the skip step of its buttons): the parameters are sent again only when this changes. */
-    private fun pipKey(st: app.grappin.player.PlayerState, prefs: app.grappin.player.PlayerPrefs, expanded: Boolean, privateOpen: Boolean) =
-        app.grappin.player.PipPlan.spec(st.videoAspect, prefs.pip, st.isVideo, st.isPlaying || st.playWhenReady, st.live, pageShown = expanded, privateOpen = privateOpen) to prefs.seekMs
+    private fun pipKey(st: app.grappin.player.PlayerState, prefs: app.grappin.player.PlayerPrefs, expanded: Boolean, privateOpen: Boolean, feedOpen: Boolean) =
+        app.grappin.player.PipPlan.spec(st.videoAspect, prefs.pip, st.isVideo, st.isPlaying || st.playWhenReady, st.live, pageShown = expanded, privateOpen = privateOpen, feedOpen = feedOpen) to prefs.seekMs
 
     /** The private section is on screen (anywhere in the stack of pages): no window of the picture then. */
-    private fun privateOpen() = vm.screens.map { it.hasPrivatePage() }.distinctUntilChanged()
     private fun isPrivateOpen() = vm.screens.value.hasPrivatePage()
+    /** The vertical feed is on screen: it never turns a video into a window. */
+    private fun isFeedOpen() = app.grappin.ui.Screen.Feed in vm.screens.value
+    /** (the private section is open, the feed is open): the two reasons for which no window is made. */
+    private fun pipBlocked() = vm.screens.map { it.hasPrivatePage() to (app.grappin.ui.Screen.Feed in it) }.distinctUntilChanged()
 
     /** Enters picture-in-picture now (the button in the player). */
     fun enterPip() {
-        if (app.grappin.player.PipPlan.canEnter(vm.playerState.value.isVideo, isPrivateOpen())) runCatching { enterPictureInPictureMode(pipParams()) }
+        if (app.grappin.player.PipPlan.canEnter(vm.playerState.value.isVideo, isPrivateOpen(), isFeedOpen())) runCatching { enterPictureInPictureMode(pipParams()) }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         // Before Android 12 there is no auto-enter: do it when the user leaves while a video is playing.
         val st = vm.playerState.value
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && app.grappin.player.PipPlan.autoEnter(vm.playerPrefs.value.pip, st.isVideo, st.isPlaying, vm.playerExpanded.value, isPrivateOpen())) enterPip()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && app.grappin.player.PipPlan.autoEnter(vm.playerPrefs.value.pip, st.isVideo, st.isPlaying, vm.playerExpanded.value, isPrivateOpen(), isFeedOpen())) enterPip()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {

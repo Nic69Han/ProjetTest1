@@ -24,6 +24,8 @@ object LibGlyphs {
     val Other = Glyph(strokes = listOf("M5 12h.01M12 12h.01M19 12h.01"), strokeWidth = 3f)
     val Play = Glyph(fills = listOf("M8 5.5v13l11-6.5z"))
     val Pause = Glyph(strokes = listOf("M8 6v12M16 6v12"), strokeWidth = 3.2f)
+    val ChevronUp = Glyph(strokes = listOf("M5 15l7-7 7 7"), strokeWidth = 2.6f)
+    val ChevronDown = Glyph(strokes = listOf("M5 9l7 7 7-7"), strokeWidth = 2.6f)
     val ChevronLeft = Glyph(strokes = listOf("M15 5l-7 7 7 7"), strokeWidth = 2.6f)
     val Check = Glyph(strokes = listOf("M5 13l4 4 10-10"), strokeWidth = 3f)
     val Close = Glyph(strokes = listOf("M6 6l12 12M18 6L6 18"), strokeWidth = 2.4f)

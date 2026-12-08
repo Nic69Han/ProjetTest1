@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feed_title">动态流</string>
+    <string name="feed_tile_play">开始播放</string>
+    <string name="feed_chip_all">全部</string>
+    <string name="feed_chip_videos">视频</string>
+    <string name="feed_chip_music">音乐</string>
+    <string name="feed_chip_memories">回忆</string>
+    <string name="feed_hint_swipe">上滑看下一个</string>
+    <string name="feed_like">喜欢</string>
+    <string name="feed_playlist">添加到播放列表</string>
+    <string name="feed_keep">保存</string>
+    <string name="feed_kept_cd">已保存</string>
+    <string name="feed_share">分享</string>
+    <string name="feed_play_music">播放这段回忆的音乐</string>
+    <string name="feed_next">下一个</string>
+    <string name="feed_previous">上一个</string>
+    <string name="feed_kept_videos">已保存到视频</string>
+    <string name="feed_kept_music">已保存到音乐</string>
+    <string name="feed_extract">片段 %1$s</string>
+    <string name="feed_no_lyrics">这首歌没有歌词</string>
+    <string name="feed_cannot_play">无法播放</string>
+    <string name="feed_permission">请在设置中允许访问您的照片</string>
+    <string name="feed_permission_action">设置</string>
+    <string name="feed_offline">您已离线，这里只播放手机上的内容。</string>
+    <string name="feed_wifi_only">动态流仅在 Wi-Fi 下播放，可在 设置 &gt; 播放器 中允许移动数据。</string>
+    <string name="feed_empty">暂时没有内容。</string>
+    <string name="st_sec_feed">动态流</string>
+    <string name="st_feed">动态流</string>
+    <string name="st_feed_sub">短视频、歌曲片段和您的回忆，上滑即可</string>
+    <string name="st_feed_mobile">移动数据下使用动态流</string>
+    <string name="st_feed_mobile_sub">默认关闭：动态流仅在 Wi-Fi 下播放</string>
+    <string name="kw_player_feed">动态流 竖屏 上滑 短视频 音乐 回忆</string>
+    <string name="kw_player_feed_mobile">动态流 移动数据 流量 wifi 上滑</string>
+</resources>

@@ -77,6 +77,8 @@ object SettingId {
     const val PLAYER_PIP = "player.pip"
     const val PLAYER_SKIP_INTRO = "player.skipIntro"
     const val PLAYER_KEEP_AWAKE = "player.keepAwake"
+    const val PLAYER_FEED = "player.feed"
+    const val PLAYER_FEED_MOBILE = "player.feedMobile"
     const val PLAYER_SEEK = "player.seekStep"
     const val PLAYER_STREAM_WIFI = "player.streamWifi"
     const val PLAYER_AUTO_KEEP = "player.autoKeep"

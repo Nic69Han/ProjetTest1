@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Which on-screen video surface shows the picture now. There are three kinds of owner, by priority: a page (the full player or picture-in-picture),
+ * Which on-screen video surface shows the picture now. There are three kinds of owner, by priority: a page (the full player, picture-in-picture or the feed, which ranks with the pages),
  * the open row of a list (the one inline surface), then a mini-player. Only the holder attaches its view to the player, so one surface is attached
  * at a time: a page always takes the slot (the others are told to let go, their view detaches, then the page attaches), the inline surface takes it
  * from a mini-player but never from a page (it waits, and gets it back when the last page goes), a mini owner only takes a free slot, and a surface
@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * never hold it at once. Main thread.
  */
 class VideoSurfaceSlots {
-    enum class Kind { PAGE, INLINE, MINI }
+    /** [FEED] is the vertical feed: a full-screen page of its own, so it ranks with the pages (see [Owner.page]). */
+    enum class Kind { PAGE, FEED, INLINE, MINI }
 
     /** One video surface on screen; compared by identity. */
     class Owner(val kind: Kind) {
@@ -24,10 +25,13 @@ class VideoSurfaceSlots {
         /** A page (full player, picture-in-picture). */
         val main: Boolean get() = kind == Kind.PAGE
 
+        /** Takes the slot like a page: the full player, the picture-in-picture window and the feed. */
+        val page: Boolean get() = kind == Kind.PAGE || kind == Kind.FEED
+
         /** The open row of a list. */
         val inline: Boolean get() = kind == Kind.INLINE
 
-        companion object { fun inline() = Owner(Kind.INLINE) }
+        companion object { fun inline() = Owner(Kind.INLINE); fun feed() = Owner(Kind.FEED) }
     }
 
     private val mains = ArrayList<Owner>()
@@ -39,7 +43,7 @@ class VideoSurfaceSlots {
     fun acquire(owner: Owner): Boolean {
         val now = _holder.value
         return when (owner.kind) {
-            Kind.PAGE -> { mains.remove(owner); mains.add(owner); _holder.value = owner; true }
+            Kind.PAGE, Kind.FEED -> { mains.remove(owner); mains.add(owner); _holder.value = owner; true }
             Kind.INLINE -> {
                 // Only one inline surface exists: a new one replaces the old one (the old one is going away).
                 inlineOwner = owner
@@ -55,10 +59,10 @@ class VideoSurfaceSlots {
 
     /** Gives the slot back (to the previous page still on screen, else the inline surface, if any); a surface that does not hold it changes nothing else. */
     fun release(owner: Owner) {
-        if (owner.kind == Kind.PAGE) mains.remove(owner)
+        if (owner.page) mains.remove(owner)
         if (inlineOwner === owner) inlineOwner = null
         if (_holder.value === owner) _holder.value = mains.lastOrNull() ?: inlineOwner
-        else if (owner.kind == Kind.PAGE && _holder.value == null) _holder.value = mains.lastOrNull() ?: inlineOwner
+        else if (owner.page && _holder.value == null) _holder.value = mains.lastOrNull() ?: inlineOwner
     }
 
     /** [owner] is the surface attached to the player right now (the only one allowed to keep the screen on). */

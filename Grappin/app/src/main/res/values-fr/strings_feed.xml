@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feed_title">Flux</string>
+    <string name="feed_tile_play">Lancer le flux</string>
+    <string name="feed_chip_all">Tout</string>
+    <string name="feed_chip_videos">Vidéos</string>
+    <string name="feed_chip_music">Musique</string>
+    <string name="feed_chip_memories">Souvenirs</string>
+    <string name="feed_hint_swipe">Glissez pour la suivante</string>
+    <string name="feed_like">Aimer</string>
+    <string name="feed_playlist">Ajouter à une playlist</string>
+    <string name="feed_keep">Garder</string>
+    <string name="feed_kept_cd">Gardé</string>
+    <string name="feed_share">Partager</string>
+    <string name="feed_play_music">Écouter la musique de ce souvenir</string>
+    <string name="feed_next">Suivant</string>
+    <string name="feed_previous">Précédent</string>
+    <string name="feed_kept_videos">Gardée dans Vidéos</string>
+    <string name="feed_kept_music">Gardé dans Musique</string>
+    <string name="feed_extract">extrait %1$s</string>
+    <string name="feed_no_lyrics">Pas de paroles pour celui-ci</string>
+    <string name="feed_cannot_play">Lecture impossible</string>
+    <string name="feed_permission">Autorisez l’accès à vos photos dans les Réglages</string>
+    <string name="feed_permission_action">Réglages</string>
+    <string name="feed_offline">Vous êtes hors ligne. Seul ce qui est sur votre téléphone se lit ici.</string>
+    <string name="feed_wifi_only">Le flux se lit en Wi-Fi. Vous pouvez autoriser les données mobiles dans Réglages &gt; Lecteur.</string>
+    <string name="feed_empty">Rien à montrer pour l’instant.</string>
+    <string name="st_sec_feed">Flux</string>
+    <string name="st_feed">Flux</string>
+    <string name="st_feed_sub">Vidéos courtes, extraits de chansons et vos souvenirs, d’un geste</string>
+    <string name="st_feed_mobile">Flux en données mobiles</string>
+    <string name="st_feed_mobile_sub">Désactivé par défaut : le flux ne diffuse qu’en Wi-Fi</string>
+    <string name="kw_player_feed">flux feed vertical glisser vidéos musique souvenirs</string>
+    <string name="kw_player_feed_mobile">flux données mobiles cellulaire wifi diffusion glisser</string>
+</resources>

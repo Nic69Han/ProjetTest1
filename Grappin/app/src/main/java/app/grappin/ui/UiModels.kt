@@ -137,6 +137,8 @@ sealed interface Screen {
     data object LibrarySearch : Screen
     /** Moments: the suggested films and the ones already made. */
     data object Moments : Screen
+    /** "Flux": the full-screen vertical feed of short videos, song extracts and memories. */
+    data object Feed : Screen
     data object Adult : Screen
     /** The debug journal of beta builds (opened from the About page). */
     data object Journal : Screen

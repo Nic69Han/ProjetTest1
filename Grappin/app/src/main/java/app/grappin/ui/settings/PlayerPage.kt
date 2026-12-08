@@ -43,6 +43,20 @@ fun PlayerPage(vm: MainViewModel, onBack: () -> Unit) {
             }
             row { ValueRow(stringResource(R.string.st_default_speed), PlayerFormat.speed(p.defaultSpeed), { speedSheet = true }, id = SettingId.PLAYER_SPEED) }
         }
+        SettingsGroup(header = stringResource(R.string.st_sec_feed)) {
+            row {
+                SwitchRow(
+                    stringResource(R.string.st_feed), p.feedEnabled, { c -> vm.updatePlayerPrefs { it.copy(feedEnabled = c) } },
+                    sub = stringResource(R.string.st_feed_sub), id = SettingId.PLAYER_FEED,
+                )
+            }
+            if (p.feedEnabled) row {
+                SwitchRow(
+                    stringResource(R.string.st_feed_mobile), p.feedMobileData, { c -> vm.updatePlayerPrefs { it.copy(feedMobileData = c) } },
+                    sub = stringResource(R.string.st_feed_mobile_sub), id = SettingId.PLAYER_FEED_MOBILE,
+                )
+            }
+        }
         SettingsGroup(header = stringResource(R.string.st_sec_video)) {
             row {
                 SwitchRow(

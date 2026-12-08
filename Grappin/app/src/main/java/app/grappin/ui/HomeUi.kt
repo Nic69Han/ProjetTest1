@@ -91,6 +91,8 @@ data class HomeData(
     val moment: MomentCard? = null,
     val momentRender: app.grappin.moments.RenderState = app.grappin.moments.RenderState.Idle,
     val hasMoments: Boolean = false,
+    /** The "Flux" tile under "Resume" (null when the feed is switched off in the settings). */
+    val feed: FeedTile? = null,
 )
 
 /** What the home page does; nothing by default (the screenshot tests). */
@@ -101,6 +103,8 @@ interface HomeActions {
     fun openMusic() {}
     fun playFlow() {}
     fun openSouvenirs() {}
+    /** The "Flux" tile: opens the vertical feed. */
+    fun openFeed() {}
     val moments: MomentsActions get() = object : MomentsActions {}
     fun openCategory(t: LibraryType) {}
     fun openGrid() {}
@@ -140,7 +144,9 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val invite = if (inviteShown) remember(center, vm) {
         app.grappin.comfort.InviteActions(open = { center.opened(); vm.open(Screen.Invite) }, close = center::dismiss, never = center::neverAgain)
     } else null
-    HomeContent(data.copy(covers = covers), actions, fraction, findFiles, modifier, recovery = recovery, invite = invite)
+    val feedTile by vm.feed.tile.collectAsStateWithLifecycle()
+    LaunchedEffect(feedTile.enabled) { if (feedTile.enabled) vm.feed.warm() }
+    HomeContent(data.copy(covers = covers, feed = feedTile.takeIf { it.enabled }), actions, fraction, findFiles, modifier, recovery = recovery, invite = invite)
 }
 
 private class VmHomeActions(private val vm: MainViewModel, private val ctx: android.content.Context) : HomeActions {
@@ -156,6 +162,7 @@ private class VmHomeActions(private val vm: MainViewModel, private val ctx: andr
     }
     override fun openMusic() { if (vm.playerState.value.let { it.loaded && !it.isVideo }) vm.expandPlayer() else toggleMusic() }
     override fun playFlow() = vm.playFlow()
+    override fun openFeed() = vm.openFeed()
     override val moments: MomentsActions = VmMomentsActions(vm, ctx)
     override fun openSouvenirs() {
         if (vm.home.data.value.hasMoments) { vm.open(Screen.Moments); return }
@@ -193,12 +200,14 @@ fun HomeContent(
         if (data.total == 0) {
             recovery?.let { r -> item(key = "recovery") { RecoveryOfferCard(r.pick, r.dismiss, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
             invite?.let { i -> item(key = "invite") { app.grappin.comfort.InviteCard(i, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
+            data.feed?.let { f -> item(key = "feed") { FeedTileCard(f, actions::openFeed, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
             item(key = "discover") { discover() }
             item(key = "empty") { HomeEmpty(actions::add, findFiles, Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
             return@LazyColumn
         }
         // The big card: what to pick up again (a book, a video, a podcast), then the conditional cards (they were above before).
         ResumeHeroLogic.of(data.book?.book, data.resume)?.let { h -> item(key = "resume") { ResumeHeroCard(h, { data.book?.let { b -> actions.openBook(b.book.entry) } ?: data.resume?.let(actions::resume) }, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) } }
+        data.feed?.let { f -> item(key = "feed") { FeedTileCard(f, actions::openFeed, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         recovery?.let { r -> item(key = "recovery") { RecoveryOfferCard(r.pick, r.dismiss, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         invite?.let { i -> item(key = "invite") { app.grappin.comfort.InviteCard(i, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
         data.music?.let { m -> item(key = "music") { MusicNowCard(m, musicFraction, actions, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }

@@ -57,6 +57,13 @@ data class PlayerPrefs(
     val sharedPlaylistId: Long = 0,
     /** The playlist the "+" of the player used last (0: none). */
     val lastPlaylistId: Long = 0,
+    // Feed
+    /** The vertical feed: its tile on the home page and its entry (Settings > Player). */
+    val feedEnabled: Boolean = true,
+    /** The feed also streams on mobile data (off: Wi-Fi only, whatever the streaming setting says). */
+    val feedMobileData: Boolean = false,
+    /** The feed was opened at least once: only then may the home page prepare its first cards ahead (see FeedController.warm). Not a setting. */
+    val feedUsed: Boolean = false,
 ) {
     val seekMs: Long get() = seekSeconds * 1000L
     val musicChoice: MusicSortChoice get() = MusicSortChoice.of(sort, groupBy)
@@ -93,7 +100,7 @@ object PlayerPrefsReset {
     fun page(p: PlayerPrefs): PlayerPrefs {
         val d = PlayerPrefs()
         return p.copy(continuous = d.continuous, backgroundVideoAudio = d.backgroundVideoAudio, audioOnScreenOff = d.audioOnScreenOff, resume = d.resume, defaultSpeed = d.defaultSpeed, pip = d.pip, skipIntro = d.skipIntro, keepScreenOn = d.keepScreenOn, seekSeconds = d.seekSeconds,
-            streamWifiOnly = d.streamWifiOnly, autoKeep = d.autoKeep, streamCacheMb = d.streamCacheMb)
+            streamWifiOnly = d.streamWifiOnly, autoKeep = d.autoKeep, streamCacheMb = d.streamCacheMb, feedEnabled = d.feedEnabled, feedMobileData = d.feedMobileData)
     }
 }
 
@@ -147,6 +154,9 @@ class PlayerPrefsRepository(context: Context) {
         streamCacheMb = StreamCachePolicy.normalizeMb(prefs.getInt("streamCacheMb", StreamCachePolicy.DEFAULT_MB)),
         sharedPlaylistId = prefs.getLong("sharedPlaylistId", 0L),
         lastPlaylistId = prefs.getLong("lastPlaylistId", 0L),
+        feedEnabled = prefs.getBoolean("feedEnabled", true),
+        feedMobileData = prefs.getBoolean("feedMobileData", false),
+        feedUsed = prefs.getBoolean("feedUsed", false),
     )
 
     fun update(block: (PlayerPrefs) -> PlayerPrefs) {
@@ -161,6 +171,7 @@ class PlayerPrefsRepository(context: Context) {
             .putBoolean("libSortChosen", true).putBoolean("libMusicReversed", n.musicReversed).putBoolean("libVideoReversed", n.videoReversed)
             .putBoolean("streamWifiOnly", n.streamWifiOnly).putBoolean("autoKeep", n.autoKeep).putInt("streamCacheMb", StreamCachePolicy.normalizeMb(n.streamCacheMb))
             .putLong("sharedPlaylistId", n.sharedPlaylistId).putLong("lastPlaylistId", n.lastPlaylistId)
+            .putBoolean("feedEnabled", n.feedEnabled).putBoolean("feedMobileData", n.feedMobileData).putBoolean("feedUsed", n.feedUsed)
             .apply()
         _flow.value = load()
     }

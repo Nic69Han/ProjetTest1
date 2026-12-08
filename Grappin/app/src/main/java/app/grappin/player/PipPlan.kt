@@ -21,23 +21,23 @@ object PipPlan {
     /**
      * Leaving the app turns a video that plays into a window, when the setting is on, and only while its page is on screen ([pageShown]: not
      * from the open row of a list or the mini-player, which only play along). Never while the private section is open ([privateOpen]): its window
-     * is kept out of every picture of the screen. A live video can go to the window too (it then only has play / pause).
+     * is kept out of every picture of the screen. Never while the vertical feed is open ([feedOpen]): its cards are swiped, not watched in a window. A live video can go to the window too (it then only has play / pause).
      */
-    fun autoEnter(setting: Boolean, isVideo: Boolean, playing: Boolean, pageShown: Boolean = true, privateOpen: Boolean = false): Boolean =
-        setting && isVideo && playing && pageShown && !privateOpen
+    fun autoEnter(setting: Boolean, isVideo: Boolean, playing: Boolean, pageShown: Boolean = true, privateOpen: Boolean = false, feedOpen: Boolean = false): Boolean =
+        setting && isVideo && playing && pageShown && !privateOpen && !feedOpen
 
     /** The window button of the player (and the remote action) may open the window: a video, outside the private section. */
-    fun canEnter(isVideo: Boolean, privateOpen: Boolean): Boolean = isVideo && !privateOpen
+    fun canEnter(isVideo: Boolean, privateOpen: Boolean, feedOpen: Boolean = false): Boolean = isVideo && !privateOpen && !feedOpen
 
     fun spec(
-        videoAspect: Float, setting: Boolean, isVideo: Boolean, playing: Boolean, live: Boolean = false, pageShown: Boolean = true, privateOpen: Boolean = false,
+        videoAspect: Float, setting: Boolean, isVideo: Boolean, playing: Boolean, live: Boolean = false, pageShown: Boolean = true, privateOpen: Boolean = false, feedOpen: Boolean = false,
     ): Spec {
         val a = aspect(videoAspect)
         return Spec(
             numerator = (a * SCALE).toInt().coerceAtLeast(1), denominator = SCALE,
             // A live picture cannot be skipped: only play / pause.
             buttons = if (live) listOf(Button.PLAY_PAUSE) else listOf(Button.BACK, Button.PLAY_PAUSE, Button.FORWARD),
-            playing = playing, autoEnter = autoEnter(setting, isVideo, playing, pageShown, privateOpen),
+            playing = playing, autoEnter = autoEnter(setting, isVideo, playing, pageShown, privateOpen, feedOpen),
         )
     }
 }

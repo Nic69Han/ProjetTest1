@@ -230,6 +230,7 @@ fun MainScreen(vm: MainViewModel) {
                     Screen.FreeBooks -> FreeBooksScreen(vm)
                     Screen.Invite -> app.grappin.comfort.InviteScreen(onBack = { vm.back() })
                     Screen.Moments -> MomentsScreen(vm)
+                    Screen.Feed -> FeedScreen(vm)
                     Screen.Adult -> app.grappin.adult.AdultScreen(vm)
                     Screen.Journal -> JournalScreen(vm)
                     is Screen.Audiobook -> AudiobookScreen(vm, top.id)

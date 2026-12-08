@@ -30,6 +30,12 @@ object KeepAwake {
     /** True while the video is really being watched: playing or buffering to play, with the picture on. */
     fun wantsAwake(i: Inputs): Boolean = i.enabled && i.isVideo && i.playWhenReady && !i.ended && !i.audioMode
 
+    /**
+     * The vertical feed holds the screen on while it is on screen and something plays (a video, a song with its lyrics, a photo with its music): it is a
+     * page to look at, whatever the kind of the card. Same setting as the videos' ("Keep the screen on").
+     */
+    fun feedWants(enabled: Boolean, visible: Boolean, playWhenReady: Boolean, ended: Boolean = false): Boolean = enabled && visible && playWhenReady && !ended
+
     /** The book reader lets the screen sleep after this long without a touch or a page turn (a forgotten phone still sleeps). */
     const val READER_IDLE_MS = 10 * 60_000L
 

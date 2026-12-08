@@ -175,7 +175,8 @@ class PlayerController(
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             val loc = oldPosition.mediaItem?.mediaMetadata?.extras?.getString(EXTRA_LOCATION) ?: return
-            if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) completed(oldPosition.mediaItem?.mediaId?.toLongOrNull())
+            // A loop of the vertical feed is not a second listening: it never counts towards "keep what I replay".
+            if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && !feedLoop) completed(oldPosition.mediaItem?.mediaId?.toLongOrNull())
             if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && curDuration > 0) persist(loc, curDuration, curDuration)
             else if (reason == Player.DISCONTINUITY_REASON_SKIP) persist(loc, oldPosition.positionMs, curDuration)
             lastSavedFor = null
@@ -419,6 +420,7 @@ class PlayerController(
         _tracks.value = TrackChoices()
         lastSavedFor = null; lastSavedPos = null; continuationKey = null
         streamItems.clear(); armedId = null; materializing.clear(); switching.clear(); curUrl.value = null
+        feedLoop = false
     }
 
     // ---------------------------------------------------------------- positions and continuous playback
@@ -463,13 +465,16 @@ class PlayerController(
 
     // ---------------------------------------------------------------- commands
 
-    /** Replaces the queue and starts playing at [PlayQueue.startIndex], at [startPositionMs] in that item. */
-    suspend fun play(queue: PlayQueue, startPositionMs: Long = 0) {
+    /**
+     * Replaces the queue and starts playing at [PlayQueue.startIndex], at [startPositionMs] in that item. [mobileAllowed]: the caller has its own
+     * mobile data setting and already checked it (the vertical feed), so the one-time question is not asked.
+     */
+    suspend fun play(queue: PlayQueue, startPositionMs: Long = 0, mobileAllowed: Boolean = false) {
         val start = queue.start
         var first: MediaItem? = null
         if (start?.stream != null) {
             // Streaming: the gate first (offline, mobile data), then the address of the item that starts; the others wait for their turn.
-            when (gate()) {
+            when (gate().let { if (mobileAllowed && it == GateDecision.ASK_MOBILE) GateDecision.ALLOW else it }) {
                 GateDecision.OFFLINE -> { _events.tryEmit(StreamEvent.Info(R.string.stream_offline)); return }
                 GateDecision.ASK_MOBILE -> { pendingPlay = queue to startPositionMs; _events.tryEmit(StreamEvent.AskMobile); return }
                 GateDecision.ALLOW -> Unit
@@ -478,6 +483,8 @@ class PlayerController(
         }
         val c = ensure()
         saveProgress(force = true)
+        // Whatever plays next follows the repeat mode of the settings again (the feed's loop never leaks into another queue; the feed sets it after).
+        if (feedLoop) { feedLoop = false; c.repeatMode = repeatModeOf(prefs.current.repeat) }
         val current = ids(c).map { it.toString() }
         continuationKey = null
         if (current == queue.items.map { it.id.toString() }) c.seekTo(queue.startIndex, startPositionMs)
@@ -528,7 +535,8 @@ class PlayerController(
         val next = prefs.current.repeat.next()
         prefs.update { it.copy(repeat = next) }
         val c = controller ?: return
-        c.repeatMode = when (next) { Repeat.OFF -> Player.REPEAT_MODE_OFF; Repeat.ALL -> Player.REPEAT_MODE_ALL; Repeat.ONE -> Player.REPEAT_MODE_ONE }
+        feedLoop = false
+        c.repeatMode = repeatModeOf(next)
         continuationKey = null
         refresh(); maybeContinue()
     }
@@ -771,8 +779,8 @@ class PlayerController(
         return streamItems[id]
     }
 
-    /** "Keep": queues the normal download of the streamed item now playing. */
-    fun keepCurrent() {
+    /** "Keep": queues the normal download of the streamed item now playing. [onResult]: the caller shows its own confirmation (no message then). */
+    fun keepCurrent(onResult: ((Boolean) -> Unit)? = null) {
         val c = controller ?: return
         val id = c.currentMediaItem?.mediaId?.toLongOrNull() ?: return
         val q = streamItems[id] ?: return
@@ -781,7 +789,7 @@ class PlayerController(
         val keeper = streams?.keeper ?: return
         scope.launch {
             val started = runCatching { keeper.keep(url) }.getOrDefault(false)
-            _events.tryEmit(StreamEvent.Info(if (started) R.string.stream_kept else R.string.stream_kept_already, q.title))
+            if (onResult != null) onResult(started) else _events.tryEmit(StreamEvent.Info(if (started) R.string.stream_kept else R.string.stream_kept_already, q.title))
         }
     }
 
@@ -801,6 +809,32 @@ class PlayerController(
         val g = c.currentTracks.groups.getOrNull(option.groupIndex) ?: return
         c.trackSelectionParameters = c.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, option.trackIndex)).build()
     }
+
+    /**
+     * The vertical feed: a short video plays in a loop ([on]); anything else follows the repeat mode of the settings again. Never touches the settings.
+     */
+    fun setLoop(on: Boolean) {
+        val c = controller ?: return
+        if (!on && !feedLoop) return
+        feedLoop = on
+        c.repeatMode = if (on) Player.REPEAT_MODE_ONE else repeatModeOf(prefs.current.repeat)
+        // Back to the normal rules: the library may go on after what plays (it never did inside the feed).
+        if (!on) { continuationKey = null; maybeContinue(); refresh() }
+    }
+
+    /** The feed's loop is on (see [setLoop]). */
+    private var feedLoop = false
+
+    private fun repeatModeOf(r: Repeat): Int = when (r) { Repeat.OFF -> Player.REPEAT_MODE_OFF; Repeat.ALL -> Player.REPEAT_MODE_ALL; Repeat.ONE -> Player.REPEAT_MODE_ONE }
+
+    /** Pauses whatever plays (the feed left the screen). */
+    fun pause() { controller?.pause() }
+
+    /** Plays again what was paused. */
+    fun resume() { controller?.let { if (it.mediaItemCount > 0) { it.prepare(); it.play() } } }
+
+    /** The feed went back to the start of an extract: the position changes, nothing else. */
+    fun rewindTo(ms: Long) { controller?.let { it.seekTo(ms.coerceAtLeast(0)); updateProgress(it) } }
 
     /** Pauses a playing video (the app went to the background and "keep playing audio" is off). */
     fun pauseIfVideo() { val c = controller ?: return; if (c.isPlaying && _state.value.isVideo) c.pause() }

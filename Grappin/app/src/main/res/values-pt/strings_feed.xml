@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feed_title">Feed</string>
+    <string name="feed_tile_play">Iniciar o feed</string>
+    <string name="feed_chip_all">Tudo</string>
+    <string name="feed_chip_videos">Vídeos</string>
+    <string name="feed_chip_music">Música</string>
+    <string name="feed_chip_memories">Memórias</string>
+    <string name="feed_hint_swipe">Deslize para cima para o próximo</string>
+    <string name="feed_like">Gostar</string>
+    <string name="feed_playlist">Adicionar a uma lista</string>
+    <string name="feed_keep">Guardar</string>
+    <string name="feed_kept_cd">Guardado</string>
+    <string name="feed_share">Partilhar</string>
+    <string name="feed_play_music">Reproduzir a música desta memória</string>
+    <string name="feed_next">Seguinte</string>
+    <string name="feed_previous">Anterior</string>
+    <string name="feed_kept_videos">Guardado em Vídeos</string>
+    <string name="feed_kept_music">Guardado em Música</string>
+    <string name="feed_extract">excerto %1$s</string>
+    <string name="feed_no_lyrics">Sem letra para esta</string>
+    <string name="feed_cannot_play">Não é possível reproduzir</string>
+    <string name="feed_permission">Permita o acesso às suas fotos nas Definições</string>
+    <string name="feed_permission_action">Definições</string>
+    <string name="feed_offline">Está offline. Aqui só se reproduz o que está no telemóvel.</string>
+    <string name="feed_wifi_only">O feed reproduz-se em Wi-Fi. Pode permitir dados móveis em Definições &gt; Leitor.</string>
+    <string name="feed_empty">Ainda nada para mostrar.</string>
+    <string name="st_sec_feed">Feed</string>
+    <string name="st_feed">Feed</string>
+    <string name="st_feed_sub">Vídeos curtos, excertos de músicas e as suas memórias, com um deslize</string>
+    <string name="st_feed_mobile">Feed com dados móveis</string>
+    <string name="st_feed_mobile_sub">Desativado por predefinição: o feed só reproduz em Wi-Fi</string>
+    <string name="kw_player_feed">feed fluxo vertical deslizar vídeos música memórias</string>
+    <string name="kw_player_feed_mobile">feed dados móveis celular wifi streaming deslizar</string>
+</resources>

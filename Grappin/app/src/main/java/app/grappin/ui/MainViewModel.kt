@@ -199,6 +199,9 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         app, libIndex.entries, lib.favoriteLocations, lib.positions, c.momentStore, viewModelScope,
         onFilmSaved = { lib.refreshLibrary() }, onShared = { InviteCenter.get(app).shared() },
     )
+    /** "Flux": the vertical feed; its state lives here so that it survives the screen being left for the settings and back. */
+    internal val feed = FeedController(env, libIndex.entries, lib.libraryAll, lib.favoriteLocations, { key -> discover.chart(key) })
+    fun openFeed() { open(Screen.Feed) }
     /** The home page's content, built off the main thread. */
     val home = HomeController(app, libIndex.entries, libIndex.counts, lib.positions, resumeBook.poster, resumeBook.theme, playerState, moments.data, moments.render, viewModelScope)
     private val deleter = LibraryDeleteController(env, entries = { libIndex.entries.value }, items = { lib.libraryAll.value }, scanRows = { lib.scanRows.value }, playingLocation = { playerState.value.takeIf { it.loaded }?.location?.takeIf { it.isNotEmpty() } }, refreshLibrary = lib::refreshLibrary)
@@ -864,7 +867,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     // ---- full-screen pages above the tabs (statistics, rule lists and editors)
     fun open(s: Screen) {
         // The same page is never stacked on itself: one already open is brought to the front.
-        if (s == Screen.Search || s == Screen.LibrarySearch || s == Screen.Charts || s == Screen.Radio || s == Screen.FreeBooks) _screens.update { l -> l.filter { it != s } + s }
+        if (s == Screen.Search || s == Screen.LibrarySearch || s == Screen.Charts || s == Screen.Radio || s == Screen.FreeBooks || s == Screen.Feed) _screens.update { l -> l.filter { it != s } + s }
         else _screens.update { it + s }
     }
     fun back() {
