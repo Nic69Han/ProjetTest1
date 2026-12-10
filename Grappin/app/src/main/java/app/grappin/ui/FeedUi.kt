@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -116,8 +118,6 @@ data class FeedFrame(
     val playing: Boolean = true,
     val liked: Boolean = false,
     val fast: Boolean = false,
-    val positionMs: Long = 0,
-    val durationMs: Long = 0,
     /** A frame of the video is drawn (the picture is drawn over the surface until then). */
     val framed: Boolean = false,
     val animate: Boolean = true,
@@ -172,7 +172,8 @@ fun FeedScreen(vm: MainViewModel) {
     val ctl = vm.feed
     val ui by ctl.ui.collectAsStateWithLifecycle()
     val st by vm.playerState.collectAsStateWithLifecycle()
-    val progress by vm.playerProgress.collectAsStateWithLifecycle()
+    // The player's position moves 4 times a second: it is read only where it is drawn (a lambda over this state), never by this function.
+    val progressState = vm.playerProgress.collectAsStateWithLifecycle()
     val prefs by vm.playerPrefs.collectAsStateWithLifecycle()
     val favorites by vm.favoriteLocations.collectAsStateWithLifecycle()
     val player by vm.playerSurface.collectAsStateWithLifecycle()
@@ -205,10 +206,11 @@ fun FeedScreen(vm: MainViewModel) {
     }
 
     val here = ui.queueLocation != null && st.loaded && st.location == ui.queueLocation
-    val seen = framed || (here && st.isPlaying && progress.positionMs > 400)
+    val started by remember { derivedStateOf { progressState.value.positionMs > 400 } }
+    val seen = framed || (here && st.isPlaying && started)
     val frame = FeedFrame(
         playing = st.playWhenReady || st.isPlaying, liked = here && app.grappin.player.Favorites.isFavorite(favorites, st.location), fast = st.speed > 1.5f && ui.state.current?.kind != FeedKind.MUSIC,
-        positionMs = if (here) progress.positionMs else 0, durationMs = if (here) progress.durationMs else 0, framed = seen,
+        framed = seen,
         animate = budget.kenBurns, blur = budget.blur, touchExploration = explore, canShare = ui.state.current?.let { ui.addresses[it.id] } != null,
     )
     val actions = remember(vm, ctl) {
@@ -239,15 +241,16 @@ fun FeedScreen(vm: MainViewModel) {
         surface = { m ->
             PlayerSurfaceView(player, fill = true, modifier = m, attached = holder === owner && here, onFirstFrame = { framed = it })
         },
-        progress = { feedFraction(ui, frame) },
+        position = { if (here) progressState.value.positionMs else 0L },
+        progress = { feedFraction(ui, if (here) progressState.value.positionMs else 0L, if (here) progressState.value.durationMs else 0L) },
     )
     if (sheet) AddToPlaylistSheet(remember(vm) { VmPlayerHost(vm) }) { sheet = false }
 }
 
-private fun feedFraction(ui: FeedUi, f: FeedFrame): Float {
+private fun feedFraction(ui: FeedUi, positionMs: Long, durationMs: Long): Float {
     val cur = ui.state.current ?: return 0f
-    ui.window?.let { return FeedHighlight.fraction(it, f.positionMs) }
-    return if (f.durationMs > 0 && cur.kind == FeedKind.VIDEO) (f.positionMs.toFloat() / f.durationMs).coerceIn(0f, 1f) else 0f
+    ui.window?.let { return FeedHighlight.fraction(it, positionMs) }
+    return if (durationMs > 0 && cur.kind == FeedKind.VIDEO) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
 
 // ------------------------------------------------------------------ the content
@@ -257,7 +260,7 @@ private fun feedFraction(ui: FeedUi, f: FeedFrame): Float {
 @Composable
 fun FeedContent(
     ui: FeedUi, frame: FeedFrame, actions: FeedActions, modifier: Modifier = Modifier,
-    surface: @Composable (Modifier) -> Unit, progress: () -> Float,
+    surface: @Composable (Modifier) -> Unit, progress: () -> Float, position: () -> Long = { 0L },
 ) {
     val g = grappin
     val items = ui.state.items
@@ -295,7 +298,7 @@ fun FeedContent(
             ) { page ->
                 val item = items[page]
                 val current = page == ui.state.index
-                FeedPage(item, current, ui, frame, actions, surface, progress)
+                FeedPage(item, current, ui, frame, actions, surface, progress, position)
             }
             if (frame.touchExploration) Column(Modifier.align(Alignment.CenterStart).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 RailButton(LibGlyphs.ChevronUp, prevLabel, { go(-1) })
@@ -346,7 +349,7 @@ private fun FeedToastPill(t: FeedToast, shown: (Int) -> Unit, modifier: Modifier
 @Composable
 private fun FeedPage(
     item: FeedItem, current: Boolean, ui: FeedUi, frame: FeedFrame, actions: FeedActions,
-    surface: @Composable (Modifier) -> Unit, progress: () -> Float,
+    surface: @Composable (Modifier) -> Unit, progress: () -> Float, position: () -> Long,
 ) {
     val failed = item.id in ui.state.failed
     if (failed) { FeedErrorCard(item, current, actions); return }
@@ -364,7 +367,7 @@ private fun FeedPage(
         },
     ) {
         when {
-            item.kind == FeedKind.MUSIC -> MusicCard(item, current, ui, frame)
+            item.kind == FeedKind.MUSIC -> MusicCard(item, current, ui, frame, position)
             item.kind == FeedKind.MEMORY && item.memory?.isVideo != true -> PhotoCard(item, current, frame)
             else -> VideoCard(item, ready, frame, surface)
         }
@@ -409,7 +412,7 @@ private fun PhotoCard(item: FeedItem, current: Boolean, frame: FeedFrame) {
 }
 
 @Composable
-private fun MusicCard(item: FeedItem, current: Boolean, ui: FeedUi, frame: FeedFrame) {
+private fun MusicCard(item: FeedItem, current: Boolean, ui: FeedUi, frame: FeedFrame, position: () -> Long) {
     val g = grappin
     Box(Modifier.fillMaxSize().background(Color(0xFF0A0B10))) {
         val bg = Modifier.fillMaxSize().alpha(0.35f).let { if (frame.blur) it.blur(48.dp) else it }
@@ -420,19 +423,22 @@ private fun MusicCard(item: FeedItem, current: Boolean, ui: FeedUi, frame: FeedF
                 ArtImage(item.coverUrl, item.title, Modifier.fillMaxSize(), ContentScale.Crop)
             }
             Spacer(Modifier.height(28.dp))
-            FeedLyricLines(ui.lyrics, if (current) frame.positionMs else 0, Modifier.heightIn(min = 110.dp))
+            FeedLyricLines(ui.lyrics, if (current) position else ({ 0L }), Modifier.heightIn(min = 110.dp))
             Spacer(Modifier.height(12.dp))
-            Waveform(item.id, { if (current) ui.window?.let { FeedHighlight.fraction(it, frame.positionMs) } ?: 0f else 0f }, Modifier.fillMaxWidth(0.6f).height(24.dp))
+            Waveform(item.id, { if (current) ui.window?.let { FeedHighlight.fraction(it, position()) } ?: 0f else 0f }, Modifier.fillMaxWidth(0.6f).height(24.dp))
         }
     }
 }
 
 @Composable
-private fun FeedLyricLines(lyrics: FeedLyrics?, positionMs: Long, modifier: Modifier = Modifier) {
+private fun FeedLyricLines(lyrics: FeedLyrics?, position: () -> Long, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         when (lyrics) {
             is FeedLyrics.Lines -> {
-                val i = LyricsLookup.currentIndex(lyrics.lines, positionMs).coerceAtLeast(0)
+                // Only the line that is sung is observed: the card recomposes when it changes, not at every tick.
+                val pos = rememberUpdatedState(position)
+                val index by remember(lyrics) { derivedStateOf { LyricsLookup.currentIndex(lyrics.lines, pos.value()).coerceAtLeast(0) } }
+                val i = index
                 for (k in i - 1..i + 1) {
                     val line = lyrics.lines.getOrNull(k)?.text.orEmpty()
                     Text(
@@ -473,7 +479,12 @@ private fun BoxScope.FeedOverlay(item: FeedItem, ui: FeedUi, frame: FeedFrame, a
     // The amber progress line.
     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = bottom + 4.dp).height(3.dp).background(Color(0x33FFFFFF))) {
         val photo = item.kind == FeedKind.MEMORY && item.memory?.isVideo != true
-        if (photo) PhotoLine(item.id) else Box(Modifier.fillMaxHeight().fillMaxWidth(progress().coerceIn(0f, 1f)).background(Color(0xFFFFB547)))
+        // The position is read while drawing only: the line moves 4 times a second without recomposing the overlay.
+        if (photo) PhotoLine(item.id) else Box(Modifier.matchParentSize().drawBehind {
+            val w = size.width * progress().coerceIn(0f, 1f)
+            val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - w else 0f
+            drawRect(Color(0xFFFFB547), topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(w, size.height))
+        })
     }
 }
 

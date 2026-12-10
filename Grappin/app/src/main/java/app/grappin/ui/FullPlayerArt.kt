@@ -51,11 +51,11 @@ class CoverSource(val embedded: ByteArray?, val url: String?, val local: LocalTh
 
 /** The few most recent covers, so a cover that scrolls back into view (or becomes the current one) appears at once. */
 private object CoverCache {
-    private val map = object : LinkedHashMap<String, LoadedCover>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LoadedCover>?) = size > 6
-    }
-    fun get(k: String): LoadedCover? = synchronized(map) { map[k] }
-    fun put(k: String, v: LoadedCover) { synchronized(map) { map[k] = v } }
+    // At most 6 covers and 16 MB: a cover is its picture (up to 800 px) and a small blur.
+    private val cache = ByteBudgetLru<String, LoadedCover>(6, 16L shl 20) { it.image.width.toLong() * it.image.height * 4 + it.blur.width.toLong() * it.blur.height * 4 }
+    fun get(k: String): LoadedCover? = cache.get(k)
+    fun put(k: String, v: LoadedCover) = cache.put(k, v)
+    fun clear() = cache.clear()
 }
 
 private const val BLUR_SIDE = 28
@@ -119,12 +119,14 @@ internal fun rememberLoadedCover(source: CoverSource): LoadedCover? {
 }
 
 private object EmbeddedCache {
-    private val map = object : LinkedHashMap<String, ImageBitmap>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 6
-    }
-    fun get(k: String): ImageBitmap? = synchronized(map) { map[k] }
-    fun put(k: String, v: ImageBitmap) { synchronized(map) { map[k] = v } }
+    private val cache = ByteBudgetLru<String, ImageBitmap>(6, 12L shl 20) { it.width.toLong() * it.height * 4 }
+    fun get(k: String): ImageBitmap? = cache.get(k)
+    fun put(k: String, v: ImageBitmap) = cache.put(k, v)
+    fun clear() = cache.clear()
 }
+
+/** The system needs memory: the covers kept for the player (they come back from their source when needed). */
+internal fun clearCoverCaches() { CoverCache.clear(); EmbeddedCache.clear() }
 
 /** The picture embedded in a file, decoded once, bounded and off the main thread (null while it decodes or when it cannot be read). */
 @Composable

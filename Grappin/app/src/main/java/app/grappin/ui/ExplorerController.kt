@@ -63,7 +63,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import coil.imageLoader
 import java.io.File
 
 /** Everything the Explorer pages show. The online parts load on their own; the library part is computed by the screen from the library index. */
@@ -297,7 +296,7 @@ internal class ExplorerController(
 
     // Memory is short: the pictures in memory go, and the lists keep only their last rows.
     private val memoryCallbacks = object : android.content.ComponentCallbacks2 {
-        override fun onTrimMemory(level: Int) { if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) trimMemory() }
+        override fun onTrimMemory(level: Int) { if (MemoryTrim.shouldDrop(level)) trimMemory() }
         override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
         @Deprecated("Replaced by onTrimMemory") override fun onLowMemory() = trimMemory()
     }
@@ -307,7 +306,7 @@ internal class ExplorerController(
     fun close() { env.app.unregisterComponentCallbacks(memoryCallbacks); reset() }
 
     private fun trimMemory() {
-        runCatching { env.app.imageLoader.memoryCache?.clear() }
+        // Coil trims its own memory cache on the same signals: only the lists are cut here.
         val keep = (profile.windowRows.coerceAtMost(TRIM_KEEP_MAX) / 2).coerceAtLeast(TRIM_KEEP_MIN)
         pager?.trim(keep)
         news.trim(keep)

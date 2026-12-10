@@ -33,6 +33,8 @@ import app.grappin.player.FavoriteRef
 import app.grappin.player.LibraryItem
 import app.grappin.player.PlayQueue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -112,12 +114,24 @@ class AudiobookController internal constructor(
     private val prefs = env.app.getSharedPreferences("audiobooks", android.content.Context.MODE_PRIVATE)
     private val profile get() = app.grappin.DeviceProfile.get(env.app)
 
+    // The two hooks hold only the table and the preferences (never this controller) and write on the process's own scope: the place of a book is
+    // still saved when the screen (and its view model) is gone while the player goes on.
+    private val positionHook: (app.grappin.audiobooks.AudiobookTag, Long) -> Unit = run {
+        val table = c.db.audiobookDao()
+        ({ tag, pos ->
+            saveScope.launch { runCatching { table.savePosition(tag.bookId, tag.chapterNumber - 1, pos.coerceAtLeast(0), tag.offsetMs + pos.coerceAtLeast(0), System.currentTimeMillis()) } }
+            Unit
+        })
+    }
+    private val speedHook: () -> Float = run {
+        val p = env.app.getSharedPreferences("audiobooks", android.content.Context.MODE_PRIVATE)
+        ({ AudiobookSpeeds.normalize(p.getFloat("speed", AudiobookSpeeds.DEFAULT)) })
+    }
+
     init {
         // The place of the book is written by the player (at most every few seconds, and at every pause); the speed is the book's own.
-        c.player.audiobookPosition = { tag, pos ->
-            scope.launch(Dispatchers.IO) { runCatching { dao.savePosition(tag.bookId, tag.chapterNumber - 1, pos.coerceAtLeast(0), tag.offsetMs + pos.coerceAtLeast(0), System.currentTimeMillis()) } }
-        }
-        c.player.audiobookSpeed = { speed() }
+        c.player.audiobookPosition = positionHook
+        c.player.audiobookSpeed = speedHook
     }
 
     // ---------------------------------------------------------------- what is kept
@@ -480,6 +494,8 @@ class AudiobookController internal constructor(
     }
 
     private companion object {
+        /** The process's own scope for the place of a book: it holds nothing of a screen. */
+        val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         const val SHELF_ROWS = 12
         const val PREPARING_MS = 20_000L
     }

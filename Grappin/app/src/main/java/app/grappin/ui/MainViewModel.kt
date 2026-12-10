@@ -123,8 +123,9 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     val tab: StateFlow<Tab> = _tab.asStateFlow()
     /** Where the Bibliothèque tab is (empty = its home); these pages sit under the navigation bar. */
     private val _libraryStack = MutableStateFlow<List<LibraryRoute>>(saved.get<ArrayList<String>>(SAVED_LIBRARY)?.mapNotNull(NavSaved::route).orEmpty())
+    private val podcastHook: (Long) -> Boolean = { id -> libIndex.entries.value.any { it.mediaId == id && it.type == LibraryType.PODCASTS } }
     init {
-        c.player.isPodcast = { id -> libIndex.entries.value.any { it.mediaId == id && it.type == LibraryType.PODCASTS } }
+        c.player.isPodcast = podcastHook
         viewModelScope.launch {
             kotlinx.coroutines.flow.combine(_tab, _libraryStack) { t, l -> t to l }.collect { (t, l) ->
                 saved[SAVED_TAB] = t.name
@@ -913,7 +914,14 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         // Closing the Explorer ends its searches; the next visit starts from the genres.
         if (top == Screen.Search) explorerReset()
     }
-    override fun onCleared() { explorerCtl.close(); super.onCleared() }
+    override fun onCleared() {
+        explorerCtl.close()
+        // The player outlives this view model: it keeps only what it needs to go on (the podcast ids), never this object.
+        val podcasts = libIndex.entries.value.mapNotNullTo(HashSet()) { if (it.type == LibraryType.PODCASTS) it.mediaId else null }
+        c.player.isPodcast = app.grappin.player.PlayerHooks.releaseIfOwned(c.player.isPodcast, podcastHook) { { id -> id in podcasts } }
+        lib.release()
+        super.onCleared()
+    }
 
     private fun explorerReset() { explorerStopFinding(); explorerPlayGen++; explorerCtl.reset() }
     /** Opens the Space page once (from Settings, the Downloads menu, the "not enough space" card or the auto-free notification). */

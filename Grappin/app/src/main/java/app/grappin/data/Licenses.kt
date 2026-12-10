@@ -19,6 +19,7 @@ object Licenses {
         LicenseEntry("QuickJS", "MIT", "https://bellard.org/quickjs"),
         LicenseEntry("Jsoup", "MIT", "https://jsoup.org"),
         LicenseEntry("OkHttp", "Apache-2.0", "https://square.github.io/okhttp"),
+        LicenseEntry("LeakCanary by Square (test builds only)", "Apache-2.0", "https://square.github.io/leakcanary"),
         LicenseEntry("Coil", "Apache-2.0", "https://coil-kt.github.io/coil"),
         LicenseEntry("Jackson", "Apache-2.0", "https://github.com/FasterXML/jackson"),
         LicenseEntry("AndroidX, Jetpack Compose, Room", "Apache-2.0", "https://developer.android.com/jetpack"),

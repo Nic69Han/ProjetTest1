@@ -296,6 +296,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    // Test builds only: finds leaked objects on its own (no setup, nothing sent anywhere). Never in release.
+    debugImplementation("com.squareup.leakcanary:leakcanary-android:2.14")
 
     implementation("androidx.core:core-ktx:1.13.1")
     // Per-app language (AppCompatDelegate.setApplicationLocales) on every API level

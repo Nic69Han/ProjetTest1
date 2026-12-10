@@ -61,6 +61,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** A video of the library gets the side-car subtitles found next to its file; anything else is handed back as it is. */
+internal fun withSideSubtitles(q: app.grappin.player.QueueItem, library: List<LibraryItem>, subtitles: List<Pair<String, String>>): app.grappin.player.QueueItem {
+    if (q.kind != MediaKind.VIDEO) return q
+    val name = library.firstOrNull { it.id == q.id }?.fileName ?: return q
+    return q.copy(subtitles = SubtitleMatcher.match(name, subtitles))
+}
+
 /**
  * The player's library: every playable file (downloads and media on disk), the Player tab's lists (videos, music, continue / resume,
  * recents, favourites), the playlists, and what starts playback from them (the queue is built here, the engine is
@@ -615,14 +622,25 @@ internal class LibraryController(
         scope.launch(kotlinx.coroutines.Dispatchers.IO) { c.db.playerDao().replaceItems(id, PlaylistOps.move(playlistLocations(id), from, to)) }
     }
 
-    init {
-        c.player.libraryOrder = { video -> LibraryTabs.continuationOrder(library.value, c.playerPrefs.current, video, startedOrder) }
-        c.player.decorate = { q ->
-            if (q.kind != MediaKind.VIDEO) q else {
-                val name = library.value.firstOrNull { it.id == q.id }?.fileName
-                if (name == null) q else q.copy(subtitles = SubtitleMatcher.match(name, _scan.value.subtitles))
-            }
+    private val orderHook: (Boolean) -> List<LibraryItem> = { video -> LibraryTabs.continuationOrder(library.value, c.playerPrefs.current, video, startedOrder) }
+    private val decorateHook: (app.grappin.player.QueueItem) -> app.grappin.player.QueueItem = { q -> withSideSubtitles(q, library.value, _scan.value.subtitles) }
+
+    /**
+     * The view model is gone: the player (which lives on) stops pointing at this controller. It keeps the last library and side-car subtitles it saw
+     * (plain values, never this object), so what plays on with no screen still follows the library and a video added then keeps its subtitles.
+     * Nothing is computed here: the same work as before runs when the player asks.
+     */
+    fun release() {
+        val all = library.value; val started = startedOrder; val subs = _scan.value.subtitles; val prefs = c.playerPrefs
+        c.player.libraryOrder = app.grappin.player.PlayerHooks.releaseIfOwned(c.player.libraryOrder, orderHook) {
+            { video -> LibraryTabs.continuationOrder(all, prefs.current, video, started) }
         }
+        c.player.decorate = app.grappin.player.PlayerHooks.releaseIfOwned(c.player.decorate, decorateHook) { { q -> withSideSubtitles(q, all, subs) } }
+    }
+
+    init {
+        c.player.libraryOrder = orderHook
+        c.player.decorate = decorateHook
         refreshLibrary()
         // A title added from a stream and kept since: its playlist entry becomes the file (never both). Streaming playlists keep their own way.
         scope.launch {

@@ -190,6 +190,12 @@ class GrappinApp : Application(), ImageLoaderFactory {
         container = AppContainer(this)
         // Once, and only when the last use of an in-app browser may not have been cleaned (nothing loads otherwise).
         app.grappin.adult.AdultWebPurge.purgeAtStart(this)
+        // The pictures kept for the player go when the system needs memory (even with no screen: the player may go on).
+        registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) { if (app.grappin.ui.MemoryTrim.shouldDrop(level)) app.grappin.ui.clearCoverCaches() }
+            override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
+            override fun onLowMemory() = app.grappin.ui.clearCoverCaches()
+        })
         container.engine.start()
         // The last session comes back paused (read off the main thread; nothing loads or plays until the person presses play).
         container.player.restoreSession()

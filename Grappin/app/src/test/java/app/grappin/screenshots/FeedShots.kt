@@ -58,7 +58,7 @@ class FeedShots {
     private fun ui(item: FeedItem, chip: FeedChip = FeedChip.ALL, extra: (FeedUi) -> FeedUi = { it }) =
         extra(FeedUi(state = FeedState(chip = chip, items = listOf(item, video.copy(id = "v2")), index = 0), loading = false, queueLocation = "q"))
 
-    private fun shot(widthDp: Int, ui: FeedUi, frame: FeedFrame = FeedFrame(framed = true), locale: String = "fr") {
+    private fun shot(widthDp: Int, ui: FeedUi, frame: FeedFrame = FeedFrame(framed = true), locale: String = "fr", positionMs: Long = 0) {
         rule.unsafeUpdateConfig(config(widthDp, locale))
         rule.snapshot {
             GrappinTheme(ThemeMode.DARK) {
@@ -66,7 +66,7 @@ class FeedShots {
                     Box(Modifier.fillMaxSize()) {
                         FeedContent(
                             ui, frame, object : FeedActions {}, Modifier.fillMaxSize(),
-                            surface = { m -> ArtImage("art:dunes", null, m, ContentScale.Crop) }, progress = { 0.4f },
+                            surface = { m -> ArtImage("art:dunes", null, m, ContentScale.Crop) }, progress = { 0.4f }, position = { positionMs },
                         )
                     }
                 }
@@ -91,8 +91,8 @@ class FeedShots {
     @Test fun video_card_360() = shot(360, ui(video))
     @Test fun video_card_412() = shot(412, ui(video))
     @Test fun video_card_kept_412() = shot(412, ui(video) { it.copy(kept = setOf("v1"), toast = FeedToast(FeedToast.Kind.KEPT_VIDEOS, 1)) })
-    @Test fun music_card_lyrics_360() = shot(360, ui(song) { it.copy(lyrics = FeedLyrics.Lines(lines), window = window) }, FeedFrame(positionMs = 95_000, framed = true))
-    @Test fun music_card_lyrics_412() = shot(412, ui(song) { it.copy(lyrics = FeedLyrics.Lines(lines), window = window) }, FeedFrame(positionMs = 95_000, framed = true))
+    @Test fun music_card_lyrics_360() = shot(360, ui(song) { it.copy(lyrics = FeedLyrics.Lines(lines), window = window) }, FeedFrame(framed = true), positionMs = 95_000)
+    @Test fun music_card_lyrics_412() = shot(412, ui(song) { it.copy(lyrics = FeedLyrics.Lines(lines), window = window) }, FeedFrame(framed = true), positionMs = 95_000)
     @Test fun music_card_no_lyrics_412() = shot(412, ui(song, FeedChip.MUSIC) { it.copy(lyrics = FeedLyrics.None, window = window) })
     @Test fun memory_card_360() = shot(360, ui(memory, FeedChip.MEMORIES))
     @Test fun memory_card_412() = shot(412, ui(memory, FeedChip.MEMORIES))
