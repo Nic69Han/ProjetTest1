@@ -436,14 +436,16 @@ internal class LibraryController(
     }
 
     /** Plays a group, a playlist, the favourites or the recents as the queue: in order from [startId] (or the first item), or shuffled. */
-    fun playItems(items: List<LibraryItem?>, shuffle: Boolean = false, startId: Long? = null, from: String = "") {
+    fun playItems(items: List<LibraryItem?>, shuffle: Boolean = false, startId: Long? = null, from: String = "", listBound: Boolean = false) {
         scope.launch {
             val usable = items.filterNotNull().filter { it.available }
             val q = if (startId != null) ContinuousPlayback.fromList(usable, startId) else ContinuousPlayback.all(usable, shuffle)
             setShuffle(shuffle && startId == null)
             // Short lists end by going on with the library, as before; one cut to a window goes on with the rest of itself.
             startedOrder = if (usable.size > ContinuousPlayback.QUEUE_WINDOW) usable else emptyList()
-            startQueue(q?.copy(from = from), startOver = startId == null)
+            // A list the person tapped in (search results, "Ajoutés récemment") ends with itself: the library never follows it.
+            if (listBound) startedOrder = emptyList()
+            startQueue(q?.copy(from = from, listBound = listBound), startOver = startId == null)
         }
     }
 

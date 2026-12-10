@@ -172,7 +172,8 @@ interface ExplorerActions {
     fun open(r: ExplorerResult) {}
     fun play(r: ExplorerResult) {}
     fun keep(r: ExplorerResult) {}
-    fun openLibrary(e: LibraryEntry) {}
+    /** A row of the "On the phone" section; [list]: the rows the section shows (what plays next follows them). */
+    fun openLibrary(e: LibraryEntry, list: List<LibraryEntry> = listOf(e)) {}
     fun seeAllLibrary() {}
     fun playStation(s: RadioStation) {}
     /** A tap on a free book: its EPUB is downloaded and opens in the reader (never the paste flow). */
@@ -404,7 +405,7 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun keepEpisode(e: app.grappin.streaming.PodcastEpisode) = vm.explorerKeepEpisodes(listOf(e))
             override fun podcastListen() = vm.explorerPodcastListen()
             override fun podcastKeepLatest() = vm.explorerPodcastKeepLatest()
-            override fun openLibrary(e: LibraryEntry) = vm.openEntry(ctx, e)
+            override fun openLibrary(e: LibraryEntry, list: List<LibraryEntry>) = vm.openEntryIn(ctx, e, list, vm.explorer.value.query.trim())
             override fun seeAllLibrary() = vm.open(Screen.LibrarySearch)
             override fun playStation(s: RadioStation) { if (ExplorerTap.station(ExplorerNowPlaying.radioMarkOf(s, playbackNow.value)) == TapAction.TOGGLE) vm.explorerToggle() else vm.playStation(s) }
         }
@@ -740,7 +741,7 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
                     if (onPhoneTotal > onPhone.size) SeeAll(stringResource(R.string.ex_see_all), actions::seeAllLibrary)
                 }
             }
-            items(onPhone, key = { "lib-" + it.location }, contentType = { "lib" }) { e -> LibraryRow(e, actions) }
+            items(onPhone, key = { "lib-" + it.location }, contentType = { "lib" }) { e -> LibraryRow(e, onPhone, actions) }
         }
         if (rows.isNotEmpty()) {
             item(key = "online-title") { SectionTitle(stringResource(when (state.filter) { ExplorerFilter.ALL -> R.string.ex_everywhere; ExplorerFilter.VIDEOS, ExplorerFilter.NEWS -> R.string.ex_filter_videos; else -> (ExplorerKinds.subOf(state.filter) ?: MusicSub.TRACKS).labelRes() }), Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) }
@@ -1025,11 +1026,11 @@ private fun BestCard(r: ExplorerResult, actions: ExplorerActions, modifier: Modi
 }
 
 @Composable
-private fun LibraryRow(e: LibraryEntry, actions: ExplorerActions) {
+private fun LibraryRow(e: LibraryEntry, list: List<LibraryEntry>, actions: ExplorerActions) {
     val g = grappin
     val onPhone = stringResource(R.string.stream_cd_local)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClickLabel = stringResource(R.string.action_open)) { actions.openLibrary(e) }
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClickLabel = stringResource(R.string.action_open)) { actions.openLibrary(e, list) }
             .semantics(mergeDescendants = true) { contentDescription = e.title + ", " + onPhone }.padding(horizontal = 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1298,7 +1299,7 @@ private fun GenrePageContent(genre: Genre, state: ExplorerUiState, actions: Expl
     }
 }
 
-private const val PREVIEW_ROWS = 4
+internal const val PREVIEW_ROWS = 4
 
 @Composable
 internal fun PartTitle(title: String, seeAll: Boolean, onSeeAll: () -> Unit) {
@@ -1503,7 +1504,7 @@ private fun ArtistHub(w: ArtistWorks, albums: List<ExplorerResult>, lookahead: I
     }
 }
 
-private const val TOP_PREVIEW = 5
+internal const val TOP_PREVIEW = 5
 private const val ALBUM_ROW = 30
 
 /** A cover with its name and year: a tile of the albums row and of the grids. A tap opens it like a pasted link. */

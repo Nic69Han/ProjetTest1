@@ -583,8 +583,8 @@ internal class FeedController(
                 return@launch
             }
             try {
-                // The network was checked above against the feed's own mobile data setting.
-                c.player.play(PlayQueue(listOf(q), 0, ""), p.startMs, mobileAllowed = true)
+                // The network was checked above against the feed's own mobile data setting. A card is not the session kept for the next run.
+                c.player.play(PlayQueue(listOf(q), 0, ""), p.startMs, mobileAllowed = true, keepSession = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

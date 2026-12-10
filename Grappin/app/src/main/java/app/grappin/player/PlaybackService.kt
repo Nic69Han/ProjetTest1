@@ -200,6 +200,8 @@ class PlaybackService : MediaSessionService() {
 
     /** Swiping the app away stops the service unless something is playing. */
     override fun onTaskRemoved(rootIntent: Intent?) {
+        // The session (queue, place) is written before the task goes: it comes back at the next start.
+        runCatching { (application as app.grappin.GrappinApp).container.player.flushSession() }
         val p = session?.player
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
     }

@@ -171,7 +171,7 @@ private class VmHomeActions(private val vm: MainViewModel, private val ctx: andr
     }
     override fun openCategory(t: LibraryType) = vm.openCategory(t)
     override fun openGrid() = vm.openLibraryGrid()
-    override fun open(e: LibraryEntry) = vm.openEntry(ctx, e)
+    override fun open(e: LibraryEntry) = vm.openEntryIn(ctx, e, vm.home.data.value.recent, ctx.getString(R.string.home_recent))
     // The side of the toggle the person last chose is kept for the session (online by default).
     override fun search() = vm.openExplorer(app.grappin.explorer.ExplorerEntry.fromSearchField(vm.explorerChosenScope()))
     override fun settings() = vm.showSettings()

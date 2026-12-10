@@ -92,7 +92,7 @@ fun LibrarySearchScreen(vm: MainViewModel, initialQuery: String = "") {
             items(results, key = { it.location }) { e ->
                 val c = typeColors(e.type)
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClickLabel = stringResource(R.string.action_open)) { vm.openEntry(ctx, e) }
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClickLabel = stringResource(R.string.action_open)) { vm.openEntryIn(ctx, e, results, query.trim()) }
                         .semantics(mergeDescendants = true) { contentDescription = e.title }.padding(horizontal = 20.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {

@@ -22,6 +22,13 @@ object ContinuousPlayback {
         return usable.filter { it in after }
     }
 
+    /**
+     * Whether the rest of the library may be appended after the queue: continuous playback is on, nothing repeats, the last entry plays, it is not a
+     * live broadcast or a book, and the queue is not a displayed list ([listBound]: a list ends where it ends).
+     */
+    fun mayAppendLibrary(continuous: Boolean, repeatOff: Boolean, listBound: Boolean, atLastItem: Boolean, live: Boolean, book: Boolean): Boolean =
+        continuous && repeatOff && atLastItem && !listBound && !live && !book
+
     /** The single next item, or null at the end of the library. */
     fun next(order: List<LibraryItem>, queueIds: Collection<Long>, lastId: Long?, shuffle: Boolean, random: Random = Random.Default): LibraryItem? =
         continuation(order, queueIds, lastId, shuffle, random).firstOrNull()

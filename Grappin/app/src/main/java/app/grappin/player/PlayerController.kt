@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import app.grappin.housekeeping.Retention
 import java.io.File
 import kotlin.coroutines.resume
@@ -106,6 +107,8 @@ data class PlayerProgress(val positionMs: Long = 0, val durationMs: Long = 0, va
 class PlayerController(
     private val app: Context, private val prefs: PlayerPrefsRepository, private val dao: app.grappin.data.PlayerDao,
     private val streams: StreamServices? = null,
+    /** Where the playback session is kept between runs (null: not kept, as in tests). */
+    private val sessionStore: SessionStore? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val connectLock = Mutex()
@@ -132,6 +135,18 @@ class PlayerController(
     var decorate: (QueueItem) -> QueueItem = { it }
     private var lastSavedFor: String? = null
     private var lastSavedPos: Long? = null
+    /** The queue now playing is a displayed list (see [PlayQueue.listBound]): the library's music never follows it. */
+    private var queueListBound = false
+    private val _queueGeneration = MutableStateFlow(0L)
+    /**
+     * Goes up each time the queue is replaced ([play]) or emptied ([stop]): what adds to a queue later (the next rows of a list) checks it has not
+     * changed, so it never adds to a queue somebody else started.
+     */
+    val queueGeneration: StateFlow<Long> = _queueGeneration.asStateFlow()
+    /** The vertical feed owns the player (see [play]'s keepSession): its cards are not the session kept for the next run. */
+    private var sessionPaused = false
+    /** Something asked to play in this run: a session read late from the disk never covers it. */
+    @Volatile private var playAsked = false
     private var curDuration = 0L
     private var continuationKey: String? = null
     private val _errors = MutableSharedFlow<PlaybackFailure>(extraBufferCapacity = 4)
@@ -169,6 +184,9 @@ class PlayerController(
             if (events.contains(Player.EVENT_TRACKS_CHANGED) || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) publishTracks()
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) trimPlayed()
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !player.isPlaying) saveProgress(force = true)
+            // The session (what plays, where) is kept for the next run: at every track change and pause, and as the queue changes at the usual pace.
+            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !player.isPlaying)) saveSession(force = true)
+            else if (events.contains(Player.EVENT_TIMELINE_CHANGED)) saveSession(force = false)
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && player.isPlaying) noteWhileDownloading()
             maybeContinue()
         }
@@ -248,7 +266,7 @@ class PlayerController(
             while (isActive) {
                 delay(250)
                 val c = controller ?: continue
-                if (c.isPlaying) { updateProgress(c); saveProgress() }
+                if (c.isPlaying) { updateProgress(c); saveProgress(); saveSession(force = false) }
             }
         }
     }
@@ -398,13 +416,15 @@ class PlayerController(
      */
     suspend fun attachIfRunning() {
         if (controller != null || !PlaybackService.alive) return
+        dormant = null
         ensure()
         refresh(); publishQueue(); publishTracks()
     }
 
     /** Shuffle from the player widget: connects first when a session is running, so the queue is reordered like from the full player. */
     suspend fun toggleShuffleFromWidget() {
-        if (controller == null && PlaybackService.alive) runCatching { ensure() }
+        // A session already runs (the widget started it): it is the one shown and shuffled, never a restored one loaded over it.
+        if (controller == null && PlaybackService.alive) runCatching { attachIfRunning() }
         toggleShuffle()
     }
 
@@ -421,6 +441,7 @@ class PlayerController(
         lastSavedFor = null; lastSavedPos = null; continuationKey = null
         streamItems.clear(); armedId = null; materializing.clear(); switching.clear(); curUrl.value = null
         feedLoop = false
+        queueListBound = false
     }
 
     // ---------------------------------------------------------------- positions and continuous playback
@@ -452,9 +473,10 @@ class PlayerController(
         val n = c.mediaItemCount
         // The end of a book is the end: the library never goes on after it.
         if (PlayerMediaItems.tagOf(c.currentMediaItem?.mediaMetadata) != null) return
-        if (!prefs.current.continuous || c.repeatMode != Player.REPEAT_MODE_OFF || n == 0 || c.currentMediaItemIndex != n - 1) return
-        // A live radio has no end: the library is never appended after it.
-        if (c.getMediaItemAt(n - 1).mediaMetadata.extras?.getBoolean(PlayerMediaItems.EXTRA_LIVE, false) == true) return
+        if (n == 0) return
+        // A live radio has no end: the library is never appended after it. A displayed list (results, a show, a genre...) ends where it ends.
+        val live = c.getMediaItemAt(n - 1).mediaMetadata.extras?.getBoolean(PlayerMediaItems.EXTRA_LIVE, false) == true
+        if (!ContinuousPlayback.mayAppendLibrary(prefs.current.continuous, c.repeatMode == Player.REPEAT_MODE_OFF, queueListBound, c.currentMediaItemIndex == n - 1, live, book = false)) return
         val lastId = c.getMediaItemAt(n - 1).mediaId.toLongOrNull()
         val key = "$lastId/$n/${prefs.current.shuffle}"
         if (key == continuationKey) return
@@ -463,13 +485,159 @@ class PlayerController(
         if (more.isNotEmpty()) c.addMediaItems(more.map { mediaItem(it.toQueueItem()) })
     }
 
+    // ---------------------------------------------------------------- the session kept between runs
+
+    /**
+     * The session of the last run, back after the app was closed (swiped away, restarted, updated): shown by the mini-player, paused, with the queue
+     * and the place it stopped at. Nothing is loaded in the player and no service runs until a command needs it (the play button, next, an edit of
+     * the queue): so no notification and no network use before the person asks.
+     */
+    private class Dormant(val items: MutableList<QueueItem>, var index: Int, var positionMs: Long, val durationMs: Long, val from: String, val listBound: Boolean, var speed: Float)
+    private var dormant: Dormant? = null
+    private var sessionWrittenAt: Long? = null
+    private val sessionWrites = kotlinx.coroutines.channels.Channel<SavedSession?>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private var sessionWriter: Job? = null
+
+    /** Brings the saved session back, paused (see [Dormant]). Reads the file off the main thread; does nothing when something already plays or loads. */
+    fun restoreSession() {
+        val store = sessionStore ?: return
+        scope.launch {
+            val restored = withContext(Dispatchers.IO) { store.read()?.let { SessionRules.restore(it) { loc -> PlaybackFiles.exists(app, loc) } } } ?: return@launch
+            if (playAsked || controller != null || dormant != null || _state.value.loaded || PlaybackService.alive) return@launch
+            val saved = restored.session
+            val items = saved.items.map(SessionItems::toQueueItem).toMutableList()
+            if (items.any { it.audiobook != null }) return@launch
+            val pos = ResumeRules.startPosition(restored.positionMs, saved.durationMs, prefs.current.resume)
+            dormant = Dormant(items, saved.index, pos, saved.durationMs, saved.from, saved.listBound, saved.speed)
+            playingFrom = saved.from
+            publishDormant()
+        }
+    }
+
+    private fun publishDormant() {
+        val d = dormant ?: return
+        val it = d.items.getOrNull(d.index) ?: return
+        val repeat = prefs.current.repeat
+        _state.value = PlayerState(
+            loaded = true, mediaId = it.id, title = it.title, subtitle = it.subtitle, isVideo = it.kind == MediaKind.VIDEO, thumbnailUrl = it.thumbnailUrl,
+            hasPrevious = d.index > 0 || repeat == Repeat.ALL, hasNext = d.index < d.items.size - 1 || repeat == Repeat.ALL, speed = d.speed, repeat = repeat,
+            shuffle = prefs.current.shuffle, index = d.index, count = d.items.size, location = it.location, source = it.source,
+            sourceUrl = it.stream?.url.orEmpty(), from = d.from, live = it.stream?.live == true,
+        )
+        _progress.value = PlayerProgress(d.positionMs, d.durationMs, 0)
+        _queue.value = d.items.mapIndexed { i, q -> QueueEntry(i, q.id, q.title, q.subtitle, q.kind == MediaKind.VIDEO, q.thumbnailUrl, q.stream != null, q.location) }
+    }
+
+    /** Loads the restored queue into the player ([autoPlay]: and plays it) at [index] (the saved one when null), [positionMs] into it. */
+    private suspend fun wake(index: Int? = null, positionMs: Long? = null, autoPlay: Boolean = true) {
+        val d = dormant ?: return
+        // A session started meanwhile without the app (a headset button, the widget) wins: it is shown, the restored one is dropped.
+        if (controller == null && PlaybackService.alive) { runCatching { attachIfRunning() }; return }
+        val at = (index ?: d.index).coerceIn(0, d.items.lastIndex)
+        // A track that was over starts again; the place of the saved item is kept only for the item itself.
+        val pos = positionMs ?: if (ResumeRules.isFinished(d.positionMs, d.durationMs)) 0L else d.positionMs
+        try {
+            play(PlayQueue(d.items.toList(), at, d.from, d.listBound), if (at == d.index || positionMs != null) pos else 0L, autoPlay = autoPlay)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            _events.tryEmit(StreamEvent.Info(R.string.player_unavailable))
+        }
+        // The gate said no (offline, a question about mobile data): what was restored stays shown.
+        if (controller?.mediaItemCount?.let { it > 0 } != true && dormant == null) { dormant = d; publishDormant() }
+        else if (d.speed != 1f) controller?.setPlaybackSpeed(d.speed)
+    }
+
+    private fun wakeLater(index: Int? = null, positionMs: Long? = null) { scope.launch { wake(index, positionMs) } }
+
+    /** Runs [block] once the restored queue is loaded in the player (paused): for the edits of the queue. */
+    private fun whenAwake(block: () -> Unit) {
+        if (dormant == null) { block(); return }
+        // When the queue could not be loaded (offline, the question about mobile data) the edit waits: it never asks again by itself.
+        scope.launch { wake(autoPlay = false); if (dormant == null) block() }
+    }
+
+    /** Writes the session now (the app leaves the screen, the task is swiped away). */
+    fun flushSession() = saveSession(force = true)
+
+    /** Forgets the saved session and the restored one. Used by an explicit stop and by the reset of the player settings. */
+    fun forgetSession() {
+        sessionStore ?: return
+        dormant = null
+        if (controller == null) { _state.value = PlayerState(); _progress.value = PlayerProgress(); _queue.value = emptyList() }
+        sessionWrittenAt = null
+        startSessionWriter()
+        sessionWrites.trySend(null)
+    }
+
+    private fun startSessionWriter() {
+        val store = sessionStore ?: return
+        if (sessionWriter?.isActive == true) return
+        sessionWriter = scope.launch(Dispatchers.IO) { for (s in sessionWrites) runCatching { if (s == null) store.clear() else store.write(s) } }
+    }
+
+    private fun saveSession(force: Boolean) {
+        if (sessionStore == null || sessionPaused) return
+        val now = SystemClock.elapsedRealtime()
+        if (!SessionRules.shouldWrite(sessionWrittenAt, now, force)) return
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) return
+        sessionWrittenAt = now
+        startSessionWriter()
+        // A book keeps its own place; a session whose current item cannot be kept is not kept at all (an older one must not come back instead).
+        sessionWrites.trySend(snapshotSession(c))
+    }
+
+    private fun snapshotSession(c: MediaController): SavedSession? {
+        // Only the part of the queue around the current item that can be kept is read (a library queue holds hundreds of items).
+        val cur = c.currentMediaItemIndex.coerceIn(0, c.mediaItemCount - 1)
+        val from = (cur - SessionCodec.MAX_ITEMS).coerceAtLeast(0)
+        val to = (cur + SessionCodec.MAX_ITEMS).coerceAtMost(c.mediaItemCount)
+        val saved = (from until to).map { savedItemOf(c.getMediaItemAt(it)) }
+        val (items, at) = SessionRules.window(saved, cur - from) ?: return null
+        val dur = c.duration.takeIf { it > 0 } ?: curDuration
+        return SavedSession(
+            items, at, c.currentPosition.coerceAtLeast(0), dur.coerceAtLeast(0), playingFrom, queueListBound, prefs.current.shuffle, prefs.current.repeat.name,
+            c.playbackParameters.speed, System.currentTimeMillis(),
+        )
+    }
+
+    private fun savedItemOf(mi: MediaItem): SavedItem? {
+        val md = mi.mediaMetadata
+        if (PlayerMediaItems.tagOf(md) != null) return null
+        val id = mi.mediaId.toLongOrNull() ?: return null
+        val loc = md.extras?.getString(EXTRA_LOCATION) ?: return null
+        val q = if (StreamLocations.isStream(loc)) streamItems[id] ?: return null
+        else QueueItem(id, loc, md.title?.toString().orEmpty(), md.artist?.toString().orEmpty(), if (md.extras?.getBoolean(EXTRA_VIDEO, false) == true) MediaKind.VIDEO else MediaKind.AUDIO, md.artworkUri?.toString())
+        return SessionItems.of(q)
+    }
+
+    /** Adds [items] at the end of the queue (the next rows of a list), in order. Unlike [addToQueue] it never moves what is already queued. */
+    suspend fun appendItems(items: List<QueueItem>) {
+        if (items.isEmpty()) return
+        val c = controller ?: return
+        // The list was played to its end while its next rows were being found: it goes on with them (the player stays "ended" otherwise).
+        val ended = c.playbackState == Player.STATE_ENDED && c.playWhenReady && c.currentMediaItemIndex == c.mediaItemCount - 1
+        val firstNew = c.mediaItemCount
+        c.addMediaItems(items.map { mediaItem(it) })
+        continuationKey = null
+        if (ended) { c.seekTo(firstNew, 0); c.prepare(); c.play() }
+    }
+
+    /** Adds [items] before everything else (the rows above the one tapped in a list, reached with "previous"); the playing item goes on. */
+    suspend fun addAtFront(items: List<QueueItem>) {
+        if (items.isEmpty()) return
+        val c = controller ?: return
+        c.addMediaItems(0, items.map { mediaItem(it) })
+    }
+
     // ---------------------------------------------------------------- commands
 
     /**
      * Replaces the queue and starts playing at [PlayQueue.startIndex], at [startPositionMs] in that item. [mobileAllowed]: the caller has its own
      * mobile data setting and already checked it (the vertical feed), so the one-time question is not asked.
      */
-    suspend fun play(queue: PlayQueue, startPositionMs: Long = 0, mobileAllowed: Boolean = false) {
+    suspend fun play(queue: PlayQueue, startPositionMs: Long = 0, mobileAllowed: Boolean = false, autoPlay: Boolean = true, keepSession: Boolean = true) {
+        playAsked = true
         val start = queue.start
         var first: MediaItem? = null
         if (start?.stream != null) {
@@ -481,6 +649,7 @@ class PlayerController(
             }
             first = resolveItem(decorate(start)) ?: return
         }
+        dormant = null
         val c = ensure()
         saveProgress(force = true)
         // Whatever plays next follows the repeat mode of the settings again (the feed's loop never leaks into another queue; the feed sets it after).
@@ -495,13 +664,20 @@ class PlayerController(
             pruneStreamState()
         }
         playingFrom = queue.from
-        c.prepare()
-        c.play()
-        Analytics.feature(FeatureProp.PLAYER)
+        queueListBound = queue.listBound
+        sessionPaused = !keepSession
+        _queueGeneration.value = _queueGeneration.value + 1
+        if (autoPlay) {
+            c.prepare()
+            c.play()
+            Analytics.feature(FeatureProp.PLAYER)
+        }
         refresh()
+        saveSession(force = true)
     }
 
     fun toggle() {
+        if (dormant != null) { wakeLater(); return }
         val c = controller ?: return
         // A stream that is buffering after a tap is "playing" for the button: a tap pauses it (it must not be a no-op play()).
         if (c.isPlaying || (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)) c.pause() else {
@@ -512,18 +688,41 @@ class PlayerController(
     }
 
     /** "Retry" of the open row: asks the player to load the current item again and play it. */
-    fun retry() { controller?.let { it.prepare(); it.play() } }
+    fun retry() { if (dormant != null) { wakeLater(); return }; controller?.let { it.prepare(); it.play() } }
 
-    fun next() { controller?.seekToNextMediaItem() }
+    fun next() {
+        dormant?.let { d -> wakeLater(if (d.index + 1 < d.items.size) d.index + 1 else if (prefs.current.repeat == Repeat.ALL) 0 else return, 0L); return }
+        controller?.seekToNextMediaItem()
+    }
     /** Like every player: restarts the track when it has been playing for a few seconds, else goes to the previous one. */
-    fun previous() { controller?.seekToPrevious() }
-    fun seekTo(ms: Long) { controller?.let { it.seekTo(ms.coerceAtLeast(0)); updateProgress(it) } }
+    fun previous() {
+        dormant?.let { d ->
+            if (d.index == 0 || d.positionMs > RESTART_MS) { d.positionMs = 0; publishDormant() }
+            else wakeLater(d.index - 1, 0L)
+            return
+        }
+        controller?.seekToPrevious()
+    }
+    fun seekTo(ms: Long) {
+        dormant?.let { d -> d.positionMs = ms.coerceAtLeast(0); publishDormant(); return }
+        controller?.let { it.seekTo(ms.coerceAtLeast(0)); updateProgress(it) }
+    }
     fun skip(deltaMs: Long) {
+        dormant?.let { d -> seekTo(PlayerFormat.skip(d.positionMs, d.durationMs.takeIf { it > 0 } ?: -1, deltaMs)); return }
         val c = controller ?: return
         seekTo(PlayerFormat.skip(c.currentPosition, c.duration.takeIf { it > 0 } ?: -1, deltaMs))
     }
     /** Sets the speed; a video's or a podcast's choice is remembered for the next one of its kind. [remember] false: a temporary speed (the long press of the picture). */
     fun setSpeed(s: Float, remember: Boolean = true) {
+        dormant?.let { d ->
+            d.speed = PlaybackSpeeds.clamp(s); publishDormant()
+            if (remember && d.items.getOrNull(d.index)?.audiobook == null) {
+                val it = d.items[d.index]
+                val kind = speedKind(it.kind == MediaKind.VIDEO, it.id)
+                if (kind != SpeedMemory.Kind.OTHER) prefs.update { p -> SpeedMemory.remember(p, kind, s) }
+            }
+            return
+        }
         val c = controller ?: return
         c.setPlaybackSpeed(PlaybackSpeeds.clamp(s))
         if (remember && _state.value.audiobook == null) {
@@ -534,6 +733,7 @@ class PlayerController(
     fun cycleRepeat() {
         val next = prefs.current.repeat.next()
         prefs.update { it.copy(repeat = next) }
+        publishDormant()
         val c = controller ?: return
         feedLoop = false
         c.repeatMode = repeatModeOf(next)
@@ -543,6 +743,7 @@ class PlayerController(
 
     /** Shuffle is the app's own: it reorders what comes after the current item (and puts it back in library order when switched off). */
     fun toggleShuffle() {
+        if (dormant != null) { whenAwake { toggleShuffle() }; return }
         val on = !prefs.current.shuffle
         prefs.update { it.copy(shuffle = on) }
         val c = controller
@@ -560,19 +761,36 @@ class PlayerController(
     }
 
     // ---- queue editing
-    fun moveQueueItem(from: Int, to: Int) { controller?.let { if (from in 0 until it.mediaItemCount && to in 0 until it.mediaItemCount) it.moveMediaItem(from, to) } }
-    fun removeQueueItem(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount) { it.removeMediaItem(index); pruneStreamState() } } }
+    fun moveQueueItem(from: Int, to: Int) { if (dormant != null) { whenAwake { moveQueueItem(from, to) }; return }; controller?.let { if (from in 0 until it.mediaItemCount && to in 0 until it.mediaItemCount) it.moveMediaItem(from, to) } }
+    fun removeQueueItem(index: Int) { if (dormant != null) { whenAwake { removeQueueItem(index) }; return }; controller?.let { if (index in 0 until it.mediaItemCount) { it.removeMediaItem(index); pruneStreamState() } } }
     /** Moves to queue entry [index] at its start, keeping the playing / paused state. */
     /** A place of a book: chapter [index] (0-based) at [positionMs], playing from there. */
     fun seekToPlace(index: Int, positionMs: Long) { controller?.let { if (index in 0 until it.mediaItemCount) { it.seekTo(index, positionMs.coerceAtLeast(0)); it.prepare(); it.play() } } }
 
-    fun seekToIndex(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount && index != it.currentMediaItemIndex) it.seekTo(index, 0) } }
-    fun jumpTo(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount) { it.seekTo(index, 0); it.prepare(); it.play() } } }
+    fun seekToIndex(index: Int) {
+        dormant?.let { d -> if (index in d.items.indices && index != d.index) { d.index = index; d.positionMs = 0; publishDormant() }; return }
+        controller?.let { if (index in 0 until it.mediaItemCount && index != it.currentMediaItemIndex) it.seekTo(index, 0) }
+    }
+    fun jumpTo(index: Int) { dormant?.let { d -> if (index in d.items.indices) wakeLater(index, 0L); return }; controller?.let { if (index in 0 until it.mediaItemCount) { it.seekTo(index, 0); it.prepare(); it.play() } } }
     /**
      * Takes deleted files out of the queue (see [QueueCleanup]). When the playing one is among them the player goes on with the next
      * one (same playing / paused state); when nothing is left it stops. Called before the file goes, so nothing keeps it open.
      */
     fun removeFromQueue(ids: Set<Long>, locations: Set<String>) {
+        dormant?.let { d ->
+            when (val plan = QueueCleanup.plan(_queue.value, ids, locations)) {
+                QueuePlan.None -> Unit
+                QueuePlan.StopAll -> forgetSession()
+                is QueuePlan.Remove -> {
+                    val (at, same) = SessionRules.afterRemoval(d.index, plan.indexes, d.items.size)
+                    plan.indexes.sortedDescending().forEach { d.items.removeAt(it) }
+                    d.index = at
+                    if (!same) d.positionMs = 0
+                    publishDormant()
+                }
+            }
+            return
+        }
         val c = controller ?: return
         when (val plan = QueueCleanup.plan(queueEntries(c), ids, locations)) {
             QueuePlan.None -> Unit
@@ -582,6 +800,7 @@ class PlayerController(
     }
     /** Only the playing item stays. */
     fun clearQueue() {
+        if (dormant != null) { whenAwake { clearQueue() }; return }
         val c = controller ?: return
         val cur = c.currentMediaItemIndex
         if (cur + 1 < c.mediaItemCount) c.removeMediaItems(cur + 1, c.mediaItemCount)
@@ -590,6 +809,7 @@ class PlayerController(
         continuationKey = null
     }
     suspend fun playNext(item: QueueItem) {
+        if (dormant != null) wake(autoPlay = false)
         val c = ensure()
         if (c.mediaItemCount == 0) { play(PlayQueue(listOf(item), 0)); return }
         val cur = c.currentMediaItemIndex
@@ -601,6 +821,7 @@ class PlayerController(
         }
     }
     suspend fun addToQueue(item: QueueItem) {
+        if (dormant != null) wake(autoPlay = false)
         val c = ensure()
         if (c.mediaItemCount == 0) { play(PlayQueue(listOf(item), 0)); return }
         val at = ids(c).indexOf(item.id)
@@ -831,7 +1052,7 @@ class PlayerController(
     fun pause() { controller?.pause() }
 
     /** Plays again what was paused. */
-    fun resume() { controller?.let { if (it.mediaItemCount > 0) { it.prepare(); it.play() } } }
+    fun resume() { if (dormant != null) { wakeLater(); return }; controller?.let { if (it.mediaItemCount > 0) { it.prepare(); it.play() } } }
 
     /** The feed went back to the start of an extract: the position changes, nothing else. */
     fun rewindTo(ms: Long) { controller?.let { it.seekTo(ms.coerceAtLeast(0)); updateProgress(it) } }
@@ -841,9 +1062,12 @@ class PlayerController(
 
     /** Stops playback, empties the queue and lets the service (and its notification) go. */
     fun stop() {
+        // An explicit stop forgets the session: nothing comes back at the next start.
+        forgetSession()
         saveProgress(force = true)
         clearSleep()
         controller?.run { stop(); clearMediaItems() }
+        _queueGeneration.value = _queueGeneration.value + 1
         refresh()
         // Nothing is playing any more: let go of the service connection so that it (and its notification) can end.
         releaseController()
@@ -917,6 +1141,8 @@ class PlayerController(
         const val EXTRA_LOCATION = PlayerMediaItems.EXTRA_LOCATION
         const val CONTINUATION_CHUNK = 200
         const val STREAM_RETRY_MS = 120_000L
+        /** "Previous" restarts a track that has played longer than this (the player's own rule). */
+        const val RESTART_MS = 3_000L
     }
 }
 

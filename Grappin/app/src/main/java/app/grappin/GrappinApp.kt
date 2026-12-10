@@ -1,5 +1,6 @@
 package app.grappin
 
+import app.grappin.player.SessionStore
 import app.grappin.tempspace.TempBooks
 import app.grappin.adult.AdultHub
 import app.grappin.explorer.PhoneRegion
@@ -149,6 +150,8 @@ class AppContainer(private val app: Application) {
     val player = PlayerController(
         app, playerPrefs, db.playerDao(),
         StreamServices(streamResolver, streamKeeper, streamCache, network, db.downloadDao().observeAll(), engine.progress, engine.speeds, engine.media),
+        // The last playback session (queue and place), kept in the private folder that no backup takes and an update leaves alone.
+        SessionStore(File(app.noBackupFilesDir, "playback")),
     )
     /** Storage management: suggestions, trash and restore, auto mode, the check of vanished files, re-download. */
     val space = SpaceController(
@@ -188,6 +191,8 @@ class GrappinApp : Application(), ImageLoaderFactory {
         // Once, and only when the last use of an in-app browser may not have been cleaned (nothing loads otherwise).
         app.grappin.adult.AdultWebPurge.purgeAtStart(this)
         container.engine.start()
+        // The last session comes back paused (read off the main thread; nothing loads or plays until the person presses play).
+        container.player.restoreSession()
         container.stats.start(
             appScope,
             totalSpeed = { container.engine.speeds.value.values.sum() },

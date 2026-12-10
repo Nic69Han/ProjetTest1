@@ -69,7 +69,10 @@ internal fun NewsCategory.labelRes(): Int = when (this) {
 internal fun NewsShelf.heading(): String = title ?: newsKeyTitle(key)
 
 @Composable
-internal fun newsKeyTitle(key: NewsShelfKey?): String = stringResource(
+internal fun newsKeyTitle(key: NewsShelfKey?): String = stringResource(newsKeyRes(key))
+
+/** The title of a keyed shelf (the one the page shows when the source gave none). */
+internal fun newsKeyRes(key: NewsShelfKey?): Int =
     when (key) {
         NewsShelfKey.LIVE_NOW -> R.string.news_shelf_live_now
         NewsShelfKey.TOP -> R.string.news_shelf_top
@@ -79,8 +82,7 @@ internal fun newsKeyTitle(key: NewsShelfKey?): String = stringResource(
         NewsShelfKey.LATEST -> R.string.news_shelf_latest
         NewsShelfKey.POPULAR -> R.string.news_shelf_popular
         NewsShelfKey.TRENDING, null -> R.string.news_shelf_trending
-    },
-)
+    }
 
 /** "480 k vues", "1,2 M spectateurs": what the source says about the audience, else its number said in words; null when it says nothing. */
 @Composable

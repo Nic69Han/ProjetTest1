@@ -30,6 +30,9 @@ import app.grappin.streaming.StreamSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +42,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * Spotify, Deezer, Shazam and Boomplay links on the review page. Only the PUBLIC metadata of a link is read (title, artists, duration, cover); the audio
@@ -51,8 +55,10 @@ internal class StreamingController(
     private val showDownloadsTab: () -> Unit,
     /** True when the review page still has something else to show (links being checked) after the sessions are gone. */
     private val hasOtherContent: () -> Boolean,
-    /** "Play now": starts the player on these items from the index (see [PlayNowController]); the text is the "Playing from" name. */
-    private val onPlay: (List<app.grappin.player.QueueItem>, Int, String) -> Unit = { _, _, _ -> },
+    /** "Play now": starts the player on these items from the index (see [PlayNowController]); the text is the "Playing from" name, the flag says the queue is a displayed list. */
+    private val onPlay: (List<app.grappin.player.QueueItem>, Int, String, Boolean) -> Unit = { _, _, _, _ -> },
+    /** The items with the ones already on the phone replaced by their file (see [PlayNowController.localized]). */
+    private val localize: suspend (List<app.grappin.player.QueueItem>) -> List<app.grappin.player.QueueItem> = { it },
 ) {
     private val c = env.c
     private val scope = env.scope
@@ -296,11 +302,27 @@ internal class StreamingController(
         return app.grappin.player.QueueItem.streamed(spec, r.track.title, r.track.artist, app.grappin.player.MediaKind.AUDIO, ent.thumbnailUrl)
     }
 
-    /** The row's version, streamed (or from the phone if it is already downloaded). A protected version has no play button. */
+    /**
+     * The row's version, streamed (or from the phone if it is already downloaded). A protected version has no play button. "Follow the list": the
+     * playable rows of the list come with it in their order (the ones below play next, the ones above are reached with "previous"); a link of one
+     * title plays alone, as before.
+     */
     fun playRow(id: Long, index: Int) {
         val s = get(id) ?: return
-        val r = s.rows.firstOrNull { it.index == index } ?: return
-        onPlay(listOfNotNull(queueItemOf(s, r)), 0, "")
+        val rows = s.rows.sortedBy { it.index }
+        val r = rows.firstOrNull { it.index == index } ?: return
+        val tapped = queueItemOf(s, r) ?: return
+        val items = ArrayList<app.grappin.player.QueueItem>()
+        var start = 0
+        for (row in rows) {
+            if (row === r) { start = items.size; items.add(tapped); continue }
+            queueItemOf(s, row)?.let { items.add(it) }
+        }
+        if (items.size <= 1) { onPlay(listOf(tapped), 0, "", false); return }
+        val now = c.player.state.value
+        // The row of what plays now: a tap pauses or plays it again.
+        if (now.loaded && now.location == tapped.location) { c.player.toggle(); return }
+        onPlay(items, start, s.collection?.title.orEmpty(), true)
     }
 
     /** "Play all": every matched track in the order of the list; the ones already on the phone play from their file. */
@@ -309,7 +331,7 @@ internal class StreamingController(
         val items = s.rows.sortedBy { it.index }.mapNotNull { queueItemOf(s, it) }
         // Playing a list saves it as a playlist (name and cover of the list): its titles show ☁ until they are kept.
         StreamingPlaylists.planOf(s)?.let { plan -> scope.launch { runCatching { playlistStore.save(plan, str(R.string.st_list_default)) } } }
-        onPlay(items, 0, s.collection?.title.orEmpty())
+        onPlay(items, 0, s.collection?.title.orEmpty(), true)
     }
 
     // ---------------------------------------------------------------- download
@@ -412,7 +434,114 @@ internal class StreamingController(
         return kotlinx.coroutines.withContext(Dispatchers.Default) { reader.read(link) }
     }
 
-    fun cancelChartWork() { chartJob?.cancel(); chartJob = null; _chartWork.value = null; _chartRows.update { it.playCleared() } }
+    fun cancelChartWork() { chartJob?.cancel(); chartJob = null; cancelListWork(); _chartWork.value = null; _chartRows.update { it.playCleared() } }
+
+    // ---------------------------------------------------------------- a displayed list as a queue
+
+    private var listJob: Job? = null
+
+    /** What follows a list that was started stops (a new list, a new chart, or something else took the queue). */
+    fun cancelListWork() { listJob?.cancel(); listJob = null }
+
+    /**
+     * "Follow the list": the row tapped plays at once, then the rows below it join the queue in the order they are shown, a few at a time and only when
+     * fewer than [app.grappin.explorer.ExplorerListQueue.LOOKAHEAD] wait after the title playing (a Deezer title is matched on a supported source when
+     * its turn comes, never all upfront); the rows above are put before, for "previous". A row that cannot be played is skipped. Returns when the first
+     * title plays (the row's spinner waits for it); what follows goes on in the background. The queue is a list: nothing follows it when it ends.
+     */
+    suspend fun playList(plan: app.grappin.explorer.ListPlan) {
+        val entries = plan.entries
+        // At most [CHUNK] titles are looked for at the same time, whatever part of the list they are in (below, above).
+        val limit = kotlinx.coroutines.sync.Semaphore(app.grappin.explorer.ExplorerListQueue.CHUNK)
+        var at = plan.startIndex
+        var first: app.grappin.player.QueueItem? = null
+        while (at < entries.size && first == null) {
+            first = resolveEntry(entries[at], limit)
+            if (first == null) {
+                // The title tapped is told once; the ones after it are tried without a word.
+                if (at == plan.startIndex) (entries[at] as? app.grappin.explorer.ListEntry.ToMatch)?.let { env.messages.tryEmit(str(R.string.disc_chart_title_not_found, it.result.title)) }
+                at++
+            }
+        }
+        if (first == null) { if (entries.size - plan.startIndex > 1) env.messages.tryEmit(str(R.string.disc_chart_none_found)); return }
+        val local = localize(listOf(first)).first()
+        val now = c.player.state.value
+        // The row of what plays now: a tap pauses or plays it again (the queue and what follows it stay as they are).
+        if (local.stream != null && now.loaded && now.location == local.location) { onPlay(listOf(local), 0, plan.from, true); return }
+        cancelChartWork()
+        val before = c.player.queueGeneration.value
+        onPlay(listOf(local), 0, plan.from, true)
+        // The new queue is the one playing (a restored or earlier queue that shows the same title does not count).
+        kotlinx.coroutines.withTimeoutOrNull(CHART_START_TIMEOUT_MS) {
+            kotlinx.coroutines.flow.combine(c.player.state, c.player.queueGeneration) { st, g -> st.loaded && st.location == local.location && g != before }.first { it }
+        } ?: return
+        val gen = c.player.queueGeneration.value
+        val firstAt = at
+        listJob?.cancel()
+        listJob = scope.launch {
+            kotlinx.coroutines.coroutineScope {
+                val mine = HashSet<String>().apply { add(local.location) }
+                val firstChunkDone = kotlinx.coroutines.CompletableDeferred<Unit>()
+                // Still this list's queue: not replaced or emptied since, and still holding one of its titles.
+                val alive = { c.player.queueGeneration.value == gen && c.player.queue.value.any { it.location in mine } }
+                val above = plan.entries.take(plan.startIndex)
+                if (above.isNotEmpty()) launch {
+                    firstChunkDone.await()
+                    val items = resolveChunks(above, limit)
+                    if (items.isNotEmpty() && alive()) { val l = localize(items); if (alive()) { mine.addAll(l.map { it.location }); c.player.addAtFront(l) } }
+                }
+                val below = app.grappin.explorer.ExplorerListQueue.order(plan.entries.drop(firstAt + 1), c.playerPrefs.current.shuffle)
+                var done = 0
+                var last = local.location
+                while (done < below.size) {
+                    // Room for more only when few titles wait after the one playing (or when the queue was replaced: then this list stops).
+                    kotlinx.coroutines.flow.combine(c.player.state, c.player.queueGeneration) { st, _ -> st }.first { !alive() || app.grappin.explorer.ExplorerListQueue.mayResolveMore(it.count, it.index) }
+                    if (!alive()) break
+                    val chunk = app.grappin.explorer.ExplorerListQueue.nextChunk(below, done)
+                    done += chunk.size
+                    val got = resolveChunks(chunk, limit).dropWhile { it.location == last }
+                    if (got.isNotEmpty() && alive()) {
+                        val l = localize(got)
+                        if (!alive()) break
+                        mine.addAll(l.map { it.location }); c.player.appendItems(l)
+                        last = got.last().location
+                    }
+                    firstChunkDone.complete(Unit)
+                }
+                firstChunkDone.complete(Unit)
+            }
+        }
+    }
+
+    /** The entries of a chunk resolved together (at most [limit] at a time), in order, the ones that cannot be played left out, two equal neighbours kept once. */
+    private suspend fun resolveChunks(entries: List<app.grappin.explorer.ListEntry>, limit: kotlinx.coroutines.sync.Semaphore): List<app.grappin.player.QueueItem> {
+        val out = ArrayList<app.grappin.player.QueueItem>()
+        for (chunk in entries.chunked(app.grappin.explorer.ExplorerListQueue.CHUNK)) {
+            val got = coroutineScope { chunk.map { e -> async { resolveEntry(e, limit) } }.awaitAll() }
+            for (q in got) if (q != null && q.location != out.lastOrNull()?.location) out.add(q)
+        }
+        return out
+    }
+
+    private suspend fun resolveEntry(e: app.grappin.explorer.ListEntry, limit: kotlinx.coroutines.sync.Semaphore): app.grappin.player.QueueItem? = try {
+        when (e) {
+            is app.grappin.explorer.ListEntry.Ready -> e.item
+            is app.grappin.explorer.ListEntry.ToMatch -> limit.withPermit { matchedItem(e.result) }
+        }
+    } catch (x: CancellationException) {
+        throw x
+    } catch (x: Exception) {
+        null
+    }
+
+    /** A Deezer title as a queue item: its sound is the match found on a supported source (the same one-title matching and cache as a chart row). */
+    private suspend fun matchedItem(r: app.grappin.explorer.ExplorerResult): app.grappin.player.QueueItem? {
+        val chart = app.grappin.explorer.ExplorerPlay.oneTrackChart(r, System.currentTimeMillis())
+        val t = chart.tracks.first()
+        val m = chartMatches.get(chart, t) ?: MatchRunner(MediaTrackSearch(c.ytdlp)).run(listOf(t)).first().also { chartMatches.put(chart, t, it) }
+        val one = chartSession(chart).withMatch(0, m)
+        return one.rows.firstOrNull()?.let { queueItemOf(one, it) }
+    }
 
     /**
      * "Play all" (from the first title) or a tap on a row ([start], absolute, with [fromRow]): the titles from [start] on are found three at a time
@@ -439,6 +568,7 @@ internal class StreamingController(
         }
         // Otherwise the chart restarts from the tapped title, but the titles already found are used at once: only the others are searched.
         chartJob?.cancel()
+        cancelListWork()
         var s = chartSession(chart.copy(tracks = tracks))
         val total = tracks.size
         val url = chart.key.sourceUrl
@@ -459,7 +589,7 @@ internal class StreamingController(
                         map.put(q.location, abs)
                         if (firstOne) {
                             firstOne = false
-                            onPlay(listOf(q), 0, chart.title)
+                            onPlay(listOf(q), 0, chart.title, true)
                             val started = kotlinx.coroutines.withTimeoutOrNull(CHART_START_TIMEOUT_MS) { c.player.state.first { it.loaded && it.location == q.location } }
                             if (started == null) { cancelChartWork(); return@launch }
                             _chartRows.update { it.playCleared() }

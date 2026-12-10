@@ -153,7 +153,8 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     private val playNow = PlayNowController(env, downloads)
     private val streaming = StreamingController(
         env, openReview = ::openReview, closeReview = ::closeReview, showDownloadsTab = { _tab.value = Tab.DOWNLOADS },
-        hasOtherContent = { packages.value.isNotEmpty() }, onPlay = playNow::play,
+        hasOtherContent = { packages.value.isNotEmpty() }, onPlay = { items, start, from, listBound -> playNow.play(items, start, from, listBound) },
+        localize = playNow::localized,
     )
     private val grabber = GrabberController(
         env, downloads, packageRows, openReview = ::openReview, closeReview = ::closeReview,
@@ -339,7 +340,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
                         val items = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { logic.queueOf(p, explorerKeepOptions()) }
                         if (items.isEmpty()) env.messages.tryEmit(env.str(R.string.ex_play_failed, p.title))
                         else {
-                            playNow.play(items, logic.queueIndex(p, start), p.title)
+                            playNow.play(items, logic.queueIndex(p, start), p.title, true)
                             explorerStarted.value = p.result.key to p.title
                         }
                     }
@@ -399,8 +400,11 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
      */
     fun explorerPlayEpisode(e: app.grappin.streaming.PodcastEpisode) {
         val (show, _) = explorerCtl.podcastLatest(0) ?: return
-        val item = app.grappin.explorer.PodcastPlay.item(show, e, explorer.value.podcast.show?.cover) ?: run { env.messages.tryEmit(env.str(R.string.ex_play_failed, e.title)); return }
-        playEpisodes(show, listOf(item))
+        val page = explorer.value.podcast.show
+        // "Follow the list": the episode below (in the order the page shows them) plays next; the ones above are reached with "previous".
+        val plan = app.grappin.explorer.ExplorerListQueue.episodes(show, page?.episodes.orEmpty(), e, page?.cover)
+        if (plan == null) { env.messages.tryEmit(env.str(R.string.ex_play_failed, e.title)); return }
+        playEpisodes(plan.entries.mapNotNull { (it as? app.grappin.explorer.ListEntry.Ready)?.item }, plan.startIndex, show.title)
     }
 
     /** "Écouter": the latest episode plays, then the next newest ones. */
@@ -408,17 +412,20 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         val (show, latest) = explorerCtl.podcastLatest(app.grappin.explorer.PodcastPlay.LISTEN_COUNT) ?: return
         val items = app.grappin.explorer.PodcastPlay.queue(show, latest, explorer.value.podcast.show?.cover)
         if (items.isEmpty()) { env.messages.tryEmit(env.str(R.string.ex_play_failed, show.title)); return }
-        playEpisodes(show, items)
+        playEpisodes(items, 0, show.title)
     }
 
-    private fun playEpisodes(show: app.grappin.explorer.PodcastShow, items: List<app.grappin.player.QueueItem>) {
+    private fun playEpisodes(items: List<app.grappin.player.QueueItem>, start: Int, from: String) {
         explorerPlayJob?.cancel()
+        streaming.cancelListWork()
         explorerPlayJob = viewModelScope.launch {
-            val first = items.first().stream?.url ?: return@launch
-            if (!explorerCtl.vetPodcastAudio(first)) { env.messages.tryEmit(env.str(R.string.ex_play_failed, items.first().title)); return@launch }
+            val first = items.getOrNull(start) ?: return@launch
+            val url = first.stream?.url ?: return@launch
+            if (!explorerCtl.vetPodcastAudio(url)) { env.messages.tryEmit(env.str(R.string.ex_play_failed, first.title)); return@launch }
             items.forEach { it.stream?.url?.let(app.grappin.explorer.PodcastEnclosures::register) }
             explorerStarted.value = null
-            playNow.play(items, 0, show.title)
+            // A show's list ends where it ends: the library's music never follows it.
+            playNow.play(items, start, from, true)
         }
     }
 
@@ -486,6 +493,14 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         return true
     }
 
+    /** The names of lists that have none of their own (a genre, a video category, a news shelf), in the language of the app. */
+    private val listNames = object : ExplorerListContext.Names {
+        private val locale get() = env.app.resources.configuration.locales[0] ?: java.util.Locale.getDefault()
+        override fun genre(g: app.grappin.explorer.Genre) = g.label(locale.language)
+        override fun videoCategory(c: app.grappin.explorer.VideoCategory) = c.label(locale)
+        override fun newsKey(k: app.grappin.explorer.NewsShelfKey?) = env.str(newsKeyRes(k))
+    }
+
     /**
      * "Lire" (the round ▶ of a result): plays at once, in the mini-player, without leaving the Explorer and without the Review page. The path
      * depends on the result (see [app.grappin.explorer.ExplorerPlay.Path]); the "streaming over Wi-Fi only" setting is the player's, as for any play.
@@ -514,14 +529,24 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     private suspend fun explorerStart(r: app.grappin.explorer.ExplorerResult, path: P): Boolean {
         val plan = app.grappin.explorer.ExplorerPlay
         when (path) {
-            P.STREAM_SINGLE -> {
+            P.STREAM_SINGLE, P.DEEZER_TRACK -> {
                 val defaults = env.c.settings.current.defaultMediaOptions()
-                val video = plan.playsAsVideo(r, defaults.preset.audioOnly)
-                playNow.play(listOf(plan.singleItem(r, if (video) app.grappin.engine.media.MediaOptionsCodec.toJson(defaults) else explorerKeepOptions(), video)), 0, "")
-            }
-            P.DEEZER_TRACK -> {
-                streaming.playChart(plan.oneTrackChart(r, System.currentTimeMillis()), 0, fromRow = true, savePlaylist = false)
-                explorerAwaitChart()
+                val src = ExplorerListContext.select(explorer.value, r, listNames)
+                // "Follow the list": the row below plays next, in the list the person sees (never the music of the library).
+                val queue = app.grappin.explorer.ExplorerListQueue.plan(
+                    src?.rows ?: listOf(r), r, src?.name.orEmpty(), explorerKeepOptions(), app.grappin.engine.media.MediaOptionsCodec.toJson(defaults), defaults.preset.audioOnly,
+                )
+                when {
+                    queue != null -> streaming.playList(queue)
+                    path == P.STREAM_SINGLE -> {
+                        val video = plan.playsAsVideo(r, defaults.preset.audioOnly)
+                        playNow.play(listOf(plan.singleItem(r, if (video) app.grappin.engine.media.MediaOptionsCodec.toJson(defaults) else explorerKeepOptions(), video)), 0, "", true)
+                    }
+                    else -> {
+                        streaming.playChart(plan.oneTrackChart(r, System.currentTimeMillis()), 0, fromRow = true, savePlaylist = false)
+                        explorerAwaitChart()
+                    }
+                }
             }
             P.DEEZER_LIST -> {
                 val col = streaming.readTracks(r.url.trim()) ?: return false
@@ -533,7 +558,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
                 val items = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { plan.listItems(r, info.entries, explorerKeepOptions()) }
                 if (items.isEmpty()) return false
                 val name = info.title.ifBlank { r.title }
-                playNow.play(items, 0, name)
+                playNow.play(items, 0, name, true)
                 explorerStarted.value = r.key to name
             }
             P.ARTIST -> return false
@@ -553,6 +578,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     /** What is still being found for a ▶ stops (a title that already plays is left alone). */
     private fun explorerStopFinding() {
         explorerPlayJob?.cancel()
+        // The rows of a list that already plays keep joining its queue (a tap on its playing row only pauses it); a new queue stops them by itself.
         streaming.chartRows.value.let { if (it.pending != null && app.grappin.explorer.ExplorerPlay.isExplorerChart(it.chartUrl)) streaming.cancelChartWork() }
     }
 
@@ -706,6 +732,17 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
      * Opens a file of the library by its type: music, videos and podcasts play (the full player when it is the one loaded), photos open
      * in the viewer, an EPUB in the built-in reader, everything else in the phone's other apps.
      */
+    fun openEntryIn(ctx: android.content.Context, e: app.grappin.library.LibraryEntry, list: List<app.grappin.library.LibraryEntry>, from: String) {
+        val st = playerState.value
+        if (e.audiobook || !e.isPlayable || (st.loaded && st.mediaId == e.mediaId)) { openEntry(ctx, e); return }
+        val byId = library.value.associateBy { it.id }
+        val video = e.type == app.grappin.library.LibraryType.VIDEOS
+        val rows = list.filter { it.isPlayable && !it.audiobook && (it.type == app.grappin.library.LibraryType.VIDEOS) == video }
+            .mapNotNull { r -> r.mediaId?.let { byId[it] } }
+        if (rows.none { it.id == e.mediaId }) { openEntry(ctx, e); return }
+        lib.playItems(rows, shuffle = false, startId = e.mediaId, from = from, listBound = true)
+    }
+
     fun openEntry(ctx: android.content.Context, e: app.grappin.library.LibraryEntry) {
         when {
             e.audiobook -> { audiobooks.playKept(e); expandPlayer() }
@@ -949,7 +986,12 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun onAppBackground(screenOn: Boolean = true, inPipNow: Boolean = false) {
         val p = c.playerPrefs.current
         if (app.grappin.player.VideoAudioMode.pauseOnLeave(p.backgroundVideoAudio, p.audioOnScreenOff, screenOn, inPip.value || inPipNow)) c.player.pauseIfVideo()
+        // What plays and where is written when the app leaves the screen (the process may be ended while it is away).
+        c.player.flushSession()
     }
+
+    /** Forgets the saved playback session (the reset of the player settings). */
+    fun forgetPlaybackSession() = c.player.forgetSession()
 
     /** Connects the UI to a playback session that is already running (started from the widget or a headset while the app was closed). */
     suspend fun attachPlayer() = c.player.attachIfRunning()

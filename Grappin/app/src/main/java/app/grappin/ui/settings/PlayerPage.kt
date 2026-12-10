@@ -115,7 +115,7 @@ fun PlayerPage(vm: MainViewModel, onBack: () -> Unit) {
             row { ValueRow(stringResource(R.string.st_tmp_space), stringResource(R.string.st_tmp_space_value, app.grappin.util.Format.size(temp.usedBytes)), { vm.open(app.grappin.ui.Screen.TempSpace) }, sub = stringResource(R.string.st_tmp_space_sub)) }
             row { ActionRow(stringResource(R.string.tmp_clear), { vm.tempSpace.clear() }) }
         }
-        ResetSectionButton({ vm.updatePlayerPrefs(PlayerPrefsReset::page) })
+        ResetSectionButton({ vm.updatePlayerPrefs(PlayerPrefsReset::page); vm.forgetPlaybackSession() })
     }
     if (speedSheet) ChoiceSheet(
         stringResource(R.string.st_default_speed),

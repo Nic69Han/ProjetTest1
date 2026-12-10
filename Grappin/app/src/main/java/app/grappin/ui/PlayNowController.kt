@@ -33,8 +33,11 @@ internal class PlayNowController(private val env: UiEnv, private val downloads: 
         env.scope.launch { c.player.streamEvents.collect { PlayFeedback.clear() } }
     }
 
-    /** [items] in this order, starting at [start]; each one from the phone when its file is there, else from the network. */
-    fun play(items: List<QueueItem>, start: Int, from: String = "") {
+    /**
+     * [items] in this order, starting at [start]; each one from the phone when its file is there, else from the network. [listBound]: the queue is a
+     * displayed list (results, a show, a chart...): when it ends nothing else follows it (see [PlayQueue.listBound]).
+     */
+    fun play(items: List<QueueItem>, start: Int, from: String = "", listBound: Boolean = false) {
         if (items.isEmpty()) return
         val cur = c.player.state.value
         val first = items.getOrNull(start)
@@ -46,22 +49,27 @@ internal class PlayNowController(private val env: UiEnv, private val downloads: 
             env.scope.launch { kotlinx.coroutines.delay(PREPARING_TIMEOUT_MS); PlayFeedback.clearIf(pending) }
         }
         env.scope.launch {
-            val rows = downloads.value
-            val mapped = withContext(Dispatchers.IO) {
-                items.map { qi ->
-                    val local = qi.stream?.url?.let { StreamLink.localFor(it, rows) }?.let { QueueBuilder.toItem(it) }
-                    if (local != null && PlaybackFiles.exists(env.app, local.location)) local else qi
-                }
-            }
+            val mapped = localized(items)
             mapped.getOrNull(start)?.let { PlayFeedback.relocate(it.location) }
             try {
-                c.player.play(PlayQueue(mapped, start.coerceIn(0, mapped.lastIndex), from))
+                c.player.play(PlayQueue(mapped, start.coerceIn(0, mapped.lastIndex), from, listBound))
                 // Already playing that very item (same queue tapped again): the state does not change, so nothing else would end "getting ready".
                 c.player.state.value.let { PlayFeedback.onPlayer(it.loaded, it.location, it.sourceUrl, it.isPlaying) }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 PlayFeedback.clear()
                 env.messages.tryEmit(env.str(R.string.player_unavailable))
+            }
+        }
+    }
+
+    /** [items] with each streamed one replaced by its file when that is on the phone (it keeps its place in the list). Off the main thread. */
+    suspend fun localized(items: List<QueueItem>): List<QueueItem> {
+        val rows = downloads.value
+        return withContext(Dispatchers.IO) {
+            items.map { qi ->
+                val local = qi.stream?.url?.let { StreamLink.localFor(it, rows) }?.let { QueueBuilder.toItem(it) }
+                if (local != null && PlaybackFiles.exists(env.app, local.location)) local else qi
             }
         }
     }
