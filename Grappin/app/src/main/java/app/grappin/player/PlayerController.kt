@@ -9,6 +9,9 @@ import app.grappin.R
 import app.grappin.i18n.ContentLocales
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
@@ -166,7 +169,7 @@ class PlayerController(
     private var pendingPlay: Pair<PlayQueue, Long>? = null
     /** The name the current queue was started from (see [PlayQueue.from]); kept while the queue goes on, replaced by the next [play]. */
     @Volatile private var playingFrom: String = ""
-    private var latestRows: List<app.grappin.data.DownloadEntity> = emptyList()
+    private var latestFinished: Map<String, app.grappin.data.DownloadEntity> = emptyMap()
     private val curUrl = MutableStateFlow<String?>(null)
     private val _download = MutableStateFlow<StreamDownload?>(null)
     /** The download that runs for the streamed item now playing (null when there is none). */
@@ -175,8 +178,12 @@ class PlayerController(
     /** Messages and the one-time mobile data question of streaming. */
     val streamEvents: SharedFlow<StreamEvent> = _events.asSharedFlow()
 
+    /** Whether sound is playing: the position ticker sleeps while it is not (no wake-up every 250 ms for a paused player). */
+    private val isPlayingNow = MutableStateFlow(false)
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            isPlayingNow.value = player.isPlaying
             refresh()
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || events.contains(Player.EVENT_TIMELINE_CHANGED)) onCurrentChanged(events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))
             if (player.playbackState == Player.STATE_ENDED && armedId != null) { completed(armedId); armedId = null }
@@ -262,8 +269,10 @@ class PlayerController(
 
     private fun startTicker() {
         ticker?.cancel()
+        isPlayingNow.value = controller?.isPlaying == true
         ticker = scope.launch {
             while (isActive) {
+                if (!isPlayingNow.value) isPlayingNow.first { it }
                 delay(250)
                 val c = controller ?: continue
                 if (c.isPlaying) { updateProgress(c); saveProgress(); saveSession(force = false) }
@@ -891,7 +900,7 @@ class PlayerController(
         if (stream && isPending(item)) materialize(cur, fresh = false)
         val n = cur + 1
         if (n < c.mediaItemCount && isPending(c.getMediaItemAt(n)) && gate() == GateDecision.ALLOW) materialize(n, fresh = false)
-        if (transition) switchFinished(latestRows)
+        if (transition) switchFinished(latestFinished)
     }
 
     /** Finds the address of the stream item at [index] and puts the real item in its place ([fresh]: the known address was refused). */
@@ -949,14 +958,14 @@ class PlayerController(
      * Streamed items whose download has finished play from the file: items further in the queue are simply replaced, the one playing
      * is replaced at the same moment (see [SourceSwitch]); near its end it finishes from the stream and is replaced when it is left.
      */
-    private fun switchFinished(rows: List<app.grappin.data.DownloadEntity>) {
+    private fun switchFinished(finished: Map<String, app.grappin.data.DownloadEntity>) {
         val c = controller ?: return
         if (streamItems.isEmpty()) return
         for (i in 0 until c.mediaItemCount) {
             val id = c.getMediaItemAt(i).mediaId.toLongOrNull() ?: continue
             if (!StreamLocations.isStreamId(id)) continue
             val url = streamItems[id]?.stream?.url ?: continue
-            val local = StreamLink.localFor(url, rows) ?: continue
+            val local = finished[url] ?: continue
             if (!switching.add(id)) continue
             scope.launch {
                 try {
@@ -1109,16 +1118,17 @@ class PlayerController(
             scope.launch {
                 combine(curUrl, s.downloads, s.live, s.speeds, s.media) { url, rows, live, sp, md ->
                     url?.let { StreamLink.downloadFor(it, rows, live, sp, md) }
-                }.distinctUntilChanged().collect { dl ->
+                }.distinctUntilChanged().flowOn(Dispatchers.Default).collect { dl ->
                     if (dl != _download.value) _download.value = dl
                     noteWhileDownloading()
                 }
             }
             // The queue scan for finished downloads follows the download list only, not the byte counters.
             scope.launch {
-                s.downloads.distinctUntilChanged().collect { rows ->
-                    latestRows = rows
-                    switchFinished(rows)
+                // The scan of the whole list (which row is a playable file of which address) is done off the main thread; only the result comes back.
+                s.downloads.distinctUntilChanged().map { StreamLink.finishedIndex(it) }.flowOn(Dispatchers.Default).collect { finished ->
+                    latestFinished = finished
+                    switchFinished(finished)
                 }
             }
         }

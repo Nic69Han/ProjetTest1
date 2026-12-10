@@ -207,7 +207,7 @@ internal class FeedController(
     fun leave() {
         active = false
         playToken++
-        playJob?.cancel(); windowJob?.cancel(); lyricsJob?.cancel(); watchJob?.cancel(); errorJob?.cancel()
+        playJob?.cancel(); windowJob?.cancel(); lyricsJob?.cancel(); watchJob?.cancel(); errorJob?.cancel(); pagingJob?.cancel()
         cancelPrepares(keep = emptySet())
         val cur = state.current
         releaseSpeed()

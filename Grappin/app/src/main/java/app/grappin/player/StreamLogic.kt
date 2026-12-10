@@ -407,13 +407,15 @@ object StreamHeaders {
      */
     fun site(host: String): String {
         val h = host.lowercase(Locale.ROOT).trimEnd('.')
-        if (h.startsWith("[") || h.matches(Regex("""[0-9.]+""")) || h.contains(':')) return h
+        if (h.startsWith("[") || IPV4_LIKE.matches(h) || h.contains(':')) return h
         val parts = h.split('.')
         if (parts.size < 2) return h
         val n = if (parts.size >= 3 && parts.last().length == 2 && parts[parts.size - 2].length <= 3) 3 else 2
         return parts.takeLast(n).joinToString(".")
     }
-    private fun hostOf(url: String): String? = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://([^/:?#]+)""").find(url)?.groupValues?.get(1)
+    private val IPV4_LIKE = Regex("""[0-9.]+""")
+    private val HOST_OF = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://([^/:?#]+)""")
+    private fun hostOf(url: String): String? = HOST_OF.find(url)?.groupValues?.get(1)
 
     fun register(url: String, headers: Map<String, String>) {
         if (headers.isEmpty()) return
@@ -450,6 +452,13 @@ object StreamLink {
         val total = if (p != null && p.total > 0) p.total else d.totalBytes
         val fraction = TwoLevelProgress.downloadedFraction(p?.bytes ?: d.downloadedBytes, total, if (d.isMedia) media[d.id]?.fraction else null)
         return StreamDownload(d.id, if (d.status == app.grappin.data.DownloadStatus.FINISHING) 1f else fraction, speeds[d.id] ?: 0L)
+    }
+
+    /** The playable finished downloads by address (the first row of an address wins, as in [localFor]): built off the main thread, read on it. */
+    fun finishedIndex(rows: List<app.grappin.data.DownloadEntity>): Map<String, app.grappin.data.DownloadEntity> {
+        val out = HashMap<String, app.grappin.data.DownloadEntity>()
+        for (r in rows) if (r.removedAt == null && !out.containsKey(r.url) && QueueBuilder.toItem(r) != null) out[r.url] = r
+        return out
     }
 
     /** The finished download of [url] that can be played from the phone. */

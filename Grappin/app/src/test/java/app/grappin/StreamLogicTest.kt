@@ -116,6 +116,19 @@ class StreamLogicTest {
         assertNull(StreamLink.localFor("https://x/c", rows))
     }
 
+    @Test fun finishedIndexKeepsTheFirstPlayableRowOfEachAddress() {
+        val rows = listOf(
+            dl(1, "https://x/a", DownloadStatus.DOWNLOADING),
+            dl(2, "https://x/a", DownloadStatus.COMPLETED, saved = "content://media/9"),
+            dl(3, "https://x/a", DownloadStatus.COMPLETED, saved = "content://media/10"),
+            dl(4, "https://x/b", DownloadStatus.COMPLETED, saved = "content://media/11"),
+        )
+        val index = StreamLink.finishedIndex(rows)
+        assertEquals(setOf("https://x/a", "https://x/b"), index.keys)
+        for (u in listOf("https://x/a", "https://x/b", "https://x/c")) assertEquals(StreamLink.localFor(u, rows)?.id, index[u]?.id)
+        assertEquals(2L, index["https://x/a"]!!.id)
+    }
+
     // ---- source switch
     @Test fun switchKeepsThePositionAndNeverGoesBackToZero() {
         val p = SourceSwitch.plan(60_000, 200_000, playing = true)

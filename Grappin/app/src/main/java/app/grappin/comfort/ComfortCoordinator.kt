@@ -77,7 +77,7 @@ object ComfortCoordinator {
         }
         publisher = pub
         serial.launch {
-            combine(dao.observeAll(), container.engine.progress, container.engine.speeds, container.engine.waitingForNetwork) { rows, live, speeds, waiting ->
+            combine(container.downloadRows, container.engine.progress, container.engine.speeds, container.engine.waitingForNetwork) { rows, live, speeds, waiting ->
                 WidgetLogic.model(ComfortStats.snapshot(ProgressBoard.overlay(rows, live), speeds.values.sum(), waiting))
             }.sample(500).collect { pub.offer(it) }
         }

@@ -42,7 +42,7 @@ data class FeedState(
     fun settle(i: Int): FeedState {
         if (items.isEmpty()) return copy(index = 0)
         val at = i.coerceIn(0, items.lastIndex)
-        return copy(index = at, seen = seen + items[at].id)
+        return copy(index = at, seen = markSeen(seen, items[at].id))
     }
 
     fun prepareStarted(id: String): FeedState = copy(preparing = preparing + id)
@@ -89,6 +89,20 @@ data class FeedState(
     }
 
     companion object {
+        /** The most card ids remembered as seen: beyond it the oldest are forgotten (a very long session does not grow without end). */
+        const val MAX_SEEN = 2_000
+
+        /** [seen] with [id] added; when more than [max] are kept the oldest ones go first (insertion order). */
+        fun markSeen(seen: Set<String>, id: String, max: Int = MAX_SEEN): Set<String> {
+            if (id in seen) return seen
+            val out = LinkedHashSet<String>(seen.size + 1)
+            out.addAll(seen)
+            out.add(id)
+            val it = out.iterator()
+            while (out.size > max && it.hasNext()) { it.next(); it.remove() }
+            return out
+        }
+
         /** A card that cannot play stays this long, then the feed moves on by itself. */
         const val ERROR_ADVANCE_MS = 2_000L
         /** Cards kept beyond the window before the next page is asked. */

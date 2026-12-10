@@ -69,7 +69,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     private val env = UiEnv(app, c, viewModelScope, messages, haptics)
 
     val downloads: StateFlow<List<DownloadEntity>> =
-        c.db.downloadDao().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        c.downloadRows.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val speeds = c.engine.speeds
     val waitingNetwork = c.engine.waitingForNetwork
     /** Downloads wait only for Wi-Fi (mobile data with "Wi-Fi only" on). */

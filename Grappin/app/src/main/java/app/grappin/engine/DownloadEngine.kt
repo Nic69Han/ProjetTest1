@@ -174,6 +174,8 @@ class DownloadEngine(
     private val playlists: app.grappin.data.PlayerDao? = null,
     /** Fetches the lyrics of a downloaded song and writes them next to it (null: never). */
     private val lyrics: app.grappin.lyrics.LyricsService? = null,
+    /** The shared read of the downloads table (the engine totals follow it); by default its own read. */
+    rows: Flow<List<DownloadEntity>> = dao.observeAll(),
 ) {
     // Application-lifetime scope, on purpose: the engine lives as long as the process. Every per-download job it
     // launches is removed from [jobs] when it ends, and its entries in the maps below are dropped with it.
@@ -261,7 +263,7 @@ class DownloadEngine(
     /** The same for the downloads [ids] only (a tap on one waiting book never lets the rest of the queue use mobile data). */
     fun allowMobileData(ids: Collection<Long>) { if (ids.isEmpty()) return; mobileApprovedIds += ids; kick() }
 
-    val overall: Flow<Overall> = combine(dao.observeAll(), _speeds, _running, _waiting, board.flow) { rows, sp, running, waiting, liveProgress ->
+    val overall: Flow<Overall> = combine(rows, _speeds, _running, _waiting, board.flow) { rows, sp, running, waiting, liveProgress ->
         val list = ProgressBoard.overlay(rows, liveProgress)
         val live = list.filter { it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.FINISHING || it.status == DownloadStatus.QUEUED }
         val known = live.filter { it.totalBytes > 0 }

@@ -416,7 +416,7 @@ private fun MusicCard(item: FeedItem, current: Boolean, ui: FeedUi, frame: FeedF
     val g = grappin
     Box(Modifier.fillMaxSize().background(Color(0xFF0A0B10))) {
         val bg = Modifier.fillMaxSize().alpha(0.35f).let { if (frame.blur) it.blur(48.dp) else it }
-        ArtImage(item.coverUrl, null, bg, ContentScale.Crop)
+        BackdropImage(item.coverUrl, bg)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x99000000), Color(0x33000000), Color(0xCC000000)))))
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Box(Modifier.fillMaxWidth(0.72f).widthIn(max = 320.dp).aspectRatio(1f).clip(RoundedCornerShape(22.dp)).background(g.card)) {
@@ -429,6 +429,19 @@ private fun MusicCard(item: FeedItem, current: Boolean, ui: FeedUi, frame: FeedF
         }
     }
 }
+
+/** The blurred background of a card: the picture is loaded at a tiny size (a blur hides the detail), never at the full size of the screen. */
+@Composable
+private fun BackdropImage(model: Any?, modifier: Modifier) {
+    if (model == null || LocalArtworkResolver.current != null) { ArtImage(model, null, modifier, ContentScale.Crop); return }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val request = remember(model) {
+        coil.request.ImageRequest.Builder(ctx).data(model).size(BACKDROP_PX).crossfade(false).build()
+    }
+    coil.compose.AsyncImage(request, null, modifier, contentScale = ContentScale.Crop)
+}
+
+private const val BACKDROP_PX = 96
 
 @Composable
 private fun FeedLyricLines(lyrics: FeedLyrics?, position: () -> Long, modifier: Modifier = Modifier) {

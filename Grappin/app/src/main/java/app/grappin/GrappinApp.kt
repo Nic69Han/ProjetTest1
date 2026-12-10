@@ -37,6 +37,8 @@ import app.grappin.moments.MomentStore
 import app.grappin.update.UpdateManager
 import app.grappin.update.UpdateScheduler
 import app.grappin.engine.ScheduleManager
+import app.grappin.data.DownloadEntity
+import app.grappin.data.SharedRows
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -138,7 +140,10 @@ class AppContainer(private val app: Application) {
     val readerSettings = ReaderSettingsStore(app)
     /** Song lyrics (LRCLIB): read from the file, a .lrc or the network; its requests go through the cookie-free client. */
     val lyrics = LyricsService.create(app, plainClient)
-    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats, remote, spaceProbe, analyzer, resolver, cookies, db.playerDao(), lyrics)
+    /** The downloads table, read once for everyone who follows it (engine totals, player, tile, widget, lists). */
+    val downloadRows: kotlinx.coroutines.flow.SharedFlow<List<DownloadEntity>> =
+        SharedRows.share(db.downloadDao().observeAll(), CoroutineScope(SupervisorJob() + Dispatchers.Default), Dispatchers.IO)
+    val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats, remote, spaceProbe, analyzer, resolver, cookies, db.playerDao(), lyrics, downloadRows)
     /** The temporary cache of what is played from the network (limit from the Player settings, never taking the downloads' space). */
     val streamCache = StreamCache(app, { playerPrefs.current.streamCacheMb }, { settings.current.keepFreeBytes }, spaceProbe)
     val streamKeeper = StreamKeeper(db.streamDao(), db.downloadDao(), { engine.kick() })
@@ -149,7 +154,7 @@ class AppContainer(private val app: Application) {
     val streamResolver = StreamResolver({ url, audioOnly -> ytdlp.fetchStream(url, audioOnly) })
     val player = PlayerController(
         app, playerPrefs, db.playerDao(),
-        StreamServices(streamResolver, streamKeeper, streamCache, network, db.downloadDao().observeAll(), engine.progress, engine.speeds, engine.media),
+        StreamServices(streamResolver, streamKeeper, streamCache, network, downloadRows, engine.progress, engine.speeds, engine.media),
         // The last playback session (queue and place), kept in the private folder that no backup takes and an update leaves alone.
         SessionStore(File(app.noBackupFilesDir, "playback")),
     )

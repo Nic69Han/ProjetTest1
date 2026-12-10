@@ -258,6 +258,8 @@ fun BoxScope.VideoGestureLayer(
                     var bright = currentBrightness()
                     val maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                     var volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
+                    // The last step set by this gesture: the system is asked for the volume once at the start, not at every movement.
+                    var lastSteps = volume.roundToInt()
                     val startMs = vm.playerProgress.value.positionMs
                     val durationMs = vm.playerProgress.value.durationMs
                     var target = startMs
@@ -290,7 +292,7 @@ fun BoxScope.VideoGestureLayer(
                                     c.consume()
                                     volume = VideoGestureRules.volume(volume, step.y, h, maxVol)
                                     val steps = volume.roundToInt()
-                                    if (steps != audio.getStreamVolume(AudioManager.STREAM_MUSIC)) runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, steps, 0) }
+                                    if (steps != lastSteps) { lastSteps = steps; runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, steps, 0) } }
                                     showVolume(steps)
                                 }
                                 // The middle third: the page's own swipe (closing the player) gets it.
