@@ -29,7 +29,7 @@
     <string name="st_stream_wifi">仅限 Wi-Fi</string>
     <string name="st_stream_wifi_sub">使用移动数据时，Grappin 会先询问再在线播放</string>
     <string name="st_auto_keep">自动保留我重复播放的内容</string>
-    <string name="st_auto_keep_sub">在线完整播放两次的曲目会自动下载</string>
+    <string name="st_auto_keep_sub">一周内在线完整播放两次的曲目会自动下载</string>
     <string name="st_stream_cache">播放缓存上限</string>
     <string name="st_stream_cache_sub">在线播放使用的临时空间</string>
     <string name="st_stream_cache_mb">%1$d MB</string>

@@ -69,7 +69,9 @@ class ExplorerNewsControllerTest {
     /** A source that answers every request of the category with the shelves of [answer]; [gate] holds the answers back until it is completed. */
     private class Src(override val id: NewsSourceId, val answer: (String) -> List<NewsShelf>) : NewsSourceClient {
         @Volatile var gate: CompletableDeferred<Unit>? = null
-        override suspend fun shelves(step: NewsStep, locale: NewsLocale, pageSize: Int): List<NewsShelf> { gate?.await(); return answer(step.arg) }
+        /** Requests that reached this source (a load cancelled before its coroutine ever ran never gets here). */
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        override suspend fun shelves(step: NewsStep, locale: NewsLocale, pageSize: Int): List<NewsShelf> { asked.incrementAndGet(); gate?.await(); return answer(step.arg) }
         override suspend fun more(more: NewsMore, locale: NewsLocale, pageSize: Int): NewsMorePage = NewsMorePage(emptyList(), null)
     }
 
@@ -307,12 +309,18 @@ class ExplorerNewsControllerTest {
         val rig = Rig()
         rig.tv.gate = CompletableDeferred()
         rig.news.load()
+        // The first load must really be under way (held at the gate) before the chip changes: cancelled before its coroutine started, it
+        // would never run and so has nothing to say. That was the race that made this test fail now and then.
+        val end = System.currentTimeMillis() + 8_000
+        while (rig.tv.asked.get() == 0 && System.currentTimeMillis() < end) Thread.sleep(5)
+        assertTrue("the first load reached the source", rig.tv.asked.get() > 0)
         rig.news.setCategory(NewsCategory.SPORT)
         rig.tv.gate!!.complete(Unit)
         rig.idle()
         rig.waitFor("sport") { it.category == NewsCategory.SPORT && it.shelves != null }
-        Thread.sleep(200)
-        val lines = Journal.log.snapshot().filter { it.tag == JournalTag.NEWS }.map { it.message }
-        assertTrue(lines.toString(), lines.any { it.startsWith("Answer not shown · ") })
+        val until = System.currentTimeMillis() + 8_000
+        fun lines() = Journal.log.snapshot().filter { it.tag == JournalTag.NEWS }.map { it.message }
+        while (lines().none { it.startsWith("Answer not shown · ") } && System.currentTimeMillis() < until) Thread.sleep(10)
+        assertTrue(lines().toString(), lines().any { it.startsWith("Answer not shown · ") })
     }
 }

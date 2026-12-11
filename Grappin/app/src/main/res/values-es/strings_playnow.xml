@@ -29,7 +29,7 @@
     <string name="st_stream_wifi">Solo con Wi-Fi</string>
     <string name="st_stream_wifi_sub">Con datos móviles, Grappin pregunta antes de reproducir en streaming</string>
     <string name="st_auto_keep">Guardar lo que repito</string>
-    <string name="st_auto_keep_sub">Un título reproducido entero dos veces en streaming se descarga solo</string>
+    <string name="st_auto_keep_sub">Un título reproducido entero dos veces en streaming en menos de una semana se descarga solo</string>
     <string name="st_stream_cache">Límite de la caché de reproducción</string>
     <string name="st_stream_cache_sub">Espacio temporal para lo que reproduces en streaming</string>
     <string name="st_stream_cache_mb">%1$d MB</string>

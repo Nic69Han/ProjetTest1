@@ -49,8 +49,8 @@ data class PlayerPrefs(
     // Streaming
     /** Stream only on Wi-Fi (or Ethernet); on mobile data the first stream asks. */
     val streamWifiOnly: Boolean = true,
-    /** An item streamed to the end twice is downloaded by itself. */
-    val autoKeep: Boolean = true,
+    /** An item streamed to the end twice within a week is downloaded by itself (off unless the person turns it on). */
+    val autoKeep: Boolean = false,
     /** Limit of the temporary stream cache (one of [StreamCachePolicy.LIMIT_CHOICES_MB]). */
     val streamCacheMb: Int = StreamCachePolicy.DEFAULT_MB,
     /** The "Shared" playlist the shared links go to (0: not made yet). */
@@ -104,8 +104,27 @@ object PlayerPrefsReset {
     }
 }
 
+/** One-time changes to stored player preferences, each run once per install (a flag remembers it) before the first read. */
+object PlayerPrefsUpgrades {
+    /**
+     * "Keep what I replay" became off by default; it used to be on, and any change on the player page stored it as on. Turned off once for
+     * everybody (new installs included, where it is off anyway); after that the flag is set and the person's own choice is never touched again.
+     */
+    const val AUTO_KEEP_OFF_V1 = "autoKeepOffV1"
+
+    fun apply(prefs: android.content.SharedPreferences) {
+        if (prefs.getBoolean(AUTO_KEEP_OFF_V1, false)) return
+        // apply (no disk wait here): the value and the flag go in one edit, and any later save writes the whole map, flag included,
+        // so a re-enable can never be written without the flag. If the app dies before the write, the next launch simply does it again.
+        prefs.edit().putBoolean("autoKeep", false).putBoolean(AUTO_KEEP_OFF_V1, true).apply()
+    }
+}
+
 class PlayerPrefsRepository(context: Context) {
     private val prefs = context.getSharedPreferences("player", Context.MODE_PRIVATE)
+
+    init { PlayerPrefsUpgrades.apply(prefs) }
+
     private val _flow = MutableStateFlow(load())
     val flow: StateFlow<PlayerPrefs> = _flow.asStateFlow()
     val current: PlayerPrefs get() = _flow.value
@@ -150,7 +169,7 @@ class PlayerPrefsRepository(context: Context) {
         videoReversed = prefs.getBoolean("libVideoReversed", false),
         origin = parse(app.grappin.phone.OriginFilter.entries.toTypedArray(), "libOrigin", app.grappin.phone.OriginFilter.ALL),
         streamWifiOnly = prefs.getBoolean("streamWifiOnly", true),
-        autoKeep = prefs.getBoolean("autoKeep", true),
+        autoKeep = prefs.getBoolean("autoKeep", false),
         streamCacheMb = StreamCachePolicy.normalizeMb(prefs.getInt("streamCacheMb", StreamCachePolicy.DEFAULT_MB)),
         sharedPlaylistId = prefs.getLong("sharedPlaylistId", 0L),
         lastPlaylistId = prefs.getLong("lastPlaylistId", 0L),

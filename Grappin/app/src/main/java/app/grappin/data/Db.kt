@@ -822,7 +822,7 @@ abstract class DownloadDao {
     abstract suspend fun renewSource(id: Long, url: String, headers: String?, note: String?)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class, StreamingPlaylistEntity::class, PlaylistStreamEntity::class, AudiobookStateEntity::class, AudioBookmarkEntity::class, MediaDateEntity::class], version = 19, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class, StreamingPlaylistEntity::class, PlaylistStreamEntity::class, AudiobookStateEntity::class, AudioBookmarkEntity::class, MediaDateEntity::class], version = 20, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -1025,6 +1025,8 @@ data class StreamPlayEntity(
     /** v19: when the title was published (see [DownloadEntity.publishedAt]); the file kept from here carries it. */
     val publishedAt: Long? = null,
     @ColumnInfo(defaultValue = "0") val publishedPrecision: Int = 0,
+    /** v20: when the first play counted in [completions] ended; the second only counts within a week of it. Null = none counted yet. */
+    val firstCompletionAt: Long? = null,
 )
 
 object StreamPlaySql {
@@ -1035,7 +1037,7 @@ object StreamPlaySql {
         "dlKind = excluded.dlKind, packageName = excluded.packageName, fileName = excluded.fileName, ytdlpOptions = excluded.ytdlpOptions, headers = excluded.headers, mimeType = excluded.mimeType"
     /** The publication date of an item being streamed (written after [UPSERT], which leaves it alone). */
     const val SET_PUBLISHED = "UPDATE stream_plays SET publishedAt = :at, publishedPrecision = :precision WHERE url = :url"
-    const val ADD_COMPLETION = "UPDATE stream_plays SET completions = completions + 1, lastPlayedAt = :now WHERE url = :url"
+    const val RECORD_COMPLETION = "UPDATE stream_plays SET completions = :count, firstCompletionAt = :firstAt, lastPlayedAt = :now WHERE url = :url"
     const val MARK_KEPT = "UPDATE stream_plays SET keptAt = :now WHERE url = :url"
     const val GET = "SELECT * FROM stream_plays WHERE url = :url"
     /** Old rows that were never kept go; a kept row stays (it tells the item is on the phone). */
@@ -1050,8 +1052,8 @@ interface StreamPlayDao {
     @Query(StreamPlaySql.SET_PUBLISHED)
     suspend fun setPublished(url: String, at: Long, precision: Int)
 
-    @Query(StreamPlaySql.ADD_COMPLETION)
-    suspend fun addCompletion(url: String, now: Long)
+    @Query(StreamPlaySql.RECORD_COMPLETION)
+    suspend fun recordCompletion(url: String, count: Int, firstAt: Long, now: Long)
 
     @Query(StreamPlaySql.MARK_KEPT)
     suspend fun markKept(url: String, now: Long)
@@ -1235,7 +1237,21 @@ val MIGRATION_18_19 = object : Migration(18, 19) {
     }
 }
 
+/**
+ * v19 -> v20: the date of the first counted complete play of a streamed title ("keep what I replay" needs the second one within a week).
+ * One nullable column; older rows keep their count but no date, so their count starts again at the next complete play.
+ */
+val MIGRATION_19_20_SQL: List<String> = listOf(
+    "ALTER TABLE stream_plays ADD COLUMN firstCompletionAt INTEGER",
+)
+
+val MIGRATION_19_20 = object : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_19_20_SQL.forEach { db.execSQL(it) }
+    }
+}
+
 /** Every migration, oldest first: the one list the app registers with Room (see GrappinApp) and the on-device migration test replays. */
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
-    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19,
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
 )

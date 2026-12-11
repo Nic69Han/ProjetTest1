@@ -26,6 +26,8 @@ import app.grappin.data.StreamPlayDao
 import app.grappin.data.StreamPlayEntity
 import app.grappin.space.SpaceProbe
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -140,8 +142,13 @@ class StreamKeeper(
     private suspend fun hasDownload(url: String): Boolean =
         downloads.getAll().any { it.url == url && it.status != DownloadStatus.CANCELED && it.status != DownloadStatus.FAILED && it.removedAt == null }
 
+    /** Serialises keep / count: two completions (or a completion and a "Keep" tap) of the same title never queue it twice nor lose a count. */
+    private val lock = Mutex()
+
     /** Queues the normal download of a streamed item. False when there is nothing to keep (unknown item) or it is already queued. */
-    suspend fun keep(url: String): Boolean {
+    suspend fun keep(url: String): Boolean = withContext(Dispatchers.IO) { lock.withLock { keepLocked(url) } }
+
+    private suspend fun keepLocked(url: String): Boolean {
         val row = plays.get(url) ?: return false
         if (hasDownload(url)) { plays.markKept(url, now()); return false }
         val dao = downloads
@@ -153,12 +160,16 @@ class StreamKeeper(
         return true
     }
 
-    /** An item reached its end by streaming. Returns true when this was the second time and it was kept on the phone by itself. */
-    suspend fun noteCompleted(url: String, autoKeep: Boolean): Boolean {
-        plays.addCompletion(url, now())
-        val row = plays.get(url) ?: return false
-        if (!AutoKeep.shouldKeep(autoKeep, row.completions, row.keptAt != null, hasDownload(url))) return false
-        return keep(url)
+    /** An item reached its end by streaming. Returns true when this was the second time within a week and it was kept on the phone by itself. */
+    suspend fun noteCompleted(url: String, autoKeep: Boolean): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val at = now()
+            val before = plays.get(url) ?: return@withLock false
+            val (count, first) = AutoKeep.nextCount(before.completions, before.firstCompletionAt, at)
+            plays.recordCompletion(url, count, first, at)
+            if (!AutoKeep.shouldKeep(autoKeep, count, first, at, before.keptAt != null, hasDownload(url))) return@withLock false
+            keepLocked(url)
+        }
     }
 
     suspend fun isKept(url: String): Boolean = plays.get(url)?.keptAt != null

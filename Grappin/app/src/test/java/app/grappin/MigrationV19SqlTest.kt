@@ -60,7 +60,7 @@ class MigrationV19SqlTest {
     @Test fun migrationIsRegisteredAfterV18() {
         val step = ALL_MIGRATIONS.single { it.endVersion == 19 }
         assertEquals(18, step.startVersion)
-        assertEquals((1..18).toList(), ALL_MIGRATIONS.sortedBy { it.startVersion }.map { it.startVersion }) // no gap in the chain
+        assertEquals((1..ALL_MIGRATIONS.maxOf { it.startVersion }).toList(), ALL_MIGRATIONS.sortedBy { it.startVersion }.map { it.startVersion }) // no gap in the chain
     }
 
     @Test fun existingRowsKeepEverythingTheyHadAndStartUndated() {

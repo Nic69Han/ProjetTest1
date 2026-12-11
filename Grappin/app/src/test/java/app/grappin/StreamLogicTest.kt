@@ -61,13 +61,49 @@ class StreamLogicTest {
     }
 
     // ---- auto-keep
+    private val day = 24L * 3600 * 1000
+    private val h = 3600L * 1000
+    private val t0 = 1_700_000_000_000L
+
     @Test fun autoKeepNeedsTwoCompletionsAndTheSetting() {
-        assertFalse(AutoKeep.shouldKeep(true, 1, false, false))
-        assertTrue(AutoKeep.shouldKeep(true, 2, false, false))
-        assertTrue(AutoKeep.shouldKeep(true, 5, false, false))
-        assertFalse(AutoKeep.shouldKeep(false, 3, false, false))
-        assertFalse(AutoKeep.shouldKeep(true, 3, alreadyKept = true, alreadyOnPhone = false))
-        assertFalse(AutoKeep.shouldKeep(true, 3, alreadyKept = false, alreadyOnPhone = true))
+        assertFalse(AutoKeep.shouldKeep(true, 1, t0, t0 + day, false, false))
+        assertTrue(AutoKeep.shouldKeep(true, 2, t0, t0 + day, false, false))
+        assertTrue(AutoKeep.shouldKeep(true, 5, t0, t0 + day, false, false))
+        assertFalse(AutoKeep.shouldKeep(false, 3, t0, t0 + day, false, false))
+        assertFalse(AutoKeep.shouldKeep(true, 3, t0, t0 + day, alreadyKept = true, alreadyOnPhone = false))
+        assertFalse(AutoKeep.shouldKeep(true, 3, t0, t0 + day, alreadyKept = false, alreadyOnPhone = true))
+    }
+
+    @Test fun autoKeepIsOffByDefault() {
+        assertFalse(app.grappin.player.PlayerPrefs().autoKeep)
+        assertFalse(app.grappin.player.PlayerPrefsReset.page(app.grappin.player.PlayerPrefs(autoKeep = true)).autoKeep)
+    }
+
+    @Test fun autoKeepWindowLimits() {
+        assertTrue(AutoKeep.shouldKeep(true, 2, t0, t0 + 7 * day - h, false, false))   // 6 d 23 h
+        assertFalse(AutoKeep.shouldKeep(true, 2, t0, t0 + 7 * day, false, false))      // exactly 7 d
+        assertFalse(AutoKeep.shouldKeep(true, 2, t0, t0 + 30 * day, false, false))
+        assertFalse(AutoKeep.shouldKeep(true, 2, null, t0, false, false))              // no date: never
+        assertFalse(AutoKeep.shouldKeep(true, 2, t0, t0 - 1, false, false))            // clock went back
+    }
+
+    @Test fun nextCountStartsThenCountsInsideTheWindowThenRestarts() {
+        assertEquals(1 to t0, AutoKeep.nextCount(0, null, t0))
+        assertEquals(2 to t0, AutoKeep.nextCount(1, t0, t0 + 7 * day - h))
+        assertEquals(3 to t0, AutoKeep.nextCount(2, t0, t0 + 2 * day))
+        assertEquals(1 to t0 + 7 * day, AutoKeep.nextCount(1, t0, t0 + 7 * day))        // exactly 7 d: restart with this play's date
+        assertEquals(1 to t0 + 9 * day, AutoKeep.nextCount(1, t0, t0 + 9 * day))
+        assertEquals(1 to t0, AutoKeep.nextCount(4, null, t0))                          // old row without a date
+    }
+
+    @Test fun twoPlaysAWeekApartNeverKeepButTwoCloseOnesDo() {
+        val (c1, f1) = AutoKeep.nextCount(0, null, t0)
+        val late = t0 + 8 * day
+        val (c2, f2) = AutoKeep.nextCount(c1, f1, late)
+        assertFalse(AutoKeep.shouldKeep(true, c2, f2, late, false, false))
+        val soon = late + day
+        val (c3, f3) = AutoKeep.nextCount(c2, f2, soon)
+        assertTrue(AutoKeep.shouldKeep(true, c3, f3, soon, false, false))
     }
 
     // ---- two-level progress

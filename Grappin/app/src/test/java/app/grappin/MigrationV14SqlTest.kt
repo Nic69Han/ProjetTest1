@@ -2,6 +2,7 @@ package app.grappin
 
 import app.grappin.data.MIGRATION_13_14_SQL
 import app.grappin.data.MIGRATION_14_15_SQL
+import app.grappin.data.MIGRATION_19_20_SQL
 import app.grappin.data.StreamPlaySql
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -22,6 +23,7 @@ class MigrationV14SqlTest {
     @After fun tearDown() { c.close() }
 
     private fun migrate() = c.createStatement().use { st -> MIGRATION_13_14_SQL.forEach { st.execute(it) }; MIGRATION_14_15_SQL.forEach { st.execute(it) } }
+    private fun migrateV20() = c.createStatement().use { st -> MIGRATION_19_20_SQL.forEach { st.execute(it) } }
     private fun count(sql: String) = c.createStatement().use { st -> st.executeQuery(sql).use { rs -> rs.next(); rs.getInt(1) } }
     private fun columns(table: String): Map<String, Triple<String, Boolean, Boolean>> {
         val out = HashMap<String, Triple<String, Boolean, Boolean>>()
@@ -43,24 +45,24 @@ class MigrationV14SqlTest {
     }
 
     @Test fun columnsMatchTheEntity() {
-        migrate()
+        migrate(); migrateV20()
         val s = columns("stream_plays")
         assertEquals(Triple("TEXT", true, true), s["url"])
         assertEquals(Triple("TEXT", false, false), s["thumbnailUrl"])
         assertEquals(Triple("INTEGER", true, false), s["completions"])
         assertEquals(Triple("INTEGER", false, false), s["keptAt"])
-        assertEquals(setOf("url", "title", "subtitle", "kind", "thumbnailUrl", "completions", "lastPlayedAt", "keptAt", "dlKind", "packageName", "fileName", "ytdlpOptions", "headers", "mimeType"), s.keys)
+        assertEquals(setOf("url", "title", "subtitle", "kind", "thumbnailUrl", "completions", "lastPlayedAt", "keptAt", "dlKind", "packageName", "fileName", "ytdlpOptions", "headers", "mimeType", "firstCompletionAt"), s.keys)
     }
 
     @Test fun playingAgainKeepsTheCountAndTheKeptStamp() {
-        migrate()
+        migrate(); migrateV20()
         upsert("u", "One", 1)
-        run(StreamPlaySql.ADD_COMPLETION, "url" to "u", "now" to 2)
-        run(StreamPlaySql.ADD_COMPLETION, "url" to "u", "now" to 3)
+        run(StreamPlaySql.RECORD_COMPLETION, "url" to "u", "count" to 1, "firstAt" to 2, "now" to 2)
+        run(StreamPlaySql.RECORD_COMPLETION, "url" to "u", "count" to 2, "firstAt" to 2, "now" to 3)
         run(StreamPlaySql.MARK_KEPT, "url" to "u", "now" to 4)
         upsert("u", "One renamed", 5)
         assertEquals(1, count("SELECT COUNT(*) FROM stream_plays"))
-        assertEquals(1, count("SELECT COUNT(*) FROM stream_plays WHERE url = 'u' AND completions = 2 AND keptAt = 4 AND title = 'One renamed' AND lastPlayedAt = 5"))
+        assertEquals(1, count("SELECT COUNT(*) FROM stream_plays WHERE url = 'u' AND completions = 2 AND firstCompletionAt = 2 AND keptAt = 4 AND title = 'One renamed' AND lastPlayedAt = 5"))
     }
 
     @Test fun oldPlaysGoButKeptOnesStay() {

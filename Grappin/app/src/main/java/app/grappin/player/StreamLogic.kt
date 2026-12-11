@@ -48,12 +48,23 @@ object StreamGate {
     }
 }
 
-/** "Keep what I replay": an item streamed to the end twice is downloaded by itself. */
+/** "Keep what I replay": an item streamed to the end twice within [WINDOW_MS] is downloaded by itself. */
 object AutoKeep {
     const val THRESHOLD = 2
+    const val WINDOW_MS = 7L * 24 * 3600 * 1000
 
-    fun shouldKeep(enabled: Boolean, completions: Int, alreadyKept: Boolean, alreadyOnPhone: Boolean): Boolean =
-        enabled && !alreadyKept && !alreadyOnPhone && completions >= THRESHOLD
+    /** The first counted play is still recent: strictly less than a week old (exactly 7 days is too old). */
+    fun inWindow(firstCompletionAt: Long?, now: Long): Boolean = firstCompletionAt != null && now - firstCompletionAt in 0 until WINDOW_MS
+
+    /**
+     * The count and first-play date after one more complete play. The count goes up only when the first counted play is inside the
+     * window; otherwise it starts again at 1 with the date of this play (an old row with no date counts as expired).
+     */
+    fun nextCount(completions: Int, firstCompletionAt: Long?, now: Long): Pair<Int, Long> =
+        if (completions >= 1 && inWindow(firstCompletionAt, now)) (completions + 1) to firstCompletionAt!! else 1 to now
+
+    fun shouldKeep(enabled: Boolean, completions: Int, firstCompletionAt: Long?, now: Long, alreadyKept: Boolean, alreadyOnPhone: Boolean): Boolean =
+        enabled && !alreadyKept && !alreadyOnPhone && completions >= THRESHOLD && inWindow(firstCompletionAt, now)
 }
 
 /** The two-level bar of the full player: what was played, and how much of the file the download already has. */

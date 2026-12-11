@@ -29,7 +29,7 @@
     <string name="st_stream_wifi">Wi-Fi seulement</string>
     <string name="st_stream_wifi_sub">Avec les données mobiles, Grappin demande avant de lire en streaming</string>
     <string name="st_auto_keep">Garder automatiquement ce que je rejoue</string>
-    <string name="st_auto_keep_sub">Un titre lu en entier deux fois en streaming est téléchargé tout seul</string>
+    <string name="st_auto_keep_sub">Un titre lu en entier deux fois en streaming en moins d’une semaine est téléchargé tout seul</string>
     <string name="st_stream_cache">Limite du cache de lecture</string>
     <string name="st_stream_cache_sub">Place temporaire pour ce que vous lisez en streaming</string>
     <string name="st_stream_cache_mb">%1$d Mo</string>

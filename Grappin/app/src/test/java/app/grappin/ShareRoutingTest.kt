@@ -74,10 +74,10 @@ class ShareRoutingTest {
     }
 
     @Test fun theFirstPlayOfAShareNeverKeepsAndAReplayStillDoes() {
-        assertFalse(AutoKeep.shouldKeep(true, 1, alreadyKept = false, alreadyOnPhone = false))
-        assertTrue(AutoKeep.shouldKeep(true, 2, alreadyKept = false, alreadyOnPhone = false))
+        assertFalse(AutoKeep.shouldKeep(true, 1, 100L, 200L, alreadyKept = false, alreadyOnPhone = false))
+        assertTrue(AutoKeep.shouldKeep(true, 2, 100L, 200L, alreadyKept = false, alreadyOnPhone = false))
         val src = File("src/main/java/app/grappin/ui/ShareController.kt").let { if (it.isFile) it else File("app/src/main/java/app/grappin/ui/ShareController.kt") }.readText()
-        assertFalse("sharing must not count a completion", src.contains("noteCompleted") || src.contains("addCompletion"))
+        assertFalse("sharing must not count a completion", src.contains("noteCompleted") || src.contains("recordCompletion"))
     }
 
     @Test fun journalLinesAreCodesOnly() {
