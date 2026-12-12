@@ -152,6 +152,8 @@ interface ExplorerActions {
     fun toggleStationFavorite(s: RadioStation) {}
     /** The heart of a title or an episode that plays from its address: toggles its reference in the favourites (see [app.grappin.player.Favorites]). */
     fun toggleFavorite(ref: app.grappin.player.FavoriteRef) {}
+    /** The heart of a playlist or an album, the "Suivre" of an artist or a show: likes or unlikes the page (see [app.grappin.explorer.LikedPages]); nothing is downloaded. */
+    fun toggleLike(ref: app.grappin.explorer.LikedRef) {}
     fun openGenre(g: Genre) {}
     // ---- videos
     /** The tiles of the video categories are about to be shown (the bundled catalogue is read). */
@@ -291,14 +293,15 @@ fun ExplorerScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
     val radioFavorites by vm.discover.favorites.collectAsStateWithLifecycle()
     val favoriteKeys by vm.favoriteLocations.collectAsStateWithLifecycle()
+    val likedKeys by vm.likes.keys.collectAsStateWithLifecycle()
     val radioRecents by vm.discover.recents.collectAsStateWithLifecycle()
     val groups by vm.musicGroups.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.explorerLoadGenres(); vm.discover.loadFavorites(); vm.discover.loadRecents() }
-    BackHandler { if (!vm.explorerCloseList() && !vm.explorerCloseNews() && !vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseVideoCategory() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
+    BackHandler { vm.explorerBack() }
     val actions = remember(vm, ctx) {
         object : ExplorerActions {
-            override fun back() { if (!vm.explorerCloseList() && !vm.explorerCloseNews() && !vm.explorerCloseBookCategory() && !vm.explorerClosePodcast() && !vm.explorerCloseRadioGenre() && !vm.explorerCloseVideoCategory() && !vm.explorerCloseArtist() && !vm.explorerCloseGenre()) vm.back() }
+            override fun back() = vm.explorerBack()
             override fun query(q: String) = vm.explorerQuery(q)
             override fun submit() = vm.explorerSubmit()
             override fun filter(f: ExplorerFilter) = vm.explorerFilter(f)
@@ -329,6 +332,7 @@ fun ExplorerScreen(vm: MainViewModel) {
             override fun loadMoreRadios() = vm.explorerLoadMoreRadios()
             override fun toggleStationFavorite(s: RadioStation) = vm.discover.toggleFavorite(s)
             override fun toggleFavorite(ref: app.grappin.player.FavoriteRef) = vm.toggleFavorite(ref.key, ref)
+            override fun toggleLike(ref: app.grappin.explorer.LikedRef) = vm.likes.toggle(ref)
             override fun newsHome(retry: Boolean) = vm.explorerLoadNews(retry)
             override fun newsCategory(c: app.grappin.explorer.NewsCategory) = vm.explorerNewsCategory(c)
             override fun newsOpenShelf(shelf: app.grappin.explorer.NewsShelf) = vm.explorerOpenNewsShelf(shelf)
@@ -454,13 +458,13 @@ fun ExplorerScreen(vm: MainViewModel) {
         listPage?.let { app.grappin.explorer.ExplorerListLogic.playingOfChart(it, chartPlaying) ?: app.grappin.explorer.ExplorerListLogic.playingOfStream(it, playback) }
     }
     val listPending = listPage?.let { chartRows.pendingFor(app.grappin.explorer.ExplorerPlay.chartUrlOf(it.result)) }
-    val listUi = remember(onPhoneNow, onPhoneCount, chartRows, listPlaying, listPending, chartWork, playerHost, now, listPage?.result?.key) {
-        ExplorerListUi(onPhoneNow, onPhoneCount, chartRows, listPlaying, listPending, listPage?.let { app.grappin.explorer.ExplorerListLogic.workOf(it, chartWork) }, playerHost, now)
+    val listUi = remember(onPhoneNow, onPhoneCount, chartRows, listPlaying, listPending, chartWork, listPage?.result?.key) {
+        ExplorerListUi(onPhoneNow, onPhoneCount, chartRows, listPlaying, listPending, listPage?.let { app.grappin.explorer.ExplorerListLogic.workOf(it, chartWork) })
     }
     // The video or the title that plays opens in its row (one at a time); leaving the Explorer closes it.
     androidx.compose.runtime.CompositionLocalProvider(LocalInlineHost provides playerHost, LocalInlineScope provides "explorer") {
         InlineScreenGuard("explorer")
-        ExplorerContent(state, entries, actions, playback = playback, bookState = { r -> vm.explorerBookState(r, downloads, live) }, extras = extras, favorites = favoriteKeys, audio = audio, list = listUi)
+        ExplorerContent(state, entries, actions, playback = playback, bookState = { r -> vm.explorerBookState(r, downloads, live) }, extras = extras, favorites = favoriteKeys, audio = audio, list = listUi, liked = likedKeys)
     }
 }
 
@@ -476,6 +480,8 @@ fun ExplorerContent(
     audio: AudioUi = AudioUi(),
     /** What the page of an album or a playlist shows besides its titles (marks, progress, the title that plays). */
     list: ExplorerListUi = ExplorerListUi(),
+    /** The keys of the liked pages (see [app.grappin.explorer.LikedPages]): the hearts of the playlist, album and artist rows, and the follow buttons. */
+    liked: Set<String> = emptySet(),
 ) {
     val g = grappin
     // One pass over the library, shared by the rows: "on the phone" (a tick) or streamed (a cloud).
@@ -485,7 +491,7 @@ fun ExplorerContent(
     androidx.compose.runtime.CompositionLocalProvider(
         LocalExplorerFinding provides state.finding, LocalExplorerPlayback provides playback, LocalBookState provides bookState,
         LocalExplorerPlaybackState provides playbackState, LocalExplorerFindingState provides findingState,
-        LocalExplorerMarks provides marks, LocalRadioFavorites provides extras.radioFavorites, LocalRadioRecents provides extras.radioRecents, LocalFavoriteKeys provides favorites,
+        LocalExplorerMarks provides marks, LocalRadioFavorites provides extras.radioFavorites, LocalRadioRecents provides extras.radioRecents, LocalFavoriteKeys provides favorites, LocalLikedKeys provides liked,
         LocalAudio provides audio,
     ) {
     RadioSheets(state.radio, actions)
@@ -1181,13 +1187,24 @@ internal fun favoriteRefOf(r: ExplorerResult): app.grappin.player.FavoriteRef? {
 /** The heart of a result row (nothing for what has no address of its own); the same heart as every other screen. */
 @Composable
 internal fun ResultHeart(r: ExplorerResult, actions: ExplorerActions, onScrim: Boolean = false) {
-    val ref = remember(r.key) { favoriteRefOf(r) } ?: return
+    val ref = remember(r.key) { favoriteRefOf(r) }
+    if (ref == null) { LikedHeart(r, actions, onScrim); return }
     val keys = LocalFavoriteKeys.current
     HeartButton(app.grappin.player.Favorites.isFavorite(keys, ref.key), { actions.toggleFavorite(ref) }, title = r.title, onScrim = onScrim)
 }
 
+/** The heart of a playlist, album or artist row: it likes the page (nothing for the other results). */
+@Composable
+private fun LikedHeart(r: ExplorerResult, actions: ExplorerActions, onScrim: Boolean) {
+    val ref = remember(r.key) { app.grappin.explorer.LikedPages.refOf(r) } ?: return
+    HeartButton(app.grappin.explorer.LikedPages.isLiked(LocalLikedKeys.current, ref), { actions.toggleLike(ref) }, title = r.title, onScrim = onScrim)
+}
+
 /** The favourite keys of the app, for the hearts of the Explorer rows. */
 internal val LocalFavoriteKeys = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
+
+/** The keys of the liked pages (playlists, albums, artists, shows), for the hearts and the follow buttons of the Explorer. */
+internal val LocalLikedKeys = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
 
 /** What a screen reader says a tap on the row does: "Lire <title>" for what plays ("Pause <title>" while it plays), "Ouvrir <title>" for a page. */
 @Composable
@@ -1418,7 +1435,8 @@ private fun ArtistChips(w: ArtistWorks, actions: ExplorerActions) {
     DiscoverChips(Modifier.padding(top = 8.dp)) { ArtistTab.entries.forEach { t -> DiscoverChip(stringResource(t.labelRes()), t == w.tab, { actions.artistTab(t) }) } }
 }
 
-/** The picture of the artist under a dark veil, the name, "38 albums · 1,2 M de fans", and the two pills: play the popular titles, keep them all. */
+/** The picture of the artist under a dark veil, the name, "38 albums · 1,2 M de fans", and the pills: play the popular titles, keep them all, follow. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ArtistHeader(w: ArtistWorks, actions: ExplorerActions) {
     val g = grappin
@@ -1439,7 +1457,7 @@ private fun ArtistHeader(w: ArtistWorks, actions: ExplorerActions) {
             RoundGlyphButton(LibGlyphs.ChevronLeft, stringResource(R.string.rule_back), { actions.back() })
             Text(w.artist.title, color = g.ink, fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp, top = 56.dp).semantics { heading() })
             if (meta.isNotEmpty()) Text(meta, color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 12.dp, top = 2.dp))
-            Row(Modifier.padding(start = 12.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(start = 12.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
                     Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(g.amber).clickable(enabled = canPlay, role = Role.Button, onClickLabel = listenCd) { actions.artistPlay() }
                         .padding(horizontal = 18.dp).semantics { contentDescription = listenCd },
@@ -1457,6 +1475,9 @@ private fun ArtistHeader(w: ArtistWorks, actions: ExplorerActions) {
                     GlyphIcon(LibGlyphs.Download, g.ink, 16.dp)
                     Text(keepAll, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 }
+                // "♡ Suivre" → "♥ Suivi": the artist's page is found again in the Favourites.
+                val follow = remember(w.artist.key) { app.grappin.explorer.LikedPages.refOf(w.artist) }
+                if (follow != null) FollowButton(app.grappin.explorer.LikedPages.isLiked(LocalLikedKeys.current, follow), w.artist.title, { actions.toggleLike(follow) })
             }
         }
     }

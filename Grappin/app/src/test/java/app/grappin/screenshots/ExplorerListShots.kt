@@ -54,7 +54,7 @@ abstract class ExplorerListShotsBase(private val widthPx: Int) {
         val onPhone: (StreamTrack) -> Boolean = { it.position in 1..2 }
         var rows = ChartRows()
         if (kept != null) rows = rows.keepRequested(page.rows[kept].track)!!
-        return ExplorerListUi(onPhone, ExplorerListLogic.onPhoneCount(page, onPhone), rows, playing, pending, work, null, null)
+        return ExplorerListUi(onPhone, ExplorerListLogic.onPhoneCount(page, onPhone), rows, playing, pending, work)
     }
 
     private fun frame(dark: Boolean, page: ExplorerListPage, ui: ExplorerListUi = ui(page)) {

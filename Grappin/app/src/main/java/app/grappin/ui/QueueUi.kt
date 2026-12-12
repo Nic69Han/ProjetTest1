@@ -67,7 +67,7 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
-private fun ScreenTopBar(title: String, onBack: () -> Unit, backLabel: String, actions: @Composable () -> Unit = {}) {
+internal fun ScreenTopBar(title: String, onBack: () -> Unit, backLabel: String, actions: @Composable () -> Unit = {}) {
     val g = grappin
     Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         PlayerIconButton(Icons.AutoMirrored.Filled.ArrowBack, backLabel, onBack, tint = g.ink)
@@ -243,12 +243,20 @@ private fun PlaylistButton(icon: ImageVector, label: String, enabled: Boolean, o
     }
 }
 
-/** Favourites: play, shuffle, swipe a row away to remove it from the favourites. Not editable otherwise (no rename, no reordering). */
+/**
+ * Favourites, in three tabs: the titles (play, shuffle, swipe a row away to remove it; not editable otherwise), the liked playlists and albums, and the
+ * followed artists and shows (the last two as grids of covers, see [LikedGridScreen]).
+ */
 @Composable
 fun FavoritesScreen(vm: MainViewModel) {
     val host = remember(vm) { VmPlayerHost(vm) }
     val items by vm.favoriteItems.collectAsStateWithLifecycle()
-    ReadOnlyListScreen(vm, host, stringResource(R.string.lib_favorites), items, stringResource(R.string.lib_favorites_empty), removable = true)
+    // Opened from the "Vos favoris" row of the home page, it opens on the tab of the page liked last; else on the titles.
+    // The tab outlives the screen while a page opened from it is on top (see LikedController.tab).
+    val tab by vm.likes.tab.collectAsStateWithLifecycle()
+    val chips: @Composable () -> Unit = { LikedChips(tab) { vm.likes.setTab(it) } }
+    if (tab == app.grappin.explorer.LikedTab.TITLES) ReadOnlyListScreen(vm, host, stringResource(R.string.lib_favorites), items, stringResource(R.string.lib_favorites_empty), removable = true, tabs = chips)
+    else LikedGridScreen(vm, tab, chips)
 }
 
 /** Recent plays, most recent first: play, shuffle, add to a list. Nothing to edit. */
@@ -260,7 +268,7 @@ fun RecentsScreen(vm: MainViewModel) {
 }
 
 @Composable
-private fun ReadOnlyListScreen(vm: MainViewModel, host: PlayerHost, title: String, entries: List<FavoriteEntry>, empty: String, removable: Boolean) {
+private fun ReadOnlyListScreen(vm: MainViewModel, host: PlayerHost, title: String, entries: List<FavoriteEntry>, empty: String, removable: Boolean, tabs: (@Composable () -> Unit)? = null) {
     val g = grappin
     val st by vm.playerState.collectAsStateWithLifecycle()
     var pickFor by remember { mutableStateOf<List<String>?>(null) }
@@ -272,6 +280,7 @@ private fun ReadOnlyListScreen(vm: MainViewModel, host: PlayerHost, title: Strin
     RegisterSelectable(removeFavorites) { entries.map { it.location } }
     Column(Modifier.fillMaxSize().background(g.ground)) {
         ScreenTopBar(title, { vm.back() }, stringResource(R.string.pl_back))
+        tabs?.invoke()
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(pluralStringResource(R.plurals.lib_items, items.size, items.size), color = g.muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
             // Favourites mix files and streamed titles (a cloud entry): they play like a streaming playlist.

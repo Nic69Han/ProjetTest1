@@ -399,6 +399,38 @@ data class MediaDateEntity(
     @ColumnInfo(defaultValue = "0") val precision: Int = 0,
 )
 
+/**
+ * v21: a liked page of the Explorer: a playlist or an album, an artist or a podcast show. It keeps only the reference: what the page shows while it
+ * opens (title, owner, picture, how many titles) and what opens it again ([source] and [address], the ones the Explorer used). Nothing is downloaded.
+ * [refKey] is the one key of the page, so liking it twice is one row (see [app.grappin.explorer.LikedPages]).
+ */
+@Entity(tableName = "liked_pages")
+data class LikedPageEntity(
+    @PrimaryKey val refKey: String,
+    /** "PLAYLIST", "ALBUM", "ARTIST" or "SHOW". */
+    val kind: String,
+    /** The internal source of the result (never shown); "PODCAST" for a show. */
+    val source: String,
+    /** The address of the page (a show: the id the directory gave). */
+    val address: String,
+    val title: String,
+    val subtitle: String? = null,
+    val coverUrl: String? = null,
+    /** How many titles (a playlist or an album) or episodes (a show) the source said; 0 when it did not. */
+    @ColumnInfo(defaultValue = "0") val itemCount: Int = 0,
+    /** The address of a show's own feed, when the directory gave it; null for the others. */
+    val feedUrl: String? = null,
+    val addedAt: Long,
+)
+
+/** The liked pages statements, as constants so the JVM tests run exactly what Room runs. */
+object LikedPagesSql {
+    const val OBSERVE = "SELECT * FROM liked_pages ORDER BY addedAt DESC, refKey ASC"
+    /** The first like keeps its date: liking a page that is already liked changes nothing. */
+    const val ADD = "INSERT OR IGNORE INTO liked_pages (refKey, kind, source, address, title, subtitle, coverUrl, itemCount, feedUrl, addedAt) VALUES (:refKey, :kind, :source, :address, :title, :subtitle, :coverUrl, :itemCount, :feedUrl, :addedAt)"
+    const val REMOVE = "DELETE FROM liked_pages WHERE refKey = :refKey"
+}
+
 /** The favourites statements, as constants so the JVM tests run exactly what Room runs. */
 object FavoritesSql {
     const val OBSERVE = "SELECT * FROM favorites ORDER BY addedAt DESC, location ASC"
@@ -412,6 +444,15 @@ object FavoritesSql {
 
 @Dao
 abstract class PlayerDao {
+    @Query(LikedPagesSql.OBSERVE)
+    abstract fun observeLikedPages(): Flow<List<LikedPageEntity>>
+
+    @Query(LikedPagesSql.ADD)
+    abstract suspend fun addLikedPage(refKey: String, kind: String, source: String, address: String, title: String, subtitle: String?, coverUrl: String?, itemCount: Int, feedUrl: String?, addedAt: Long)
+
+    @Query(LikedPagesSql.REMOVE)
+    abstract suspend fun removeLikedPage(refKey: String)
+
     @Query(FavoritesSql.OBSERVE)
     abstract fun observeFavorites(): Flow<List<FavoriteEntity>>
 
@@ -822,7 +863,7 @@ abstract class DownloadDao {
     abstract suspend fun renewSource(id: Long, url: String, headers: String?, note: String?)
 }
 
-@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class, StreamingPlaylistEntity::class, PlaylistStreamEntity::class, AudiobookStateEntity::class, AudioBookmarkEntity::class, MediaDateEntity::class], version = 20, exportSchema = false)
+@Database(entities = [DownloadEntity::class, PackageEntity::class, DayStatEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, PlaybackStateEntity::class, SessionEntity::class, FavoriteEntity::class, MediaTagsEntity::class, BookStateEntity::class, BookmarkEntity::class, StreamPlayEntity::class, StreamingPlaylistEntity::class, PlaylistStreamEntity::class, AudiobookStateEntity::class, AudioBookmarkEntity::class, MediaDateEntity::class, LikedPageEntity::class], version = 21, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
@@ -1251,7 +1292,21 @@ val MIGRATION_19_20 = object : Migration(19, 20) {
     }
 }
 
+/**
+ * v20 -> v21: the liked pages of the Explorer (playlists, albums, artists, podcast shows). One new table; nothing existing is touched. The favourites
+ * of titles and radios stay in their own table.
+ */
+val MIGRATION_20_21_SQL: List<String> = listOf(
+    "CREATE TABLE IF NOT EXISTS liked_pages (refKey TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, address TEXT NOT NULL, title TEXT NOT NULL, subtitle TEXT, coverUrl TEXT, itemCount INTEGER NOT NULL DEFAULT 0, feedUrl TEXT, addedAt INTEGER NOT NULL, PRIMARY KEY(refKey))",
+)
+
+val MIGRATION_20_21 = object : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        MIGRATION_20_21_SQL.forEach { db.execSQL(it) }
+    }
+}
+
 /** Every migration, oldest first: the one list the app registers with Room (see GrappinApp) and the on-device migration test replays. */
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
-    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
 )

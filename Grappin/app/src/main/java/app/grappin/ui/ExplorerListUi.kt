@@ -1,7 +1,6 @@
 package app.grappin.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,9 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -34,7 +30,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -51,15 +46,15 @@ import app.grappin.explorer.ExplorerListPage
 import app.grappin.explorer.ListFailure
 import app.grappin.explorer.ListMark
 import app.grappin.explorer.ListPhase
+import app.grappin.explorer.LikedPages
 import app.grappin.explorer.ListRow
 import app.grappin.player.PlayerFormat
-import app.grappin.player.PlayerState
 import app.grappin.streaming.StreamTrack
 import app.grappin.ui.settings.GlyphIcon
 
 /**
  * What the page of a list shows besides the list itself: what is already on the phone (the charts' own matching), the rows being kept, the row that plays
- * or waits for its sound, the progress of "Tout garder", and the title that plays from the list (its heart and its "＋").
+ * or waits for its sound, and the progress of "Tout garder".
  */
 @Immutable
 class ExplorerListUi(
@@ -70,14 +65,11 @@ class ExplorerListUi(
     val playing: Int? = null,
     val pending: Int? = null,
     val work: ChartWork? = null,
-    /** The player, and what it plays when that is a title of this list (null otherwise). */
-    val host: PlayerHost? = null,
-    val now: PlayerState? = null,
 )
 
 /**
- * The page of an album or a playlist: its cover, its title and owner, "N titres · 1 h 32", how many are on the phone; "Tout lire", "Tout garder", the
- * heart and the "＋"; then the titles with the marks of the Explorer (✓ on the phone, ☁ streamed, ▶ playing). A tap on a title plays from it and the
+ * The page of an album or a playlist: its cover, its title and owner, "N titres · 1 h 32", how many are on the phone; "Tout lire", "Tout garder" and the
+ * heart of the page (it likes the whole list; the heart of the title that plays is the player's); then the titles with the marks of the Explorer (✓ on the phone, ☁ streamed, ▶ playing). A tap on a title plays from it and the
  * list goes on after it; the ↓ of a title keeps it. A long list shows its first hundred titles and more as the end gets near.
  */
 @Composable
@@ -94,10 +86,14 @@ internal fun ExplorerListPageContent(page: ExplorerListPage, ui: ExplorerListUi,
                 DiscoverSpinner(Modifier.semantics { contentDescription = cd })
             }
             ListPhase.FAILED -> item(key = "failed", contentType = "failed") {
-                when (page.failure) {
-                    ListFailure.EMPTY -> Text(stringResource(R.string.ex_list_none), color = g.muted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp))
-                    ListFailure.OFFLINE -> DiscoverProblem(stringResource(R.string.ex_list_offline), actions::listRetry)
-                    else -> DiscoverProblem(stringResource(R.string.ex_list_failed), actions::listRetry)
+                // A liked list that cannot be read (offline, removed at its source) keeps its heart here, so it can be taken out of the favourites.
+                Column(Modifier.fillMaxWidth()) {
+                    ListHeartIfLiked(page, actions)
+                    when (page.failure) {
+                        ListFailure.EMPTY -> Text(stringResource(R.string.ex_list_none), color = g.muted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp))
+                        ListFailure.OFFLINE -> DiscoverProblem(stringResource(R.string.ex_list_offline), actions::listRetry)
+                        else -> DiscoverProblem(stringResource(R.string.ex_list_failed), actions::listRetry)
+                    }
                 }
             }
             ListPhase.LOADED -> {
@@ -145,7 +141,7 @@ private fun ListHeader(page: ExplorerListPage, ui: ExplorerListUi, actions: Expl
     }
 }
 
-/** "▶ Tout lire" (amber, the first action), "↓ Tout garder", the heart and the "＋"; while "Tout garder" or "Tout lire" finds its titles, a progress line with "Arrêter". */
+/** "▶ Tout lire" (amber, the first action), "↓ Tout garder" and the heart of the page; while "Tout garder" or "Tout lire" finds its titles, a progress line with "Arrêter". */
 @Composable
 private fun ListButtons(page: ExplorerListPage, ui: ExplorerListUi, actions: ExplorerActions) {
     val g = grappin
@@ -164,7 +160,7 @@ private fun ListButtons(page: ExplorerListPage, ui: ExplorerListUi, actions: Exp
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         PillButton(stringResource(R.string.disc_play_all), LibGlyphs.Play, true, playCd, Modifier.weight(1f), spinner = finding) { actions.listPlay(0, true) }
         PillButton(stringResource(R.string.disc_keep_all), LibGlyphs.Download, false, keepCd, Modifier.weight(1f)) { actions.listKeepAll() }
-        ListRoundActions(ui)
+        ListHeart(page, actions)
     }
 }
 
@@ -183,30 +179,20 @@ private fun PillButton(label: String, glyph: app.grappin.ui.settings.Glyph, prim
     }
 }
 
-/**
- * The heart and the "＋" of the page act on the title that plays from this list (the same buttons as the full player: favourite it, put it in a
- * playlist). While nothing of the list plays they are shown dimmed.
- */
+/** The heart of the page: it likes the whole playlist or album (plain amber when it is in the favourites), see [LikedPages]. Nothing is downloaded. */
 @Composable
-private fun ListRoundActions(ui: ExplorerListUi) {
-    val host = ui.host
-    val now = ui.now
-    if (host != null && now != null && ui.playing != null) {
-        FavoriteButton(host, now)
-        AddToPlaylistButton(host, now)
-        return
-    }
-    val g = grappin
-    val hint = stringResource(R.string.ex_list_play_first)
-    val heart = heartDescription(false, null)
-    val plus = stringResource(R.string.pl_add_cd)
-    Box(Modifier.size(48.dp).semantics { contentDescription = heart; stateDescription = hint; disabled() }, contentAlignment = Alignment.Center) {
-        GlyphIcon(LibGlyphs.Heart, g.muted.copy(alpha = 0.45f), 22.dp)
-    }
-    Box(Modifier.size(48.dp).semantics { contentDescription = plus; stateDescription = hint; disabled() }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(36.dp).clip(CircleShape).border(1.dp, g.muted.copy(alpha = 0.45f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Add, null, Modifier.size(20.dp), tint = g.ink.copy(alpha = 0.45f))
-        }
+private fun ListHeart(page: ExplorerListPage, actions: ExplorerActions) {
+    val ref = remember(page.result.key, page.title, page.owner, page.coverUrl, page.count, page.loaded) { LikedPages.refOf(page) } ?: return
+    HeartButton(LikedPages.isLiked(LocalLikedKeys.current, ref), { actions.toggleLike(ref) }, title = page.title)
+}
+
+/** The heart of a page whose titles could not be read, only while it is liked (the way out of the favourites from the page itself). */
+@Composable
+private fun ListHeartIfLiked(page: ExplorerListPage, actions: ExplorerActions) {
+    val ref = remember(page.result.key, page.title, page.owner, page.coverUrl, page.count, page.loaded) { LikedPages.refOf(page) } ?: return
+    if (!LikedPages.isLiked(LocalLikedKeys.current, ref)) return
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.End) {
+        HeartButton(true, { actions.toggleLike(ref) }, title = page.title)
     }
 }
 

@@ -144,19 +144,24 @@ internal fun PodcastShowRow(show: PodcastShow, grey: Boolean, actions: ExplorerA
     val count = show.episodes?.let { pluralStringResource(R.plurals.pod_n_episodes, it, it) }
     val cd = if (grey) stringResource(R.string.pod_unavailable_cd, show.title) else listOfNotNull(show.title, show.producer, count).joinToString(", ")
     val open = stringResource(R.string.pod_open_cd, show.title)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 76.dp).alpha(if (grey) 0.45f else 1f)
-            .clickable(enabled = !grey, role = Role.Button, onClickLabel = open) { actions.openPodcast(show) }
-            .semantics(mergeDescendants = true) { contentDescription = cd }.padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Cover(show.coverUrl, show.title, Modifier.size(60.dp), RoundedCornerShape(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(show.title, color = g.ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (show.producer != null) Text(show.producer, color = g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (count != null) Text(count, color = g.muted, fontSize = 12.sp, maxLines = 1)
+    // The row opens the page; the heart beside it follows the show without opening it (a show that cannot open has none).
+    val follow = remember(show.id, show.title, show.coverUrl, show.episodes) { if (grey) null else app.grappin.explorer.LikedPages.refOf(show) }
+    Row(Modifier.fillMaxWidth().alpha(if (grey) 0.45f else 1f), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f).heightIn(min = 76.dp)
+                .clickable(enabled = !grey, role = Role.Button, onClickLabel = open) { actions.openPodcast(show) }
+                .semantics(mergeDescendants = true) { contentDescription = cd }.padding(start = 20.dp, end = if (follow != null) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Cover(show.coverUrl, show.title, Modifier.size(60.dp), RoundedCornerShape(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(show.title, color = g.ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (show.producer != null) Text(show.producer, color = g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (count != null) Text(count, color = g.muted, fontSize = 12.sp, maxLines = 1)
+            }
+            Chevron()
         }
-        Chevron()
+        if (follow != null) HeartButton(app.grappin.explorer.LikedPages.isLiked(LocalLikedKeys.current, follow), { actions.toggleLike(follow) }, Modifier.padding(end = 8.dp), title = show.title)
     }
 }
 
@@ -284,6 +289,7 @@ internal fun PodcastShowContent(st: PodcastShowState, lookahead: Int, actions: E
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun PodcastHeader(st: PodcastShowState, actions: ExplorerActions) {
     val g = grappin
@@ -303,7 +309,7 @@ private fun PodcastHeader(st: PodcastShowState, actions: ExplorerActions) {
             RoundGlyphButton(LibGlyphs.ChevronLeft, stringResource(R.string.rule_back), { actions.back() })
             Text(show.title, color = g.ink, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp, top = 56.dp).semantics { heading() })
             if (meta.isNotEmpty()) Text(meta, color = g.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp, top = 2.dp))
-            Row(Modifier.padding(start = 12.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(start = 12.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
                     Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(g.amber).clickable(enabled = canAct, role = Role.Button, onClickLabel = listenCd) { actions.podcastListen() }
                         .padding(horizontal = 18.dp).semantics { contentDescription = listenCd },
@@ -320,6 +326,9 @@ private fun PodcastHeader(st: PodcastShowState, actions: ExplorerActions) {
                     GlyphIcon(LibGlyphs.Download, g.ink, 16.dp)
                     Text(keep, color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 }
+                // "♡ Suivre" → "♥ Suivi": the show's page is found again in the Favourites.
+                val follow = remember(show.id, show.title, show.coverUrl, show.episodes) { app.grappin.explorer.LikedPages.refOf(show) }
+                if (follow != null) FollowButton(app.grappin.explorer.LikedPages.isLiked(LocalLikedKeys.current, follow), show.title, { actions.toggleLike(follow) })
             }
         }
     }

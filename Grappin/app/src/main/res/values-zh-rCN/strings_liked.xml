@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Favourites: the liked playlists, albums, artists and shows (tabs, follow button, home row). -->
+<resources>
+    <string name="liked_tab_titles">曲目</string>
+    <string name="liked_tab_playlists">播放列表</string>
+    <string name="liked_tab_channels">频道</string>
+    <string name="liked_empty_playlists">还没有播放列表或专辑。\n在播放列表或专辑上点按心形，即可在此找到它。</string>
+    <string name="liked_empty_channels">还没有关注任何内容。\n在艺人或节目上点按“关注”，即可在此找到它。</string>
+    <string name="liked_follow">关注</string>
+    <string name="liked_following">已关注</string>
+    <string name="liked_follow_cd">关注 %1$s</string>
+    <string name="liked_unfollow_cd">取消关注 %1$s</string>
+    <string name="liked_added_playlist">已添加到收藏</string>
+    <string name="liked_added_album">已添加到收藏</string>
+    <string name="liked_followed">已关注 %1$s</string>
+    <string name="liked_row_title">你的收藏</string>
+    <string name="liked_type_show">节目</string>
+    <string name="liked_gone">此页面无法再打开</string>
+</resources>

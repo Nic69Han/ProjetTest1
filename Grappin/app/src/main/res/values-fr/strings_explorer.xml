@@ -99,5 +99,4 @@
     <string name="ex_list_play_all_cd">Tout lire : %1$s</string>
     <string name="ex_list_keep_all_cd">Tout garder : %1$s</string>
     <string name="ex_list_loading_cd">Chargement des titres</string>
-    <string name="ex_list_play_first">Lancez d\'abord un titre de cette liste</string>
 </resources>

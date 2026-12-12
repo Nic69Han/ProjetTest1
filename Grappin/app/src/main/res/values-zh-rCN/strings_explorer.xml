@@ -95,5 +95,4 @@
     <string name="ex_list_play_all_cd">播放全部：%1$s</string>
     <string name="ex_list_keep_all_cd">保留全部：%1$s</string>
     <string name="ex_list_loading_cd">正在载入曲目</string>
-    <string name="ex_list_play_first">请先播放此列表中的一首曲目</string>
 </resources>

@@ -99,5 +99,4 @@
     <string name="ex_list_play_all_cd">Play all titles of %1$s</string>
     <string name="ex_list_keep_all_cd">Keep all titles of %1$s</string>
     <string name="ex_list_loading_cd">Loading the titles</string>
-    <string name="ex_list_play_first">Play a title of this list first</string>
 </resources>

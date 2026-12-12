@@ -103,5 +103,4 @@
     <string name="ex_list_play_all_cd">Reproduzir tudo: %1$s</string>
     <string name="ex_list_keep_all_cd">Guardar tudo: %1$s</string>
     <string name="ex_list_loading_cd">A carregar os títulos</string>
-    <string name="ex_list_play_first">Reproduza primeiro um título desta lista</string>
 </resources>

@@ -187,6 +187,8 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         val tracks = r.playable
         if (tracks.size > 1 && tracks.all { it.isPlayable }) playEntries(tracks, tracks.first().mediaId) else openEntry(ctx, r.entry)
     }
+    /** The liked pages (playlists, albums, artists, shows): the hearts, the Favourites tabs and the home row. */
+    val likes = LikedController(env)
     /** "Découvrir": charts, radio, free books. */
     val discover = DiscoverController(env, downloads, libIndex.entries, streaming, playNow::play)
     /** "☁ Read" and "↓ Keep" of the text books, and the temporary space page. */
@@ -458,6 +460,38 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun explorerLoadMoreBookCategory() = explorerCtl.loadMoreBookCategory()
     fun explorerOpenGenre(g: app.grappin.explorer.Genre) = explorerCtl.openGenre(g)
     fun explorerCloseGenre(): Boolean = explorerCtl.closeGenre()
+
+    // ---- the liked pages (the Favourites tabs, the home row): a tap opens the page again through the Explorer's own paths
+
+    /** True while the page on top of the Explorer was opened from a favourite: its back leaves the Explorer, to the screen the favourite was opened from. */
+    private var likedEntry = false
+
+    /** Opens the page of a liked playlist, album, artist or show (the same pages as from a result of the Explorer; nothing is read until it opens). */
+    fun openLiked(ref: app.grappin.explorer.LikedRef) {
+        val show = app.grappin.explorer.LikedPages.showOf(ref)
+        val result = app.grappin.explorer.LikedPages.resultOf(ref)
+        if (show == null && result == null) { env.messages.tryEmit(env.str(R.string.liked_gone)); return }
+        explorerCtl.syncContentLocale()
+        likedEntry = true
+        open(Screen.Search)
+        when {
+            show != null -> explorerCtl.openPodcast(show)
+            result?.type == app.grappin.explorer.ResultType.ARTIST -> explorerCtl.openArtist(result)
+            result != null -> explorerCtl.openList(result)
+        }
+    }
+
+    /**
+     * The back of the Explorer: closes the page on top; with none open it leaves the Explorer. A page opened from a favourite also leaves the Explorer
+     * once it (and what was opened from it) is closed, back to where the favourite was.
+     */
+    fun explorerBack() {
+        val closed = explorerCloseList() || explorerCloseNews() || explorerCloseBookCategory() || explorerClosePodcast() || explorerCloseRadioGenre() ||
+            explorerCloseVideoCategory() || explorerCloseArtist() || explorerCloseGenre()
+        if (!closed) { back(); return }
+        val s = explorerCtl.state.value
+        if (likedEntry && s.list == null && s.artist == null && s.podcast.show == null) back()
+    }
     fun explorerGenreFilter(f: app.grappin.explorer.GenreFilter) = explorerCtl.setGenreFilter(f)
     fun playStation(s: app.grappin.discover.RadioStation) = discover.playStation(s)
 
@@ -863,6 +897,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     private fun nav() = NavState(_tab.value, _libraryStack.value, _screens.value)
     private fun apply(n: NavState) {
         val hadExplorer = Screen.Search in _screens.value
+        if (Screen.Favorites in n.pages && Screen.Favorites !in _screens.value) likes.enterFavorites()
         _tab.value = n.tab; _libraryStack.value = n.library; _screens.value = n.pages
         // A tab or a deep link that closes the Explorer ends its searches too, like its back button.
         if (hadExplorer && Screen.Search !in n.pages) explorerReset()
@@ -904,6 +939,8 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
 
     // ---- full-screen pages above the tabs (statistics, rule lists and editors)
     fun open(s: Screen) {
+        // The Favourites opened afresh start on the tab asked for (else the titles); one already in the stack keeps its tab.
+        if (s == Screen.Favorites && Screen.Favorites !in _screens.value) likes.enterFavorites()
         // The same page is never stacked on itself: one already open is brought to the front.
         if (s == Screen.Search || s == Screen.LibrarySearch || s == Screen.Charts || s == Screen.Radio || s == Screen.FreeBooks || s == Screen.Feed) _screens.update { l -> l.filter { it != s } + s }
         else _screens.update { it + s }
@@ -923,7 +960,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         super.onCleared()
     }
 
-    private fun explorerReset() { explorerStopFinding(); explorerPlayGen++; explorerCtl.reset() }
+    private fun explorerReset() { likedEntry = false; explorerStopFinding(); explorerPlayGen++; explorerCtl.reset() }
     /** Opens the Space page once (from Settings, the Downloads menu, the "not enough space" card or the auto-free notification). */
     fun openSpace() { app.grappin.analytics.Analytics.feature(app.grappin.analytics.FeatureProp.SPACE_PAGE); _screens.update { l -> if (Screen.Space in l) l else l + Screen.Space } }
 

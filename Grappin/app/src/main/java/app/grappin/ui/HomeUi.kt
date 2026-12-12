@@ -93,6 +93,8 @@ data class HomeData(
     val hasMoments: Boolean = false,
     /** The "Flux" tile under "Resume" (null when the feed is switched off in the settings). */
     val feed: FeedTile? = null,
+    /** The newest liked pages (playlists, albums, artists, shows) for the "Vos favoris" row; empty = no row. */
+    val likes: List<app.grappin.explorer.LikedRef> = emptyList(),
 )
 
 /** What the home page does; nothing by default (the screenshot tests). */
@@ -115,6 +117,10 @@ interface HomeActions {
     fun add() {}
     /** A card of "Discover": the Explorer opens on that type's home. */
     fun openDiscover(kind: app.grappin.explorer.ExplorerKind) {}
+    /** A liked page of the "Vos favoris" row: its page opens. */
+    fun openLiked(ref: app.grappin.explorer.LikedRef) {}
+    /** "Tout voir ›" of the "Vos favoris" row: the Favourites screen. */
+    fun openFavorites() {}
 }
 
 /** The Bibliothèque tab's home, from the app's state. */
@@ -146,7 +152,8 @@ fun HomeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     } else null
     val feedTile by vm.feed.tile.collectAsStateWithLifecycle()
     LaunchedEffect(feedTile.enabled) { if (feedTile.enabled) vm.feed.warm() }
-    HomeContent(data.copy(covers = covers, feed = feedTile.takeIf { it.enabled }), actions, fraction, findFiles, modifier, recovery = recovery, invite = invite)
+    val likes by vm.likes.home.collectAsStateWithLifecycle()
+    HomeContent(data.copy(covers = covers, feed = feedTile.takeIf { it.enabled }, likes = likes), actions, fraction, findFiles, modifier, recovery = recovery, invite = invite)
 }
 
 private class VmHomeActions(private val vm: MainViewModel, private val ctx: android.content.Context) : HomeActions {
@@ -177,6 +184,8 @@ private class VmHomeActions(private val vm: MainViewModel, private val ctx: andr
     override fun settings() = vm.showSettings()
     override fun add() = vm.openAddSheet()
     override fun openDiscover(kind: app.grappin.explorer.ExplorerKind) = vm.openExplorer(app.grappin.explorer.ExplorerEntry.fromCard(kind))
+    override fun openLiked(ref: app.grappin.explorer.LikedRef) = vm.openLiked(ref)
+    override fun openFavorites() { vm.likes.requestTab(app.grappin.explorer.LikedPages.tabFor(vm.likes.rows.value)); vm.open(Screen.Favorites) }
 }
 
 /** The home page drawn from plain data. [musicFraction] is read while drawing the waveform. */
@@ -201,6 +210,7 @@ fun HomeContent(
             recovery?.let { r -> item(key = "recovery") { RecoveryOfferCard(r.pick, r.dismiss, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
             invite?.let { i -> item(key = "invite") { app.grappin.comfort.InviteCard(i, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
             data.feed?.let { f -> item(key = "feed") { FeedTileCard(f, actions::openFeed, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
+            if (data.likes.isNotEmpty()) item(key = "likes") { HomeLikedRow(data.likes, actions::openLiked, actions::openFavorites) }
             item(key = "discover") { discover() }
             item(key = "empty") { HomeEmpty(actions::add, findFiles, Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) }
             return@LazyColumn
@@ -218,6 +228,7 @@ fun HomeContent(
             }
         }
         data.moment?.let { m -> item(key = "moment") { MomentHomeCard(m, data.momentRender, actions.moments, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) } }
+        if (data.likes.isNotEmpty()) item(key = "likes") { HomeLikedRow(data.likes, actions::openLiked, actions::openFavorites) }
         item(key = "discover") { discover() }
         if (data.recent.isNotEmpty()) {
             item(key = "recent-head") { SectionHeader(stringResource(R.string.home_recent), Modifier.padding(horizontal = 20.dp), stringResource(R.string.ex_see_all) + " ›", actions::openGrid, size = 17) }

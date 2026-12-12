@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Favourites: the liked playlists, albums, artists and shows (tabs, follow button, home row). -->
+<resources>
+    <string name="liked_tab_titles">Titres</string>
+    <string name="liked_tab_playlists">Playlists</string>
+    <string name="liked_tab_channels">Chaînes</string>
+    <string name="liked_empty_playlists">Pas encore de playlist ni d’album.\nTouchez le cœur sur une playlist ou un album pour le retrouver ici.</string>
+    <string name="liked_empty_channels">Rien de suivi pour l’instant.\nTouchez Suivre sur un artiste ou une émission pour le retrouver ici.</string>
+    <string name="liked_follow">Suivre</string>
+    <string name="liked_following">Suivi</string>
+    <string name="liked_follow_cd">Suivre %1$s</string>
+    <string name="liked_unfollow_cd">Ne plus suivre %1$s</string>
+    <string name="liked_added_playlist">Ajoutée aux favoris</string>
+    <string name="liked_added_album">Ajouté aux favoris</string>
+    <string name="liked_followed">Vous suivez désormais %1$s</string>
+    <string name="liked_row_title">Vos favoris</string>
+    <string name="liked_type_show">Émission</string>
+    <string name="liked_gone">Cette page ne peut plus être ouverte</string>
+</resources>
