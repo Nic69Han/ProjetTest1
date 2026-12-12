@@ -55,18 +55,7 @@ class PlaybackService : MediaSessionService() {
         }
         val container = (application as app.grappin.GrappinApp).container
         // Network playback: HTTP with the headers the site asked for, read through the temporary stream cache (see StreamCache).
-        val upstream = androidx.media3.datasource.DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15_000).setReadTimeoutMs(20_000)
-        val withHeaders = androidx.media3.datasource.ResolvingDataSource.Factory(upstream, object : androidx.media3.datasource.ResolvingDataSource.Resolver {
-            override fun resolveDataSpec(dataSpec: androidx.media3.datasource.DataSpec): androidx.media3.datasource.DataSpec {
-                val h = StreamHeaders.forUrl(dataSpec.uri.toString())
-                return if (h.isEmpty()) dataSpec else dataSpec.withAdditionalHeaders(h)
-            }
-        })
-        // A podcast episode's file is read through the guarded client instead: every redirect and the address connected to are checked (see PodcastGuard).
-        val podcastClient = container.plainClient.newBuilder()
-            .addNetworkInterceptor(app.grappin.explorer.PodcastGuard { true }).followRedirects(true).followSslRedirects(false)
-            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS).readTimeout(20, java.util.concurrent.TimeUnit.SECONDS).build()
-        val network = PodcastAwareDataSourceFactory(withHeaders, OkHttpPodcastDataSource.Factory(podcastClient))
+        val network = container.streamUpstream
         val mediaSources = LiveAwareMediaSourceFactory(
             androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
                 androidx.media3.datasource.DefaultDataSource.Factory(this, container.streamCache.dataSourceFactory(network)),

@@ -60,7 +60,9 @@ import app.grappin.recover.TreeAccess
 import app.grappin.player.StreamCache
 import app.grappin.player.StreamKeeper
 import app.grappin.player.StreamResolver
+import app.grappin.player.StreamPreloadLoader
 import app.grappin.player.StreamServices
+import app.grappin.player.StreamUpstream
 import app.grappin.reader.BookOpener
 import app.grappin.reader.BookRepository
 import app.grappin.reader.ReaderSettingsStore
@@ -152,9 +154,14 @@ class AppContainer(private val app: Application) {
         app, plainClient, db.downloadDao(), db.bookDao(), fileStore, { playerPrefs.current.streamCacheMb }, { settings.current.keepFreeBytes }, { spaceProbe.freeBytes() }, { engine.kick() },
     )
     val streamResolver = StreamResolver({ url, audioOnly -> ytdlp.fetchStream(url, audioOnly) })
+    /** The network source of streamed items: the player's service reads through it, and so does the preloading (same headers, same cache keys). */
+    @OptIn(androidx.media3.common.util.UnstableApi::class)
+    val streamUpstream: androidx.media3.datasource.DataSource.Factory by lazy { StreamUpstream.create(plainClient) }
+    /** Warms the first seconds of the next streamed item into the stream cache (see MediaPreloader). */
+    val streamPreload = StreamPreloadLoader(streamResolver) { key, url, bytes -> streamCache.preload(streamUpstream, key, url, bytes) }
     val player = PlayerController(
         app, playerPrefs, db.playerDao(),
-        StreamServices(streamResolver, streamKeeper, streamCache, network, downloadRows, engine.progress, engine.speeds, engine.media),
+        StreamServices(streamResolver, streamKeeper, streamCache, network, downloadRows, engine.progress, engine.speeds, engine.media, streamPreload),
         // The last playback session (queue and place), kept in the private folder that no backup takes and an update leaves alone.
         SessionStore(File(app.noBackupFilesDir, "playback")),
     )

@@ -33,7 +33,10 @@ import app.grappin.library.LibraryEntry
 import app.grappin.library.LibraryType
 import app.grappin.phone.Origin
 import app.grappin.player.LibraryItem
+import app.grappin.player.MediaPreloader
 import app.grappin.player.PlayQueue
+import app.grappin.player.PreloadPolicy
+import app.grappin.player.PreloadTarget
 import app.grappin.player.ProtectedStreamException
 import app.grappin.player.QueueItem
 import app.grappin.streaming.MatchRunner
@@ -43,6 +46,8 @@ import app.grappin.streaming.TrackMatch
 import app.grappin.streaming.MatchState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -145,6 +150,23 @@ internal class FeedController(
     private class VideoSlot(val query: String, val after: Any?, val round: Int)
 
     private val gate = Semaphore(budget.parallel.coerceAtLeast(1))
+
+    /**
+     * Warms the first seconds of the next one or two cards (once their address is found) into the stream cache, so that a swipe starts from there.
+     * Only when the feed may stream (Wi-Fi, or "Feed on mobile data"), only while it is on screen, within the same budget as the addresses.
+     */
+    private val preloader = MediaPreloader(
+        // A child of the screen's scope: nothing outlives the view model.
+        CoroutineScope(env.scope.coroutineContext + SupervisorJob(env.scope.coroutineContext[Job]) + Dispatchers.Default),
+        maxActive = budget.parallel.coerceIn(1, PreloadPolicy.MAX_FEED),
+        permit = { active && networkNow().streams },
+        load = { t -> c.streamPreload.load(t) },
+        report = { _, outcome, ms -> log(JournalLevel.INFO, "Feed · preload ${outcome.name} · ${ms} ms") },
+    )
+    /** The cards whose address is found and that can be warmed (a stream, not live, not protected), by card id. */
+    private val warmable = HashMap<String, PreloadTarget>()
+    /** The card on screen plays (or needs no network): only then are the next ones warmed, never against the start of the one the person looks at. */
+    private var currentStarted = false
     /** The work that finds the address of a card, by id (a card is prepared once; the ones that left the window are cancelled). */
     private val prepared = HashMap<String, Deferred<Prepared?>>()
 
@@ -209,6 +231,7 @@ internal class FeedController(
         playToken++
         playJob?.cancel(); windowJob?.cancel(); lyricsJob?.cancel(); watchJob?.cancel(); errorJob?.cancel(); pagingJob?.cancel()
         cancelPrepares(keep = emptySet())
+        preloader.cancel(); warmable.clear()
         val cur = state.current
         releaseSpeed()
         // A picture never goes on in the mini-player: the card's video, or the one still playing while the next card was being prepared.
@@ -223,6 +246,7 @@ internal class FeedController(
         val st = c.player.state.value
         if (st.loaded && (st.isPlaying || st.playWhenReady)) { pausedByStop = true; c.player.pause() }
         windowJob?.cancel()
+        preloader.cancel()
     }
 
     /** The app is back: what the stop paused plays again. */
@@ -242,6 +266,7 @@ internal class FeedController(
         playToken++
         playJob?.cancel(); windowJob?.cancel(); lyricsJob?.cancel(); pagingJob?.cancel()
         cancelPrepares(keep = emptySet())
+        preloader.cancel(); warmable.clear()
         salt++
         state = state.withChip(chip)
         _ui.update { it.copy(loading = true, queueLocation = null, lyrics = null, window = null, held = false) }
@@ -451,6 +476,14 @@ internal class FeedController(
         val online = networkNow().streams
         s.prefetchTargets(budget.prefetch, budget.parallel).filter { online || it.local || it.kind == FeedKind.MEMORY }.forEach { prepare(it) }
         if (online) s.upcoming(budget.prefetch).forEach { preloadCover(it.coverUrl) }
+        updatePreloads()
+    }
+
+    /** The next one or two cards (inside the feed's window) whose address is known are warmed; nothing else is, and what is not wanted any more stops at once. */
+    private fun updatePreloads() {
+        if (!active || !currentStarted) { preloader.cancel(); return }
+        val ahead = state.upcoming(minOf(budget.prefetch, PreloadPolicy.MAX_FEED)).mapNotNull { warmable[it.id] }
+        preloader.want(ahead)
     }
 
     private fun preloadCover(url: String?) {
@@ -481,6 +514,9 @@ internal class FeedController(
             if (gen == state.generation) {
                 state = state.prepareDone(item.id, p != null, gen)
                 if (p?.address != null) _ui.update { it.copy(addresses = it.addresses + (item.id to p.address)) }
+                // A card that starts at the beginning of its media can be warmed (a song's extract starting later would need another part of the file).
+                if (p?.queue != null && p.startMs == 0L) PreloadPolicy.targetOf(p.queue, item.id)?.let { warmable[item.id] = it }
+                updatePreloads()
                 // A song that no version was found for leaves the list when it is still ahead of the one on screen.
                 if (p == null && item.kind == FeedKind.MUSIC && state.current?.id != item.id) state = state.dropAhead(item.id)
             }
@@ -565,6 +601,8 @@ internal class FeedController(
         val token = ++playToken
         errorJob?.cancel()
         windowJob?.cancel(); lyricsJob?.cancel(); playJob?.cancel()
+        // A new card on screen: the warm-up of the next ones waits until it plays (the one now on screen reads its own start, cached or not).
+        currentStarted = false; preloader.cancel()
         _ui.update { it.copy(queueLocation = null, lyrics = null, window = null, held = false) }
         releaseSpeed()
         if (state.currentFailed) { scheduleErrorAdvance(); return }
@@ -580,6 +618,7 @@ internal class FeedController(
                 // A photo without music: whatever played stops.
                 c.player.pause()
                 _ui.update { it.copy(queueLocation = "photo:${item.id}", window = null) }
+                currentStarted = true; updatePreloads()
                 return@launch
             }
             try {
@@ -600,6 +639,10 @@ internal class FeedController(
             if (loaded == null) { fail(item, gen); return@launch }
             restartWindow()
             if (item.kind == FeedKind.MUSIC) loadLyrics(item, token)
+            // Its first sound or picture (it has the bandwidth until then): now the next cards may be warmed.
+            withTimeoutOrNull(LOAD_TIMEOUT_MS) { c.player.state.first { it.isPlaying && it.location == q.location } } ?: return@launch
+            if (token != playToken) return@launch
+            currentStarted = true; updatePreloads()
         }
     }
 

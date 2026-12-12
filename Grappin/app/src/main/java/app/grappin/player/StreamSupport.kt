@@ -4,11 +4,13 @@ package app.grappin.player
 
 import android.content.Context
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.common.C
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheEvictor
 import androidx.media3.datasource.cache.CacheSpan
+import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.database.StandaloneDatabaseProvider
 import app.grappin.data.DownloadDao
@@ -26,6 +28,7 @@ import app.grappin.data.StreamPlayDao
 import app.grappin.data.StreamPlayEntity
 import app.grappin.space.SpaceProbe
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -227,11 +230,19 @@ class StreamCache(
     private fun mayGrow(): Boolean = StreamCachePolicy.mayGrow(free(), keepFreeBytes(), 0L, Long.MAX_VALUE)
 
     /** The data source factory the player's media sources read through ([upstream] is the network). */
-    fun dataSourceFactory(upstream: DataSource.Factory): DataSource.Factory {
-        fun build(write: Boolean): CacheDataSource.Factory = CacheDataSource.Factory()
-            .setCache(cache()).setUpstreamDataSourceFactory(upstream).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-            .also { if (!write) it.setCacheWriteDataSinkFactory(null) }
-        return DataSource.Factory { (if (mayGrow()) build(true) else build(false)).createDataSource() }
+    fun dataSourceFactory(upstream: DataSource.Factory): DataSource.Factory =
+        DataSource.Factory { readerFactory(cache(), upstream, write = mayGrow()).createDataSource() }
+
+    /**
+     * Reads the first [bytes] of [url] into the cache under [key] (the key the player will read the same item with), through [upstream] (the player's own
+     * network source: same headers, same guarded client for podcasts) and the very reader the player uses (see [warm]). Does nothing when the free-space
+     * rule forbids growing or the bytes are already there. Blocking work runs on the IO dispatcher; cancelling the coroutine stops the read at the next
+     * block (the bytes already written stay, and serve).
+     */
+    suspend fun preload(upstream: DataSource.Factory, key: String, url: String, bytes: Long): PreloadOutcome = withContext(Dispatchers.IO) {
+        if (!mayGrow()) return@withContext PreloadOutcome.SKIPPED
+        val job = coroutineContext[kotlinx.coroutines.Job]
+        runInterruptible { warm(cache(), upstream, key, url, bytes) { job?.isActive == false } }
     }
 
     suspend fun sizeBytes(): Long = withContext(Dispatchers.IO) { if (opened == null && !dir.exists()) 0L else cache().cacheSpace }
@@ -284,7 +295,43 @@ class StreamCache(
         (before - c.cacheSpace).coerceAtLeast(0L)
     }
 
-    private companion object { val AUDIO_KEY = Regex("archive\\.org/download/([A-Za-z0-9][A-Za-z0-9._-]*)/") }
+    companion object {
+        private val AUDIO_KEY = Regex("archive\\.org/download/([A-Za-z0-9][A-Za-z0-9._-]*)/")
+
+        /** The reader of the player's media sources: the cache first, then [upstream]; [write] false only serves what the cache has. */
+        internal fun readerFactory(cache: Cache, upstream: DataSource.Factory, write: Boolean): CacheDataSource.Factory = CacheDataSource.Factory()
+            .setCache(cache).setUpstreamDataSourceFactory(upstream).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            .also { if (!write) it.setCacheWriteDataSinkFactory(null) }
+
+        /**
+         * Warms the start of one resource: opens it from 0 exactly as the player does (the same reader, the same key, no end given, so the server's
+         * length is written in the cache's metadata and the player knows it again from the cache: a file without an index stays seekable), reads
+         * [bytes] at most and closes (what was read is committed). [cancelled] is asked between blocks. Blocking: never on the main thread.
+         */
+        internal fun warm(cache: Cache, upstream: DataSource.Factory, key: String, url: String, bytes: Long, cancelled: () -> Boolean = { false }): PreloadOutcome {
+            val known = ContentMetadata.getContentLength(cache.getContentMetadata(key))
+            val want = if (known != C.LENGTH_UNSET.toLong()) minOf(bytes, known) else bytes
+            if (want <= 0 || cache.isCached(key, 0, want)) return PreloadOutcome.ALREADY
+            val source = readerFactory(cache, upstream, write = true).createDataSource()
+            val spec = DataSpec.Builder().setUri(url).setKey(key).setPosition(0).setFlags(DataSpec.FLAG_ALLOW_CACHE_FRAGMENTATION).build()
+            var read = 0L
+            try {
+                val length = source.open(spec)
+                val limit = if (length != C.LENGTH_UNSET.toLong()) minOf(want, length) else want
+                val buf = ByteArray(BLOCK)
+                while (read < limit && !cancelled()) {
+                    val n = source.read(buf, 0, minOf(BLOCK.toLong(), limit - read).toInt())
+                    if (n == C.RESULT_END_OF_INPUT) break
+                    read += n
+                }
+            } finally {
+                runCatching { source.close() }
+            }
+            return if (read > 0) PreloadOutcome.CACHED else PreloadOutcome.SKIPPED
+        }
+
+        private const val BLOCK = 32 * 1024
+    }
 
     /** "Clear": everything goes. Returns the bytes freed. */
     suspend fun clear(): Long = withContext(Dispatchers.IO) {
@@ -326,6 +373,8 @@ class StreamServices(
     val live: kotlinx.coroutines.flow.StateFlow<Map<Long, app.grappin.engine.LiveProgress>>,
     val speeds: kotlinx.coroutines.flow.StateFlow<Map<Long, Long>>,
     val media: kotlinx.coroutines.flow.StateFlow<Map<Long, app.grappin.engine.MediaProgress>>,
+    /** Warms the start of the next streamed item in the stream cache (null: no preloading, as in tests). */
+    val preload: StreamPreloadLoader? = null,
 )
 
 /** Something the person should hear about a stream, or answer. */

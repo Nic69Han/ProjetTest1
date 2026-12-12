@@ -1,7 +1,10 @@
 package app.grappin.player
 
 import app.grappin.audiobooks.AudiobookPlayerOps
+import app.grappin.journal.Journal
 import app.grappin.journal.JournalEvents
+import app.grappin.journal.JournalLevel
+import app.grappin.journal.JournalTag
 import app.grappin.explorer.RadioNow
 import app.grappin.analytics.Analytics
 import app.grappin.analytics.FeatureProp
@@ -159,8 +162,21 @@ class PlayerController(
     /** Counts the items that could not be played (the open row of a list compares it with the count at its opening to show "Retry"). */
     val failureSeq: StateFlow<Int> = _failureSeq.asStateFlow()
 
+    // ---- warming the next streamed item (see MediaPreloader)
+    private val preloadScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val nextPreloader: MediaPreloader? = streams?.preload?.let { loader ->
+        MediaPreloader(
+            preloadScope, maxActive = 1, permit = { preloadPermitted() }, load = loader::load,
+            report = { _, outcome, ms -> Journal.log.log(JournalLevel.INFO, JournalTag.PLAY, "Preload · next item", Journal.detail(code = outcome.name, ms = ms)) },
+            permitTtlMs = 1_000L,
+        )
+    }
+    private val transitionTimer = TransitionTimer()
+
     // ---- streaming state
     private val streamItems = HashMap<Long, QueueItem>()
+    /** The address each streamed entry was given in the player (by queue id): the next item is warmed with it, under the key its media item reads. */
+    private val resolvedFor = HashMap<Long, ResolvedStream>()
     private var armedId: Long? = null
     private val materializing = HashSet<Long>()
     private val switching = HashSet<Long>()
@@ -196,6 +212,14 @@ class PlayerController(
             else if (events.contains(Player.EVENT_TIMELINE_CHANGED)) saveSession(force = false)
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && player.isPlaying) noteWhileDownloading()
             maybeContinue()
+            noteFirstSound(player)
+            preloadNext()
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // Only a move to the next item (the end of the previous one, or a tap on next): not the start of a new list, not a loop.
+            val c = controller ?: return
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) noteTransition(c)
         }
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
@@ -275,7 +299,7 @@ class PlayerController(
                 if (!isPlayingNow.value) isPlayingNow.first { it }
                 delay(250)
                 val c = controller ?: continue
-                if (c.isPlaying) { updateProgress(c); saveProgress(); saveSession(force = false) }
+                if (c.isPlaying) { updateProgress(c); saveProgress(); saveSession(force = false); preloadNext() }
             }
         }
     }
@@ -416,6 +440,7 @@ class PlayerController(
         val c = controller ?: return
         val inQueue = ids(c).toHashSet()
         streamItems.keys.retainAll(inQueue)
+        resolvedFor.keys.retainAll(inQueue)
         refreshedAt.keys.retainAll(inQueue)
     }
 
@@ -448,7 +473,8 @@ class PlayerController(
         _queue.value = emptyList()
         _tracks.value = TrackChoices()
         lastSavedFor = null; lastSavedPos = null; continuationKey = null
-        streamItems.clear(); armedId = null; materializing.clear(); switching.clear(); curUrl.value = null
+        streamItems.clear(); resolvedFor.clear(); armedId = null; materializing.clear(); switching.clear(); curUrl.value = null
+        nextPreloader?.cancel(); transitionTimer.reset()
         feedLoop = false
         queueListBound = false
     }
@@ -647,6 +673,8 @@ class PlayerController(
      */
     suspend fun play(queue: PlayQueue, startPositionMs: Long = 0, mobileAllowed: Boolean = false, autoPlay: Boolean = true, keepSession: Boolean = true) {
         playAsked = true
+        // Another list: what was being warmed for the old one is dropped at once.
+        nextPreloader?.cancel(); transitionTimer.reset()
         val start = queue.start
         var first: MediaItem? = null
         if (start?.stream != null) {
@@ -870,6 +898,7 @@ class PlayerController(
         return try {
             val r = svc.resolver.resolve(spec, item.kind == MediaKind.AUDIO, fresh)
             streamItems[item.id] = item
+            resolvedFor[item.id] = r
             PlayerMediaItems.ofStream(item, r)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -901,6 +930,70 @@ class PlayerController(
         val n = cur + 1
         if (n < c.mediaItemCount && isPending(c.getMediaItemAt(n)) && gate() == GateDecision.ALLOW) materialize(n, fresh = false)
         if (transition) switchFinished(latestFinished)
+    }
+
+    // ---------------------------------------------------------------- warming the next item
+
+    /** The same rules as streaming: some network, and mobile data only when "Wi-Fi only" is off. */
+    private fun preloadPermitted(): Boolean {
+        val net = streams?.network ?: return false
+        // "Wi-Fi" as the streaming gate reads it (Wi-Fi or Ethernet), and not a metered one: a phone's hotspot is mobile data for a warm-up.
+        return PreloadPolicy.networkOk(net.isAllowed(false), net.isAllowed(true) && net.isUnmetered(), prefs.current.streamWifiOnly)
+    }
+
+    /**
+     * Keeps the next item of the queue warm: about 30 s before the end of the one playing (at once when it is short or its length unknown), its first
+     * bytes are read into the stream cache, so that it starts from there. Wanted only while something plays and the next item is a streamed one
+     * (not a file, not a live stream, not already kept); any other state cancels the work in flight.
+     */
+    private fun preloadNext() {
+        val pre = nextPreloader ?: return
+        val c = controller
+        val target = c?.let { nextPreloadTarget(it) }
+        pre.want(if (target == null) emptyList() else listOf(target))
+    }
+
+    private fun nextPreloadTarget(c: MediaController): PreloadTarget? {
+        // Only while sound or picture is really running: a paused, buffering or ended player warms nothing (and what ran is cancelled).
+        if (!c.playWhenReady || c.playbackState != Player.STATE_READY) return null
+        val cur = c.currentMediaItem ?: return null
+        if (cur.mediaMetadata.extras?.getBoolean(PlayerMediaItems.EXTRA_LIVE, false) == true || isPending(cur)) return null
+        if (!PreloadPolicy.due(c.duration.takeIf { it > 0 } ?: -1L, c.currentPosition)) return null
+        val idx = PreloadPolicy.nextIndex(c.currentMediaItemIndex, c.mediaItemCount, c.repeatMode) ?: return null
+        val next = c.getMediaItemAt(idx)
+        // A placeholder has no address yet (it is being found, or the network is not allowed): the player does that, the warm-up waits for the real item.
+        if (isPending(next)) return null
+        val id = next.mediaId.toLongOrNull() ?: return null
+        val q = streamItems[id] ?: return null
+        val spec = q.stream ?: return null
+        // Already on the phone (the download finished): it plays from the file.
+        if (latestFinished.containsKey(spec.url)) return null
+        // The very address and cache key of the player's item (never a second lookup, which could pick another format or a fresher address).
+        val r = resolvedFor[id] ?: return null
+        return PreloadPolicy.targetOf(q, PreloadPolicy.queueKey(id, spec.url, r), r)
+    }
+
+    /** The preloader's name of the entry [id] as it is in the player now; null for a file or an entry without an address. */
+    private fun preloadKeyOf(id: Long): String? {
+        val url = streamItems[id]?.stream?.url ?: return null
+        val r = resolvedFor[id] ?: return null
+        return PreloadPolicy.queueKey(id, url, r)
+    }
+
+    /** The player moved to another item: from now on, how long until it plays is measured (for the local journal). */
+    private fun noteTransition(c: Player) {
+        val id = c.currentMediaItem?.mediaId?.toLongOrNull()
+        val stream = c.currentMediaItem?.mediaMetadata?.extras?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true
+        if (!stream || id == null) { transitionTimer.reset(); return }
+        val warmed = preloadKeyOf(id)?.let { nextPreloader?.outcomeOf(it) }.let { it == PreloadOutcome.CACHED || it == PreloadOutcome.ALREADY }
+        transitionTimer.started(android.os.SystemClock.elapsedRealtime(), warmed)
+    }
+
+    /** First sound or picture of the item being timed: one line (a duration and whether it was warmed; no title, no address). */
+    private fun noteFirstSound(c: Player) {
+        if (!transitionTimer.pending() || !c.isPlaying) return
+        val (ms, warmed) = transitionTimer.finished(android.os.SystemClock.elapsedRealtime()) ?: return
+        Journal.log.log(JournalLevel.INFO, JournalTag.PLAY, "Next item playing", Journal.detail(code = if (warmed) "PRELOADED" else "COLD", ms = ms))
     }
 
     /** Finds the address of the stream item at [index] and puts the real item in its place ([fresh]: the known address was refused). */
@@ -985,7 +1078,7 @@ class PlayerController(
                     }
                     cc.replaceMediaItem(idx, mediaItem(item))
                     if (idx == cc.currentMediaItemIndex) cc.seekTo(idx, at)
-                    streamItems.remove(id)
+                    streamItems.remove(id); resolvedFor.remove(id)
                     if (armedId == id) armedId = null
                 } finally { switching.remove(id) }
             }
