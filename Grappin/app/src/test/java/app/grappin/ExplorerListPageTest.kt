@@ -80,6 +80,17 @@ class ExplorerListPageTest {
         assertFalse(p.more)
     }
 
+    @Test fun aListCutAtTheCapSaysHowManyTitlesWereReallyRead() {
+        val s = session(Chunks(ListKind.CHART, listOf(ListChunk(null, null, null, rows(30), next = 1, total = 5000))), max = 20)
+        load(s)
+        assertTrue(s.state.capped)
+        assertEquals(20, s.state.count)
+        // Under the cap the source's own total is what the header says.
+        val t = session(Chunks(ListKind.CHART, listOf(ListChunk(null, null, null, rows(10), total = 10))), max = 20)
+        load(t)
+        assertFalse(t.state.capped); assertEquals(10, t.state.count)
+    }
+
     @Test fun theHeaderKeepsWhatTheTappedResultKnewUntilTheListSaysMore() {
         val s = session(Chunks(ListKind.CHART, listOf(ListChunk(null, null, null, rows(3)))))
         load(s)
@@ -271,6 +282,16 @@ class ExplorerListPageTest {
         assertEquals(listOf(0, 2), ExplorerListLogic.toKeep(page, { false }))
     }
 
+    @Test fun aProtectedTitleIsNeverQueuedNorKept() {
+        val a = ListRow(track(0), "https://www.youtube.com/watch?v=aaaaaaaaaaa")
+        val locked = ListRow(track(1), "https://www.youtube.com/watch?v=bbbbbbbbbbb", protectedMedia = true)
+        val c = ListRow(track(2), "https://www.youtube.com/watch?v=ccccccccccc")
+        val page = ExplorerListPage(ytList, ListKind.STREAM, ListPhase.LOADED, rows = listOf(a, locked, c), shown = 3)
+        assertEquals(2, ExplorerListLogic.queueOf(page, null).size)
+        assertEquals(1, ExplorerListLogic.queueIndex(page, 2))
+        assertEquals(listOf(0, 2), ExplorerListLogic.toKeep(page, { false }))
+    }
+
     // ---- the marks
 
     @Test fun marksFollowTheirPriority() {
@@ -333,7 +354,7 @@ class ExplorerListPageTest {
     private fun mediaInfo(vararg e: MediaEntry) = MediaInfo("pl", "Mix du jour", "Chaîne", null, "https://i.ytimg.com/vi/x/hq.jpg", null, "youtube:tab", true, emptyList(), e.toList())
     private fun me(id: String, protectedMedia: Boolean = false, host: String = "www.youtube.com") = MediaEntry(id, "T $id", "https://$host/watch?v=$id", 200, "Chaîne", null, protectedMedia = protectedMedia)
 
-    @Test fun anExtractorListPagesAndLeavesOutProtectedAndForeignEntries() {
+    @Test fun anExtractorListPagesShowsProtectedEntriesWithTheirBadgeAndLeavesOutForeignOnes() {
         val g = Gateway(listOf(
             NpPlaylistPage("Mix du jour", "Chaîne", "https://i.ytimg.com/vi/x/hq.jpg", 5, listOf(entry("a"), entry("b", protectedMedia = true), entry("c", host = "evil.example")), next = 1),
             NpPlaylistPage(null, null, null, -1, listOf(entry("d"), entry("e"))),
@@ -341,12 +362,13 @@ class ExplorerListPageTest {
         val src = StreamListSource(ytList, { g }, { throw IOException("unused") })
         val s = session(src, ytList, page = 2)
         load(s)
-        // The protected entry is never listed (never chosen, never offered) and the entry of a foreign host is dropped.
-        assertEquals(listOf("T a"), s.state.rows.map { it.title })
+        // The protected entry is listed (it carries its badge, it is never played nor kept) and the entry of a foreign host is dropped.
+        assertEquals(listOf("T a", "T b"), s.state.rows.map { it.title })
+        assertEquals(listOf(false, true), s.state.rows.map { it.protectedMedia })
         assertEquals("Mix du jour", s.state.title); assertEquals(5, s.state.total)
         assertTrue(s.state.hasNext)
         runBlocking { s.more { } }
-        assertEquals(listOf("T a", "T d", "T e"), s.state.rows.map { it.title })
+        assertEquals(listOf("T a", "T b", "T d", "T e"), s.state.rows.map { it.title })
         assertFalse(s.state.hasNext)
         // The page handle given by the extractor is what the next call carries.
         assertEquals(listOf<Any?>(null, 1), g.asked)
@@ -356,7 +378,8 @@ class ExplorerListPageTest {
         val src = StreamListSource(ytList, { Gateway(emptyList(), fail = true) }, { mediaInfo(me("a"), me("b", protectedMedia = true), me("c", host = "vimeo.com"), me("d")) })
         val s = session(src, ytList)
         load(s)
-        assertEquals(listOf("T a", "T d"), s.state.rows.map { it.title })
+        assertEquals(listOf("T a", "T b", "T d"), s.state.rows.map { it.title })
+        assertEquals(listOf(false, true, false), s.state.rows.map { it.protectedMedia })
         assertEquals("Mix du jour", s.state.title)
         assertFalse(s.state.hasNext)
         assertEquals(ListKind.STREAM, s.state.kind)

@@ -69,7 +69,7 @@ class StreamListSource(
         }
         return ListChunk(
             mi.title.ifBlank { null }, mi.uploader, mi.thumbnail?.let(ExplorerUrls::safeCover),
-            mi.entries.asSequence().filter { !it.protectedMedia }.mapNotNull { e -> rowOf(e.url, e.title, e.uploader, e.durationSec, e.thumbnail) }.toList(), null, null,
+            mi.entries.asSequence().mapNotNull { e -> rowOf(e.url, e.title, e.uploader, e.durationSec, e.thumbnail, e.protectedMedia) }.toList(), null, null,
         )
     }
 
@@ -80,16 +80,16 @@ class StreamListSource(
 
     private fun chunkOf(p: NpPlaylistPage): ListChunk = ListChunk(
         p.name, p.uploader, p.thumbnail?.let(ExplorerUrls::safeCover),
-        p.entries.asSequence().filter { !it.protectedMedia }.mapNotNull { e -> rowOf(e.url, e.title, e.uploader, e.durationSec, e.thumbnail) }.toList(),
+        p.entries.asSequence().mapNotNull { e -> rowOf(e.url, e.title, e.uploader, e.durationSec, e.thumbnail, e.protectedMedia) }.toList(),
         p.next, p.streamCount.takeIf { it > 0 }?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
     )
 
-    private fun rowOf(address: String, title: String, uploader: String?, durationSec: Long?, thumbnail: String?): ListRow? {
+    private fun rowOf(address: String, title: String, uploader: String?, durationSec: Long?, thumbnail: String?, protectedMedia: Boolean = false): ListRow? {
         val u = address.trim()
         if (!ExplorerUrls.isOfficial(result.source, u) || title.isBlank()) return null
         return ListRow(
             StreamTrack(title = title.trim(), artists = listOfNotNull((uploader ?: result.subtitle)?.trim()?.ifEmpty { null }), durationMs = (durationSec ?: 0) * 1000, coverUrl = ExplorerUrls.safeCover(thumbnail) ?: result.coverUrl),
-            u,
+            u, protectedMedia,
         )
     }
 }

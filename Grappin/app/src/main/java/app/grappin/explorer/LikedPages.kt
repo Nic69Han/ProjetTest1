@@ -140,6 +140,9 @@ object LikedPages {
 
     fun toggle(ref: LikedRef, visible: Set<String>): Toggle = Toggle(ref, ref.refKey !in visible)
 
+    /** "Remove": only ever removes (a second tap on a page already removed does nothing, it never likes it again). Null when [ref] is not liked. */
+    fun remove(ref: LikedRef, visible: Set<String>): Toggle? = if (ref.refKey in visible) Toggle(ref, false) else null
+
     /** Newest like first; the same date by key, so the order never jumps. */
     fun sorted(list: List<LikedRef>): List<LikedRef> = list.sortedWith(compareByDescending<LikedRef> { it.addedAt }.thenBy { it.refKey })
 

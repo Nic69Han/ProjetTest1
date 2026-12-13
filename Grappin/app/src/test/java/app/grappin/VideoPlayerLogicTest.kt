@@ -444,6 +444,11 @@ class VideoPlayerLogicTest {
         assertEquals(16f / 9f, PipPlan.aspect(Float.NaN), 0.001f)
         // The system throws outside 1:2.39 .. 2.39:1.
         assertTrue(PipPlan.MIN_ASPECT >= 1f / 2.39f && PipPlan.MAX_ASPECT <= 2.39f)
+        // The window is handed over as numerator / 1000: that fraction itself stays inside the limits at both ends.
+        val tall = PipPlan.spec(0.1f, setting = false, isVideo = true, playing = false)
+        assertTrue(tall.numerator.toFloat() / tall.denominator >= 1f / 2.39f)
+        val wide = PipPlan.spec(5f, setting = false, isVideo = true, playing = false)
+        assertTrue(wide.numerator.toFloat() / wide.denominator <= 2.39f)
     }
 
     @Test fun the_window_has_back_play_and_forward_and_enters_by_itself_only_for_a_playing_video() {

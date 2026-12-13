@@ -103,7 +103,7 @@ internal fun ExplorerListPageContent(page: ExplorerListPage, ui: ExplorerListUi,
                     val mark = ExplorerListLogic.markOf(i, row.track, ui.onPhone, ui.rows, ui.playing, ui.pending)
                     ListTrackRow(
                         i, row, mark, keeping = ui.rows.isKeeping(row.track),
-                        onTap = { if (mark == ListMark.PLAYING) actions.toggle() else if (mark != ListMark.FINDING) actions.listPlay(i, false) },
+                        onTap = { if (row.protectedMedia) Unit else if (mark == ListMark.PLAYING) actions.toggle() else if (mark != ListMark.FINDING) actions.listPlay(i, false) },
                         onKeep = { actions.listKeep(i) },
                     )
                 }
@@ -119,7 +119,7 @@ internal fun ExplorerListPageContent(page: ExplorerListPage, ui: ExplorerListUi,
 private fun ListHeader(page: ExplorerListPage, ui: ExplorerListUi, actions: ExplorerActions) {
     val g = grappin
     val kind = stringResource(if (page.isAlbum) R.string.ex_type_album else R.string.ex_type_playlist)
-    val count = if (page.loaded) pluralStringResource(R.plurals.ex_n_tracks, page.count, page.count) else page.result.trackCount?.let { pluralStringResource(R.plurals.ex_n_tracks, it, it) }
+    val count = if (page.loaded && page.capped) stringResource(R.string.ex_list_first_n, page.count) else if (page.loaded) pluralStringResource(R.plurals.ex_n_tracks, page.count, page.count) else page.result.trackCount?.let { pluralStringResource(R.plurals.ex_n_tracks, it, it) }
     val length = ExplorerListLogic.totalDurationSec(page)?.let { PlayerFormat.hoursMinutes(it * 1000) }
     val meta = listOfNotNull(kind, count, length).joinToString(" · ")
     val onPhone = if (page.loaded && ui.onPhoneCount > 0) stringResource(R.string.ex_list_on_phone, ui.onPhoneCount) else null
@@ -212,10 +212,12 @@ private fun ListTrackRow(index: Int, row: ListRow, mark: ListMark, keeping: Bool
         else -> null
     }
     val tapLabel = if (mark == ListMark.PLAYING) stringResource(R.string.play_pause_cd, row.title) else stringResource(R.string.menu_play)
+    val locked = row.protectedMedia
+    val badge = stringResource(R.string.st_protected)
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).heightIn(min = 64.dp).clickable(role = Role.Button, onClickLabel = tapLabel, onClick = onTap).padding(start = 20.dp, top = 6.dp, bottom = 6.dp)
-                .semantics(mergeDescendants = true) { contentDescription = desc; if (stateText != null) stateDescription = stateText },
+            Modifier.weight(1f).heightIn(min = 64.dp).then(if (locked) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = tapLabel, onClick = onTap)).padding(start = 20.dp, top = 6.dp, bottom = 6.dp)
+                .semantics(mergeDescendants = true) { contentDescription = if (locked) "${row.title}, ${row.artist}, $badge" else desc; if (stateText != null) stateDescription = stateText },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Cover(row.coverUrl, row.title, Modifier.size(48.dp), RoundedCornerShape(8.dp))
@@ -223,7 +225,8 @@ private fun ListTrackRow(index: Int, row: ListRow, mark: ListMark, keeping: Bool
                 Text(row.title, color = if (mark == ListMark.PLAYING) g.accent else g.ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (row.artist.isNotBlank()) Text(row.artist, color = g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (locked) Tag(badge, g.surface2, g.ink)
+            else Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
                 when (mark) {
                     ListMark.FINDING -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = g.amber, strokeWidth = 2.dp)
                     ListMark.PLAYING -> GlyphIcon(DiscoverGlyphs.Playing, g.amber, 20.dp)
@@ -239,7 +242,7 @@ private fun ListTrackRow(index: Int, row: ListRow, mark: ListMark, keeping: Bool
                     val finding = stringResource(R.string.disc_chart_row_finding)
                     androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = finding }, color = g.amber, strokeWidth = 2.dp)
                 }
-                !here -> {
+                !here && !locked -> {
                     val cd = stringResource(R.string.disc_chart_keep_cd, row.title)
                     Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onKeep).semantics { contentDescription = cd }, contentAlignment = Alignment.Center) {
                         GlyphIcon(LibGlyphs.Download, g.muted, 22.dp)

@@ -50,11 +50,11 @@ class LikedController internal constructor(private val env: UiEnv) {
         .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptySet())
 
     /** The playlists and albums, newest first. */
-    val playlists: StateFlow<List<LikedRef>> = rows.map { LikedPages.inTab(it, LikedTab.PLAYLISTS) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val playlists: StateFlow<List<LikedRef>> = rows.map { LikedPages.inTab(it, LikedTab.PLAYLISTS) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, LikedPages.inTab(rows.value, LikedTab.PLAYLISTS))
     /** The artists and the shows, newest first. */
-    val channels: StateFlow<List<LikedRef>> = rows.map { LikedPages.inTab(it, LikedTab.CHANNELS) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val channels: StateFlow<List<LikedRef>> = rows.map { LikedPages.inTab(it, LikedTab.CHANNELS) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, LikedPages.inTab(rows.value, LikedTab.CHANNELS))
     /** The row of the home page: the newest few; empty while nothing is liked (the row is not shown). */
-    val home: StateFlow<List<LikedRef>> = rows.map { LikedPages.forHome(it) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val home: StateFlow<List<LikedRef>> = rows.map { LikedPages.forHome(it) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, LikedPages.forHome(rows.value))
 
     init {
         // A tap the stored state already shows is confirmed: it is not kept as pending.
@@ -62,9 +62,15 @@ class LikedController internal constructor(private val env: UiEnv) {
     }
 
     /** The heart or the follow button of [ref]: liked when it is not, unliked when it is. Read from the sources, so that a second tap right after the first sees it. */
-    fun toggle(ref: LikedRef) {
+    fun toggle(ref: LikedRef) = change(ref, remove = false)
+
+    /** "Remove" of the Favourites screen: removes at once (optimistic) and never likes again, whatever the number of taps. */
+    fun remove(ref: LikedRef) = change(ref, remove = true)
+
+    private fun change(ref: LikedRef, remove: Boolean) {
         val visible = Favorites.withPending(rows.value.mapTo(HashSet()) { it.refKey }, pending.value)
-        val t = LikedPages.toggle(ref.copy(addedAt = System.currentTimeMillis()), visible)
+        val stamped = ref.copy(addedAt = System.currentTimeMillis())
+        val t = (if (remove) LikedPages.remove(stamped, visible) else LikedPages.toggle(stamped, visible)) ?: return
         pending.update { it + (t.ref.refKey to t.on) }
         if (t.on) env.messages.tryEmit(addedMessage(t.ref))
         scope.launch(writes) {

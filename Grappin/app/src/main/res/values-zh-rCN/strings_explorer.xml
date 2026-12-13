@@ -89,6 +89,7 @@
     <string name="ex_hint_books">书名、作者、主题…</string>
     <string name="ex_bcat_cd">%1$s，图书</string>
     <string name="ex_list_on_phone">手机上有 %1$d 首</string>
+    <string name="ex_list_first_n">前 %1$d 首</string>
     <string name="ex_list_none">此列表中没有可显示的曲目。</string>
     <string name="ex_list_failed">暂时无法读取此列表，请稍后再试。</string>
     <string name="ex_list_offline">没有网络连接。联网后即可显示曲目。</string>

@@ -113,7 +113,7 @@ private fun shapeOf(r: LikedRef): Shape = if (r.kind.isChannel) CircleShape else
 internal fun LikedGridScreen(vm: MainViewModel, tab: LikedTab, chips: @Composable () -> Unit) {
     val list by (if (tab == LikedTab.PLAYLISTS) vm.likes.playlists else vm.likes.channels).collectAsStateWithLifecycle()
     BackHandler { vm.back() }
-    LikedGridContent(list, tab, chips, { vm.back() }, { vm.openLiked(it) }, { vm.likes.toggle(it) })
+    LikedGridContent(list, tab, chips, { vm.back() }, { vm.openLiked(it) }, { vm.likes.remove(it) })
 }
 
 /**

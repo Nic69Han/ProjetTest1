@@ -41,7 +41,7 @@ internal class PlayNowController(private val env: UiEnv, private val downloads: 
         if (items.isEmpty()) return
         val cur = c.player.state.value
         val first = items.getOrNull(start)
-        if (items.size == 1 && first?.stream != null && cur.loaded && cur.location == first.location) { c.player.toggle(); return }
+        if (items.size == 1 && first?.stream != null && cur.loaded && cur.location == first.location && !c.player.isRestoredSession()) { c.player.toggle(); return }
         val pending = first?.let { PendingPlay(it.stream?.url ?: it.location, it.location, it.title, it.subtitle, it.thumbnailUrl, it.kind == MediaKind.VIDEO) }
         if (pending != null) {
             PlayFeedback.begin(pending)

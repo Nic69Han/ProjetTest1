@@ -196,7 +196,7 @@ internal class ExplorerController(
     private val podcastLanguage = PodcastLanguages.default(content.language)
     private val _state = MutableStateFlow(
         ExplorerUiState(
-            lookahead = profile.lookahead, bookLanguage = BookLanguages.default(content.language), contentLanguage = content.language,
+            lookahead = profile.lookahead, bookLanguage = BookLanguages.default(content.language), contentLanguage = content.rankingLanguage,
             podcast = PodcastUi(language = podcastLanguage, defaultLanguage = podcastLanguage),
             radio = ExplorerRadioUi(deviceCountry = content.region),
             news = app.grappin.explorer.NewsUi(rowItems = app.grappin.explorer.NewsRows.rowItems(profile.tier)),
@@ -487,7 +487,7 @@ internal class ExplorerController(
         news.setLocale(app.grappin.explorer.NewsLocale.of(now))
         videos.setQueryLanguage(now.queryLanguage)
         radios.setDevice(now.region)
-        _state.update { it.copy(contentLanguage = now.language) }
+        _state.update { it.copy(contentLanguage = now.rankingLanguage) }
         // The language tag, not the bare language: Portuguese of Portugal and of Brazil have their own podcast names and video words.
         if (now.hl != was.hl) {
             podcasts.setNamesStorefront(PodcastLanguages.namesStorefront(now.language, now.tagRegion))

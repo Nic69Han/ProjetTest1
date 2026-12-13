@@ -187,6 +187,16 @@ class LikedPagesTest {
         assertFalse(second.on)
     }
 
+    @Test fun removeOnlyRemovesAndASecondTapDoesNotLikeAgain() {
+        val r = LikedPages.refOf(playlist)!!
+        val first = LikedPages.remove(r, setOf(r.refKey))
+        assertFalse(first!!.on)
+        // The removal is pending: the page is no longer visible, a second tap changes nothing.
+        val visible = Favorites.withPending(setOf(r.refKey), mapOf(r.refKey to first.on))
+        assertEquals(null, LikedPages.remove(r, visible))
+        assertEquals(null, LikedPages.remove(r, emptySet()))
+    }
+
     @Test fun aTapTheDatabaseConfirmedIsNoLongerPending() {
         val r = LikedPages.refOf(playlist)!!
         val pending = mapOf(r.refKey to true)

@@ -68,6 +68,16 @@ data class FeedState(
         return copy(items = items.toMutableList().also { it.removeAt(at) }, preparing = preparing - id)
     }
 
+    /**
+     * The network no longer allows streaming (Wi-Fi left, mobile data not allowed for the feed): the online cards ahead of the current one leave the list at
+     * once (what is on the phone and the memories stay), instead of failing one after the other. The current card is kept (it says so itself).
+     */
+    fun withoutOnlineAhead(): FeedState {
+        val drop = items.withIndex().filter { (i, item) -> i > index && !item.local && item.kind != FeedKind.MEMORY }.mapTo(HashSet()) { it.value.id }
+        if (drop.isEmpty()) return this
+        return copy(items = items.filter { it.id !in drop }, preparing = preparing - drop, ready = ready - drop, failed = failed - drop)
+    }
+
     /** New cards at the end, without the ones already in the list or already seen. */
     fun append(page: List<FeedItem>, gen: Int, exhaustedNow: Boolean = false): FeedState {
         if (gen != generation) return this

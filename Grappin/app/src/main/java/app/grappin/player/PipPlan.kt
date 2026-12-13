@@ -7,7 +7,8 @@ package app.grappin.player
 object PipPlan {
     /** The system refuses a window wider than 2.39:1 or taller than 1:2.39 (a larger ratio throws); this is the widest it takes. */
     const val MAX_ASPECT = 2.39f
-    const val MIN_ASPECT = 0.4185f
+    /** Rounded UP from 1/2.39 (0.41841): the window is given as thousandths, and 418/1000 would be narrower than the system takes. */
+    const val MIN_ASPECT = 0.42f
     const val DEFAULT_ASPECT = 16f / 9f
     private const val SCALE = 1000
 

@@ -20,6 +20,8 @@ import app.grappin.feed.FeedItems
 import app.grappin.feed.FeedKind
 import app.grappin.feed.FeedNetwork
 import app.grappin.feed.FeedPlanner
+import app.grappin.feed.FeedRestore
+import app.grappin.feed.timeoutAsNull
 import app.grappin.feed.FeedPools
 import app.grappin.feed.FeedState
 import app.grappin.feed.MemoryAccess
@@ -182,6 +184,13 @@ internal class FeedController(
     private var playToken = 0
     private var active = false
     private var pausedByStop = false
+    /** The app is stopped (home, lock): no card starts to sound and none moves on by itself until it is shown again. */
+    private var hidden = false
+    /** The queue that played before the feed (taken when the feed opens), given back, paused, when it is left. */
+    private var previous: app.grappin.player.PlayerController.BorrowedQueue? = null
+    /** The feed put one of its cards in the player (so the earlier queue is not there any more). */
+    private var feedStarted = false
+    private var lastFeedLocation: String? = null
     private var toastSeq = 0
     private var speedBefore: Float? = null
 
@@ -215,7 +224,12 @@ internal class FeedController(
 
     /** The feed is on screen. */
     fun enter() {
+        if (!active && !feedStarted) {
+            // What plays now is taken first (a queue given back earlier is shown, not loaded: it is taken again as it is); the feed's own leftover card is not "the music of before".
+            previous = c.player.snapshotQueue()?.takeIf { s -> s.queue.items.singleOrNull()?.location != lastFeedLocation }
+        }
         active = true
+        hidden = false
         if (!c.playerPrefs.current.feedUsed) c.playerPrefs.update { it.copy(feedUsed = true) }
         watchPlayer()
         if (state.items.isEmpty() && pagingJob?.isActive != true) loadPage(first = true)
@@ -234,15 +248,33 @@ internal class FeedController(
         preloader.cancel(); warmable.clear()
         val cur = state.current
         releaseSpeed()
+        val st = c.player.state.value
+        val stops = st.isVideo || _ui.value.queueLocation?.startsWith("photo:") == true || (cur != null && (cur.kind == FeedKind.VIDEO || cur.memory?.isVideo == true))
+        val soundGoesOn = !stops && st.loaded && (st.isPlaying || st.playWhenReady)
         // A picture never goes on in the mini-player: the card's video, or the one still playing while the next card was being prepared.
-        if (c.player.state.value.isVideo || (cur != null && (cur.kind == FeedKind.VIDEO || cur.memory?.isVideo == true))) c.player.pause()
+        if (stops) c.player.pause()
+        // The earlier queue first: the feed's card must never be written as the session on its way out (see setLoop).
+        giveBack(soundGoesOn)
         c.player.setLoop(false)
         _ui.update { it.copy(queueLocation = null, lyrics = null, window = null, held = false) }
+    }
+
+    /** The music that played before the feed comes back, paused (the feed borrowed the player); nothing is touched when the feed started nothing. */
+    private fun giveBack(soundGoesOn: Boolean) {
+        val prev = previous
+        val restore = FeedRestore.shouldRestore(feedStarted, prev != null, soundGoesOn)
+        feedStarted = false
+        previous = null
+        if (!restore || prev == null) return
+        // Shown paused and not loaded (like a session restored at start-up): no sound, no network, no question about mobile data on the way out.
+        c.player.giveBack(prev)
     }
 
     /** The app stopped (home, lock): nothing runs. */
     fun onHidden() {
         if (!active) return
+        hidden = true
+        errorJob?.cancel()
         val st = c.player.state.value
         if (st.loaded && (st.isPlaying || st.playWhenReady)) { pausedByStop = true; c.player.pause() }
         windowJob?.cancel()
@@ -252,8 +284,14 @@ internal class FeedController(
     /** The app is back: what the stop paused plays again. */
     fun onShown() {
         if (!active) return
-        if (pausedByStop && !_ui.value.held) c.player.resume()
+        hidden = false
+        if (pausedByStop && !_ui.value.held) {
+            c.player.resume()
+            // A card that was made ready while the app was stopped starts now: the next ones may be warmed once it sounds.
+            if (_ui.value.queueLocation != null && !currentStarted) { currentStarted = true }
+        }
         pausedByStop = false
+        if (state.currentFailed) scheduleErrorAdvance()
         restartWindow()
         _ui.update { it.copy(network = networkNow()) }
         topUp()
@@ -319,8 +357,8 @@ internal class FeedController(
         if (q.location != _ui.value.queueLocation) return
         val kind = if (cur.kind == FeedKind.VIDEO) FeedToast.Kind.KEPT_VIDEOS else FeedToast.Kind.KEPT_MUSIC
         // The feed's own confirmation replaces the app's message (never both); "already kept" is a tick too.
-        c.player.keepCurrent { _ ->
-            scope.launch { toastSeq++; _ui.update { it.copy(kept = it.kept + cur.id, toast = FeedToast(kind, toastSeq)) } }
+        c.player.keepCurrent { done ->
+            if (done) scope.launch { toastSeq++; _ui.update { it.copy(kept = it.kept + cur.id, toast = FeedToast(kind, toastSeq)) } }
         }
     }
 
@@ -331,6 +369,16 @@ internal class FeedController(
 
     /** "▶" of a memory: its music goes on in the normal player (the feed is left by the screen). */
     fun musicOfMemoryLocation(): String? = state.current?.memory?.music?.location
+
+    /**
+     * "▶" of a memory, once the player holds its music: that music is what the person wants now, so the queue of before is not given back over it
+     * when the feed is left (even when the music was paused). False when the player does not hold it.
+     */
+    fun handOverMemoryMusic(): Boolean {
+        if (musicOfMemoryLocation() == null || !holdsCurrent()) return false
+        previous = null
+        return true
+    }
 
     /** "Next" of the error card: the feed moves on at once (it would in two seconds anyway). */
     fun skipFailed() {
@@ -366,6 +414,8 @@ internal class FeedController(
                 val taken = state.seen + state.items.map { it.id }
                 val page = FeedPlanner.plan(chip, pools.first, taken, FeedPlanner.PAGE)
                 state = state.append(page, gen, exhaustedNow = !pools.second)
+                // The last card had failed and nothing came after it: now there is a next one, the feed moves on.
+                if (active && state.currentFailed && errorJob?.isActive != true) scheduleErrorAdvance()
                 val s = c.settings.current.phoneSources
                 val access = MemoryAccess.of(s.photos, app.grappin.player.MediaAccess.current(env.app).images, pools.first.memories.size)
                 _ui.update { it.copy(loading = false, network = net, memoryAccess = access) }
@@ -470,13 +520,30 @@ internal class FeedController(
         val s = state
         if (s.needsMore(budget.prefetch)) loadPage(first = false)
         if (!active) return
-        val window = (s.index..s.index + budget.prefetch).mapNotNull { s.items.getOrNull(it)?.id }.toSet()
+        // The network no longer allows streaming (Wi-Fi left): the online cards ahead go at once, instead of failing one by one.
+        if (!networkNow().streams && dropOnlineAhead()) return topUp()
+        val s2 = state
+        val window = (s2.index..s2.index + budget.prefetch).mapNotNull { s2.items.getOrNull(it)?.id }.toSet()
         cancelPrepares(keep = window)
         // Off Wi-Fi (and "Feed on mobile data" off) nothing online is prepared: only what is on the phone.
         val online = networkNow().streams
-        s.prefetchTargets(budget.prefetch, budget.parallel).filter { online || it.local || it.kind == FeedKind.MEMORY }.forEach { prepare(it) }
-        if (online) s.upcoming(budget.prefetch).forEach { preloadCover(it.coverUrl) }
+        s2.prefetchTargets(budget.prefetch, budget.parallel).filter { online || it.local || it.kind == FeedKind.MEMORY }.forEach { prepare(it) }
+        if (online) s2.upcoming(budget.prefetch).forEach { preloadCover(it.coverUrl) }
         updatePreloads()
+    }
+
+    /**
+     * The online cards ahead leave the list (see [FeedState.withoutOnlineAhead]); their work is cancelled and forgotten, so that a card that comes back
+     * with a later page is prepared afresh. True when some left.
+     */
+    private fun dropOnlineAhead(): Boolean {
+        val kept = state.withoutOnlineAhead()
+        if (kept === state) return false
+        val ids = kept.items.mapTo(HashSet()) { it.id }
+        val gone = prepared.keys.filter { it !in ids }
+        gone.forEach { id -> prepared.remove(id)?.cancel(); warmable.remove(id) }
+        state = kept
+        return true
     }
 
     /** The next one or two cards (inside the feed's window) whose address is known are warmed; nothing else is, and what is not wanted any more stops at once. */
@@ -500,12 +567,13 @@ internal class FeedController(
 
     /** Finds what a card plays from (once): at most [FeedBudget.parallel] at a time, each with a time limit. */
     private fun prepare(item: FeedItem): Deferred<Prepared?> {
-        prepared[item.id]?.let { return it }
+        prepared[item.id]?.takeIf { !it.isCancelled }?.let { return it }
         val gen = state.generation
         state = state.prepareStarted(item.id)
         val d = scope.async {
             val p = try {
-                gate.withPermit { withTimeout(PREPARE_TIMEOUT_MS) { withContext(Dispatchers.Default) { build(item) } } }
+                // A card that takes too long has failed (it is not a cancellation: it must not stay "being prepared" without a word).
+                gate.withPermit { timeoutAsNull(PREPARE_TIMEOUT_MS) { withContext(Dispatchers.Default) { build(item) } } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -586,11 +654,13 @@ internal class FeedController(
     /** A card that cannot play stays [FeedState.ERROR_ADVANCE_MS], then the feed moves on (the screen follows the index). */
     private fun scheduleErrorAdvance() {
         errorJob?.cancel()
+        // Stopped app: nothing moves on by itself (it does when the app is shown again).
+        if (hidden) return
         val id = state.current?.id ?: return
         errorJob = scope.launch {
             delay(FeedState.ERROR_ADVANCE_MS)
             val s = state
-            if (active && s.current?.id == id) s.advanceAfterError()?.let { next -> state = s.settle(next); _ui.update { it.copy(queueLocation = null, lyrics = null, window = null, held = false) }; startCurrent(); topUp() }
+            if (active && !hidden && s.current?.id == id) s.advanceAfterError()?.let { next -> state = s.settle(next); _ui.update { it.copy(queueLocation = null, lyrics = null, window = null, held = false) }; startCurrent(); topUp() }
         }
     }
 
@@ -606,7 +676,11 @@ internal class FeedController(
         _ui.update { it.copy(queueLocation = null, lyrics = null, window = null, held = false) }
         releaseSpeed()
         if (state.currentFailed) { scheduleErrorAdvance(); return }
-        if (!item.local && item.kind != FeedKind.MEMORY && !networkNow().streams) { fail(item, gen); return }
+        if (!item.local && item.kind != FeedKind.MEMORY && !networkNow().streams) {
+            // Streaming is not allowed any more: the online cards ahead leave at once (no run of two-second failures), this one says so.
+            dropOnlineAhead()
+            fail(item, gen); return
+        }
         // While the card is being prepared nothing else plays under it (the card before, the music that played before the feed).
         if (prepared[item.id]?.isCompleted != true) c.player.pause()
         playJob = scope.launch {
@@ -621,9 +695,12 @@ internal class FeedController(
                 currentStarted = true; updatePreloads()
                 return@launch
             }
+            // The app is stopped (locked screen): the card is made ready but does not sound; it starts when the app is shown again.
+            val quiet = hidden
             try {
+                feedStarted = true; lastFeedLocation = q.location
                 // The network was checked above against the feed's own mobile data setting. A card is not the session kept for the next run.
-                c.player.play(PlayQueue(listOf(q), 0, ""), p.startMs, mobileAllowed = true, keepSession = false)
+                c.player.play(PlayQueue(listOf(q), 0, ""), p.startMs, mobileAllowed = true, autoPlay = !quiet, keepSession = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -633,6 +710,7 @@ internal class FeedController(
             // Every card loops (a video whole, a song its extract): the queue of one card never goes on into the library inside the feed.
             c.player.setLoop(true)
             _ui.update { it.copy(queueLocation = q.location, window = p.window) }
+            if (quiet || hidden) { pausedByStop = true; c.player.pause(); if (item.kind == FeedKind.MUSIC) loadLyrics(item, token); return@launch }
             // The player has the card within a time, or the card is told to have failed (the engine refused it without a word).
             val loaded = withTimeoutOrNull(LOAD_TIMEOUT_MS) { c.player.state.first { it.loaded && it.location == q.location } }
             if (token != playToken) return@launch

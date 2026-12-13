@@ -358,6 +358,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     fun explorerListKeep(index: Int) {
         val p = explorer.value.list ?: return
         val row = p.rows.getOrNull(index) ?: return
+        if (row.protectedMedia) return
         when (p.kind) {
             app.grappin.explorer.ListKind.CHART -> streaming.keepChartTrack(app.grappin.explorer.ExplorerListLogic.chartOf(p, System.currentTimeMillis()), index)
             app.grappin.explorer.ListKind.STREAM -> row.url?.let { explorerPaste(it, MediaMode.AUDIO) }

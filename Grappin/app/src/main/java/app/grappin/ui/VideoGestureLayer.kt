@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -129,10 +130,10 @@ fun BoxScope.VideoGestureLayer(
     var layerOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
 
     // The brightness override only lives while the video does.
+    // A full-screen change only rebuilds this layer: the override goes back to the system's level a moment after the layer left, unless a new one took over.
     DisposableEffect(activity) {
-        onDispose {
-            activity?.window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }
-        }
+        BrightnessHold.resumed(activity?.window)
+        onDispose { BrightnessHold.left(activity?.window) }
     }
     LaunchedEffect(hudStamp) { if (hud != null) { delay(900); hud = null } }
     LaunchedEffect(skipStamp) { if (skip != null) { delay(750); skip = null } }
@@ -141,7 +142,7 @@ fun BoxScope.VideoGestureLayer(
         val cur = activity?.window?.attributes?.screenBrightness ?: -1f
         return if (cur >= 0f) cur else runCatching { Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(0.5f)
     }
-    fun applyBrightness(v: Float) { activity?.window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = v } } }
+    fun applyBrightness(v: Float) { activity?.window?.let { w -> BrightnessHold.value = v; w.attributes = w.attributes.also { it.screenBrightness = v } } }
     fun showBrightness(v: Float) { hud = Hud(Icons.Filled.BrightnessMedium, ctx.getString(R.string.hud_brightness, (v * 100).roundToInt()), v); hudStamp++ }
     fun volumeFixed(): Boolean = runCatching { audio.isVolumeFixed }.getOrDefault(false)
     fun showVolume(steps: Int) {
@@ -335,6 +336,34 @@ fun BoxScope.VideoGestureLayer(
     }
 }
 
+/** The brightness the person set by gesture: it survives the layer being rebuilt (full screen), and goes back to the system's level once the layer is really gone. */
+private object BrightnessHold {
+    @Volatile var value: Float? = null
+    private var reset: Runnable? = null
+    // The main thread's own queue, not the window's view: a view that is leaving its window may never run what was posted to it (the level would stay).
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private const val GRACE_MS = 800L
+
+    /** A layer is on screen: a reset on its way is cancelled and the level set before is back. */
+    fun resumed(window: android.view.Window?) {
+        reset?.let { main.removeCallbacks(it) }
+        reset = null
+        val v = value ?: return
+        window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = v } }
+    }
+
+    fun left(window: android.view.Window?) {
+        if (value == null) return
+        reset?.let { main.removeCallbacks(it) }
+        val r = Runnable {
+            value = null; reset = null
+            window?.let { w -> runCatching { w.attributes = w.attributes.also { it.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } } }
+        }
+        reset = r
+        main.postDelayed(r, GRACE_MS)
+    }
+}
+
 /** The volume moved by one accessibility step; the new level (null when the system refused). */
 private fun stepVolume(audio: AudioManager, direction: Int): Int? {
     val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -348,10 +377,11 @@ internal fun SkipRipple(zone: VideoGestures.Zone, seconds: Int, stamp: Int, anim
     val scale = remember { Animatable(if (animations) 0.7f else 1f) }
     LaunchedEffect(stamp) { if (animations) { scale.snapTo(0.85f); scale.animateTo(1f, tween(220)) } }
     val left = zone == VideoGestures.Zone.LEFT
-    Box(modifier, contentAlignment = if (left) Alignment.CenterStart else Alignment.CenterEnd) {
+    // The sides are the screen's (the finger tapped the left or the right of the picture), whatever the layout direction.
+    Box(modifier, contentAlignment = if (left) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight) {
         Column(
             Modifier.fillMaxHeight().fillMaxWidth(0.42f)
-                .clip(RoundedCornerShape(topStartPercent = if (left) 0 else 50, bottomStartPercent = if (left) 0 else 50, topEndPercent = if (left) 50 else 0, bottomEndPercent = if (left) 50 else 0))
+                .clip(androidx.compose.foundation.shape.AbsoluteRoundedCornerShape(topLeftPercent = if (left) 0 else 50, bottomLeftPercent = if (left) 0 else 50, topRightPercent = if (left) 50 else 0, bottomRightPercent = if (left) 50 else 0))
                 .background(Color.White.copy(alpha = 0.2f)),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
         ) {

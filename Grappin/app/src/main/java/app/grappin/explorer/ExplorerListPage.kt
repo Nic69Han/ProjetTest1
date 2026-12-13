@@ -33,7 +33,8 @@ enum class ListPhase { LOADING, LOADED, FAILED }
 
 /** One title of the page of a list: what the row shows, plus its own address when the entry has one (a list of [ListKind.STREAM]). */
 @Immutable
-data class ListRow(val track: StreamTrack, val url: String? = null) {
+/** [protectedMedia]: a protected (paid, members only) title: shown with its badge, never played nor kept. */
+data class ListRow(val track: StreamTrack, val url: String? = null, val protectedMedia: Boolean = false) {
     val title: String get() = track.title
     val artist: String get() = track.artist
     val durationSec: Long get() = track.durationMs / 1000
@@ -84,13 +85,15 @@ data class ExplorerListPage(
     val loadingMore: Boolean = false,
     /** The last "more" could not be read: the end of the list is a retry. */
     val moreFailed: Boolean = false,
+    /** The cap of titles was reached while the source has more: the header says how many were really read, not the source's total. */
+    val capped: Boolean = false,
 ) {
     val loaded: Boolean get() = phase == ListPhase.LOADED
     /** Something is still to come: rows read but not shown yet, or chunks not read yet. */
     val more: Boolean get() = rows.size > shown || hasNext
     val isAlbum: Boolean get() = result.type == ResultType.ALBUM
     /** The count the header says: what the source declares, else what was read. */
-    val count: Int get() = (total ?: rows.size).coerceAtLeast(rows.size)
+    val count: Int get() = if (capped) rows.size else (total ?: rows.size).coerceAtLeast(rows.size)
 }
 
 /**
@@ -137,9 +140,13 @@ class ExplorerListSession(
         state = state.copy(
             phase = ListPhase.LOADED, failure = null, title = chunk.title?.ifBlank { null } ?: state.title, owner = chunk.owner?.ifBlank { null } ?: state.owner,
             coverUrl = chunk.coverUrl ?: state.coverUrl, rows = rows, shown = rows.size.coerceAtMost(pageSize), total = chunk.total, hasNext = cursor != null,
+            capped = isCapped(rows.size, chunk.next != null, chunk.total),
         )
         publish(state)
     }
+
+    /** The cap is reached and the source still has titles (a next chunk, or a total above what was kept). */
+    private fun isCapped(read: Int, sourceHasMore: Boolean, total: Int?): Boolean = read >= maxRows && (sourceHasMore || (total ?: 0) > read)
 
     private fun fail(e: Exception, publish: (ExplorerListPage) -> Unit) {
         state = state.copy(phase = ListPhase.FAILED, failure = failureOf(e))
@@ -163,7 +170,8 @@ class ExplorerListSession(
             val add = fresh(chunk.rows).take(room)
             val all = state.rows + add
             cursor = chunk.next.takeIf { all.size < maxRows }
-            state = state.copy(rows = all, shown = (state.shown + pageSize).coerceAtMost(all.size), total = chunk.total ?: state.total, hasNext = cursor != null, loadingMore = false)
+            state = state.copy(rows = all, shown = (state.shown + pageSize).coerceAtMost(all.size), total = chunk.total ?: state.total, hasNext = cursor != null, loadingMore = false,
+                capped = isCapped(all.size, chunk.next != null, chunk.total ?: state.total))
         } catch (e: CancellationException) {
             state = state.copy(loadingMore = false)
             throw e
@@ -236,10 +244,10 @@ object ExplorerListLogic {
 
     /** The queue of a list played from its own addresses: every title in order (the player starts at [startIndex]); titles without an address are left out. */
     fun queueOf(page: ExplorerListPage, keepOptions: String?): List<QueueItem> =
-        page.rows.mapNotNull { r -> r.url?.let { ExplorerPlay.streamItem(it, r.title, r.artist.ifBlank { null }, r.coverUrl, keepOptions) } }
+        page.rows.filter { !it.protectedMedia }.mapNotNull { r -> r.url?.let { ExplorerPlay.streamItem(it, r.title, r.artist.ifBlank { null }, r.coverUrl, keepOptions) } }
 
     /** The index in [queueOf] of the row [row] (rows without an address do not count). */
-    fun queueIndex(page: ExplorerListPage, row: Int): Int = page.rows.take(row.coerceIn(0, page.rows.size)).count { it.url != null }
+    fun queueIndex(page: ExplorerListPage, row: Int): Int = page.rows.take(row.coerceIn(0, page.rows.size)).count { it.url != null && !it.protectedMedia }
 
     /** A title is the same one again by its address when it has one, else by its normalized title and first artist. */
     fun identity(r: ListRow): String = r.url?.let { app.grappin.dupes.UrlNormalizer.normalize(it) } ?: ChartRows.trackKey(r.track)
@@ -252,7 +260,7 @@ object ExplorerListLogic {
         val seen = HashSet<String>()
         val out = ArrayList<Int>()
         page.rows.forEachIndexed { i, r ->
-            if (onPhone(r.track) || rows.isKept(r.track) || rows.isKeeping(r.track)) return@forEachIndexed
+            if (r.protectedMedia || onPhone(r.track) || rows.isKept(r.track) || rows.isKeeping(r.track)) return@forEachIndexed
             if (seen.add(identity(r))) out += i
         }
         return out

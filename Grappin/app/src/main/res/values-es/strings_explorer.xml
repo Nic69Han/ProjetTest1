@@ -97,6 +97,7 @@
     <string name="ex_hint_books">Título, autor, tema…</string>
     <string name="ex_bcat_cd">%1$s, libros</string>
     <string name="ex_list_on_phone">%1$d en el teléfono</string>
+    <string name="ex_list_first_n">Primeros %1$d títulos</string>
     <string name="ex_list_none">No hay títulos que mostrar en esta lista.</string>
     <string name="ex_list_failed">No se puede leer esta lista ahora mismo. Inténtalo de nuevo en un momento.</string>
     <string name="ex_list_offline">Sin conexión. Los títulos aparecerán en cuanto vuelvas a estar en línea.</string>

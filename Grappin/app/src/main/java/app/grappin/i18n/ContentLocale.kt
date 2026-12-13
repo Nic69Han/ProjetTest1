@@ -24,6 +24,9 @@ data class ContentLocale(
     /** The language is one of the app's; false when it is English only because the phone's own language is not one the app has. */
     val supported: Boolean = true,
 ) {
+    /** The language results are ranked by: none when the phone's language is not one of the app's (nothing is then put first or last). */
+    val rankingLanguage: String? get() = language.takeIf { supported }
+
     /** The country the language tag itself names ("BR" for pt-BR, "PT" for pt-PT, "CN" for zh-CN), else null. */
     val tagRegion: String? get() = hl.substringAfter('-', "").takeIf { it.length == 2 }
 

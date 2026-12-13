@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -182,7 +183,9 @@ class PlayerController(
     private val switching = HashSet<Long>()
     private val refreshedAt = HashMap<Long, Long>()
     private var mobileApproved = false
-    private var pendingPlay: Pair<PlayQueue, Long>? = null
+    /** A play stopped by the mobile data question: what it was, from where, and whether it was to sound ([autoPlay] false: a queue only loaded). */
+    private class PendingPlay(val queue: PlayQueue, val positionMs: Long, val autoPlay: Boolean, val waking: Boolean)
+    private var pendingPlay: PendingPlay? = null
     /** The name the current queue was started from (see [PlayQueue.from]); kept while the queue goes on, replaced by the next [play]. */
     @Volatile private var playingFrom: String = ""
     private var latestFinished: Map<String, app.grappin.data.DownloadEntity> = emptyMap()
@@ -313,6 +316,8 @@ class PlayerController(
 
     private fun refresh() {
         val c = controller ?: return
+        // A queue given back by the feed is shown, not loaded: the emptied player's events never hide it.
+        if (dormant != null && c.mediaItemCount == 0) { publishDormant(); return }
         val item = c.currentMediaItem
         val md = c.mediaMetadata
         val itemMd = item?.mediaMetadata
@@ -365,6 +370,7 @@ class PlayerController(
 
     private fun publishQueue() {
         val c = controller ?: return
+        if (dormant != null && c.mediaItemCount == 0) return
         _queue.value = queueEntries(c)
     }
 
@@ -477,6 +483,8 @@ class PlayerController(
         nextPreloader?.cancel(); transitionTimer.reset()
         feedLoop = false
         queueListBound = false
+        // The service went away under a queue that is shown but not loaded (given back by the feed): it stays shown.
+        if (dormant != null) publishDormant()
     }
 
     // ---------------------------------------------------------------- positions and continuous playback
@@ -549,6 +557,59 @@ class PlayerController(
         }
     }
 
+    /** The queue shown is a restored session that is not loaded in the player yet: tapping its title again must start what was tapped, not wake the old queue. */
+    fun isRestoredSession(): Boolean = dormant != null
+
+    /** What plays, to be given back later: the queue, its place, the position in the current item, its length and speed (the feed borrows the player). */
+    class BorrowedQueue(val queue: PlayQueue, val positionMs: Long, val durationMs: Long = 0, val speed: Float = 1f)
+
+    /** The queue the person was listening to (restored or loaded), as far as it can be kept; null when there is none or it cannot be kept (a book, private headers). */
+    fun snapshotQueue(): BorrowedQueue? {
+        dormant?.let { d -> return BorrowedQueue(PlayQueue(d.items.toList(), d.index, d.from, d.listBound), d.positionMs, d.durationMs, d.speed) }
+        val c = controller ?: return null
+        if (c.mediaItemCount == 0) return null
+        val s = snapshotSession(c) ?: return null
+        if (s.items.isEmpty()) return null
+        return BorrowedQueue(PlayQueue(s.items.map(SessionItems::toQueueItem), s.index, s.from, s.listBound), s.positionMs, s.durationMs, s.speed)
+    }
+
+    /**
+     * Gives back a queue taken with [snapshotQueue] (the feed is left): shown paused and NOT loaded, exactly like a session restored at start-up. Nothing
+     * plays, nothing is asked of the network and no question about mobile data comes up until the person asks for it (play, next, an edit of the queue).
+     * What the feed left in the player goes; the session kept for the next run is this queue again (never the feed's card).
+     */
+    fun giveBack(b: BorrowedQueue) {
+        val items = b.queue.items
+        if (items.isEmpty()) return
+        val at = b.queue.startIndex.coerceIn(0, items.lastIndex)
+        pendingPlay = null
+        nextPreloader?.cancel(); transitionTimer.reset()
+        feedLoop = false
+        sessionPaused = false
+        // The dormant queue is set first: the events of the emptied player (see [refresh]) keep showing it.
+        dormant = Dormant(items.toMutableList(), at, b.positionMs.coerceAtLeast(0), b.durationMs.coerceAtLeast(0), b.queue.from, b.queue.listBound, b.speed)
+        controller?.let { c ->
+            saveProgress(force = true)
+            c.repeatMode = repeatModeOf(prefs.current.repeat)
+            c.stop(); c.clearMediaItems()
+            pruneStreamState()
+        }
+        continuationKey = null
+        _queueGeneration.value = _queueGeneration.value + 1
+        playingFrom = b.queue.from
+        queueListBound = b.queue.listBound
+        publishDormant()
+        _tracks.value = TrackChoices()
+        // Written now: the file is this queue again (the feed never wrote over it, but its place in the track is the latest one here).
+        if (sessionStore != null) SessionRules.ofQueue(
+            items, at, b.positionMs, b.durationMs, b.queue.from, b.queue.listBound, prefs.current.shuffle, prefs.current.repeat.name, b.speed, System.currentTimeMillis(),
+        )?.let { saved ->
+            sessionWrittenAt = SystemClock.elapsedRealtime()
+            startSessionWriter()
+            sessionWrites.trySend(saved)
+        }
+    }
+
     private fun publishDormant() {
         val d = dormant ?: return
         val it = d.items.getOrNull(d.index) ?: return
@@ -572,7 +633,7 @@ class PlayerController(
         // A track that was over starts again; the place of the saved item is kept only for the item itself.
         val pos = positionMs ?: if (ResumeRules.isFinished(d.positionMs, d.durationMs)) 0L else d.positionMs
         try {
-            play(PlayQueue(d.items.toList(), at, d.from, d.listBound), if (at == d.index || positionMs != null) pos else 0L, autoPlay = autoPlay)
+            play(PlayQueue(d.items.toList(), at, d.from, d.listBound), if (at == d.index || positionMs != null) pos else 0L, mobileAllowed = false, autoPlay = autoPlay, keepSession = true, waking = true)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             _events.tryEmit(StreamEvent.Info(R.string.player_unavailable))
@@ -598,7 +659,7 @@ class PlayerController(
     fun forgetSession() {
         sessionStore ?: return
         dormant = null
-        if (controller == null) { _state.value = PlayerState(); _progress.value = PlayerProgress(); _queue.value = emptyList() }
+        if (controller?.mediaItemCount?.let { it > 0 } != true) { _state.value = PlayerState(); _progress.value = PlayerProgress(); _queue.value = emptyList() }
         sessionWrittenAt = null
         startSessionWriter()
         sessionWrites.trySend(null)
@@ -671,7 +732,11 @@ class PlayerController(
      * Replaces the queue and starts playing at [PlayQueue.startIndex], at [startPositionMs] in that item. [mobileAllowed]: the caller has its own
      * mobile data setting and already checked it (the vertical feed), so the one-time question is not asked.
      */
-    suspend fun play(queue: PlayQueue, startPositionMs: Long = 0, mobileAllowed: Boolean = false, autoPlay: Boolean = true, keepSession: Boolean = true) {
+    suspend fun play(queue: PlayQueue, startPositionMs: Long = 0, mobileAllowed: Boolean = false, autoPlay: Boolean = true, keepSession: Boolean = true) =
+        play(queue, startPositionMs, mobileAllowed, autoPlay, keepSession, waking = false)
+
+    /** [waking]: the queue is the restored one being loaded (see [wake]); the answer to the mobile data question then loads it as it is by then. */
+    private suspend fun play(queue: PlayQueue, startPositionMs: Long, mobileAllowed: Boolean, autoPlay: Boolean, keepSession: Boolean, waking: Boolean) {
         playAsked = true
         // Another list: what was being warmed for the old one is dropped at once.
         nextPreloader?.cancel(); transitionTimer.reset()
@@ -681,13 +746,16 @@ class PlayerController(
             // Streaming: the gate first (offline, mobile data), then the address of the item that starts; the others wait for their turn.
             when (gate().let { if (mobileAllowed && it == GateDecision.ASK_MOBILE) GateDecision.ALLOW else it }) {
                 GateDecision.OFFLINE -> { _events.tryEmit(StreamEvent.Info(R.string.stream_offline)); return }
-                GateDecision.ASK_MOBILE -> { pendingPlay = queue to startPositionMs; _events.tryEmit(StreamEvent.AskMobile); return }
+                GateDecision.ASK_MOBILE -> { pendingPlay = PendingPlay(queue, startPositionMs, autoPlay, waking); _events.tryEmit(StreamEvent.AskMobile); return }
                 GateDecision.ALLOW -> Unit
             }
             first = resolveItem(decorate(start)) ?: return
         }
-        dormant = null
+        // A caller that was cancelled meanwhile (the feed left while its card was being found) replaces nothing and starts nothing.
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
         val c = ensure()
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        dormant = null
         saveProgress(force = true)
         // Whatever plays next follows the repeat mode of the settings again (the feed's loop never leaks into another queue; the feed sets it after).
         if (feedLoop) { feedLoop = false; c.repeatMode = repeatModeOf(prefs.current.repeat) }
@@ -845,8 +913,16 @@ class PlayerController(
         pruneStreamState()
         continuationKey = null
     }
+    /** A restored queue that could not be loaded (offline, the mobile data question): the item is added to the queue shown, nothing plays and nothing is replaced. */
+    private fun editDormant(item: QueueItem, next: Boolean) {
+        val d = dormant ?: return
+        d.index = SessionRules.addToShown(d.items, d.index, item, next)
+        publishDormant()
+    }
+
     suspend fun playNext(item: QueueItem) {
         if (dormant != null) wake(autoPlay = false)
+        if (dormant != null) { editDormant(item, next = true); return }
         val c = ensure()
         if (c.mediaItemCount == 0) { play(PlayQueue(listOf(item), 0)); return }
         val cur = c.currentMediaItemIndex
@@ -859,6 +935,7 @@ class PlayerController(
     }
     suspend fun addToQueue(item: QueueItem) {
         if (dormant != null) wake(autoPlay = false)
+        if (dormant != null) { editDormant(item, next = false); return }
         val c = ensure()
         if (c.mediaItemCount == 0) { play(PlayQueue(listOf(item), 0)); return }
         val at = ids(c).indexOf(item.id)
@@ -884,7 +961,13 @@ class PlayerController(
         mobileApproved = true
         if (always) prefs.update { it.copy(streamWifiOnly = false) }
         scope.launch {
-            try { play(p.first, p.second) } catch (e: Exception) {
+            // A queue that was only to be loaded (an edit of a restored queue) does not start to sound because the question was answered.
+            try {
+                val d = dormant
+                // The restored queue may have been edited while the question was open (a title added): it is loaded as it is now.
+                if (p.waking && d != null) d.items.indexOfFirst { it.id == p.queue.start?.id }.let { at -> if (at >= 0) wake(at, p.positionMs, autoPlay = p.autoPlay) else wake(autoPlay = p.autoPlay) }
+                else play(p.queue, p.positionMs, autoPlay = p.autoPlay)
+            } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 _events.tryEmit(StreamEvent.Info(R.string.player_unavailable))
             }
@@ -1112,7 +1195,8 @@ class PlayerController(
         val keeper = streams?.keeper ?: return
         scope.launch {
             val started = runCatching { keeper.keep(url) }.getOrDefault(false)
-            if (onResult != null) onResult(started) else _events.tryEmit(StreamEvent.Info(if (started) R.string.stream_kept else R.string.stream_kept_already, q.title))
+            // The caller's own confirmation: true when the title was queued, or is already kept (never on a failure).
+            if (onResult != null) onResult(started || runCatching { keeper.isKept(url) }.getOrDefault(false)) else _events.tryEmit(StreamEvent.Info(if (started) R.string.stream_kept else R.string.stream_kept_already, q.title))
         }
     }
 
@@ -1138,6 +1222,8 @@ class PlayerController(
      */
     fun setLoop(on: Boolean) {
         val c = controller ?: return
+        // The feed gives the player back: what plays is a normal session again, written from now on (also when no card reached its loop).
+        if (!on && sessionPaused) { sessionPaused = false; saveSession(force = true) }
         if (!on && !feedLoop) return
         feedLoop = on
         c.repeatMode = if (on) Player.REPEAT_MODE_ONE else repeatModeOf(prefs.current.repeat)

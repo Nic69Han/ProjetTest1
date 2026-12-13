@@ -18,6 +18,16 @@ class ContentLocaleTest {
         assertEquals("FR", c.region)
     }
 
+    @Test fun resultsAreRankedByTheAppLanguageOnlyWhenThePhoneLanguageIsOneOfTheApps() {
+        assertEquals("fr", of("", sys = "fr-FR").rankingLanguage)
+        val german = of("", sys = "de-DE")
+        assertFalse(german.supported)
+        // English only by fallback: no language is put first (the lists keep their own order).
+        assertNull(german.rankingLanguage)
+        val list = listOf(app.grappin.explorer.ExplorerResult(app.grappin.explorer.ResultType.VIDEO, "The cat and the dog with you", "https://www.youtube.com/watch?v=a", app.grappin.explorer.ExplorerSource.YOUTUBE, "x"))
+        assertTrue(app.grappin.explorer.ResultLanguage.prefer(list, german.rankingLanguage) === list)
+    }
+
     @Test fun systemFollowsThePhoneLanguageAndItsLocaleCountry() {
         val c = of("", sys = "es-MX", sysCountry = "MX")
         assertEquals("es", c.language); assertEquals("MX", c.region); assertTrue(c.supported)

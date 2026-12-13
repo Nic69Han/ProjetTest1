@@ -321,7 +321,7 @@ internal class StreamingController(
         if (items.size <= 1) { onPlay(listOf(tapped), 0, "", false); return }
         val now = c.player.state.value
         // The row of what plays now: a tap pauses or plays it again.
-        if (now.loaded && now.location == tapped.location) { c.player.toggle(); return }
+        if (now.loaded && now.location == tapped.location && !c.player.isRestoredSession()) { c.player.toggle(); return }
         onPlay(items, start, s.collection?.title.orEmpty(), true)
     }
 
@@ -467,7 +467,7 @@ internal class StreamingController(
         val local = localize(listOf(first)).first()
         val now = c.player.state.value
         // The row of what plays now: a tap pauses or plays it again (the queue and what follows it stay as they are).
-        if (local.stream != null && now.loaded && now.location == local.location) { onPlay(listOf(local), 0, plan.from, true); return }
+        if (local.stream != null && now.loaded && now.location == local.location && !c.player.isRestoredSession()) { onPlay(listOf(local), 0, plan.from, true); return }
         cancelChartWork()
         val before = c.player.queueGeneration.value
         onPlay(listOf(local), 0, plan.from, true)
@@ -487,6 +487,8 @@ internal class StreamingController(
                 val above = plan.entries.take(plan.startIndex)
                 if (above.isNotEmpty()) launch {
                     firstChunkDone.await()
+                    // The list ended meanwhile (the queue was replaced): the titles above are not looked for.
+                    if (!alive()) return@launch
                     val items = resolveChunks(above, limit)
                     if (items.isNotEmpty() && alive()) { val l = localize(items); if (alive()) { mine.addAll(l.map { it.location }); c.player.addAtFront(l) } }
                 }

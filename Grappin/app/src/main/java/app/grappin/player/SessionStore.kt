@@ -155,6 +155,32 @@ object SessionRules {
     }
 
     /**
+     * A queue given back (shown but not loaded, see PlayerController.giveBack) as the session to write: the entries that cannot be saved are left out.
+     * Null when its current entry cannot be saved (the file then keeps what it had).
+     */
+    fun ofQueue(
+        items: List<QueueItem>, index: Int, positionMs: Long, durationMs: Long, from: String, listBound: Boolean, shuffle: Boolean, repeat: String, speed: Float, now: Long,
+    ): SavedSession? {
+        val (saved, at) = window(items.map(SessionItems::of), index) ?: return null
+        return SavedSession(saved, at, positionMs.coerceAtLeast(0), durationMs.coerceAtLeast(0), from, listBound, shuffle, repeat, speed, now)
+    }
+
+    /**
+     * [item] added to a queue that is shown but not loaded ([items], current at [index]): after the current entry ([next]) or at the end. An entry
+     * already in the queue moves there (the current one stays where it is). Returns the index of the current entry afterwards.
+     */
+    fun addToShown(items: MutableList<QueueItem>, index: Int, item: QueueItem, next: Boolean): Int {
+        var cur = index
+        val at = items.indexOfFirst { it.id == item.id }
+        when {
+            at == cur -> Unit
+            at >= 0 -> { val q = items.removeAt(at); if (at < cur) cur--; items.add(if (next) cur + 1 else items.size, q) }
+            else -> items.add(if (next) (cur + 1).coerceAtMost(items.size) else items.size, item)
+        }
+        return cur
+    }
+
+    /**
      * Where the current entry is once the entries at [removed] are taken out of a queue of [size] (deleted files): its new index and true when it is
      * still the same entry; when it went, the next one that is left takes its place (else the one before), at its start.
      */
@@ -245,6 +271,8 @@ object SessionItems {
     fun toQueueItem(i: SavedItem): QueueItem {
         val kind = if (i.video) MediaKind.VIDEO else MediaKind.AUDIO
         val st = i.stream ?: return QueueItem(i.id, i.location, i.title, i.subtitle, kind, i.thumbnail)
+        // A podcast episode is read through the guarded client only when its address is known as an enclosure: that set lives in memory, so it is filled again here.
+        if (st.keep?.podcastKey != null) app.grappin.explorer.PodcastEnclosures.register(st.url)
         val keep = st.keep?.let { k ->
             KeepTemplate(
                 DownloadKind.entries.firstOrNull { it.name == k.kind } ?: DownloadKind.FILE, k.packageName, k.fileName, k.ytdlpOptions, null, k.mimeType, k.thumbnail,

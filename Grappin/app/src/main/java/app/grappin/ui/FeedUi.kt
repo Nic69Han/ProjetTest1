@@ -11,6 +11,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -229,7 +230,8 @@ fun FeedScreen(vm: MainViewModel) {
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, cur.title + "\n" + url)
                 runCatching { ctx.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
-            override fun playMemoryMusic() { ctl.musicOfMemoryLocation(); vm.back(); vm.expandPlayer() }
+            // Only when the music of the memory is what the player holds now (else the player would open on whatever played before).
+            override fun playMemoryMusic() { if (!ctl.handOverMemoryMusic()) return; vm.back(); vm.expandPlayer() }
             override fun settings() = vm.openSettings(app.grappin.ui.settings.SettingsPage.SOURCES)
             override fun back() = vm.back()
             override fun toastShown(seq: Int) = ctl.toastShown(seq)
@@ -312,7 +314,8 @@ fun FeedContent(
 
 @Composable
 private fun FeedChips(selected: FeedChip, onChip: (FeedChip) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // A large font makes the four chips wider than the screen: the row scrolls sideways instead of cutting them.
+    Row(modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         val labels = listOf(
             FeedChip.ALL to R.string.feed_chip_all, FeedChip.VIDEOS to R.string.feed_chip_videos,
             FeedChip.MUSIC to R.string.feed_chip_music, FeedChip.MEMORIES to R.string.feed_chip_memories,

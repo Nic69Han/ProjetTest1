@@ -77,6 +77,12 @@ abstract class ExplorerListShotsBase(private val widthPx: Int) {
     @Test fun list_more_dark() = frame(true, page((0 until 14).map { row(it) }, more = true).copy(shown = 14))
     @Test fun list_more_failed_dark() = frame(true, page((0 until 14).map { row(it) }, more = true, moreFailed = true))
 
+    /** A list of addresses capped at the titles read ("N premiers titres"), with protected titles shown with their badge and no ↓. */
+    @Test fun list_protected_capped_dark() {
+        val rows = (0 until 10).map { i -> row(i).copy(url = "https://www.youtube.com/watch?v=v$i", protectedMedia = i == 3 || i == 6) }
+        frame(true, ExplorerListPage(playlist, ListKind.STREAM, ListPhase.LOADED, rows = rows, shown = rows.size, total = 500, capped = true))
+    }
+
     @Test fun list_long_titles_dark() {
         val long = ExplorerResult(ResultType.ALBUM, "Le grand concert symphonique de la nuit des étoiles filantes (édition anniversaire remasterisée)", "https://www.deezer.com/album/9", ExplorerSource.DEEZER, "Orchestre philharmonique de la ville et chœurs réunis", coverUrl = "art:ocean")
         val rows = listOf(
