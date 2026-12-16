@@ -2,6 +2,7 @@ package app.grappin.discover
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -178,8 +179,9 @@ class OkHttpCatalogueFetcher(
         while (true) {
             if (!allowed(url)) throw CatalogueException(CatalogueCodes.REDIRECT, "redirect off the catalogue's hosts")
             val call = http.newCall(Request.Builder().url(url).header("User-Agent", userAgent).header("Accept-Encoding", "identity").build())
-            // A cancelled coroutine cannot interrupt a socket read: the call is cancelled from here when it is.
-            val canceller = launch { try { awaitCancellation() } finally { call.cancel() } }
+            // A cancelled coroutine cannot interrupt a socket read: the call is cancelled from here when it is. Started at once (not queued on a thread):
+            // a cancellation that comes before a queued watcher had its first turn would never reach it, and the read would block until its own timeout.
+            val canceller = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { call.cancel() } }
             try {
                 val next: String? = withContext(Dispatchers.IO) {
                     call.execute().use { r ->

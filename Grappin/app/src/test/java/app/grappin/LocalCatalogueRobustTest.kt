@@ -78,7 +78,7 @@ class LocalCatalogueRobustTest {
 
     private fun LocalCatalogue.progressLog(): MutableList<CatalogueProgress> {
         val log = java.util.Collections.synchronizedList(mutableListOf<CatalogueProgress>())
-        scope.launch { progress.collect { log += it } }
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { progress.collect { log += it } }
         return log
     }
 
@@ -122,7 +122,8 @@ class LocalCatalogueRobustTest {
     // ---------------------------------------------------------------- the answer itself
 
     @Test fun anAnswerWithoutALengthIsReadAndTheBarIsIndeterminate() = runBlocking {
-        a.enqueue(MockResponse().setResponseCode(200).setChunkedBody(body(gz), 700))
+        // Slowly enough for the log to see the preparation (a state flow keeps only its latest value for a collector that is late).
+        a.enqueue(MockResponse().setResponseCode(200).setChunkedBody(body(gz), 700).throttleBody(700, 30, TimeUnit.MILLISECONDS))
         val c = catalogue(fetcher(a))
         val log = c.progressLog()
         assertNotNull(c.page("en", null))
@@ -204,12 +205,13 @@ class LocalCatalogueRobustTest {
         val c = catalogue(fetcher(a))
         val log = c.progressLog()
         assertNotNull(c.page("en", null))
+        // The collector is a separate coroutine: the last value reaches it a moment after the call returned.
+        waitFor("the log ends on ready") { log.lastOrNull()?.state == CatalogueState.READY }
         val dl = log.filter { it.state == CatalogueState.PREPARING && it.phase == CataloguePhase.DOWNLOAD }
         assertTrue("several download steps: ${dl.map { it.read }}", dl.map { it.read }.distinct().size >= 2)
         assertTrue(dl.filter { it.read > 0 }.all { it.total == big.size.toLong() })
         assertTrue(dl.map { it.read }.zipWithNext().all { (x, y) -> y >= x })
         assertTrue(log.any { it.phase == CataloguePhase.INDEX })
-        assertEquals(CatalogueState.READY, log.last().state)
         val d = CatalogueDiagnostics.last()!!
         assertTrue(d.ok); assertTrue(d.books > 0); assertEquals(big.size.toLong(), d.bytes)
     }
@@ -251,7 +253,10 @@ class LocalCatalogueRobustTest {
         scope.launch { c.page("en", null) }
         waitFor("preparing") { c.state.value == CatalogueState.PREPARING }
         scope.cancel()
-        waitFor("not preparing") { c.state.value != CatalogueState.PREPARING }
+        // The state, the diagnostic and the folder are three separate things the work settles in turn: the end is when all three are there.
+        waitFor("cancelled, idle and clean") {
+            c.state.value == CatalogueState.IDLE && CatalogueDiagnostics.last()?.code == CatalogueCodes.CANCELLED && File(tmp.root, "cat").list().orEmpty().isEmpty()
+        }
         assertEquals(CatalogueState.IDLE, c.state.value)
         assertEquals(CatalogueCodes.CANCELLED, CatalogueDiagnostics.last()!!.code)
         assertTrue(File(tmp.root, "cat").list().orEmpty().isEmpty())
