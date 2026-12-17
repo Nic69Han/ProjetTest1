@@ -575,6 +575,7 @@
     <string name="ext_from_file">Ficheiro</string>
     <string name="ext_unreadable">Não foi possível abrir este ficheiro. Pode estar ilegível ou o acesso foi retirado.</string>
     <string name="player_unavailable">A reprodução não está disponível no momento</string>
+    <string name="player_from_related">Títulos relacionados</string>
     <string name="diag_copy">Copiar relatório de diagnóstico</string>
     <string name="diag_copied">Relatório de diagnóstico copiado</string>
     <string name="dl_forbidden_note">O site recusou a transferência. Atualize o suporte a sites ou tente novamente mais tarde.</string>

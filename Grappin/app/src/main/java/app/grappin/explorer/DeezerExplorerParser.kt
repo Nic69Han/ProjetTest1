@@ -63,6 +63,11 @@ object DeezerExplorerParser {
         }
     }
 
+    /** The id of the artist of a track (the answer of `track/{id}`); null when the answer has none. */
+    fun trackArtistId(text: String): Long? = try {
+        JSONObject(text).optJSONObject("artist")?.optLong("id", 0)?.takeIf { it > 0 }
+    } catch (e: JSONException) { null }
+
     /** The number of fans in `/artist/{id}`; null when Deezer does not say. */
     fun artistFans(text: String): Long? {
         val o = try { JSONObject(text) } catch (e: JSONException) { throw IOException("malformed answer", e) }

@@ -175,6 +175,9 @@ internal class ExplorerController(
     private val http = OkHttpExplorerHttp(c.plainClient, userAgent)
     private val profile: ExplorerProfile = app.grappin.DeviceProfile.get(env.app)
     private val deezer = DeezerExplorerSource(http, RequestThrottle(profile.concurrent, DeezerExplorerSource.MAX_PER_WINDOW, DeezerExplorerSource.WINDOW_MS))
+
+    /** Titles close to [seed] for the end of a list (see [app.grappin.explorer.RelatedSource]). */
+    val relatedTitles = app.grappin.explorer.RelatedSource { seed -> deezer.relatedTo(seed) }
     // Each source has its own breaker, short: the Explorer asks far more often than a download does, and a search typed offline must neither
     // pause the extractor of the downloads for ten minutes nor hide one site because the other one changed.
     private val extractors = listOf(

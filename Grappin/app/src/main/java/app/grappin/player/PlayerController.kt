@@ -347,7 +347,7 @@ class PlayerController(
             location = itemMd?.extras?.getString(EXTRA_LOCATION).orEmpty(),
             source = if (itemMd?.extras?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true) PlaySource.STREAM else PlaySource.LOCAL,
             sourceUrl = itemMd?.extras?.getString(EXTRA_LOCATION)?.takeIf { StreamLocations.isStream(it) }?.let { StreamLocations.urlOf(it) }.orEmpty(),
-            from = playingFrom,
+            from = itemMd?.extras?.getString(EXTRA_LOCATION)?.takeIf { it in relatedLocations }?.let { relatedLabel } ?: playingFrom,
             live = isLive, liveTrack = liveTrack,
             playWhenReady = c.playWhenReady,
             ended = c.playbackState == Player.STATE_ENDED,
@@ -597,6 +597,7 @@ class PlayerController(
         continuationKey = null
         _queueGeneration.value = _queueGeneration.value + 1
         playingFrom = b.queue.from
+        relatedLocations.clear()
         queueListBound = b.queue.listBound
         publishDormant()
         _tracks.value = TrackChoices()
@@ -719,6 +720,20 @@ class PlayerController(
         if (ended) { c.seekTo(firstNew, 0); c.prepare(); c.play() }
     }
 
+    /** Locations of the titles that were added after the end of a list (titles close to the last one) and the words "Playing from" shows for them. */
+    private val relatedLocations = HashSet<String>()
+    private var relatedLabel = ""
+
+    /** Marks the titles at [locations] as "related titles": while one of them plays, "Playing from" says [label] instead of the name of the list. */
+    fun markRelated(locations: Collection<String>, label: String) {
+        relatedLabel = label
+        relatedLocations.addAll(locations)
+        refresh()
+    }
+
+    /** Streaming is allowed right now (the "Wi-Fi only" setting and the network): used before adding titles that nobody asked for to a queue. */
+    fun streamingAllowedNow(): Boolean = gate() == GateDecision.ALLOW
+
     /** Adds [items] before everything else (the rows above the one tapped in a list, reached with "previous"); the playing item goes on. */
     suspend fun addAtFront(items: List<QueueItem>) {
         if (items.isEmpty()) return
@@ -769,6 +784,7 @@ class PlayerController(
             pruneStreamState()
         }
         playingFrom = queue.from
+        relatedLocations.clear()
         queueListBound = queue.listBound
         sessionPaused = !keepSession
         _queueGeneration.value = _queueGeneration.value + 1

@@ -59,6 +59,8 @@ internal class StreamingController(
     private val onPlay: (List<app.grappin.player.QueueItem>, Int, String, Boolean) -> Unit = { _, _, _, _ -> },
     /** The items with the ones already on the phone replaced by their file (see [PlayNowController.localized]). */
     private val localize: suspend (List<app.grappin.player.QueueItem>) -> List<app.grappin.player.QueueItem> = { it },
+    /** Titles close to the last one of a list, for what follows its end (see [app.grappin.explorer.ListFollower]); null: nothing follows a list. */
+    private val related: app.grappin.explorer.RelatedSource? = null,
 ) {
     private val c = env.c
     private val scope = env.scope
@@ -469,60 +471,33 @@ internal class StreamingController(
         // The row of what plays now: a tap pauses or plays it again (the queue and what follows it stay as they are).
         if (local.stream != null && now.loaded && now.location == local.location && !c.player.isRestoredSession()) { onPlay(listOf(local), 0, plan.from, true); return }
         cancelChartWork()
+        val follower = listFollower(limit)
         val before = c.player.queueGeneration.value
         onPlay(listOf(local), 0, plan.from, true)
         // The new queue is the one playing (a restored or earlier queue that shows the same title does not count).
-        kotlinx.coroutines.withTimeoutOrNull(CHART_START_TIMEOUT_MS) {
-            kotlinx.coroutines.flow.combine(c.player.state, c.player.queueGeneration) { st, g -> st.loaded && st.location == local.location && g != before }.first { it }
-        } ?: return
+        if (!follower.awaitStarted(local.location, before, CHART_START_TIMEOUT_MS)) { listNote("List · stopped (reason: ${app.grappin.explorer.ListStop.TIMEOUT.code})"); return }
         val gen = c.player.queueGeneration.value
         val firstAt = at
         listJob?.cancel()
-        listJob = scope.launch {
-            kotlinx.coroutines.coroutineScope {
-                val mine = HashSet<String>().apply { add(local.location) }
-                val firstChunkDone = kotlinx.coroutines.CompletableDeferred<Unit>()
-                // Still this list's queue: not replaced or emptied since, and still holding one of its titles.
-                val alive = { c.player.queueGeneration.value == gen && c.player.queue.value.any { it.location in mine } }
-                val above = plan.entries.take(plan.startIndex)
-                if (above.isNotEmpty()) launch {
-                    firstChunkDone.await()
-                    // The list ended meanwhile (the queue was replaced): the titles above are not looked for.
-                    if (!alive()) return@launch
-                    val items = resolveChunks(above, limit)
-                    if (items.isNotEmpty() && alive()) { val l = localize(items); if (alive()) { mine.addAll(l.map { it.location }); c.player.addAtFront(l) } }
-                }
-                val below = app.grappin.explorer.ExplorerListQueue.order(plan.entries.drop(firstAt + 1), c.playerPrefs.current.shuffle)
-                var done = 0
-                var last = local.location
-                while (done < below.size) {
-                    // Room for more only when few titles wait after the one playing (or when the queue was replaced: then this list stops).
-                    kotlinx.coroutines.flow.combine(c.player.state, c.player.queueGeneration) { st, _ -> st }.first { !alive() || app.grappin.explorer.ExplorerListQueue.mayResolveMore(it.count, it.index) }
-                    if (!alive()) break
-                    val chunk = app.grappin.explorer.ExplorerListQueue.nextChunk(below, done)
-                    done += chunk.size
-                    val got = resolveChunks(chunk, limit).dropWhile { it.location == last }
-                    if (got.isNotEmpty() && alive()) {
-                        val l = localize(got)
-                        if (!alive()) break
-                        mine.addAll(l.map { it.location }); c.player.appendItems(l)
-                        last = got.last().location
-                    }
-                    firstChunkDone.complete(Unit)
-                }
-                firstChunkDone.complete(Unit)
-            }
-        }
+        listJob = scope.launch { follower.follow(plan, firstAt, local, gen) }
     }
 
-    /** The entries of a chunk resolved together (at most [limit] at a time), in order, the ones that cannot be played left out, two equal neighbours kept once. */
-    private suspend fun resolveChunks(entries: List<app.grappin.explorer.ListEntry>, limit: kotlinx.coroutines.sync.Semaphore): List<app.grappin.player.QueueItem> {
-        val out = ArrayList<app.grappin.player.QueueItem>()
-        for (chunk in entries.chunked(app.grappin.explorer.ExplorerListQueue.CHUNK)) {
-            val got = coroutineScope { chunk.map { e -> async { resolveEntry(e, limit) } }.awaitAll() }
-            for (q in got) if (q != null && q.location != out.lastOrNull()?.location) out.add(q)
-        }
-        return out
+    /** One neutral line of the journal about what a list does (a count or a reason: never a title, an artist or an address). */
+    private fun listNote(line: String) { app.grappin.journal.Journal.log.log(app.grappin.journal.JournalLevel.INFO, app.grappin.journal.JournalTag.PLAY, line) }
+
+    private fun listFollower(limit: kotlinx.coroutines.sync.Semaphore) = app.grappin.explorer.ListFollower(
+        port = playerPort, resolve = { e -> resolveEntry(e, limit) }, localize = localize, shuffle = { c.playerPrefs.current.shuffle },
+        related = related, note = ::listNote,
+    )
+
+    private val playerPort = object : app.grappin.explorer.ListPlayerPort {
+        override val state get() = c.player.state
+        override val queue get() = c.player.queue
+        override val generation get() = c.player.queueGeneration
+        override suspend fun append(items: List<app.grappin.player.QueueItem>) = c.player.appendItems(items)
+        override suspend fun addAtFront(items: List<app.grappin.player.QueueItem>) = c.player.addAtFront(items)
+        override fun markRelated(locations: Collection<String>) = c.player.markRelated(locations, str(R.string.player_from_related))
+        override fun streamingAllowed() = c.player.streamingAllowedNow()
     }
 
     private suspend fun resolveEntry(e: app.grappin.explorer.ListEntry, limit: kotlinx.coroutines.sync.Semaphore): app.grappin.player.QueueItem? = try {
@@ -588,20 +563,24 @@ internal class StreamingController(
                 val adder = launch {
                     var firstOne = true
                     val queued = HashSet<String>()
-                    for ((abs, q) in ready) {
-                        map.put(q.location, abs)
+                    for ((abs, found) in ready) {
+                        // A title already on the phone plays from its file: it is that file's location the player reports (and the row is marked by).
+                        val q = localize(listOf(found)).first()
+                        map.put(found.location, abs); map.put(q.location, abs)
                         if (firstOne) {
                             firstOne = false
                             queued.add(q.location)
                             onPlay(listOf(q), 0, chart.title, true)
-                            val started = kotlinx.coroutines.withTimeoutOrNull(CHART_START_TIMEOUT_MS) { c.player.state.first { it.loaded && it.location == q.location } }
-                            if (started == null) { cancelChartWork(); return@launch }
+                            if (!listFollower(kotlinx.coroutines.sync.Semaphore(1)).awaitStarted(q.location, null, CHART_START_TIMEOUT_MS)) {
+                                listNote("List · stopped (reason: ${app.grappin.explorer.ListStop.TIMEOUT.code})"); cancelChartWork(); return@launch
+                            }
+                            listNote("List · queue started (${tracks.size} rows)")
                             _chartRows.update { it.playCleared() }
                         } else {
                             // Something else was started meanwhile: the chart stops adding to somebody else's queue.
-                            if (c.player.state.value.from != chart.title) { cancelChartWork(); return@launch }
+                            if (c.player.state.value.from != chart.title) { listNote("List · stopped (reason: ${app.grappin.explorer.ListStop.REPLACED.code})"); cancelChartWork(); return@launch }
                             // At the end of the queue, and the chart goes on by itself even if its last title ended while this one was being found.
-                            if (queued.add(q.location)) runCatching { c.player.appendItems(listOf(q)) }
+                            if (queued.add(q.location)) { runCatching { c.player.appendItems(listOf(q)) }; listNote("List · next rows added (1)") }
                         }
                     }
                 }

@@ -3,6 +3,7 @@ package app.grappin.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.grappin.explorer.RelatedSource
 import app.grappin.GrappinApp
 import app.grappin.discover.RadioQuery
 import app.grappin.backup.RestoreMode
@@ -156,6 +157,8 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         env, openReview = ::openReview, closeReview = ::closeReview, showDownloadsTab = { _tab.value = Tab.DOWNLOADS },
         hasOtherContent = { packages.value.isNotEmpty() }, onPlay = { items, start, from, listBound -> playNow.play(items, start, from, listBound) },
         localize = playNow::localized,
+        // The titles close to the last one of a list come from the Explorer's public catalogue (the controller is built after this one: asked when needed).
+        related = RelatedSource { seed -> explorerCtl.relatedTitles.relatedTo(seed) },
     )
     private val grabber = GrabberController(
         env, downloads, packageRows, openReview = ::openReview, closeReview = ::closeReview,
@@ -193,7 +196,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
     val discover = DiscoverController(env, downloads, libIndex.entries, streaming, playNow::play)
     /** "☁ Read" and "↓ Keep" of the text books, and the temporary space page. */
     val tempSpace = TempSpaceController(env, discover, audiobooks, downloads)
-    private val explorerCtl = ExplorerController(env, initialSort = ExplorerSortState.decode(saved.get<String>(SAVED_EXPLORER_SORT)), onSortChanged = { saved[SAVED_EXPLORER_SORT] = it.encode() }, freeBooks = { l, u, force -> discover.freeBooks(l, u, force) }, radioStations = { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }, radioQuery = { q -> discover.stations(q) }, radioCatalog = discover.radioCatalog, localBooks = discover.catalogue, siteHealth = discover.siteHealth, catalogueProgress = discover.catalogue.progress, readList = { url -> streaming.readList(url) })
+    private val explorerCtl: ExplorerController = ExplorerController(env, initialSort = ExplorerSortState.decode(saved.get<String>(SAVED_EXPLORER_SORT)), onSortChanged = { saved[SAVED_EXPLORER_SORT] = it.encode() }, freeBooks = { l, u, force -> discover.freeBooks(l, u, force) }, radioStations = { tag -> discover.stations(RadioQuery(tag = tag, limit = 20)) }, radioQuery = { q -> discover.stations(q) }, radioCatalog = discover.radioCatalog, localBooks = discover.catalogue, siteHealth = discover.siteHealth, catalogueProgress = discover.catalogue.progress, readList = { url -> streaming.readList(url) })
     /** The running downloads' progress (the bar of a free book being fetched). */
     val discoverProgress = c.engine.progress
     /** "Resume reading": the pill above the mini-player and the poster of the home page. */

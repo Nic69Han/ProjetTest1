@@ -125,6 +125,16 @@ class DeezerExplorerSource(
     override suspend fun fans(artistId: Long): Long? = get("https://api.deezer.com/artist/$artistId", DeezerExplorerParser::artistFans)
     override suspend fun albumTracks(albumId: Long, cover: String?, artist: String?) = albumTracksOf(albumId, cover, artist)
 
+    /**
+     * Titles close to a Deezer title of [seed] (its public page address): Deezer's own "radio" of the artist of that title, metadata only. Empty when
+     * [seed] is not a Deezer title. The sound of each one is found on the supported sources like any other title.
+     */
+    suspend fun relatedTo(seed: ExplorerResult, limit: Int = RELATED_PAGE): List<ExplorerResult> {
+        val id = ExplorerUrls.deezerId(ResultType.TRACK, seed.url) ?: return emptyList()
+        val artist = get("https://api.deezer.com/track/$id", DeezerExplorerParser::trackArtistId) ?: return emptyList()
+        return get(listUrl("artist/$artist/radio", limit), DeezerExplorerParser::tracks)
+    }
+
     /** The best-known titles of an artist (Deezer gives at most 100). */
     suspend fun artistTop(artistId: Long, limit: Int = ARTIST_PAGE): List<ExplorerResult> = get(listUrl("artist/$artistId/top", limit), DeezerExplorerParser::tracks)
 
@@ -149,6 +159,9 @@ class DeezerExplorerSource(
 
         /** Rows per request for the lists of an artist (Deezer answers up to 100). */
         const val ARTIST_PAGE = 100
+
+        /** Titles asked for at a time after the end of a list (a few are already seen, the follower keeps the new ones). */
+        const val RELATED_PAGE = 40
     }
 }
 

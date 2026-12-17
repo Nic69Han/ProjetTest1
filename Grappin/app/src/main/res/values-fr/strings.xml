@@ -596,6 +596,7 @@
     <string name="ext_from_file">Fichier</string>
     <string name="ext_unreadable">Impossible d’ouvrir ce fichier. Il est peut-être illisible, ou son accès a été retiré.</string>
     <string name="player_unavailable">La lecture n’est pas disponible pour le moment</string>
+    <string name="player_from_related">Titres liés</string>
     <string name="diag_copy">Copier le rapport de diagnostic</string>
     <string name="diag_copied">Rapport de diagnostic copié</string>
     <string name="dl_forbidden_note">Le site a refusé le téléchargement. Mettez à jour la prise en charge des sites ou réessayez plus tard.</string>

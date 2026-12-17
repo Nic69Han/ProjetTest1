@@ -575,6 +575,7 @@
     <string name="ext_from_file">Archivo</string>
     <string name="ext_unreadable">No se puede abrir este archivo. Puede que no se pueda leer o que se haya retirado el acceso.</string>
     <string name="player_unavailable">La reproducción no está disponible en este momento</string>
+    <string name="player_from_related">Títulos relacionados</string>
     <string name="diag_copy">Copiar informe de diagnóstico</string>
     <string name="diag_copied">Informe de diagnóstico copiado</string>
     <string name="dl_forbidden_note">El sitio rechazó la descarga. Actualiza la compatibilidad con sitios o inténtalo más tarde.</string>

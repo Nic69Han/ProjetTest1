@@ -561,6 +561,7 @@
     <string name="ext_from_file">文件</string>
     <string name="ext_unreadable">无法打开此文件。文件可能无法读取，或访问权限已被撤销。</string>
     <string name="player_unavailable">目前无法播放</string>
+    <string name="player_from_related">相关曲目</string>
     <string name="diag_copy">复制诊断报告</string>
     <string name="diag_copied">诊断报告已复制</string>
     <string name="dl_forbidden_note">网站拒绝了此下载。请更新网站支持，或稍后重试。</string>

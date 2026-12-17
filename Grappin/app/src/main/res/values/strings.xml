@@ -588,6 +588,7 @@
     <string name="ext_from_file">File</string>
     <string name="ext_unreadable">Can’t open this file. It may be unreadable, or access to it was withdrawn.</string>
     <string name="player_unavailable">Playback is not available right now</string>
+    <string name="player_from_related">Related titles</string>
     <string name="diag_copy">Copy diagnostic report</string>
     <string name="diag_copied">Diagnostic report copied</string>
     <string name="dl_forbidden_note">The site refused the download. Update site support or try again later.</string>
