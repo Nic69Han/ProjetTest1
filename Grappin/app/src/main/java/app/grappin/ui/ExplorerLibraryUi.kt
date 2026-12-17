@@ -162,7 +162,8 @@ internal fun ExplorerLibraryContent(state: ExplorerUiState, library: List<Librar
                 if (files.size > shown.size) SeeAll(stringResource(R.string.ex_see_all), actions::seeAllLibrary)
             }
         }
-        items(shown, key = { "lib-" + it.location }, contentType = { "lib" }) { e -> LibraryScopeRow(e, kind == ExplorerKind.ALL, actions) }
+        // A tap plays the row, then every entry that answers below it (not only the rows drawn: "See all" lists the same ones).
+        items(shown, key = { "lib-" + it.location }, contentType = { "lib" }) { e -> LibraryScopeRow(e, kind == ExplorerKind.ALL, files, actions) }
         items(artists, key = { it.key }, contentType = { "group" }) { a -> GroupRow(a.name, pluralStringResource(R.plurals.ex_n_tracks, a.count, a.count), a.artwork, true) { actions.openLibraryArtist(a.key) } }
         items(albums, key = { it.key }, contentType = { "group" }) { a ->
             GroupRow(a.name, listOfNotNull(a.subtitle, pluralStringResource(R.plurals.ex_n_tracks, a.count, a.count)).joinToString(" · "), a.artwork, false) { actions.openLibraryAlbum(a.key) }
@@ -201,7 +202,7 @@ private fun LibraryOnlineCard(nothing: Boolean, actions: ExplorerActions) {
 
 /** A file of the library: its cover, its title with the green tick, "Artist · Album · 5:20", and ▶ for what plays. A tap plays or opens it, as in the library. */
 @Composable
-private fun LibraryScopeRow(e: LibraryEntry, withType: Boolean, actions: ExplorerActions) {
+private fun LibraryScopeRow(e: LibraryEntry, withType: Boolean, list: List<LibraryEntry>, actions: ExplorerActions) {
     val g = grappin
     val book = e.type == LibraryType.BOOKS
     val typeName = if (withType) stringResource(typeLabel(e.type)) else null
@@ -209,7 +210,7 @@ private fun LibraryScopeRow(e: LibraryEntry, withType: Boolean, actions: Explore
     val onPhone = stringResource(R.string.stream_cd_local)
     val open = if (e.isPlayable) stringResource(R.string.ex_play_cd, e.title) else stringResource(R.string.action_open)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClickLabel = open) { actions.openLibrary(e) }
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClickLabel = open) { actions.openLibrary(e, list) }
             .semantics(mergeDescendants = true) { contentDescription = e.title + (if (meta.isNotEmpty()) ", $meta" else "") + ", " + onPhone }.padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -221,7 +222,7 @@ private fun LibraryScopeRow(e: LibraryEntry, withType: Boolean, actions: Explore
             }
             if (meta.isNotEmpty()) Text(meta, color = g.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (e.isPlayable) RowButton(LibGlyphs.Play, open, readAloud = false) { actions.openLibrary(e) }
+        if (e.isPlayable) RowButton(LibGlyphs.Play, open, readAloud = false) { actions.openLibrary(e, list) }
     }
 }
 

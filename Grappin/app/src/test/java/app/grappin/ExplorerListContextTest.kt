@@ -132,4 +132,24 @@ class ExplorerListContextTest {
         val src = ExplorerListContext.select(s, rows[3], names)!!
         assertEquals(shown.map { it.key }, src.rows.map { it.key })
     }
+
+    @Test fun everyFilterOfTheSearchFollowsTheRowsItShows() {
+        val tracks = (1..6).map { t(it) }
+        val videos = (1..6).map { v(it) }
+        val answers = SearchProgress(answers = mapOf(ExplorerSource.DEEZER to tracks, ExplorerSource.YOUTUBE to videos))
+        for (f in listOf(ExplorerFilter.ALL, ExplorerFilter.TRACKS, ExplorerFilter.VIDEOS, ExplorerFilter.ARTISTS, ExplorerFilter.ALBUMS)) {
+            val s = ExplorerUiState(query = "daft punk", filter = f, progress = answers)
+            val shown = ExplorerListContext.searchRows(s).map { it.key }
+            for (r in ExplorerListContext.searchRows(s)) {
+                val src = ExplorerListContext.select(s, r, names)!!
+                assertEquals("filter $f", shown, src.rows.map { it.key })
+            }
+        }
+    }
+
+    @Test fun theMorePagesOfASearchAreInTheList() {
+        val rows = (1..40).map { t(it) }
+        val s = ExplorerUiState(query = "daft punk", filter = ExplorerFilter.TRACKS, paged = rows, pagedFilter = ExplorerFilter.TRACKS)
+        assertEquals(s.rows().map { it.key }, ExplorerListContext.select(s, rows[39], names)!!.rows.map { it.key })
+    }
 }

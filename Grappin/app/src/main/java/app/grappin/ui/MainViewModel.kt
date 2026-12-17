@@ -772,9 +772,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         val st = playerState.value
         if (e.audiobook || !e.isPlayable || (st.loaded && st.mediaId == e.mediaId)) { openEntry(ctx, e); return }
         val byId = library.value.associateBy { it.id }
-        val video = e.type == app.grappin.library.LibraryType.VIDEOS
-        val rows = list.filter { it.isPlayable && !it.audiobook && (it.type == app.grappin.library.LibraryType.VIDEOS) == video }
-            .mapNotNull { r -> r.mediaId?.let { byId[it] } }
+        val rows = app.grappin.explorer.ExplorerLibrary.followRows(list, e).mapNotNull { r -> r.mediaId?.let { byId[it] } }
         if (rows.none { it.id == e.mediaId }) { openEntry(ctx, e); return }
         lib.playItems(rows, shuffle = false, startId = e.mediaId, from = from, listBound = true)
     }

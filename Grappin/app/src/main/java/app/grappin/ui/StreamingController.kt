@@ -587,10 +587,12 @@ internal class StreamingController(
                 // Joins the queue one title at a time, in order, once the first one is really playing.
                 val adder = launch {
                     var firstOne = true
+                    val queued = HashSet<String>()
                     for ((abs, q) in ready) {
                         map.put(q.location, abs)
                         if (firstOne) {
                             firstOne = false
+                            queued.add(q.location)
                             onPlay(listOf(q), 0, chart.title, true)
                             val started = kotlinx.coroutines.withTimeoutOrNull(CHART_START_TIMEOUT_MS) { c.player.state.first { it.loaded && it.location == q.location } }
                             if (started == null) { cancelChartWork(); return@launch }
@@ -598,7 +600,8 @@ internal class StreamingController(
                         } else {
                             // Something else was started meanwhile: the chart stops adding to somebody else's queue.
                             if (c.player.state.value.from != chart.title) { cancelChartWork(); return@launch }
-                            runCatching { c.player.addToQueue(q) }
+                            // At the end of the queue, and the chart goes on by itself even if its last title ended while this one was being found.
+                            if (queued.add(q.location)) runCatching { c.player.appendItems(listOf(q)) }
                         }
                     }
                 }

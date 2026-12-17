@@ -747,7 +747,8 @@ private fun ResultsContent(state: ExplorerUiState, library: List<LibraryEntry>, 
                     if (onPhoneTotal > onPhone.size) SeeAll(stringResource(R.string.ex_see_all), actions::seeAllLibrary)
                 }
             }
-            items(onPhone, key = { "lib-" + it.location }, contentType = { "lib" }) { e -> LibraryRow(e, onPhone, actions) }
+            // A tap plays the row, then every file that answers below it (the same list as "See all"), not only the few drawn here.
+            items(onPhone, key = { "lib-" + it.location }, contentType = { "lib" }) { e -> LibraryRow(e, onPhoneAll, actions) }
         }
         if (rows.isNotEmpty()) {
             item(key = "online-title") { SectionTitle(stringResource(when (state.filter) { ExplorerFilter.ALL -> R.string.ex_everywhere; ExplorerFilter.VIDEOS, ExplorerFilter.NEWS -> R.string.ex_filter_videos; else -> (ExplorerKinds.subOf(state.filter) ?: MusicSub.TRACKS).labelRes() }), Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) }

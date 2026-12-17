@@ -87,6 +87,16 @@ object ExplorerLibrary {
         else LibrarySearch.filter(all, query, Int.MAX_VALUE).filter { it.type in types }
     }
 
+    /**
+     * The rows a tap on [tapped] plays as one queue, from a displayed library list: the playable ones of its kind (videos with videos, sound with sound, never
+     * a kept audiobook), in the order they are shown. Empty when [tapped] is not among them (the caller then plays it alone).
+     */
+    fun followRows(list: List<LibraryEntry>, tapped: LibraryEntry): List<LibraryEntry> {
+        val video = tapped.type == LibraryType.VIDEOS
+        val rows = list.filter { it.isPlayable && !it.audiobook && (it.type == LibraryType.VIDEOS) == video }
+        return if (rows.any { it.mediaId != null && it.mediaId == tapped.mediaId }) rows else emptyList()
+    }
+
     private fun matches(name: String, query: String): Boolean {
         val tokens = Library.normalize(query).split(' ').filter { it.isNotEmpty() }
         val hay = Library.normalize(name)
