@@ -289,6 +289,7 @@ tasks.matching { it.name == "recordPaparazziDebug" }.configureEach { finalizedBy
 tasks.matching { it.name == "recordPaparazziDebug" }.configureEach { finalizedBy(exportMarketingScreens) }
 
 dependencies {
+    implementation(project(":core"))
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")

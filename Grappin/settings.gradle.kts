@@ -19,3 +19,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Grappin"
 include(":app")
+include(":core")

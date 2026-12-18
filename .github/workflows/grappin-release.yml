@@ -128,7 +128,7 @@ jobs:
           echo "Releasing Grappin $VERSION (versionCode $code)"
 
       - name: Unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Decode the keystore
         env:
@@ -149,7 +149,7 @@ jobs:
           # Optional as well (4 to 8 digits): only its fingerprint is compiled in; without it the build is unchanged.
           GRAPPIN_GATE_CODE: ${{ secrets.GRAPPIN_GATE_CODE }}
           VERSION: ${{ steps.ver.outputs.version }}
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew :app:assembleRelease --no-daemon
 
       # The release is minified (R8, proguard-rules.pro): fail rather than ship an unminified APK by accident, and keep the mapping
       # that de-obfuscates this version's crash traces (private artifact only; it is NOT published with the release).
