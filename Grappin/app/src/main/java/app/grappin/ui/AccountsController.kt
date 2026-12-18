@@ -41,7 +41,8 @@ internal class AccountsController(
      * page where the cookies.txt import is.
      */
     fun startSignIn(offer: app.grappin.accounts.SignInOffer) {
-        if (offer.startUrl != null) { startSignIn(offer.startUrl, offer.label); return }
+        val url = offer.startUrl
+        if (url != null) { startSignIn(url, offer.label); return }
         openAccountsSettings()
     }
 

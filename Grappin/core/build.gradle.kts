@@ -24,6 +24,6 @@ android {
 }
 
 dependencies {
-    // Format.appLocale() reads the in-app language through AppCompatDelegate (same version as :app).
-    implementation("androidx.appcompat:appcompat:1.7.0")
+    // CookieStore exposes a StateFlow.
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
 }

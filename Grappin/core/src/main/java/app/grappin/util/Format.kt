@@ -3,13 +3,16 @@ package app.grappin.util
 import java.util.Locale
 
 object Format {
+    @Volatile private var localeSource: AppLocaleSource = AppLocaleSource { null }
+
+    /** Plugs the source of the in-app language (once, at start-up). Until then the default locale is used. */
+    fun installLocaleSource(source: AppLocaleSource) { localeSource = source }
+
     /**
      * The language of the app: the in-app (per-app) language when the user picked one, else the default locale. Units and decimal
      * separators follow it, not the phone's language, so "Go" shows up when the app is set to French.
      */
-    fun appLocale(): Locale = runCatching {
-        androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().takeIf { !it.isEmpty }?.get(0)
-    }.getOrNull() ?: Locale.getDefault()
+    fun appLocale(): Locale = runCatching { localeSource.current() }.getOrNull() ?: Locale.getDefault()
 
     /** Unit names of [locale]: French counts in octets (Ko, Mo, Go), the other languages keep B, KB, MB, GB. */
     private fun units(locale: Locale): Array<String> =

@@ -193,7 +193,11 @@ class GrappinApp : Application(), ImageLoaderFactory {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Android 12 and older: the chosen in-app language also applies to the Application (strings built in background work). */
-    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.grappin.i18n.AppLocale.wrap(base))
+    override fun attachBaseContext(base: android.content.Context) {
+        // First thing: the core reads the in-app language through this port (single process, so every component sees it).
+        app.grappin.util.Format.installLocaleSource(app.grappin.i18n.AppCompatLocaleSource)
+        super.attachBaseContext(app.grappin.i18n.AppLocale.wrap(base))
+    }
 
     override fun onCreate() {
         super.onCreate()
