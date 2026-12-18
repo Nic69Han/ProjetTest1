@@ -130,9 +130,22 @@ class DeezerExplorerSource(
      * [seed] is not a Deezer title. The sound of each one is found on the supported sources like any other title.
      */
     suspend fun relatedTo(seed: ExplorerResult, limit: Int = RELATED_PAGE): List<ExplorerResult> {
-        val id = ExplorerUrls.deezerId(ResultType.TRACK, seed.url) ?: return emptyList()
+        // A title known by its text only (the last one of a chart): found in the public catalogue first (one request).
+        val id = ExplorerUrls.deezerId(ResultType.TRACK, seed.url) ?: lookUpId(seed) ?: return emptyList()
         val artist = get("https://api.deezer.com/track/$id", DeezerExplorerParser::trackArtistId) ?: return emptyList()
         return get(listUrl("artist/$artist/radio", limit), DeezerExplorerParser::tracks)
+    }
+
+    /** The Deezer id of a title given by text only (no address): its first match in the public search; null for anything else or when nothing matches. */
+    private suspend fun lookUpId(seed: ExplorerResult): Long? {
+        if (seed.type != ResultType.TRACK || seed.source != ExplorerSource.DEEZER || seed.url.isNotBlank() || seed.title.isBlank()) return null
+        val q = buildString {
+            seed.subtitle?.trim()?.takeIf { it.isNotEmpty() }?.let { append("artist:\"").append(it.replace('"', ' ')).append("\" ") }
+            append("track:\"").append(seed.title.trim().replace('"', ' ')).append('"')
+        }
+        val url = HttpUrl.Builder().scheme("https").host("api.deezer.com").addPathSegments("search/track").addQueryParameter("q", q).addQueryParameter("limit", "1").build().toString()
+        val hit = get(url, DeezerExplorerParser::tracks).firstOrNull() ?: return null
+        return ExplorerUrls.deezerId(ResultType.TRACK, hit.url)
     }
 
     /** The best-known titles of an artist (Deezer gives at most 100). */

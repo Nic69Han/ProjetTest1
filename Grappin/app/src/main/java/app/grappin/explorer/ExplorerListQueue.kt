@@ -65,8 +65,8 @@ object ExplorerListQueue {
 
     /**
      * The queue for a tap on [tapped] in the displayed [rows] (null when the row is not something the queue can play). [audioKeep] and [videoKeep] are
-     * the "keep" options of a title and of a video; [audioOnly] is the default format of the settings (a video then plays as sound). Only rows of the
-     * same kind as the tapped one are queued (a video list is not interrupted by a song, nor the other way round).
+     * the "keep" options of a title and of a video; [audioOnly] is the default format of the settings (a video then plays as sound). Every playable
+     * row is queued, songs and videos mixed, in the order displayed (live broadcasts excepted).
      */
     fun plan(
         rows: List<ExplorerResult>, tapped: ExplorerResult, from: String, audioKeep: String?, videoKeep: String?, audioOnly: Boolean,
@@ -84,10 +84,9 @@ object ExplorerListQueue {
         val at = rows.indexOfFirst { it.key == tapped.key }
         val list = if (at < 0) listOf(tapped) else rows
         val here = if (at < 0) 0 else at
-        val kind = asVideo(tapped)
-        fun usable(r: ExplorerResult) = isQueueable(r) && asVideo(r) == kind
-        val above = list.take(here).filter(::usable).takeLast(maxAbove)
-        val below = list.drop(here + 1).filter(::usable).take(maxBelow)
+        // Songs and videos of one list follow each other as displayed: each entry carries its own kind, and the player switches surface item by item.
+        val above = list.take(here).filter(::isQueueable).takeLast(maxAbove)
+        val below = list.drop(here + 1).filter(::isQueueable).take(maxBelow)
         val entries = ArrayList<ListEntry>()
         var start = 0
         // An address that comes twice in a row is queued once.

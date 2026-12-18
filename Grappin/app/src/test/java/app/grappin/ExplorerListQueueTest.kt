@@ -5,6 +5,7 @@ import app.grappin.explorer.ExplorerResult
 import app.grappin.explorer.ExplorerSource
 import app.grappin.explorer.ListEntry
 import app.grappin.explorer.PodcastShow
+import app.grappin.player.MediaKind
 import app.grappin.explorer.ResultType
 import app.grappin.streaming.PodcastEpisode
 import org.junit.Assert.assertEquals
@@ -72,9 +73,61 @@ class ExplorerListQueueTest {
         assertEquals(0, p2.startIndex)
     }
 
-    @Test fun aVideoListIsNotInterruptedBySongsNorTheOtherWayRound() {
-        val rows = listOf(yt(1), yt(2, ResultType.TRACK), yt(3))
-        assertEquals(listOf("V1", "V3"), titles(plan(rows, rows[0])!!))
+    /** A list that mixes songs (Deezer titles to match, SoundCloud sounds) and videos, as the "All" tab shows it. */
+    private fun mixed() = listOf(dz(1), yt(1), dz(2), yt(2, ResultType.TRACK), yt(3), artist(1), dz(3))
+
+    @Test fun aMixedListFollowsEveryPlayableRowInTheDisplayedOrder() {
+        val rows = mixed()
+        assertEquals(listOf("T1", "V1", "T2", "V2", "V3", "T3"), titles(plan(rows, rows[0])!!))
+    }
+
+    @Test fun tappingTheOnlyVideoAmongSongsQueuesTheSongsAroundIt() {
+        val rows = listOf(dz(1), dz(2), yt(1), dz(3), dz(4))
+        val p = plan(rows, rows[2])!!
+        assertEquals(listOf("T1", "T2", "V1", "T3", "T4"), titles(p))
+        assertEquals(2, p.startIndex)
+        assertEquals("V1", titles(p)[p.startIndex])
+        assertTrue(p.entries[0] is ListEntry.ToMatch && p.entries[2] is ListEntry.Ready)
+    }
+
+    @Test fun tappingASongAmongVideosQueuesTheVideosAfterIt() {
+        val rows = listOf(yt(1), dz(1), yt(2))
+        val p = plan(rows, rows[1])!!
+        assertEquals(listOf("V1", "T1", "V2"), titles(p))
+        assertEquals(1, p.startIndex)
+    }
+
+    @Test fun eachRowKeepsItsOwnKindAndTheDefaultFormatIsRespected() {
+        val rows = listOf(dz(1), yt(1), yt(2, ResultType.TRACK))
+        val video = plan(rows, rows[1], audioOnly = false)!!
+        assertEquals(listOf(null, MediaKind.VIDEO, MediaKind.AUDIO), video.entries.map { (it as? ListEntry.Ready)?.item?.kind })
+        // "Audio only" in the settings: the video row plays as sound.
+        val sound = plan(rows, rows[1], audioOnly = true)!!
+        assertEquals(listOf(null, MediaKind.AUDIO, MediaKind.AUDIO), sound.entries.map { (it as? ListEntry.Ready)?.item?.kind })
+    }
+
+    @Test fun mixedRowsAreCappedAboveAndBelowLikeAnyOther() {
+        val rows = (1..300).map { if (it % 2 == 0) yt(it) else dz(it) }
+        val p = plan(rows, rows[150], below = 20, above = 5)!!
+        assertEquals(5, p.startIndex)
+        assertEquals(26, p.entries.size)
+        assertEquals("T151", titles(p)[p.startIndex])
+    }
+
+    @Test fun aLiveVideoAmongSongsPlaysAloneAndIsNeverQueuedBelowASong() {
+        val rows = listOf(dz(1), yt(1, live = true), dz(2))
+        assertEquals(listOf("T1", "T2"), titles(plan(rows, rows[0])!!))
+        assertEquals(listOf("V1"), titles(plan(rows, rows[1])!!))
+    }
+
+    @Test fun equalNeighboursInAMixedListAreQueuedOnce() {
+        val a = yt(1); val b = yt(1).copy(title = "again"); val c = dz(1)
+        assertEquals(1, plan(listOf(a, b), b)!!.entries.size)
+        // The same Deezer title twice in a row (same title and artist) is one entry; the tap on the second one lands on it.
+        val twin = c.copy(url = "https://www.deezer.com/track/55")
+        val p = plan(listOf(yt(2), c, twin, a), twin)!!
+        assertEquals(listOf("V2", "T1", "V1"), titles(p))
+        assertEquals(1, p.startIndex)
     }
 
     @Test fun deezerTitlesAreMatchedLaterNotUpFront() {

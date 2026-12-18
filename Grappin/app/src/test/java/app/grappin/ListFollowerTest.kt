@@ -17,7 +17,9 @@ import app.grappin.player.QueueItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -316,6 +318,116 @@ class ListFollowerTest {
     }
 
     // ---- the public source of related titles
+
+    // ---- the end of a chart (its titles are queued one by one by the caller)
+
+    private fun chartTitles(n: Int) = (1..n).map { app.grappin.explorer.ExplorerPlay.relatedSeed(app.grappin.streaming.StreamTrack("T$it", listOf("Art$it"), durationMs = 200_000)) }
+
+    @Test fun theEndOfAChartIsFollowedByRelatedTitlesMarkedAsSuch() = runTest {
+        val p = FakePlayer()
+        val queued = (1..3).map { QueueItem(it.toLong(), "stream:c$it", "T$it", "", MediaKind.AUDIO, null) }
+        p.start(queued)
+        p.playAt(2)
+        val seeds = ArrayList<String>()
+        val notes = ArrayList<String>()
+        val src = RelatedSource { seed -> seeds.add(seed.title); listOf(dz(1, "Art1"), dz(50), dz(51)) }
+        val stop = follower(p, resolveAll(), notes, src).followEnd(chartTitles(3), queued.map { it.location }, queued.last().location, p.generation.value)
+        assertEquals(ListStop.NO_MORE, stop)
+        // The seed is the last title of the chart, found by its text; "T1 / Art1" is already in the chart and is not proposed again.
+        assertEquals("T3", seeds.first())
+        assertEquals(listOf("stream:m50", "stream:m51"), p.related.toList())
+        assertEquals(5, p.locations.size)
+        assertTrue(notes.contains("List · related added (2)"))
+        assertTrue(notes.none { it.contains("T3") || it.contains("Art") || it.contains("deezer") })
+    }
+
+    @Test fun theEndOfAChartStopsWhenAnotherQueueTookThePlayer() = runTest {
+        val p = FakePlayer()
+        val queued = listOf(QueueItem(1, "stream:c1", "T1", "", MediaKind.AUDIO, null))
+        p.start(queued)
+        val gen = p.generation.value
+        p.start(listOf(item(9)))
+        val calls = ArrayList<String>()
+        val stop = follower(p, resolveAll(), related = related(20, calls = calls)).followEnd(chartTitles(1), listOf("stream:c1"), "stream:c1", gen)
+        assertEquals(ListStop.REPLACED, stop)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun theEndOfAChartNeverUsesMobileDataAgainstTheSettingButStopsWithoutError() = runTest {
+        val p = FakePlayer().also { it.wifi = false }
+        val queued = listOf(QueueItem(1, "stream:c1", "T1", "", MediaKind.AUDIO, null))
+        p.start(queued)
+        val calls = ArrayList<String>()
+        val stop = follower(p, resolveAll(), related = related(20, calls = calls)).followEnd(chartTitles(1), listOf("stream:c1"), "stream:c1", p.generation.value)
+        assertEquals(ListStop.NO_MORE, stop)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun relatedTitlesWaitForTheWifiAndFollowWhenItComesBack() = runTest {
+        val p = FakePlayer().also { it.wifi = false }
+        val plan = ListPlan((1..2).map(::toMatch), 0, "Liste")
+        val first = QueueItem(1001, "stream:m1", "T1", "", MediaKind.AUDIO, null)
+        p.start(listOf(first))
+        val calls = ArrayList<String>()
+        val job = launch { follower(p, resolveAll(), related = related(20, calls = calls)).follow(plan, 0, first, p.generation.value) }
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertTrue(job.isActive)
+        assertTrue(calls.isEmpty())
+        p.wifi = true
+        advanceUntilIdle()
+        assertTrue(calls.isNotEmpty())
+        assertEquals(3, p.locations.size)
+        assertFalse(job.isActive)
+    }
+
+    @Test fun theWaitForTheWifiEndsWhenTheListIsReplaced() = runTest {
+        val p = FakePlayer().also { it.wifi = false }
+        val plan = ListPlan((1..2).map(::toMatch), 0, "Liste")
+        val first = QueueItem(1001, "stream:m1", "T1", "", MediaKind.AUDIO, null)
+        p.start(listOf(first))
+        var stop: ListStop? = null
+        val job = launch { stop = follower(p, resolveAll(), related = related(20)).follow(plan, 0, first, p.generation.value) }
+        advanceTimeBy(30_000)
+        runCurrent()
+        p.start(listOf(item(9)))
+        advanceUntilIdle()
+        assertEquals(ListStop.REPLACED, stop)
+        assertFalse(job.isActive)
+    }
+
+    @Test fun aChartTitleIsASeedByItsTextOnly() {
+        val seed = app.grappin.explorer.ExplorerPlay.relatedSeed(app.grappin.streaming.StreamTrack("Song", listOf("Singer", "Guest"), durationMs = 200_400))
+        assertEquals("", seed.url)
+        assertEquals("Singer", seed.subtitle)
+        assertEquals(200L, seed.durationSec)
+        // It is the same row as the Deezer one of the same title and artist: never proposed twice.
+        assertEquals(ListEntry.ToMatch(seed).identity, ListEntry.ToMatch(dz(1).copy(title = "Song", subtitle = "Singer")).identity)
+        assertEquals(listOf(ListEntry.ToMatch(seed).identity), RelatedTitles.seenKeys(seed))
+    }
+
+    @Test fun aTitleKnownByItsTextIsLookedUpThenItsArtistRadioIsAsked() = runTest {
+        val asked = ArrayList<String>()
+        val http = object : app.grappin.explorer.ExplorerHttp {
+            override suspend fun getText(url: String): String {
+                asked.add(url)
+                return when {
+                    url.contains("search/track") -> """{"data":[{"id":42,"title":"Song","duration":200,"artist":{"name":"Singer"},"album":{"cover_medium":"https://e-cdns-images.dzcdn.net/c.jpg"}}]}"""
+                    url.contains("/track/42") -> """{"id":42,"title":"x","artist":{"id":7,"name":"Singer"}}"""
+                    else -> """{"data":[{"id":5,"title":"Other","duration":180,"artist":{"name":"B"},"album":{"cover_medium":"https://e-cdns-images.dzcdn.net/c.jpg"}}]}"""
+                }
+            }
+        }
+        val src = app.grappin.explorer.DeezerExplorerSource(http)
+        val got = src.relatedTo(app.grappin.explorer.ExplorerPlay.relatedSeed(app.grappin.streaming.StreamTrack("Song", listOf("Singer"), durationMs = 200_000)))
+        assertEquals(listOf("Other"), got.map { it.title })
+        assertEquals(3, asked.size)
+        assertTrue(asked[0].contains("search/track") && asked[0].contains("limit=1"))
+        // Nothing found by text: nothing is asked next.
+        val none = app.grappin.explorer.DeezerExplorerSource(object : app.grappin.explorer.ExplorerHttp { override suspend fun getText(url: String) = """{"data":[]}""" })
+        assertTrue(none.relatedTo(app.grappin.explorer.ExplorerPlay.relatedSeed(app.grappin.streaming.StreamTrack("Song", listOf("Singer"))))
+            .isEmpty())
+    }
 
     @Test fun relatedTitlesComeFromTheRadioOfTheArtistOfTheTitle() = runTest {
         val asked = ArrayList<String>()

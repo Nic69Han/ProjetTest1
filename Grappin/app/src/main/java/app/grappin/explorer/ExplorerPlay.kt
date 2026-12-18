@@ -72,6 +72,13 @@ object ExplorerPlay {
         now, artist.coverUrl, kind = app.grappin.streaming.StreamKind.PLAYLIST, owner = artist.title,
     )
 
+    /**
+     * A title of a chart as the seed of "related titles": a Deezer title known by its text only (no address; [DeezerExplorerSource.relatedTo] looks it
+     * up in the public catalogue). Its identity is the one a row of the same title and artist has, so it is never proposed again after the list.
+     */
+    fun relatedSeed(t: StreamTrack): ExplorerResult =
+        ExplorerResult(ResultType.TRACK, t.title, "", ExplorerSource.DEEZER, t.artists.firstOrNull()?.trim()?.ifEmpty { null }, ((t.durationMs + 500) / 1000).takeIf { it > 0 })
+
     /** The tracks read from a Deezer album / playlist as a chart that plays like "Tout lire". */
     fun listChart(r: ExplorerResult, col: StreamCollection, now: Long = 0): Chart =
         Chart(key(r), col.title.ifBlank { r.title }, col.tracks, now, col.coverUrl ?: r.coverUrl, kind = col.kind, owner = col.owner)

@@ -560,9 +560,11 @@ internal class StreamingController(
         val job = scope.launch {
             try {
                 // Joins the queue one title at a time, in order, once the first one is really playing.
+                val queued = HashSet<String>()
+                var chartGen = -1L
+                var lastQueued: String? = null
                 val adder = launch {
                     var firstOne = true
-                    val queued = HashSet<String>()
                     for ((abs, found) in ready) {
                         // A title already on the phone plays from its file: it is that file's location the player reports (and the row is marked by).
                         val q = localize(listOf(found)).first()
@@ -574,13 +576,15 @@ internal class StreamingController(
                             if (!listFollower(kotlinx.coroutines.sync.Semaphore(1)).awaitStarted(q.location, null, CHART_START_TIMEOUT_MS)) {
                                 listNote("List · stopped (reason: ${app.grappin.explorer.ListStop.TIMEOUT.code})"); cancelChartWork(); return@launch
                             }
+                            chartGen = c.player.queueGeneration.value
+                            lastQueued = q.location
                             listNote("List · queue started (${tracks.size} rows)")
                             _chartRows.update { it.playCleared() }
                         } else {
                             // Something else was started meanwhile: the chart stops adding to somebody else's queue.
                             if (c.player.state.value.from != chart.title) { listNote("List · stopped (reason: ${app.grappin.explorer.ListStop.REPLACED.code})"); cancelChartWork(); return@launch }
                             // At the end of the queue, and the chart goes on by itself even if its last title ended while this one was being found.
-                            if (queued.add(q.location)) { runCatching { c.player.appendItems(listOf(q)) }; listNote("List · next rows added (1)") }
+                            if (queued.add(q.location)) { runCatching { c.player.appendItems(listOf(q)) }; lastQueued = q.location; listNote("List · next rows added (1)") }
                         }
                     }
                 }
@@ -615,6 +619,15 @@ internal class StreamingController(
                 }
                 ready.close()
                 adder.join()
+                // Every title found is in the queue: titles close to the last one follow, like after a displayed list (a chart of one title has none).
+                val endAt = lastQueued
+                if (chart.kind != app.grappin.streaming.StreamKind.TRACK && endAt != null && chartGen >= 0 && c.player.queueGeneration.value == chartGen) {
+                    val follower = listFollower(kotlinx.coroutines.sync.Semaphore(app.grappin.explorer.ExplorerListQueue.CHUNK))
+                    val titles = chart.tracks.map(app.grappin.explorer.ExplorerPlay::relatedSeed)
+                    val queuedNow = HashSet(queued)
+                    listJob?.cancel()
+                    listJob = scope.launch { follower.followEnd(titles, queuedNow, endAt, chartGen) }
+                }
                 // Playing a chart saves it as a playlist of its titles (cloud until kept), like any streamed list.
                 // After the saves made on the way (same lock): an older snapshot never lands after the complete list.
                 if (savePlaylist) saveLock.withLock { StreamingPlaylists.planOf(s)?.let { plan -> runCatching { playlistStore.save(plan, str(R.string.st_list_default)) } } }

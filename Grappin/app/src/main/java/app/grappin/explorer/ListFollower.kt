@@ -8,6 +8,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -61,7 +62,7 @@ object RelatedTitles {
     const val MAX_TOTAL = 40
 
     /** What makes a result "already seen": its address, or the same title and artist. */
-    fun seenKeys(r: ExplorerResult): List<String> = listOf("url|" + r.url.trim(), ListEntry.ToMatch(r).identity)
+    fun seenKeys(r: ExplorerResult): List<String> = listOfNotNull(r.url.trim().takeIf { it.isNotEmpty() }?.let { "url|$it" }, ListEntry.ToMatch(r).identity)
 
     /**
      * The titles of [candidates] that may follow the list: tracks the queue can play, no live broadcast, nothing already seen ([seen]: the rows of
@@ -168,28 +169,73 @@ class ListFollower(
         if (stop != null) return@coroutineScope stop
 
         // The list ended: titles close to its last one follow (nothing that is not a title of a catalogue, never the library's music).
-        val source = related ?: return@coroutineScope ListStop.NO_MORE
-        var seed = (plan.entries.lastOrNull { it is ListEntry.ToMatch } as? ListEntry.ToMatch)?.result ?: return@coroutineScope ListStop.NO_MORE
+        val titles = plan.entries.map { e -> (e as? ListEntry.ToMatch)?.result }
         val seen = HashSet<String>().apply { plan.entries.forEach { e -> add(e.identity); (e as? ListEntry.ToMatch)?.result?.let { addAll(RelatedTitles.seenKeys(it)) } } }
+        relatedPhase(titles.lastOrNull { it != null }, seen, mine, gen, last)
+    }
+
+    /**
+     * The end of a list that was not queued by [follow] (a chart: its titles join the queue one by one as they are found): once every title of the list
+     * is in the queue, titles close to the last one of [titles] follow, exactly as after a displayed list. [queued] are the locations of the list's
+     * titles in the queue (the queue is still the list's while one of them is there), [last] the location of the last one added. Returns why it stopped.
+     */
+    suspend fun followEnd(titles: List<ExplorerResult>, queued: Collection<String>, last: String, gen: Long): ListStop {
+        val stop = try {
+            val seen = HashSet<String>().apply { titles.forEach { addAll(RelatedTitles.seenKeys(it)); add(ListEntry.ToMatch(it).identity) } }
+            relatedPhase(titles.lastOrNull(), seen, HashSet(queued), gen, last)
+        } catch (e: CancellationException) {
+            note("List · stopped (reason: ${ListStop.REPLACED.code})")
+            throw e
+        }
+        note("List · stopped (reason: ${stop.code})")
+        return stop
+    }
+
+    /** Waits (a bounded time) until streaming is allowed again, for instance when the Wi-Fi comes back; false when it never was, or the list is gone. */
+    private suspend fun awaitStreaming(alive: () -> Boolean): Boolean {
+        repeat(RETRY_POLLS) {
+            if (port.streamingAllowed()) return true
+            if (!alive()) return false
+            delay(RETRY_EVERY_MS)
+        }
+        return port.streamingAllowed()
+    }
+
+    private suspend fun relatedPhase(lastTitle: ExplorerResult?, seen: MutableSet<String>, mine: MutableSet<String>, gen: Long, last0: String): ListStop {
+        val source = related ?: return ListStop.NO_MORE
+        var seed = lastTitle ?: return ListStop.NO_MORE
+        var last = last0
+        val alive = { port.generation.value == gen && port.queue.value.any { it.location in mine } }
+        val whyNot = { if (port.generation.value != gen) ListStop.REPLACED else ListStop.EMPTIED }
+        suspend fun roomForMore() { combine(port.state, port.generation) { st, _ -> st }.first { !alive() || ExplorerListQueue.mayResolveMore(it.count, it.index) } }
         var added = 0
         while (added < RelatedTitles.MAX_TOTAL) {
             roomForMore()
-            if (!alive()) return@coroutineScope whyNot()
-            if (!port.streamingAllowed()) return@coroutineScope ListStop.NO_MORE
+            if (!alive()) return whyNot()
+            // On mobile data against the setting nothing is added now; it is looked at again for a while (the Wi-Fi may come back while the list plays).
+            if (!awaitStreaming(alive)) return if (alive()) ListStop.NO_MORE else whyNot()
+            roomForMore()
+            if (!alive()) return whyNot()
             val found = try { source.relatedTo(seed) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
             val picked = RelatedTitles.pick(found, seen, minOf(RelatedTitles.PER_ROUND, RelatedTitles.MAX_TOTAL - added))
-            if (picked.isEmpty()) return@coroutineScope ListStop.NO_MORE
+            if (picked.isEmpty()) return ListStop.NO_MORE
             val got = resolveChunks(picked).dropWhile { it.location == last }
             // The next round starts from the last title asked for, found or not (a round that finds nothing playable ends the chain).
             seed = picked.last().result
-            if (got.isEmpty() || !alive()) { if (!alive()) return@coroutineScope whyNot() else return@coroutineScope ListStop.NO_MORE }
+            if (got.isEmpty() || !alive()) return if (!alive()) whyNot() else ListStop.NO_MORE
             val l = localize(got)
-            if (!alive()) return@coroutineScope whyNot()
+            if (!alive()) return whyNot()
             mine.addAll(l.map { it.location }); port.append(l); port.markRelated(l.map { it.location })
             last = got.last().location
             added += l.size
             note("List · related added (${l.size})")
         }
-        ListStop.NO_MORE
+        return ListStop.NO_MORE
+    }
+
+    private companion object {
+        /** How long a list waits for streaming to be allowed again at its end: 120 looks, 15 s apart (30 minutes). */
+        const val RETRY_POLLS = 120
+        const val RETRY_EVERY_MS = 15_000L
     }
 }
