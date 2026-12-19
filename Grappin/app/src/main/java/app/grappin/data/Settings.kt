@@ -33,9 +33,6 @@ enum class ExistsPolicy { ASK, RENAME, OVERWRITE, SKIP }
 /** How FTP file names are read: always UTF-8, or UTF-8 when the server announces it (otherwise Latin-1). */
 enum class FtpEncoding { AUTO, UTF8 }
 
-/** What to do with a link that is already pending, being downloaded or downloaded (see the dupes package). */
-enum class DuplicatePolicy { ASK, SKIP, KEEP_BOTH, OVERWRITE }
-
 /**
  * What happens when a link is shared to Grappin from another app: [PLAY] plays it at once (a single item; a list still opens the review page),
  * [ASK] opens the review page (nothing starts by itself unless "Start downloads as soon as links are analysed" is on), [DOWNLOAD] queues it as soon as it is analysed.

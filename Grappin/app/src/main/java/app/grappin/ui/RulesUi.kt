@@ -160,11 +160,16 @@ fun describeCondition(c: Condition): String = when (c) {
         if (c.match == NameMatch.EXTENSIONS) Conditions.parseExtensions(c.value).joinToString(", ") else c.value,
     )
     is Condition.Category -> stringResource(R.string.sum_category, c.categories.map { stringResource(categoryLabel(it)) }.joinToString(", "))
-    is Condition.Size -> when {
-        c.minBytes != null && c.maxBytes != null -> stringResource(R.string.sum_size_range, Format.size(c.minBytes), Format.size(c.maxBytes))
-        c.minBytes != null -> stringResource(R.string.sum_size_min, Format.size(c.minBytes))
-        c.maxBytes != null -> stringResource(R.string.sum_size_max, Format.size(c.maxBytes))
-        else -> ""
+    is Condition.Size -> {
+        // Copies: the properties come from another module, so Kotlin cannot smart cast them.
+        val min = c.minBytes
+        val max = c.maxBytes
+        when {
+            min != null && max != null -> stringResource(R.string.sum_size_range, Format.size(min), Format.size(max))
+            min != null -> stringResource(R.string.sum_size_min, Format.size(min))
+            max != null -> stringResource(R.string.sum_size_max, Format.size(max))
+            else -> ""
+        }
     }
     is Condition.UrlRegex -> stringResource(R.string.sum_url_regex, c.pattern)
     is Condition.Source -> stringResource(R.string.sum_source, c.sources.map { sourceLabel(it) }.joinToString(", "))
