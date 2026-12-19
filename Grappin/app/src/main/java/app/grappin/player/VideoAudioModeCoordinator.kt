@@ -7,7 +7,6 @@ import android.content.IntentFilter
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
-import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -25,26 +24,12 @@ import kotlinx.coroutines.launch
  * The player of the media session. It is the same ExoPlayer as ever; the only difference is that, in audio mode, the media metadata
  * (what the notification and the lock-screen card show) carries the "♪ Continue en audio" line in place of the artist.
  */
-class AudioModePlayer(player: ExoPlayer) : ForwardingPlayer(player) {
-    private val raw = ArrayList<Player.Listener>()
+class AudioModePlayer(player: ExoPlayer) : SessionFacadePlayer(player) {
     /** The line shown under the title while in audio mode; null outside it. */
     @Volatile var audioLine: String? = null
 
-    /** A picture made from the file of the current item (media id, JPEG bytes), for an item that has none: notification and lock screen. */
-    @Volatile var localArt: Pair<String, ByteArray>? = null
-
-    /**
-     * What the live station of the current item says it plays (media id, its ICY title). The player itself never shows it: the item's own
-     * title (the station's name) always wins its metadata merge. Set from the service; only ever for a live item.
-     */
-    @Volatile var liveTitle: Pair<String, String>? = null
-
     override fun getMediaMetadata(): MediaMetadata {
         var md = super.getMediaMetadata()
-        val art = localArt
-        if (art != null && md.artworkData == null && currentMediaItem?.mediaId == art.first) {
-            md = md.buildUpon().setArtworkData(art.second, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
-        }
         val live = liveTitle
         val item = currentMediaItem
         if (live != null && item != null && item.mediaId == live.first && LiveAwareMediaSourceFactory.isLive(item)) {
@@ -57,16 +42,6 @@ class AudioModePlayer(player: ExoPlayer) : ForwardingPlayer(player) {
         }
         val line = audioLine ?: return md
         return md.buildUpon().setArtist(line).setSubtitle(line).build()
-    }
-
-    override fun addListener(listener: Player.Listener) { raw.add(listener); super.addListener(listener) }
-    override fun removeListener(listener: Player.Listener) { raw.remove(listener); super.removeListener(listener) }
-
-    /** Tells the session (and through it the notification and the app) that the metadata changed. Main thread. */
-    fun metadataChanged() {
-        val md = mediaMetadata
-        val events = Player.Events(androidx.media3.common.FlagSet.Builder().add(Player.EVENT_MEDIA_METADATA_CHANGED).build())
-        for (l in raw.toList()) { l.onMediaMetadataChanged(md); l.onEvents(this, events) }
     }
 }
 

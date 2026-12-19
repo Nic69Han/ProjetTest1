@@ -180,4 +180,40 @@ class PlayerBoundaryTest {
         assertEquals(2, violations(bad).size)
         assertEquals("\"\" 1", code("\"R.string.x\" /* Analytics */ 1 // Journal").trim().replace(Regex("\\s+"), " "))
     }
+
+    // ---- BasePlaybackService: the playback service without the app (the concrete service only names the app through PlaybackServiceDeps) ----
+
+    private val serviceFiles get() = listOf("BasePlaybackService.kt", "PlaybackServiceDeps.kt", "SessionFacadePlayer.kt").map { File(main("player"), "java/app/grappin/player/$it") }
+
+    @Test fun the_base_playback_service_sources_are_found() {
+        serviceFiles.forEach { assertTrue("not found at ${it.absolutePath}", it.isFile && it.length() > 500) }
+        assertTrue(serviceFiles.first().length() > 10_000)
+    }
+
+    @Test fun the_base_playback_service_imports_no_adapter_and_no_app_package() {
+        val declared = (sources("core") + sources("player")).flatMap { CoreBoundaryTest.declaredSymbols(it.readText()) }.toSet()
+        val hits = serviceFiles.flatMap { f -> violations(f.readText(), declared).map { "${f.name} imports $it" } }
+        assertTrue("the base service must stay free of adapters: ${hits.joinToString()}", hits.isEmpty())
+    }
+
+    @Test fun the_base_playback_service_names_nothing_of_the_app() {
+        for (f in serviceFiles) {
+            val c = code(f.readText())
+            val banned = listOf(
+                "Analytics", "Journal", "JournalEvents", "PlayerDao", "AppDatabase", "RoomDatabase", "PlayerPrefsRepository", "PlayerPrefsPlaybackStore",
+                "GrappinApp", "AppContainer", "MainActivity", "PlayerWidgetCoordinator", "LocalThumbs", "LocalThumb", "AppLocale", "AudioModePlayer",
+                "VideoAudioModeCoordinator", "PlaybackService",
+            )
+            val hits = banned.filter { Regex("(?<![\\w.])$it\\b").containsMatchIn(c) }
+            assertTrue("${f.name} names an adapter of the app: $hits", hits.isEmpty())
+            assertTrue("${f.name} reads a resource", !Regex("(?<![\\w.])R\\.\\w+").containsMatchIn(c))
+        }
+    }
+
+    @Test fun the_concrete_service_keeps_its_name_and_extends_the_base() {
+        val concrete = File(appMain(), "java/app/grappin/player/PlaybackService.kt").readText()
+        assertTrue(Regex("class PlaybackService\\s*:\\s*BasePlaybackService\\(\\)").containsMatchIn(concrete))
+        assertTrue(File(appMain(), "AndroidManifest.xml").readText().contains("android:name=\".player.PlaybackService\""))
+        assertTrue(File(main("player"), "java/app/grappin/player/BasePlaybackService.kt").readText().contains("abstract class BasePlaybackService : MediaSessionService()"))
+    }
 }
