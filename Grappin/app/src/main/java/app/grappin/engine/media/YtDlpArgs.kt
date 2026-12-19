@@ -75,7 +75,7 @@ object YtDlpArgs {
         // Tags of a track found from a streaming link are written by the metadata step, so it runs even when "embed metadata" is off.
         if (o.embedMetadata || o.tags != null) {
             a += "--embed-metadata"
-            if (o.tags != null) a += tagArgs(o.tags)
+            o.tags?.let { a += tagArgs(it) }
             if (o.embedMetadata && canEmbedThumbnail(o.preset)) a += "--embed-thumbnail"
         }
         // Subtitles only make sense with a picture: audio-only downloads never fetch them (one request less that can

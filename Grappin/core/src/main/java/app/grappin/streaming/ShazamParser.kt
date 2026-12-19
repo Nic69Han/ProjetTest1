@@ -87,7 +87,7 @@ object ShazamParser {
     private val DASH = Regex("""^(.+?)\s+[-–]\s+(.+)$""")
 
     /** "Song, a song by Artist on Shazam", "Song by Artist | Shazam" or "Song - Artist" into (song, artist). */
-    internal fun splitTitle(raw: String): Pair<String, String?> {
+    fun splitTitle(raw: String): Pair<String, String?> {
         val s = JsonLd.clean(raw).replace(SUFFIX, "").trim()
         (A_SONG_BY.matchEntire(s) ?: BY.matchEntire(s) ?: DASH.matchEntire(s))?.let { return it.groupValues[1].trim() to it.groupValues[2].trim() }
         return s to null

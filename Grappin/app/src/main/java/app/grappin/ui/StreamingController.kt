@@ -11,7 +11,9 @@ import app.grappin.streaming.MatchRunner
 import app.grappin.streaming.MatchStats
 import app.grappin.streaming.ShareHint
 import app.grappin.streaming.ShareText
+import app.grappin.streaming.JournalFailureCodes
 import app.grappin.streaming.MediaTrackSearch
+import app.grappin.streaming.toEntity
 import app.grappin.streaming.OkHttpStreamFetcher
 import app.grappin.streaming.Podcasts
 import app.grappin.streaming.StreamCollection
@@ -248,7 +250,7 @@ internal class StreamingController(
             try {
                 val stats = MatchStats()
                 val engine = MediaTrackSearch(c.ytdlp)
-                val matches = MatchRunner(engine, stats = stats).run(col.tracks) { i, m -> edit(id) { it.withMatch(i, m) } }
+                val matches = MatchRunner(engine, stats = stats, failureCode = JournalFailureCodes::of).run(col.tracks) { i, m -> edit(id) { it.withMatch(i, m) } }
                 stats.lines(engine.engineState()).forEach { app.grappin.journal.JournalEvents.streamSearch(it.warn, it.message, it.code) }
                 if (matches.isNotEmpty() && matches.all { it.failed }) {
                     edit(id) { it.copy(phase = StreamPhase.FAILED, failure = StreamFailure.SEARCH) }
@@ -361,7 +363,8 @@ internal class StreamingController(
         enqueueEntities(entities, announce)
     }
 
-    private suspend fun enqueueEntities(entities: List<DownloadEntity>, announce: Boolean) {
+    private suspend fun enqueueEntities(requests: List<app.grappin.streaming.DownloadRequest>, announce: Boolean) {
+        val entities = requests.map { it.toEntity() }
         val dao = c.db.downloadDao()
         val base = dao.maxPosition()
         val pbase = dao.maxPackagePosition()

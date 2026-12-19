@@ -28,9 +28,6 @@ object RemovedReason {
     const val MISSING = "MISSING"
 }
 
-/** FILE = direct HTTP download (also stored as null for rows created before DB v3); MEDIA = yt-dlp download. */
-enum class DownloadKind { FILE, MEDIA }
-
 @Entity(tableName = "downloads", indices = [Index("redownloadOf")])
 data class DownloadEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

@@ -26,4 +26,6 @@ android {
 dependencies {
     // CookieStore exposes a StateFlow.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
+    // The streaming parsers read the public HTML pages of the services (a pure parser, no network, same version as :app).
+    implementation("org.jsoup:jsoup:1.18.3")
 }

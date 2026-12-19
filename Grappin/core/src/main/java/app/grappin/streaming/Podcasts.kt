@@ -157,8 +157,8 @@ object Podcasts {
      * library an episode from a song, and the show's [cover] is the picture the download list and the library show. One path for the page of a pasted show
      * and for the Explorer's show page.
      */
-    fun downloadsOf(show: String, cover: String?, episodes: List<PodcastEpisode>): List<app.grappin.data.DownloadEntity> = episodes.map { e ->
-        app.grappin.data.DownloadEntity(
+    fun downloadsOf(show: String, cover: String?, episodes: List<PodcastEpisode>): List<DownloadRequest> = episodes.map { e ->
+        DownloadRequest(
             packageName = show, url = e.audioUrl, fileName = fileName(e), mimeType = e.mimeType, thumbnailUrl = cover,
             mediaKey = app.grappin.library.PodcastKeys.keyOf(e.guid, e.audioUrl),
             publishedAt = e.publishedMs?.let { app.grappin.library.ReleaseDates.instant(it) }?.epochMs, publishedPrecision = e.publishedMs?.let { app.grappin.library.ReleaseDates.instant(it) }?.precision ?: 0,

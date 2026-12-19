@@ -1,6 +1,5 @@
 package app.grappin.streaming
 
-import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadKind
 import app.grappin.engine.media.MediaOptions
 import app.grappin.engine.media.MediaOptionsCodec
@@ -174,12 +173,12 @@ data class StreamSession(
      * The downloads for the ticked titles, in source order: each one a media download of the chosen version, in the chosen format, with the
      * tags (and file name) of the title and, when [playlistId] is set, its place in the Player playlist. The package is the list's name.
      */
-    fun trackDownloads(playlistId: Long?): List<DownloadEntity> {
+    fun trackDownloads(playlistId: Long?): List<DownloadRequest> {
         return selectedRows.sortedBy { it.index }.mapNotNull { r -> downloadFor(r, playlistId) }
     }
 
     /** The download of one row's chosen version (null when the row has none): what "Download" queues and what "Keep" queues for a streamed row. */
-    fun downloadFor(r: StreamRow, playlistId: Long?): DownloadEntity? {
+    fun downloadFor(r: StreamRow, playlistId: Long?): DownloadRequest? {
         val c = collection ?: return null
         val v = r.version?.candidate ?: return null
         val t = r.track
@@ -199,7 +198,7 @@ data class StreamSession(
                 albumArtist = if (c.kind == StreamKind.ALBUM) c.owner else null,
             ),
         )
-        return DownloadEntity(
+        return DownloadRequest(
             packageName = c.title, url = v.url, fileName = t.title, kind = DownloadKind.MEDIA,
             ytdlpOptions = MediaOptionsCodec.toJson(opts), thumbnailUrl = r.coverFor(c.coverUrl),
             // The release date the catalogue gave (a track's own, else its album's): the library files it under that month.
@@ -209,7 +208,7 @@ data class StreamSession(
     }
 
     /** The checked episodes as plain file downloads of their audio files, newest first as listed. */
-    fun episodeDownloads(): List<DownloadEntity> {
+    fun episodeDownloads(): List<DownloadRequest> {
         val pkg = feed?.title?.ifBlank { null } ?: collection?.title ?: return emptyList()
         return Podcasts.downloadsOf(pkg, feed?.imageUrl, selectedEpisodes)
     }

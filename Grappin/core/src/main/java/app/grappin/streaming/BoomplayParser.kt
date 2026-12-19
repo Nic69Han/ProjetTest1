@@ -43,7 +43,7 @@ object BoomplayParser {
     private val DASH = Regex("""^(.+?)\s+[-–]\s+(.+)$""")
 
     /** "Song - Artist | Boomplay Music" / "Song by Artist on Boomplay" into (song, artist). */
-    internal fun splitMetaTitle(raw: String): Pair<String, String?> {
+    fun splitMetaTitle(raw: String): Pair<String, String?> {
         val s = JsonLd.clean(raw).replace(SUFFIX, "").trim()
         (BY.matchEntire(s) ?: DASH.matchEntire(s))?.let { return it.groupValues[1].trim() to it.groupValues[2].trim() }
         return s to null

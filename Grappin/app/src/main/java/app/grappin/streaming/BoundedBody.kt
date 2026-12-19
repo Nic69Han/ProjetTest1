@@ -5,11 +5,11 @@ import java.io.IOException
 
 /** Reads a response body as text without ever holding more than a set size: a larger answer is an error, not a truncated document. */
 object BoundedBody {
-    /** Largest page, feed or JSON document read for streaming, charts, radio and books. */
-    const val MAX_TEXT = 4L * 1024 * 1024
+    /** Largest page, feed or JSON document read for streaming, charts, radio and books (see [BodyLimits]). */
+    const val MAX_TEXT = BodyLimits.MAX_TEXT
 
-    /** Largest podcast feed: a daily show keeps years of episodes in one document (some well-known feeds are over 20 MB). */
-    const val MAX_FEED = 32L * 1024 * 1024
+    /** Largest podcast feed (see [BodyLimits]). */
+    const val MAX_FEED = BodyLimits.MAX_FEED
 
     @Throws(IOException::class)
     fun text(body: ResponseBody?, maxBytes: Long = MAX_TEXT): String {

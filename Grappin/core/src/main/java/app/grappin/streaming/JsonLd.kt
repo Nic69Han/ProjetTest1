@@ -6,7 +6,7 @@ import org.json.JSONObject
 import org.jsoup.nodes.Document
 
 /** Small reader of the schema.org data (`<script type="application/ld+json">`) that public music pages carry. Tolerant: bad blocks are skipped. */
-internal object JsonLd {
+object JsonLd {
     /** Every typed object of the page, `@graph` entries and top-level arrays flattened, in page order. */
     fun nodes(doc: Document): List<JSONObject> {
         val out = ArrayList<JSONObject>()

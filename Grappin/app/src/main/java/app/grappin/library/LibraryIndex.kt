@@ -11,13 +11,6 @@ import app.grappin.player.ScanRow
 import app.grappin.player.SubtitleMatcher
 import app.grappin.reader.Shelf
 
-/** Marks the downloads of podcast episodes (set on their [DownloadEntity.mediaKey]): the only reliable "this is a podcast" signal. */
-object PodcastKeys {
-    const val PREFIX = "podcast:"
-    fun keyOf(guid: String?, audioUrl: String): String = PREFIX + (guid?.takeIf { it.isNotBlank() } ?: audioUrl)
-    fun isPodcast(mediaKey: String?): Boolean = mediaKey != null && mediaKey.startsWith(PREFIX)
-}
-
 /**
  * The unified index of everything on the phone that Grappin lists: the playable library (completed downloads and the media files found
  * on the disk, already merged), the other completed downloads (photos, books, documents, archives...), the other files found in
