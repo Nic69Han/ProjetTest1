@@ -55,6 +55,9 @@ interface PlaybackTelemetry {
 
     /** The next item made its first sound or picture after [ms]; [warmed]: it had been preloaded. */
     fun nextItemPlaying(warmed: Boolean, ms: Long)
+
+    /** The player failed on an item ([stream]: it was played from the network); only the codes are noted, never a title or an address. */
+    fun playbackError(errorCode: Int, errorCodeName: String?, stream: Boolean)
 }
 
 /** Something the person should hear about a stream, or answer. */

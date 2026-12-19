@@ -43,21 +43,6 @@ object PipPlan {
     }
 }
 
-/** What speed an item starts at, and what is remembered, by kind: videos and podcasts each keep their own; music uses the setting. Pure. */
-object SpeedMemory {
-    enum class Kind { VIDEO, PODCAST, OTHER }
-
-    fun kindOf(isVideo: Boolean, isPodcast: Boolean): Kind = when { isVideo -> Kind.VIDEO; isPodcast -> Kind.PODCAST; else -> Kind.OTHER }
-
-    fun startSpeed(p: PlayerPrefs, kind: Kind): Float = PlaybackSpeeds.clamp(when (kind) { Kind.VIDEO -> p.videoSpeed; Kind.PODCAST -> p.podcastSpeed; Kind.OTHER -> p.defaultSpeed })
-
-    /** The preferences after the person chose [speed] for an item of [kind]; music is not remembered (its speed is the setting). */
-    fun remember(p: PlayerPrefs, kind: Kind, speed: Float): PlayerPrefs {
-        val s = PlaybackSpeeds.clamp(speed)
-        return when (kind) { Kind.VIDEO -> p.copy(videoSpeed = s); Kind.PODCAST -> p.copy(podcastSpeed = s); Kind.OTHER -> p }
-    }
-}
-
 /** Where the picture is on screen, handed to the system as the starting rectangle of the picture-in-picture animation. */
 object PipHints {
     private val _rect = kotlinx.coroutines.flow.MutableStateFlow<android.graphics.Rect?>(null)

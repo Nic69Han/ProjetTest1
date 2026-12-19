@@ -10,6 +10,7 @@ import app.grappin.player.PipPlan
 import app.grappin.player.PlaybackSpeeds
 import app.grappin.player.PlayerPrefs
 import app.grappin.player.SkipIntro
+import app.grappin.player.PlaybackPrefs
 import app.grappin.player.SpeedMemory
 import app.grappin.player.SubtitleBackground
 import app.grappin.player.SubtitleEdge
@@ -422,7 +423,7 @@ class VideoPlayerLogicTest {
     }
 
     @Test fun videos_and_podcasts_each_remember_their_speed() {
-        var p = PlayerPrefs(defaultSpeed = 1f)
+        var p = PlaybackPrefs(defaultSpeed = 1f)
         p = SpeedMemory.remember(p, SpeedMemory.Kind.VIDEO, 1.5f)
         p = SpeedMemory.remember(p, SpeedMemory.Kind.PODCAST, 2f)
         p = SpeedMemory.remember(p, SpeedMemory.Kind.OTHER, 2.5f)

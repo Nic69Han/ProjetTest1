@@ -126,4 +126,58 @@ class PlayerBoundaryTest {
         assertEquals(1, violations("val x = app.grappin.data.DownloadDao()", declared).size)
         assertEquals(1, violations("import app.grappin.R", declared).size)
     }
+
+    // ---- PlayerController: ready to move into :player (it names nothing that only the app has) ----
+
+    private fun appMain(): File {
+        val here = File("src/main")
+        return if (File(here, "java/app/grappin/player/PlayerController.kt").isFile) here else File("app/src/main")
+    }
+
+    private val controllerFile get() = File(appMain(), "java/app/grappin/player/PlayerController.kt")
+
+    /** The code of [source] with its comments and its text literals taken out. */
+    private fun code(source: String): String =
+        source.replace(Regex("/\\*[\\s\\S]*?\\*/"), " ").lines().joinToString("\n") { l ->
+            l.replace(Regex("\"(?:[^\"\\\\]|\\\\.)*\""), "\"\"").substringBefore("//")
+        }
+
+    @Test fun the_player_controller_source_is_found() {
+        assertTrue("not found at ${controllerFile.absolutePath}", controllerFile.isFile && controllerFile.length() > 20_000)
+    }
+
+    @Test fun the_player_controller_imports_no_adapter_and_no_app_package() {
+        val declared = (sources("core") + sources("player")).flatMap { CoreBoundaryTest.declaredSymbols(it.readText()) }.toSet()
+        val hits = violations(controllerFile.readText(), declared)
+        assertTrue("PlayerController must stay free of adapters: ${hits.joinToString()}", hits.isEmpty())
+    }
+
+    @Test fun the_player_controller_uses_no_adapter_of_the_app() {
+        val c = code(controllerFile.readText())
+        val banned = listOf(
+            "Analytics", "Journal", "JournalEvents", "Retention", "ContentLocales", "PlayerDao", "DownloadDao", "DownloadEntity", "AppDatabase", "RoomDatabase",
+            "PlayerPrefsRepository", "PodcastEnclosureRegistry", "PlaybackService", "GrappinApp", "MainActivity", "SharedPreferences",
+        )
+        val hits = banned.filter { Regex("(?<![\\w.])$it\\b").containsMatchIn(c) }
+        assertTrue("PlayerController names an adapter of the app: $hits", hits.isEmpty())
+        assertTrue("PlayerController reads a resource: ${Regex("(?<![\\w.])R\\.\\w+").find(c)?.value}", !Regex("(?<![\\w.])R\\.\\w+").containsMatchIn(c))
+        assertTrue("PlayerController touches a Room, DAO or entity name", !Regex("\\b\\w+(Dao|Entity)\\b").containsMatchIn(c))
+    }
+
+    @Test fun every_type_the_player_controller_names_lives_in_core_or_player_or_in_the_file() {
+        val own = controllerFile.readText()
+        val inModules = (sources("core") + sources("player")).flatMap { CoreBoundaryTest.declaredSymbols(it.readText()) }.map { it.substringAfterLast('.') }.toSet()
+        val inApp = appMain().walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .flatMap { CoreBoundaryTest.declaredSymbols(it.readText()) }.map { it.substringAfterLast('.') }.toSet()
+        val nested = Regex("(?:class|object|interface|typealias)\\s+([A-Z]\\w*)").findAll(code(own)).map { it.groupValues[1] }.toSet()
+        val used = Regex("(?<![\\w.])[A-Z][A-Za-z0-9_]*\\b").findAll(code(own)).map { it.value }.toSet()
+        val appOnly = used.filter { it in inApp && it !in inModules && it !in nested }
+        assertTrue("PlayerController names symbols that only the app has: $appOnly", appOnly.isEmpty())
+    }
+
+    @Test fun the_player_controller_check_would_catch_an_adapter() {
+        val bad = "import app.grappin.analytics.Analytics\nimport app.grappin.R\nval x = JournalEvents.playbackError()\nval y = R.string.a"
+        assertEquals(2, violations(bad).size)
+        assertEquals("\"\" 1", code("\"R.string.x\" /* Analytics */ 1 // Journal").trim().replace(Regex("\\s+"), " "))
+    }
 }

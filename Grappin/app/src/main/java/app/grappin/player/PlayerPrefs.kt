@@ -125,6 +125,9 @@ class PlayerPrefsRepository(context: Context) {
     private val _flow = MutableStateFlow(load())
     val flow: StateFlow<PlayerPrefs> = _flow.asStateFlow()
     val current: PlayerPrefs get() = _flow.value
+    private val _playback = MutableStateFlow(_flow.value.toPlayback())
+    /** The part of the preferences the playback session reads (see [PlaybackPrefs]). */
+    val playback: StateFlow<PlaybackPrefs> = _playback.asStateFlow()
 
     private fun <E : Enum<E>> parse(values: Array<E>, key: String, default: E): E = values.firstOrNull { it.name == prefs.getString(key, null) } ?: default
 
@@ -190,5 +193,26 @@ class PlayerPrefsRepository(context: Context) {
             .putBoolean("feedEnabled", n.feedEnabled).putBoolean("feedMobileData", n.feedMobileData).putBoolean("feedUsed", n.feedUsed)
             .apply()
         _flow.value = load()
+        _playback.value = _flow.value.toPlayback()
     }
+}
+
+/** What the playback session reads of the preferences. */
+fun PlayerPrefs.toPlayback() = PlaybackPrefs(
+    continuous = continuous, resume = resume, defaultSpeed = defaultSpeed, videoSpeed = videoSpeed, podcastSpeed = podcastSpeed,
+    subtitleLang = subtitleLang, shuffle = shuffle, repeat = repeat, streamWifiOnly = streamWifiOnly, autoKeep = autoKeep,
+    othersKey = withPlayback(PlaybackPrefs()).hashCode(),
+)
+
+/** The preferences after the playback choices [p] were applied to them (the other preferences stay as they are). */
+fun PlayerPrefs.withPlayback(p: PlaybackPrefs) = copy(
+    continuous = p.continuous, resume = p.resume, defaultSpeed = p.defaultSpeed, videoSpeed = p.videoSpeed, podcastSpeed = p.podcastSpeed,
+    subtitleLang = p.subtitleLang, shuffle = p.shuffle, repeat = p.repeat, streamWifiOnly = p.streamWifiOnly, autoKeep = p.autoKeep,
+)
+
+/** The [PlaybackPrefsStore] adapter over the player preferences. */
+class PlayerPrefsPlaybackStore(private val repo: PlayerPrefsRepository) : PlaybackPrefsStore {
+    override val flow: StateFlow<PlaybackPrefs> get() = repo.playback
+    override val current: PlaybackPrefs get() = repo.playback.value
+    override fun update(block: (PlaybackPrefs) -> PlaybackPrefs) = repo.update { p -> p.withPlayback(block(p.toPlayback())) }
 }

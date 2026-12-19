@@ -59,6 +59,8 @@ import app.grappin.player.PlayerController
 import app.grappin.recover.TreeAccess
 import app.grappin.player.StreamCache
 import app.grappin.player.AppPlaybackTelemetry
+import app.grappin.player.PlayerPrefsPlaybackStore
+import app.grappin.player.PodcastEnclosureRegistry
 import app.grappin.player.DownloadLinks
 import app.grappin.player.RoomPlaybackPositions
 import app.grappin.player.PlaybackService
@@ -164,13 +166,15 @@ class AppContainer(private val app: Application) {
     /** Warms the first seconds of the next streamed item into the stream cache (see MediaPreloader). */
     val streamPreload = StreamPreloadLoader(streamResolver) { key, url, bytes -> streamCache.preload(streamUpstream, key, url, bytes) }
     val player = PlayerController(
-        app, playerPrefs, RoomPlaybackPositions(db.playerDao()),
+        app, PlayerPrefsPlaybackStore(playerPrefs), RoomPlaybackPositions(db.playerDao()),
         StreamServices(streamResolver, streamKeeper, network, DownloadLinks(downloadRows, engine.progress, engine.speeds, engine.media), streamPreload),
         // The last playback session (queue and place), kept in the private folder that no backup takes and an update leaves alone.
         SessionStore(File(app.noBackupFilesDir, "playback")),
         telemetry = AppPlaybackTelemetry,
         contentLanguage = { runCatching { ContentLocales.current(app).language }.getOrDefault("en") },
         serviceClass = PlaybackService::class.java,
+        enclosures = PodcastEnclosureRegistry,
+        serviceAlive = { PlaybackService.alive },
     )
     /** Storage management: suggestions, trash and restore, auto mode, the check of vanished files, re-download. */
     val space = SpaceController(

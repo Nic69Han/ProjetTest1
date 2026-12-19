@@ -6,6 +6,7 @@ import app.grappin.data.PlayerDao
 import app.grappin.engine.LiveProgress
 import app.grappin.engine.MediaProgress
 import app.grappin.journal.Journal
+import app.grappin.journal.JournalEvents
 import app.grappin.journal.JournalLevel
 import app.grappin.journal.JournalTag
 import kotlinx.coroutines.Dispatchers
@@ -48,4 +49,6 @@ object AppPlaybackTelemetry : PlaybackTelemetry {
     override fun nextItemPlaying(warmed: Boolean, ms: Long) {
         Journal.log.log(JournalLevel.INFO, JournalTag.PLAY, "Next item playing", Journal.detail(code = if (warmed) "PRELOADED" else "COLD", ms = ms))
     }
+
+    override fun playbackError(errorCode: Int, errorCodeName: String?, stream: Boolean) = JournalEvents.playbackError(errorCode, errorCodeName, stream)
 }

@@ -1,7 +1,6 @@
 package app.grappin.player
 
 import app.grappin.audiobooks.AudiobookPlayerOps
-import app.grappin.journal.JournalEvents
 import app.grappin.explorer.RadioNow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -37,17 +36,16 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import app.grappin.housekeeping.Retention
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * App-wide handle on the playback session: connects to [PlaybackService] through a MediaController, mirrors its state
+ * App-wide handle on the playback session: connects to the playback service through a MediaController, mirrors its state
  * into flows for the UI and owns the sleep timer. Must be used from the main thread.
  */
 class PlayerController(
-    private val app: Context, private val prefs: PlayerPrefsRepository, positionStore: PlaybackPositionStore,
+    private val app: Context, private val prefs: PlaybackPrefsStore, positionStore: PlaybackPositionStore,
     private val streams: StreamServices? = null,
     /** Where the playback session is kept between runs (null: not kept, as in tests). */
     private val sessionStore: SessionFileStore? = null,
@@ -57,6 +55,10 @@ class PlayerController(
     private val contentLanguage: () -> String = { "en" },
     /** The playback service the controller connects to. */
     private val serviceClass: Class<*>,
+    /** Where the podcast episodes of a restored queue are registered with the network layer. */
+    private val enclosures: EnclosureRegistry,
+    /** True while the playback service runs: a session to connect to exists. */
+    private val serviceAlive: () -> Boolean,
 ) {
     private val positions = PlaybackPositions(positionStore)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -197,7 +199,7 @@ class PlayerController(
                 if (id != null && now - (refreshedAt[id] ?: -STREAM_RETRY_MS) >= STREAM_RETRY_MS) { refreshedAt[id] = now; materialize(c.currentMediaItemIndex, fresh = true); return }
             }
             val item = c.currentMediaItem
-            JournalEvents.playbackError(error.errorCode, error.errorCodeName, ex?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true)
+            telemetry.playbackError(error.errorCode, error.errorCodeName, ex?.getBoolean(PlayerMediaItems.EXTRA_STREAM, false) == true)
             _failureSeq.value = _failureSeq.value + 1
             _errors.tryEmit(
                 PlaybackFailure(
@@ -277,7 +279,7 @@ class PlayerController(
             mediaId = item.mediaId.toLongOrNull(),
             title = if (isLive && stationName.isNotEmpty()) stationName else md.title?.toString() ?: itemMd?.title?.toString().orEmpty(),
             // The file's own tag when it is a real one; else the library's value (artist, or package), the same text the lists show; a live station: the song now playing.
-            subtitle = RadioNow.line(RadioNow.parse(liveTrack, stationName)) ?: (MediaTags.clean(md.artist?.toString()) ?: itemMd?.artist?.toString().orEmpty()),
+            subtitle = RadioNow.line(RadioNow.parse(liveTrack, stationName)) ?: (TagText.clean(md.artist?.toString()) ?: itemMd?.artist?.toString().orEmpty()),
             isVideo = itemMd?.extras?.getBoolean(EXTRA_VIDEO, false) == true,
             thumbnailUrl = itemMd?.artworkUri?.toString(),
             artworkData = md.artworkData,
@@ -374,14 +376,14 @@ class PlayerController(
 
     /**
      * Continuous playback keeps appending to the queue; after days of listening the played part would grow without
-     * bound. Once more than [Retention.QUEUE_TRIM_AT] items are behind the current one, all but the last
-     * [Retention.QUEUE_KEEP_BEHIND] are dropped from the front.
+     * bound. Once more than [QueueTrim.TRIM_AT] items are behind the current one, all but the last
+     * [QueueTrim.KEEP_BEHIND] are dropped from the front.
      */
     private fun trimPlayed() {
         val c = controller ?: return
         // The chapters behind an audiobook's current one stay: "previous chapter" and the -30 s button reach them.
         if (PlayerMediaItems.tagOf(c.currentMediaItem?.mediaMetadata) != null) return
-        val n = Retention.queueTrimCount(c.currentMediaItemIndex)
+        val n = QueueTrim.count(c.currentMediaItemIndex)
         if (n > 0) { c.removeMediaItems(0, n); pruneStreamState() }
     }
 
@@ -399,7 +401,7 @@ class PlayerController(
      * the app was closed) so that the UI shows it. Does nothing when no session lives: connecting would only start the service.
      */
     suspend fun attachIfRunning() {
-        if (controller != null || !PlaybackService.alive) return
+        if (controller != null || !serviceAlive()) return
         dormant = null
         ensure()
         refresh(); publishQueue(); publishTracks()
@@ -408,7 +410,7 @@ class PlayerController(
     /** Shuffle from the player widget: connects first when a session is running, so the queue is reordered like from the full player. */
     suspend fun toggleShuffleFromWidget() {
         // A session already runs (the widget started it): it is the one shown and shuffled, never a restored one loaded over it.
-        if (controller == null && PlaybackService.alive) runCatching { attachIfRunning() }
+        if (controller == null && serviceAlive()) runCatching { attachIfRunning() }
         toggleShuffle()
     }
 
@@ -490,9 +492,9 @@ class PlayerController(
         val store = sessionStore ?: return
         scope.launch {
             val restored = withContext(Dispatchers.IO) { store.read()?.let { SessionRules.restore(it) { loc -> PlaybackFiles.exists(app, loc) } } } ?: return@launch
-            if (playAsked || controller != null || dormant != null || _state.value.loaded || PlaybackService.alive) return@launch
+            if (playAsked || controller != null || dormant != null || _state.value.loaded || serviceAlive()) return@launch
             val saved = restored.session
-            val items = saved.items.map { SessionItems.toQueueItem(it, PodcastEnclosureRegistry) }.toMutableList()
+            val items = saved.items.map { SessionItems.toQueueItem(it, enclosures) }.toMutableList()
             if (items.any { it.audiobook != null }) return@launch
             val pos = ResumeRules.startPosition(restored.positionMs, saved.durationMs, prefs.current.resume)
             dormant = Dormant(items, saved.index, pos, saved.durationMs, saved.from, saved.listBound, saved.speed)
@@ -514,7 +516,7 @@ class PlayerController(
         if (c.mediaItemCount == 0) return null
         val s = snapshotSession(c) ?: return null
         if (s.items.isEmpty()) return null
-        return BorrowedQueue(PlayQueue(s.items.map { SessionItems.toQueueItem(it, PodcastEnclosureRegistry) }, s.index, s.from, s.listBound), s.positionMs, s.durationMs, s.speed)
+        return BorrowedQueue(PlayQueue(s.items.map { SessionItems.toQueueItem(it, enclosures) }, s.index, s.from, s.listBound), s.positionMs, s.durationMs, s.speed)
     }
 
     /**
@@ -573,7 +575,7 @@ class PlayerController(
     private suspend fun wake(index: Int? = null, positionMs: Long? = null, autoPlay: Boolean = true) {
         val d = dormant ?: return
         // A session started meanwhile without the app (a headset button, the widget) wins: it is shown, the restored one is dropped.
-        if (controller == null && PlaybackService.alive) { runCatching { attachIfRunning() }; return }
+        if (controller == null && serviceAlive()) { runCatching { attachIfRunning() }; return }
         val at = (index ?: d.index).coerceIn(0, d.items.lastIndex)
         // A track that was over starts again; the place of the saved item is kept only for the item itself.
         val pos = positionMs ?: if (ResumeRules.isFinished(d.positionMs, d.durationMs)) 0L else d.positionMs
@@ -1229,8 +1231,8 @@ class PlayerController(
 
     private fun sendPauseAtEnd(enabled: Boolean) {
         controller?.sendCustomCommand(
-            SessionCommand(PlaybackService.CMD_PAUSE_AT_END, Bundle.EMPTY),
-            Bundle().apply { putBoolean(PlaybackService.KEY_ENABLED, enabled) },
+            SessionCommand(PlaybackCommands.PAUSE_AT_END, Bundle.EMPTY),
+            Bundle().apply { putBoolean(PlaybackCommands.KEY_ENABLED, enabled) },
         )
     }
 

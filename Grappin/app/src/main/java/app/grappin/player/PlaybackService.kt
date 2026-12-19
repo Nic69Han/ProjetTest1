@@ -293,11 +293,11 @@ class PlaybackService : MediaSessionService() {
     companion object {
         const val SKIP_MS = 10_000L
         /** Sleep timer "end of track": makes the player pause when the current item ends. */
-        const val CMD_PAUSE_AT_END = "app.grappin.player.PAUSE_AT_END"
-        const val KEY_ENABLED = "enabled"
+        const val CMD_PAUSE_AT_END = PlaybackCommands.PAUSE_AT_END
+        const val KEY_ENABLED = PlaybackCommands.KEY_ENABLED
         /** The -30 s / +30 s buttons of an audiobook (notification, lock screen, the app's player). */
-        const val CMD_SKIP_BACK = "app.grappin.player.SKIP_BACK_30"
-        const val CMD_SKIP_FORWARD = "app.grappin.player.SKIP_FORWARD_30"
+        const val CMD_SKIP_BACK = PlaybackCommands.SKIP_BACK
+        const val CMD_SKIP_FORWARD = PlaybackCommands.SKIP_FORWARD
         /** The instant notification of [stopWithNothingToPlay] (removed at once; distinct from Media3's 1001). */
         private const val NOTIF_NOTHING_TO_PLAY = 7301
 
