@@ -253,7 +253,7 @@ tasks.withType<Test>().configureEach {
 }
 // ---- Robolectric tests (Readium's Locator wraps android.net.Uri) run in a JVM of their own, after the normal unit tests: Robolectric registers
 // security providers and other state JVM-wide, which breaks the SFTP (sshd) tests when both share a JVM. Run with ./gradlew :app:testDebugUnitTest.
-val robolectricTests = listOf("app.grappin.BookLocatorsTest", "app.grappin.PhoneSettingsRobolectricTest", "app.grappin.ShareRobolectricTest", "app.grappin.DateSortPrefsTest", "app.grappin.AutoKeepPrefsTest", "app.grappin.NextPreloadCacheTest")
+val robolectricTests = listOf("app.grappin.BookLocatorsTest", "app.grappin.PhoneSettingsRobolectricTest", "app.grappin.ShareRobolectricTest", "app.grappin.DateSortPrefsTest", "app.grappin.AutoKeepPrefsTest", "app.grappin.NextPreloadCacheTest", "app.grappin.StreamCacheFreeSpaceTest")
 afterEvaluate {
     val unit = tasks.named<Test>("testDebugUnitTest")
     val robolectric = tasks.register<Test>("testDebugUnitTestRobolectric") {

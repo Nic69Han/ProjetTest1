@@ -2,7 +2,7 @@ package app.grappin.player
 
 /** Finds the address of a target (the same resolver as playing, so the same address and format) and has [write] read its first bytes into the stream cache. */
 class StreamPreloadLoader(
-    private val resolver: StreamResolver,
+    private val resolver: StreamAddressResolver,
     /** (cache key, address, bytes): reads that much of the start of the address into the stream cache. */
     private val write: suspend (key: String, url: String, bytes: Long) -> PreloadOutcome,
 ) {

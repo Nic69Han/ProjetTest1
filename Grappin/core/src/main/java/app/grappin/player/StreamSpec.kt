@@ -32,3 +32,8 @@ data class StreamSpec(
     /** A live stream (a radio): it has no end, is never cached, kept, counted as "played to the end" nor downloaded. */
     val live: Boolean = false,
 )
+
+/** Port: finds the playable address of a stream item (the app's resolver is the adapter); [fresh] asks for a new address even when a remembered one is still valid. */
+interface StreamAddressResolver {
+    suspend fun resolve(spec: StreamSpec, audioOnly: Boolean, fresh: Boolean = false): ResolvedStream
+}

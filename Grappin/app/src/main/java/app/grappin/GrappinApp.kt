@@ -147,7 +147,7 @@ class AppContainer(private val app: Application) {
         SharedRows.share(db.downloadDao().observeAll(), CoroutineScope(SupervisorJob() + Dispatchers.Default), Dispatchers.IO)
     val engine = DownloadEngine(app, db.downloadDao(), settings, client, fileStore, network, ytdlp, post, stats, remote, spaceProbe, analyzer, resolver, cookies, db.playerDao(), lyrics, downloadRows)
     /** The temporary cache of what is played from the network (limit from the Player settings, never taking the downloads' space). */
-    val streamCache = StreamCache(app, { playerPrefs.current.streamCacheMb }, { settings.current.keepFreeBytes }, spaceProbe)
+    val streamCache = StreamCache(app, { playerPrefs.current.streamCacheMb }, { settings.current.keepFreeBytes }, spaceProbe::freeBytes)
     val streamKeeper = StreamKeeper(db.streamDao(), db.downloadDao(), { engine.kick() })
     /** Text books read straight from the network ("☁ Read"): temporary copies in the private cache, kept only by "↓ Keep" (see app.grappin.tempspace). */
     val tempBooks = TempBooks(
