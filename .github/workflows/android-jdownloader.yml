@@ -2,7 +2,7 @@ name: Android Grappin (debug APK)
 
 on:
   push:
-    branches: [jdownloader]
+    branches: [Grappin-Source-Code]
   workflow_dispatch:
     inputs:
       all_abis:
@@ -13,9 +13,12 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write   # to delete old debug APK artifacts
     defaults:
       run:
-        working-directory: android-jdownloader
+        working-directory: Grappin
     env:
       ALL_ABIS: ${{ github.event_name == 'workflow_dispatch' && inputs.all_abis || false }}
     steps:
@@ -26,10 +29,28 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # Robolectric's android-all jar (~145 MB) lives in ~/.m2, which setup-gradle does not cache.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('Grappin/app/build.gradle.kts') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Make wrapper executable
         run: chmod +x ./gradlew
+
+      # The Gradle distribution host sometimes answers 5xx or drops the connection; retry the wrapper download
+      # a few times so a transient outage does not fail the build before any code is compiled.
+      - name: Download Gradle (with retries)
+        run: |
+          for i in 1 2 3 4 5; do
+            ./gradlew --version --no-daemon && exit 0
+            echo "Gradle download failed (attempt $i), retrying in $((i * 20)) s"
+            sleep $((i * 20))
+          done
+          exit 1
 
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
@@ -40,21 +61,218 @@ jobs:
       - name: List APKs
         run: ls -l app/build/outputs/apk/debug/*.apk
 
+      # Keep only the 3 most recent debug APKs: delete all but the 2 newest existing ones before uploading this one.
+      - name: Delete older debug APK artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$REPO/actions/artifacts?name=grappin-arm64-apk&per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | "\(.created_at) \(.id)"' \
+            | sort -r | tail -n +3 | cut -d' ' -f2 \
+            | while read -r id; do
+                echo "Deleting artifact $id"
+                gh api -X DELETE "repos/$REPO/actions/artifacts/$id"
+              done
+
       # The phone APK (arm64-v8a), uploaded on its own so the download is a single ~80 MB file.
+      # Non-blocking: a full artifact storage quota must not turn a passing build red (tests and build already ran).
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: grappin-arm64-apk
-          path: android-jdownloader/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+          path: Grappin/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           if-no-files-found: error
           compression-level: 0
+          # One day: each debug APK is ~90 MB and the private repo's artifact quota is small; a longer retention filled it
+          # and blocked the release workflow's mapping upload.
+          retention-days: 1
 
       # Only when the workflow is run by hand with "all_abis" ticked.
       - uses: actions/upload-artifact@v4
         if: env.ALL_ABIS == 'true'
+        continue-on-error: true
         with:
           name: grappin-other-apks
           path: |
-            android-jdownloader/app/build/outputs/apk/debug/*.apk
-            !android-jdownloader/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+            Grappin/app/build/outputs/apk/debug/*.apk
+            !Grappin/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
           if-no-files-found: error
           compression-level: 0
+          # One day: each debug APK is ~90 MB and the private repo's artifact quota is small; a longer retention filled it
+          # and blocked the release workflow's mapping upload.
+          retention-days: 1
+
+  # On-device smoke tests (Grappin/app/src/androidTest) on an x86_64 emulator, in parallel with `build`.
+  # Nothing here is uploaded on success; on failure the test reports and the last logcat lines are kept (see TESTING.md).
+  # Two legs run side by side (same wall-clock time, twice the runner minutes): the debug build, and the MINIFIED build, i.e. the
+  # release configuration (R8 + resource shrinking + proguard-rules.pro) signed with the debug key (-PminifiedTests=true, build type
+  # `minifiedDebug`). The release workflow ships the minified APK, so the same suite must pass against it, or a missing keep rule
+  # would only show on a user's phone.
+  device-tests:
+    name: device-tests (${{ matrix.variant }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: debug
+            task: connectedDebugAndroidTest
+            gradle_flags: ""
+          - variant: minified
+            task: connectedMinifiedDebugAndroidTest
+            gradle_flags: "-PminifiedTests=true"
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: Grappin
+    env:
+      # Keep in step with the `api-level` / `target` / `arch` inputs below: they form the AVD cache key.
+      EMULATOR_API: "34"
+    steps:
+      - uses: actions/checkout@v4
+
+      # Hardware acceleration for the emulator on GitHub's Linux runners (KVM is present but not world-accessible by default),
+      # as documented by reactivecircus/android-emulator-runner.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Robolectric's android-all jar (~145 MB) lives in ~/.m2, which setup-gradle does not cache.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('Grappin/app/build.gradle.kts') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Make wrapper executable
+        run: chmod +x ./gradlew
+
+      # Same retry as the build job: the Gradle distribution host sometimes answers 5xx.
+      - name: Download Gradle (with retries)
+        run: |
+          for i in 1 2 3 4 5; do
+            ./gradlew --version --no-daemon && exit 0
+            echo "Gradle download failed (attempt $i), retrying in $((i * 20)) s"
+            sleep $((i * 20))
+          done
+          exit 1
+
+      # AVD cache (one key per matrix leg: two legs saving the same key at the same time fail with "Unable to reserve cache"): the first run (or a run after the key changes) creates the AVD and boots it once to save a quick-boot snapshot.
+      - name: AVD cache
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-${{ runner.os }}-api${{ env.EMULATOR_API }}-google_apis-x86_64-${{ matrix.variant }}-v1
+
+      - name: Create AVD and generate snapshot for caching
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disk-size: 6000M
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Generated AVD snapshot for caching."
+
+      # Minified leg only: app/proguard-androidtest-keep.pro is GENERATED (R8 TraceReferences over the debug test APK and the unminified
+      # app). Regenerate it here and use the fresh rules for this run: the runner's R8 may format the file differently from a local
+      # one (spacing, ordering), so a committed copy is a convenience, not a contract. A content change is reported as a notice.
+      - name: Regenerate the test keep rules
+        if: matrix.variant == 'minified'
+        run: |
+          ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" ./gradlew :app:generateAndroidTestKeepRules -PemulatorAbi=true --no-daemon
+          git diff --quiet -- app/proguard-androidtest-keep.pro || echo "::notice::app/proguard-androidtest-keep.pro was regenerated for this run (it differs from the committed copy)."
+
+      # Only x86_64 is built (-PemulatorAbi=true, see app/build.gradle.kts): the emulator cannot run the arm64-only default
+      # APK, and building the three other ABIs (-PallAbis=true) would multiply the native yt-dlp / python / ffmpeg payload for nothing.
+      # On failure the logcat tail is saved next to the reports (the emulator is gone once this step ends).
+      - name: Instrumented tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disk-size: 6000M
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          working-directory: Grappin
+          script: ./gradlew :app:${{ matrix.task }} -PemulatorAbi=true ${{ matrix.gradle_flags }} --no-daemon || { mkdir -p app/build/device-logs; adb logcat -d -t 5000 > app/build/device-logs/logcat-tail.txt; exit 1; }
+
+      # Failure only: the failing tests' stack traces in the job log, so a failure can be read without the artifact (quota).
+      - name: Print failing test traces (failure only)
+        if: failure()
+        continue-on-error: true
+        run: |
+          {
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          files = sorted(glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True))
+          print(f"{len(files)} result file(s)")
+          shown = 0
+          for f in files:
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception as e:
+                  print(f"cannot parse {f}: {e}")
+                  continue
+              for tc in root.iter("testcase"):
+                  for kind in ("failure", "error"):
+                      for node in tc.findall(kind):
+                          if shown >= 15:
+                              continue
+                          shown += 1
+                          text = (node.get("message") or "") + "\n" + (node.text or "")
+                          lines = text.strip().splitlines()
+                          print(f"::group::{tc.get('classname')}.{tc.get('name')} ({kind})")
+                          print("\n".join(lines[:60]) + (f"\n... ({len(lines) - 60} more lines)" if len(lines) > 60 else ""))
+                          print("::endgroup::")
+          print(f"{shown} failing test(s) shown")
+          PY
+          if [ -f app/build/device-logs/logcat-tail.txt ]; then
+            echo "::group::logcat tail (errors and crashes)"
+            grep -E "AndroidRuntime|FATAL|StrictMode|app\.grappin.*(E|W) " app/build/device-logs/logcat-tail.txt | tail -n 80 || true
+            echo "::endgroup::"
+          fi
+          } > "$RUNNER_TEMP/failure-traces.txt" 2>&1
+          # The minified build is obfuscated: translate the stack traces back with R8's retrace and the mapping of that build.
+          mapping=app/build/outputs/mapping/minifiedDebug/mapping.txt
+          retrace="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/retrace"
+          if [ "${{ matrix.variant }}" = "minified" ] && [ -f "$mapping" ] && [ -x "$retrace" ]; then
+            "$retrace" "$mapping" "$RUNNER_TEMP/failure-traces.txt" || cat "$RUNNER_TEMP/failure-traces.txt"
+          else
+            cat "$RUNNER_TEMP/failure-traces.txt"
+          fi
+
+      # Failure only (nothing is kept on success). Non-blocking, like the APK upload of the build job.
+      - name: Upload device test reports (failure only)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: device-test-reports-${{ matrix.variant }}
+          path: |
+            Grappin/app/build/reports/androidTests/
+            Grappin/app/build/outputs/androidTest-results/
+            Grappin/app/build/device-logs/
+          if-no-files-found: ignore
+          retention-days: 7

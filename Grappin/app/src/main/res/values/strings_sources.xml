@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Library sources: the media of the whole phone (Settings > Library > Sources) and the Grappin / Phone origin chips. -->
+    <string name="sources_title">Sources</string>
+    <string name="sources_intro">Add the media already on your phone to your library. Everything stays on the device.</string>
+    <string name="sources_music_line">≥ %1$s and %2$s · no ringtones or voice notes</string>
+    <string name="sources_video_line_off">≥ %1$s · screen recordings left out</string>
+    <string name="sources_video_line_on">≥ %1$s · screen recordings included</string>
+    <string name="sources_photo_line_off">≥ %1$d px · no thumbnails or stickers</string>
+    <string name="sources_photo_line_on">≥ %1$d px · screenshots included</string>
+    <string name="sources_folders">Folders</string>
+    <string name="sources_folders_hint">Tap a folder to include it or leave it out.</string>
+    <string name="sources_folders_empty">No folders found yet.</string>
+    <string name="sources_excluded">left out</string>
+    <string name="sources_state_included">Included</string>
+    <string name="sources_state_excluded">Left out</string>
+    <string name="sources_advanced_link">Advanced settings (thresholds, folders) ›</string>
+    <string name="sources_need_access">Access to your media is needed to add them from the phone.</string>
+    <string name="sources_allow">Allow access</string>
+    <string name="sources_denied">Access refused. You can allow it in the Android settings.</string>
+    <string name="sources_open_settings">Open Android settings</string>
+    <string name="sources_photos_partial">Only the photos you selected are visible. Allow all photos to add them all.</string>
+    <string name="sources_min_music_len">Shortest track</string>
+    <string name="sources_min_music_size">Smallest track</string>
+    <string name="sources_min_video_len">Shortest video</string>
+    <string name="sources_min_photo_size">Smallest photo</string>
+    <string name="sources_min_photo_px">Smallest photo side</string>
+    <string name="sources_screen_rec">Include screen recordings</string>
+    <string name="sources_screenshots">Include screenshots</string>
+    <string name="sources_advanced_footer">Files below these limits are ignored: ringtones, voice notes, thumbnails and stickers stay out of your library. Your files are never moved or changed.</string>
+    <string name="sources_no_limit">No limit</string>
+    <string name="sources_unit_sec">%1$d s</string>
+    <string name="sources_unit_kb">%1$d KB</string>
+    <string name="sources_unit_mb">%1$d MB</string>
+    <string name="sources_unit_px">%1$d px</string>
+    <string name="sum_sources_off">Off</string>
+    <string name="origin_all">All</string>
+    <string name="origin_grappin">Grappin</string>
+    <string name="origin_phone">Phone</string>
+    <string name="origin_filter_label">Source filter</string>
+    <string name="origin_badge_grappin_desc">Saved by Grappin</string>
+    <string name="origin_badge_phone_desc">On your phone</string>
+    <string name="kw_sources_page">phone scan device media music videos photos folders include exclude whatsapp library</string>
+    <string name="kw_sources_advanced">thresholds minimum length size resolution screenshots screen recordings ringtones</string>
+    <plurals name="phone_added_n">
+        <item quantity="one">%1$d phone item added</item>
+        <item quantity="other">%1$d phone items added</item>
+    </plurals>
+    <plurals name="phone_ignored_n">
+        <item quantity="one">%1$d file ignored (ringtones, voice notes…)</item>
+        <item quantity="other">%1$d files ignored (ringtones, voice notes…)</item>
+    </plurals>
+</resources>

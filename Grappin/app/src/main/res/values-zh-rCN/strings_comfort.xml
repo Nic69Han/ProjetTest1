@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Comfort features: completion notifications, quick settings tile, widget, onboarding, sharing. -->
+<resources>
+    <string name="cf_notif_channel_done">已完成的下载</string>
+    <string name="cf_notif_play">播放</string>
+    <string name="cf_notif_open">打开</string>
+    <string name="cf_notif_share">分享</string>
+    <string name="cf_notif_view">查看</string>
+    <string name="cf_notif_failed_text">部分下载未能完成。点按查看原因。</string>
+    <string name="cf_set_group">通知与快捷方式</string>
+    <string name="cf_set_notify">每个文件完成时通知</string>
+    <string name="cf_set_notify_sub">每个文件一条通知，多个同时完成时会合并显示。Grappin 正在显示下载列表时不通知。</string>
+    <string name="cf_set_tile">添加快捷设置图块</string>
+    <string name="cf_set_tile_sub">在快捷设置面板中暂停和继续</string>
+    <string name="cf_set_widget">添加桌面小组件</string>
+    <string name="cf_set_widget_sub">在主屏幕上查看速度并暂停</string>
+    <string name="cf_tile_added">已添加图块</string>
+    <string name="cf_tile_already">图块已在快捷设置中</string>
+    <string name="cf_tile_failed">无法添加图块。请手动编辑快捷设置。</string>
+    <string name="cf_tile_active">进行中 · %1$s</string>
+    <string name="cf_tile_paused">已暂停</string>
+    <string name="cf_tile_idle">空闲</string>
+    <string name="cf_tile_waiting">等待网络</string>
+    <string name="cf_widget_desc">速度、剩余大小和暂停按钮</string>
+    <string name="cf_widget_remaining">剩余 %1$s</string>
+    <string name="cf_widget_idle">没有下载</string>
+    <string name="cf_widget_waiting">等待网络</string>
+    <string name="cf_widget_pause">暂停</string>
+    <string name="cf_widget_resume">继续</string>
+    <string name="cf_widget_pause_cd">暂停所有下载</string>
+    <string name="cf_widget_resume_cd">继续所有下载</string>
+    <string name="cf_ob_skip">跳过</string>
+    <string name="cf_ob_next">下一步</string>
+    <string name="cf_ob_start">开始使用</string>
+    <string name="cf_ob_page">第 %1$d 页，共 %2$d 页</string>
+    <string name="cf_share_title">分享 Grappin</string>
+    <string name="cf_share_sub">向朋友推荐这款应用</string>
+    <string name="cf_share_link">发送链接</string>
+    <string name="cf_share_link_sub">最新版本的下载页面</string>
+    <string name="cf_share_qr">二维码</string>
+    <string name="cf_share_qr_sub">用另一部手机扫描</string>
+    <string name="cf_share_apk">发送应用安装包</string>
+    <string name="cf_share_apk_sub">此版本的安装文件</string>
+    <string name="cf_share_apk_note">对方手机需要允许安装未知来源的应用。</string>
+    <string name="cf_share_pitch">Grappin：免费开源的 Android 下载管理器。</string>
+    <string name="cf_share_qr_cd">指向 %1$s 的二维码</string>
+    <string name="cf_share_qr_hint">请用另一部手机扫描此二维码。</string>
+    <string name="cf_share_back">返回</string>
+    <string name="cf_share_preparing">正在准备文件…</string>
+    <string name="cf_share_apk_failed">无法准备要分享的应用文件。</string>
+    <string name="cf_about_replay">重新查看介绍</string>
+    <string name="cf_about_replay_sub">四页欢迎介绍</string>
+    <string name="cf_file_missing">找不到文件</string>
+    <string name="cf_kw_notify">通知 提醒 完成 文件 声音</string>
+    <string name="cf_kw_tile">图块 快捷设置 面板 暂停 继续 快捷方式</string>
+    <string name="cf_kw_widget">小组件 主屏幕 速度 暂停 快捷方式</string>
+    <string name="cf_kw_share">分享 应用 朋友 发送 链接 二维码 安装包 邀请</string>
+    <string name="cf_kw_replay">介绍 欢迎 教程 引导 演示</string>
+    <plurals name="cf_notif_done_summary">
+        <item quantity="other">已完成 %d 个文件</item>
+    </plurals>
+    <plurals name="cf_notif_failed">
+        <item quantity="other">%d 个失败</item>
+    </plurals>
+    <plurals name="cf_widget_active">
+        <item quantity="other">%d 个进行中</item>
+    </plurals>
+    <plurals name="cf_widget_paused">
+        <item quantity="other">%d 个已暂停</item>
+    </plurals>
+    <!-- Fais découvrir Grappin -->
+    <string name="inv_title">向朋友推荐 Grappin</string>
+    <string name="inv_scan">扫码安装 Grappin</string>
+    <string name="inv_sub">无需账号，没有广告。朋友会直接进入下载页面。</string>
+    <string name="inv_share">分享链接</string>
+    <string name="inv_copy">复制</string>
+    <string name="inv_copied">链接已复制</string>
+    <string name="inv_message">试试 Grappin：下载一切，播放一切。无需账号，没有广告。</string>
+    <string name="inv_other">其他分享方式</string>
+    <string name="inv_qr_cd">安装 Grappin 的二维码，打开 %1$s</string>
+    <string name="inv_card_title">喜欢 Grappin 吗？</string>
+    <string name="inv_card_text">推荐给一位朋友吧。</string>
+    <string name="inv_card_cta">分享</string>
+    <string name="inv_card_later">暂不</string>
+    <string name="inv_card_never">不再提示</string>
+    <string name="inv_card_cd">分享 Grappin</string>
+</resources>

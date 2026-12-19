@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the categories of videos (the Videos type and the "All" page). -->
+<resources>
+    <string name="ex_video_categories">分类</string>
+    <string name="ex_video_category_cd">%1$s，视频分类</string>
+    <string name="ex_video_cat_none">此分类暂时没有可显示的视频。</string>
+    <string name="ex_all_see_music_cd">查看全部音乐流派</string>
+    <string name="ex_all_see_videos_cd">查看全部视频分类</string>
+    <string name="ex_hint_videos">搜索视频…</string>
+</resources>

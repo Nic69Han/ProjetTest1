@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Optional anonymous statistics: consent card and Settings switch. -->
+<resources>
+    <string name="an_card_title">Ajudar a melhorar o Grappin?</string>
+    <string name="an_card_text">Estatísticas anônimas: quais recursos são usados, versões, falhas. Nunca seus links, arquivos nem títulos.</string>
+    <string name="an_yes">Sim</string>
+    <string name="an_no">Não, obrigado</string>
+    <string name="an_group">Privacidade</string>
+    <string name="an_switch">Estatísticas anônimas</string>
+    <string name="an_switch_sub">Quais recursos são usados, versões, falhas. Nunca seus links, arquivos nem títulos. Desativado por padrão.</string>
+    <string name="an_kw">privacidade estatísticas anônimas análise uso falhas erros dados rastreamento telemetria consentimento</string>
+</resources>

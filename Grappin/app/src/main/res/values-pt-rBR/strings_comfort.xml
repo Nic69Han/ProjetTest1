@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Comfort features: completion notifications, quick settings tile, widget, onboarding, sharing. -->
+<resources>
+    <string name="cf_notif_channel_done">Downloads concluídos</string>
+    <string name="cf_notif_play">Reproduzir</string>
+    <string name="cf_notif_open">Abrir</string>
+    <string name="cf_notif_share">Compartilhar</string>
+    <string name="cf_notif_view">Ver</string>
+    <string name="cf_notif_failed_text">Alguns downloads não terminaram. Toque para ver o motivo.</string>
+    <string name="cf_set_group">Notificações e atalhos</string>
+    <string name="cf_set_notify">Notificar ao concluir cada arquivo</string>
+    <string name="cf_set_notify_sub">Uma notificação por arquivo, agrupadas quando vários terminam juntos. Nada enquanto o Grappin mostra os Downloads.</string>
+    <string name="cf_set_tile">Adicionar o bloco</string>
+    <string name="cf_set_tile_sub">Pausa e retomada a partir das configurações rápidas</string>
+    <string name="cf_set_widget">Adicionar o widget</string>
+    <string name="cf_set_widget_sub">Velocidade e pausa na tela inicial</string>
+    <string name="cf_tile_added">Bloco adicionado</string>
+    <string name="cf_tile_already">O bloco já está nas configurações rápidas</string>
+    <string name="cf_tile_failed">Não foi possível adicionar o bloco. Edite as configurações rápidas manualmente.</string>
+    <string name="cf_tile_active">Ativo · %1$s</string>
+    <string name="cf_tile_paused">Em pausa</string>
+    <string name="cf_tile_idle">Inativo</string>
+    <string name="cf_tile_waiting">Aguardando a rede</string>
+    <string name="cf_widget_desc">Velocidade, tamanho restante e botão de pausa</string>
+    <string name="cf_widget_remaining">Faltam %1$s</string>
+    <string name="cf_widget_idle">Sem downloads</string>
+    <string name="cf_widget_waiting">Aguardando a rede</string>
+    <string name="cf_widget_pause">Pausar</string>
+    <string name="cf_widget_resume">Retomar</string>
+    <string name="cf_widget_pause_cd">Pausar todos os downloads</string>
+    <string name="cf_widget_resume_cd">Retomar todos os downloads</string>
+    <string name="cf_ob_skip">Pular</string>
+    <string name="cf_ob_next">Próximo</string>
+    <string name="cf_ob_start">Começar</string>
+    <string name="cf_ob_page">Página %1$d de %2$d</string>
+    <string name="cf_share_title">Compartilhar o Grappin</string>
+    <string name="cf_share_sub">Fale do aplicativo para alguém</string>
+    <string name="cf_share_link">Enviar o link</string>
+    <string name="cf_share_link_sub">Página de download da última versão</string>
+    <string name="cf_share_qr">QR code</string>
+    <string name="cf_share_qr_sub">Para escanear de outro celular</string>
+    <string name="cf_share_apk">Enviar o aplicativo</string>
+    <string name="cf_share_apk_sub">O arquivo de instalação desta versão</string>
+    <string name="cf_share_apk_note">O outro celular precisa permitir a instalação de apps desconhecidos.</string>
+    <string name="cf_share_pitch">Grappin: um gerenciador de downloads gratuito e de código aberto para Android.</string>
+    <string name="cf_share_qr_cd">QR code para %1$s</string>
+    <string name="cf_share_qr_hint">Escaneie este código em outro celular.</string>
+    <string name="cf_share_back">Voltar</string>
+    <string name="cf_share_preparing">Preparando o arquivo…</string>
+    <string name="cf_share_apk_failed">Não foi possível preparar o arquivo do aplicativo.</string>
+    <string name="cf_about_replay">Rever a apresentação</string>
+    <string name="cf_about_replay_sub">As quatro páginas de boas-vindas</string>
+    <string name="cf_file_missing">Arquivo não encontrado</string>
+    <string name="cf_kw_notify">notificação notificar aviso concluído terminado arquivo som</string>
+    <string name="cf_kw_tile">bloco configurações rápidas painel pausa retomar atalho</string>
+    <string name="cf_kw_widget">widget tela inicial velocidade pausa atalho</string>
+    <string name="cf_kw_share">compartilhar aplicativo amigo enviar link qr code apk convidar</string>
+    <string name="cf_kw_replay">apresentação introdução boas-vindas tutorial</string>
+    <plurals name="cf_notif_done_summary">
+        <item quantity="one">%d arquivo concluído</item>
+        <item quantity="many">%d arquivos concluídos</item>
+        <item quantity="other">%d arquivos concluídos</item>
+    </plurals>
+    <plurals name="cf_notif_failed">
+        <item quantity="one">%d falha</item>
+        <item quantity="many">%d falhas</item>
+        <item quantity="other">%d falhas</item>
+    </plurals>
+    <plurals name="cf_widget_active">
+        <item quantity="one">%d ativo</item>
+        <item quantity="many">%d ativos</item>
+        <item quantity="other">%d ativos</item>
+    </plurals>
+    <plurals name="cf_widget_paused">
+        <item quantity="one">%d em pausa</item>
+        <item quantity="many">%d em pausa</item>
+        <item quantity="other">%d em pausa</item>
+    </plurals>
+    <!-- Fais découvrir Grappin -->
+    <string name="inv_title">Apresente o Grappin</string>
+    <string name="inv_scan">Escaneie para instalar o Grappin</string>
+    <string name="inv_sub">Sem conta, sem anúncios. Seu amigo chega direto na página de download.</string>
+    <string name="inv_share">Compartilhar o link</string>
+    <string name="inv_copy">Copiar</string>
+    <string name="inv_copied">Link copiado</string>
+    <string name="inv_message">Experimente o Grappin: baixe tudo, ouça e assista a tudo. Sem conta, sem anúncios.</string>
+    <string name="inv_other">Outras formas de compartilhar</string>
+    <string name="inv_qr_cd">QR code para instalar o Grappin, abre %1$s</string>
+    <string name="inv_card_title">Gosta do Grappin?</string>
+    <string name="inv_card_text">Apresente-o a um amigo.</string>
+    <string name="inv_card_cta">Compartilhar</string>
+    <string name="inv_card_later">Agora não</string>
+    <string name="inv_card_never">Não sugerir mais</string>
+    <string name="inv_card_cd">Compartilhar o Grappin</string>
+</resources>

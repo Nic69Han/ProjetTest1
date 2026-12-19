@@ -1,0 +1,116 @@
+{
+  "responseContext": {
+    "visitorData": "CgtLSTV2WXVVaDZKbyi4sI3YBg%3D%3D",
+    "serviceTrackingParams": [
+      {
+        "service": "GFEEDBACK",
+        "params": [
+          {
+            "key": "browse_id",
+            "value": "FEtopics_live"
+          },
+          {
+            "key": "browse_id_prefix",
+            "value": ""
+          },
+          {
+            "key": "logged_in",
+            "value": "0"
+          }
+        ]
+      }
+    ],
+    "maxAgeSeconds": 1200,
+    "responseId": "IhMI3NWax7ycmAMVtW4SAR3NXhnI"
+  },
+  "continuationContents": {
+    "sectionListContinuation": {
+      "contents": [
+        {
+          "shelfRenderer": {
+            "content": {
+              "horizontalListRenderer": {
+                "items": [
+                  {
+                    "gridButtonRenderer": {
+                      "title": {
+                        "runs": [
+                          {
+                            "text": "Connectez-vous pour obtenir de meilleures recommandations"
+                          }
+                        ]
+                      },
+                      "icon": {
+                        "iconType": "SIGN_IN"
+                      },
+                      "navigationEndpoint": {
+                        "clickTrackingParams": "CAUQpEEYACITCNzVmse8nJgDFbVuEgEdzV4ZyMoBBLyFh8Y=",
+                        "clientActionEndpoint": {
+                          "action": {
+                            "actionType": "OPEN_SIGN_IN_PROMPT"
+                          }
+                        }
+                      },
+                      "trackingParams": "CAUQpEEYACITCNzVmse8nJgDFbVuEgEdzV4ZyA=="
+                    }
+                  },
+                  {
+                    "gridButtonRenderer": {
+                      "title": {
+                        "runs": [
+                          {
+                            "text": "Actualiser"
+                          }
+                        ]
+                      },
+                      "icon": {
+                        "iconType": "ARROW_CIRCLE"
+                      },
+                      "navigationEndpoint": {
+                        "clickTrackingParams": "CAQQna4LGAEiEwjc1ZrHvJyYAxW1bhIBHc1eGcjKAQS8hYfG",
+                        "signalServiceEndpoint": {
+                          "signal": "CLIENT_SIGNAL",
+                          "actions": [
+                            {
+                              "clickTrackingParams": "CAQQna4LGAEiEwjc1ZrHvJyYAxW1bhIBHc1eGcjKAQS8hYfG",
+                              "signalAction": {
+                                "signal": "SOFT_RELOAD_PAGE"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "trackingParams": "CAQQna4LGAEiEwjc1ZrHvJyYAxW1bhIBHc1eGcg="
+                    }
+                  }
+                ],
+                "trackingParams": "CAMQxjkiEwjc1ZrHvJyYAxW1bhIBHc1eGcg=",
+                "collapsedItemCount": 0,
+                "visibleItemCount": 0
+              }
+            },
+            "trackingParams": "CAIQ3BwYACITCNzVmse8nJgDFbVuEgEdzV4ZyA==",
+            "headerRenderer": {
+              "shelfHeaderRenderer": {
+                "avatarLockup": {
+                  "avatarLockupRenderer": {
+                    "title": {
+                      "runs": [
+                        {
+                          "text": "Vous ne trouvez aucune vidéo à regarder ?"
+                        }
+                      ]
+                    },
+                    "size": "AVATAR_LOCKUP_SIZE_SMALL"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "trackingParams": "CAEQui8iEwjc1ZrHvJyYAxW1bhIBHc1eGcg="
+    }
+  },
+  "trackingParams": "CAAQhGciEwjc1ZrHvJyYAxW1bhIBHc1eGcjKAQS8hYfG"
+}

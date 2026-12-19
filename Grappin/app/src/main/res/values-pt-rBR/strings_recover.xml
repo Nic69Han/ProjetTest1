@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Finding the files an earlier install left in Download/Grappin -->
+    <string name="recover_title">Encontre seus arquivos do Grappin</string>
+    <string name="recover_text">Músicas e vídeos que já estão em Download/Grappin, por exemplo após reinstalar.</string>
+    <string name="recover_button">Encontrar</string>
+    <string name="recover_open_settings">Abrir configurações</string>
+    <string name="recover_denied">O acesso a músicas e vídeos foi negado. Permita nas configurações do app e volte.</string>
+    <string name="recover_settings_title">Encontrar arquivos existentes</string>
+    <string name="recover_none">Nenhum arquivo encontrado</string>
+    <string name="kw_backup_findfiles">encontrar arquivos existentes recuperar restaurar reinstalar biblioteca musica videos permissao armazenamento downloads grappin vazio</string>
+    <plurals name="recover_found">
+        <item quantity="one">%1$d arquivo encontrado</item>
+        <item quantity="many">%1$d de arquivos encontrados</item>
+        <item quantity="other">%1$d arquivos encontrados</item>
+    </plurals>
+    <!-- Getting back books and documents: lasting access to Download/Grappin through Android's folder picker -->
+    <string name="recover_tree_title">Encontrar também seus livros e documentos?</string>
+    <string name="recover_tree_text">Escolha a pasta Grappin dentro de Download. O Grappin só a lê no seu celular, nada é enviado.</string>
+    <string name="recover_tree_button">Escolher a pasta</string>
+    <string name="recover_tree_dismiss">Agora não</string>
+    <string name="recover_tree_action">Livros e documentos</string>
+    <string name="recover_tree_sub">Escolha Download/Grappin para recuperar livros, documentos, arquivos compactados e imagens.</string>
+    <string name="recover_tree_granted">Acesso à pasta concedido. Escolha de novo para alterar.</string>
+    <string name="recover_tree_wrong">Essa não é a pasta Grappin. Escolha Grappin dentro de Download.</string>
+    <string name="recover_tree_failed">O Android não deu acesso a essa pasta.</string>
+    <string name="kw_backup_findtree">encontrar livros documentos arquivos imagens fotos recuperar restaurar reinstalar pasta acesso armazenamento downloads grappin</string>
+</resources>

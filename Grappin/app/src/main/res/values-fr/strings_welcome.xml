@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Welcome pages (first launch): search, listen now / keep, paste a link, the phone summary. -->
+<resources>
+    <string name="wl_pill_music">Musique</string>
+    <string name="wl_pill_videos">Vidéos</string>
+    <string name="wl_pill_podcasts">Podcasts</string>
+    <string name="wl_pill_radios">Radios</string>
+    <string name="wl_pill_books">Livres</string>
+    <string name="wl_pill_news">Actus</string>
+    <string name="wl1_title">Tout chercher, au même endroit</string>
+    <string name="wl1_body">Musique, vidéos, podcasts, radios et livres : une seule recherche, dans le monde entier.</string>
+    <string name="wl1_field">Un titre, un artiste, une radio…</string>
+    <string name="wl2_title">Écoutez tout de suite, gardez si vous voulez</string>
+    <string name="wl2_body">Rien à télécharger pour commencer. Ce que vous rejouez se garde, et vous choisissez quoi conserver.</string>
+    <string name="wl2_on_phone">Sur votre téléphone</string>
+    <string name="wl2_online">En ligne, lu à la demande</string>
+    <string name="wl2_podcast">Podcast du matin</string>
+    <string name="wl2_offline">Hors ligne</string>
+    <string name="wl2_streaming">Streaming</string>
+    <string name="wl2_keep">↓ Garder</string>
+    <string name="wl2_hint" formatted="true">Appuyez sur un résultat pour l’écouter tout de suite. %1$s le range sur votre téléphone pour l’écouter sans réseau.</string>
+    <string name="wl3_title">Collez un lien, Grappin s’occupe du reste</string>
+    <string name="wl3_body">Vidéo, musique, livre, document ou archive : il trouve, télécharge et range, en lisant déjà pendant le téléchargement.</string>
+    <string name="wl3_add_cd">Ajouter un lien</string>
+    <string name="wl3_t_video">Vidéo</string>
+    <string name="wl3_t_music">Musique</string>
+    <string name="wl3_t_book">Livre</string>
+    <string name="wl3_t_archive">Archive</string>
+    <string name="wl3_t_torrent">Torrent</string>
+    <string name="wl3_t_ftp">FTP</string>
+    <string name="wl4_title">Votre musique et vos vidéos sont déjà là</string>
+    <string name="wl4_title_ask">Retrouvez votre musique et vos vidéos</string>
+    <string name="wl4_title_later">Votre musique et vos vidéos, quand vous voulez</string>
+    <string name="wl4_body_found">Grappin les a retrouvées pour vous. Vous choisissez ce qu’il doit regarder dans Réglages › Sources.</string>
+    <string name="wl4_body_ask">Grappin peut ajouter à votre bibliothèque la musique et les vidéos de ce téléphone. Les photos restent à l’écart.</string>
+    <string name="wl4_body_later">Pas de souci : vous pourrez ajouter votre musique plus tard dans Réglages › Sources.</string>
+    <string name="wl4_card">Sur votre téléphone</string>
+    <string name="wl4_ask_text">Grappin lit la liste des fichiers de musique et de vidéo de ce téléphone, rien d’autre. Vous pouvez changer ça à tout moment.</string>
+    <string name="wl4_search">Chercher sur ce téléphone</string>
+    <string name="wl4_not_now">Pas maintenant</string>
+    <string name="wl4_looking">Je regarde…</string>
+    <string name="wl4_private">Tout est lu sur votre téléphone. Rien n’est envoyé.</string>
+    <string name="wl4_where">Réglages › Sources</string>
+    <plurals name="wl4_tracks">
+        <item quantity="one">%1$d titre</item>
+        <item quantity="many">%1$d titres</item>
+        <item quantity="other">%1$d titres</item>
+    </plurals>
+    <plurals name="wl4_videos">
+        <item quantity="one">%1$d vidéo</item>
+        <item quantity="many">%1$d vidéos</item>
+        <item quantity="other">%1$d vidéos</item>
+    </plurals>
+    <plurals name="wl4_tracks_label">
+        <item quantity="one">titre</item>
+        <item quantity="many">titres</item>
+        <item quantity="other">titres</item>
+    </plurals>
+    <plurals name="wl4_videos_label">
+        <item quantity="one">vidéo</item>
+        <item quantity="many">vidéos</item>
+        <item quantity="other">vidéos</item>
+    </plurals>
+</resources>

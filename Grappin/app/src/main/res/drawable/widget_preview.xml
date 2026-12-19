@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker image of the widget for Android 11 and older (12+ use layout/widget_preview.xml): white card, navy count, amber pause button. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp" android:height="160dp" android:viewportWidth="160" android:viewportHeight="160">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M24,8h112a16,16 0 0 1 16,16v112a16,16 0 0 1 -16,16h-112a16,16 0 0 1 -16,-16v-112a16,16 0 0 1 16,-16z" />
+    <path android:fillColor="#FF5A6072" android:pathData="M24,28h36v8h-36z" />
+    <path android:fillColor="#FF1D2B6B" android:pathData="M24,48h28v22h-28z" />
+    <path android:fillColor="#FF5A6072" android:pathData="M24,80h84v8h-84z" />
+    <path android:fillColor="#FFFFB547" android:pathData="M24,104h112a8,8 0 0 1 8,8v4a8,8 0 0 1 -8,8h-112a8,8 0 0 1 -8,-8v-4a8,8 0 0 1 8,-8z" />
+</vector>

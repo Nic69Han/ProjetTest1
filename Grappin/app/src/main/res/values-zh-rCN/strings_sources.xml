@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Library sources: the media of the whole phone (Settings > Library > Sources) and the Grappin / Phone origin chips. -->
+    <string name="sources_title">来源</string>
+    <string name="sources_intro">把手机里已有的媒体加入资料库。所有内容都留在设备上。</string>
+    <string name="sources_music_line">≥ %1$s 且 ≥ %2$s · 不含铃声和语音笔记</string>
+    <string name="sources_video_line_off">≥ %1$s · 不含屏幕录制</string>
+    <string name="sources_video_line_on">≥ %1$s · 含屏幕录制</string>
+    <string name="sources_photo_line_off">≥ %1$d px · 不含缩略图和贴纸</string>
+    <string name="sources_photo_line_on">≥ %1$d px · 含截屏</string>
+    <string name="sources_folders">文件夹</string>
+    <string name="sources_folders_hint">点按文件夹即可纳入或排除。</string>
+    <string name="sources_folders_empty">暂未找到文件夹。</string>
+    <string name="sources_excluded">已排除</string>
+    <string name="sources_state_included">已纳入</string>
+    <string name="sources_state_excluded">已排除</string>
+    <string name="sources_advanced_link">高级设置（阈值、文件夹）›</string>
+    <string name="sources_need_access">需要访问你的媒体，才能从手机中添加。</string>
+    <string name="sources_allow">允许访问</string>
+    <string name="sources_denied">访问被拒绝。你可以在 Android 设置中允许。</string>
+    <string name="sources_open_settings">打开 Android 设置</string>
+    <string name="sources_photos_partial">只能看到你选择的照片。允许访问全部照片即可全部添加。</string>
+    <string name="sources_min_music_len">最短曲目</string>
+    <string name="sources_min_music_size">最小曲目大小</string>
+    <string name="sources_min_video_len">最短视频</string>
+    <string name="sources_min_photo_size">最小照片大小</string>
+    <string name="sources_min_photo_px">照片最短边</string>
+    <string name="sources_screen_rec">包含屏幕录制</string>
+    <string name="sources_screenshots">包含截屏</string>
+    <string name="sources_advanced_footer">低于这些阈值的文件会被忽略：铃声、语音笔记、缩略图和贴纸不会进入资料库。你的文件绝不会被移动或修改。</string>
+    <string name="sources_no_limit">不限</string>
+    <string name="sources_unit_sec">%1$d s</string>
+    <string name="sources_unit_kb">%1$d KB</string>
+    <string name="sources_unit_mb">%1$d MB</string>
+    <string name="sources_unit_px">%1$d px</string>
+    <string name="sum_sources_off">已关闭</string>
+    <string name="origin_all">全部</string>
+    <string name="origin_grappin">Grappin</string>
+    <string name="origin_phone">手机</string>
+    <string name="origin_filter_label">来源筛选</string>
+    <string name="origin_badge_grappin_desc">由 Grappin 保存</string>
+    <string name="origin_badge_phone_desc">在你的手机上</string>
+    <string name="kw_sources_page">扫描 手机 设备 媒体 音乐 视频 照片 文件夹 包含 排除 资料库</string>
+    <string name="kw_sources_advanced">阈值 最小 时长 大小 分辨率 截屏 屏幕录制 铃声</string>
+    <plurals name="phone_added_n">
+        <item quantity="other">已添加 %1$d 个手机媒体</item>
+    </plurals>
+    <plurals name="phone_ignored_n">
+        <item quantity="other">已忽略 %1$d 个文件（铃声、语音笔记…）</item>
+    </plurals>
+</resources>

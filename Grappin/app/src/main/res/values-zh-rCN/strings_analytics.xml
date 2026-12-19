@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Optional anonymous statistics: consent card and Settings switch. -->
+<resources>
+    <string name="an_card_title">帮助改进 Grappin？</string>
+    <string name="an_card_text">匿名统计：使用了哪些功能、版本、崩溃。绝不包含您的链接、文件或标题。</string>
+    <string name="an_yes">好</string>
+    <string name="an_no">不用了</string>
+    <string name="an_group">隐私</string>
+    <string name="an_switch">匿名统计</string>
+    <string name="an_switch_sub">使用了哪些功能、版本、崩溃。绝不包含您的链接、文件或标题。默认关闭。</string>
+    <string name="an_kw">隐私 匿名 统计 分析 使用情况 崩溃 报告 数据 跟踪 遥测 同意</string>
+</resources>

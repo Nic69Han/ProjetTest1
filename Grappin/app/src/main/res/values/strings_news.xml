@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the Actus type (news and trends in video, by category) and the two cards of the home page that lead to it. -->
+<resources>
+    <string name="ex_kind_news">News</string>
+    <string name="ex_hint_news">A video, a channel…</string>
+    <string name="news_cat_news">Headlines</string>
+    <string name="news_cat_sport">Sport</string>
+    <string name="news_cat_gaming">Gaming</string>
+    <string name="news_cat_live">Live</string>
+    <string name="news_cat_music">Music</string>
+    <string name="news_cat_podcasts">Podcasts</string>
+    <string name="news_cat_films">Short films</string>
+    <string name="news_shelf_live_now">Live now</string>
+    <string name="news_shelf_top">Top stories</string>
+    <string name="news_shelf_most_viewed">Most watched today</string>
+    <string name="news_shelf_trending">Trending</string>
+    <string name="news_shelf_new_hot">New and hot</string>
+    <string name="news_shelf_more">More videos</string>
+    <string name="news_live_badge">● LIVE</string>
+    <string name="news_views">%1$s views</string>
+    <string name="news_watching">%1$s watching</string>
+    <string name="news_see_all_cd">See all: %1$s</string>
+    <string name="news_card_cd">%1$s, %2$s</string>
+    <string name="news_offline">Can\'t load the news right now. Check your connection.</string>
+    <string name="news_categories_cd">Categories of news and trends</string>
+    <string name="home_news_sub">News, sport, gaming, live</string>
+    <string name="home_videos_sub">Most watched</string>
+    <string name="news_partial">Only part of the news could be loaded.</string>
+    <string name="news_fallback">Showing English news: nothing found in your language yet.</string>
+</resources>

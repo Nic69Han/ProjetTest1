@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Audiobooks (free readings), the direct reading of text books and the temporary space. -->
+<resources>
+    <string name="ab_mode_text">文字</string>
+    <string name="ab_mode_audio">有声</string>
+    <string name="ab_tile">有声书</string>
+    <string name="ab_tile_cd">有声书：可免费收听的朗读</string>
+    <string name="ab_tile_sub">免费朗读，即点即听</string>
+    <string name="ab_subjects">主题</string>
+    <string name="ab_subject_novels">小说</string>
+    <string name="ab_subject_crime">悬疑</string>
+    <string name="ab_subject_poetry">诗歌</string>
+    <string name="ab_subject_philosophy">哲学</string>
+    <string name="ab_subject_kids">儿童故事</string>
+    <string name="ab_subject_cd">%1$s：该主题的有声书</string>
+    <string name="ab_listen_now">立即收听</string>
+    <string name="ab_free_keep">免费保存</string>
+    <string name="ab_audiobooks">有声书</string>
+    <string name="ab_note">免费朗读。从临时副本播放，只有点按 ↓ 才会保存。</string>
+    <string name="ab_read_by">朗读：%1$s</string>
+    <string name="ab_streaming">在线播放</string>
+    <string name="ab_on_phone">在您的手机上</string>
+    <string name="ab_open_cd">打开有声书 %1$s，%2$s</string>
+    <string name="ab_play_cd">播放 %1$s</string>
+    <string name="ab_pause_cd">暂停 %1$s</string>
+    <string name="ab_keep_cd">将 %1$s 保存到手机</string>
+    <string name="ab_badge_cd">有声书</string>
+    <string name="ab_none">没有找到与“%1$s”相关的有声书。</string>
+    <string name="ab_failed">无法获取有声书，请检查网络连接。</string>
+    <string name="ab_unavailable">无法播放此朗读。</string>
+    <string name="ab_offline_title">当前离线</string>
+    <string name="ab_offline_text">探索需要网络连接，已保存的内容仍可使用。</string>
+    <string name="ab_try_again">重试</string>
+    <string name="ab_open_books">打开图书</string>
+    <string name="ab_kept_on_phone">已保存在手机上</string>
+    <string name="ab_play_all">全部播放</string>
+    <string name="ab_continue">继续收听</string>
+    <string name="ab_keep">保存</string>
+    <string name="ab_keeping">正在保存…</string>
+    <string name="ab_kept_short">已保存</string>
+    <string name="ab_kept_already">已在您的手机上</string>
+    <string name="ab_partly_kept">部分章节已在手机上</string>
+    <string name="ab_resumed">从上次停下的地方继续</string>
+    <string name="ab_whole_book">整本书</string>
+    <string name="ab_chapters">章节</string>
+    <string name="ab_version_pick">选择朗读版本</string>
+    <string name="ab_version_pick_cd">选择朗读版本：共 %1$d 个</string>
+    <string name="ab_select_cd">选择第 %1$d 章以保存</string>
+    <string name="ab_chapter_cd">第 %1$d 章：%2$s</string>
+    <string name="ab_player_label">有声书</string>
+    <string name="ab_back30_cd">后退 30 秒</string>
+    <string name="ab_forward30_cd">前进 30 秒</string>
+    <string name="ab_prev_chapter_cd">上一章</string>
+    <string name="ab_next_chapter_cd">下一章</string>
+    <string name="ab_speed_cd">速度 %1$s</string>
+    <string name="ab_sleep">定时</string>
+    <string name="ab_sleep_on">定时 · %1$s</string>
+    <string name="ab_sleep_end_short">本章结束</string>
+    <string name="ab_sleep_end_chapter">本章结束时</string>
+    <string name="ab_bookmark_add">添加书签</string>
+    <string name="ab_bookmark_added">已添加书签</string>
+    <string name="ab_bookmarks">书签</string>
+    <string name="ab_bookmarks_none">还没有书签。</string>
+    <string name="ab_bookmark_here">在此添加书签 · 第 %1$d 章，%2$s</string>
+    <string name="ab_bookmark_label">第 %1$d 章 · %2$s</string>
+    <string name="ab_bookmark_delete_cd">删除书签 %1$s</string>
+    <string name="ab_hint_stream">在线播放</string>
+    <string name="ab_hint_stream_resumed">在线播放 · 从上次停下的地方继续</string>
+    <string name="ab_hint_phone">在您的手机上</string>
+    <string name="ab_hint_phone_resumed">在您的手机上 · 从上次停下的地方继续</string>
+    <string name="tmp_read">阅读</string>
+    <string name="tmp_read_cd">立即从临时副本阅读 %1$s</string>
+    <string name="tmp_keep">保存</string>
+    <string name="tmp_keeping">正在保存…</string>
+    <string name="tmp_keep_cd">将此书保存到您的图书馆</string>
+    <string name="tmp_keep_title_cd">将 %1$s 保存到您的图书馆</string>
+    <string name="tmp_kept">已保存 · %1$s，位于“图书”</string>
+    <string name="tmp_keep_failed">无法保存这本书，请重试。</string>
+    <string name="tmp_gone">临时副本已不存在。</string>
+    <string name="tmp_not_on_phone">不在您的手机上</string>
+    <string name="tmp_copy_ready">临时副本已就绪</string>
+    <string name="tmp_note">立即从临时副本打开。只有点按 ↓ 保存，才会留在手机上。</string>
+    <string name="tmp_also_audio">也有有声版</string>
+    <string name="tmp_also_audio_cd">收听此书的有声版</string>
+    <string name="tmp_listen">收听 ›</string>
+    <string name="tmp_space">临时空间 · %1$s / %2$s</string>
+    <string name="tmp_space_cd">临时空间：已用 %1$s，共 %2$s。打开临时空间。</string>
+    <string name="tmp_no_room">此书超出临时空间，请在“设置 › 播放器”中提高上限或释放空间。</string>
+    <string name="tmp_title">临时空间</string>
+    <string name="tmp_copies">临时副本</string>
+    <string name="tmp_of">%1$s / %2$s</string>
+    <string name="tmp_limit_note">上限设置于“设置 › 播放器”</string>
+    <string name="tmp_change">更改 ›</string>
+    <string name="tmp_section">临时 · %1$d</string>
+    <string name="tmp_audio_kind">有声书 · 已缓存部分</string>
+    <string name="tmp_empty">没有临时副本。</string>
+    <string name="tmp_never_removed">您保存的内容绝不会被移除。</string>
+    <string name="tmp_delete_cd">删除 %1$s 的临时副本</string>
+    <string name="tmp_clear">清除临时副本</string>
+    <string name="tmp_cleared">已清除临时副本 · 释放 %1$s</string>
+    <string name="st_tmp_space">图书临时副本</string>
+    <string name="st_tmp_space_sub">无需下载即可打开的图书和朗读</string>
+    <string name="st_tmp_space_value">%1$s · 点按管理</string>
+    <string name="ab_lib_all">全部</string>
+    <string name="ab_lib_text">文字</string>
+    <string name="ab_lib_audio">有声</string>
+    <string name="ab_lib_left">剩余 %1$s</string>
+    <string name="ab_lib_listening">有声书 · %1$s</string>
+    <plurals name="ab_versions">
+        <item quantity="other">%d 个版本</item>
+    </plurals>
+    <plurals name="ab_chapters_count">
+        <item quantity="other">%d 章</item>
+    </plurals>
+    <plurals name="ab_selected">
+        <item quantity="other">已选 %d 章</item>
+    </plurals>
+    <plurals name="ab_keep_n">
+        <item quantity="other">保存 %d 章</item>
+    </plurals>
+    <plurals name="ab_keep_started">
+        <item quantity="other">正在将 %d 章保存到手机</item>
+    </plurals>
+    <plurals name="ab_bookmarks_n">
+        <item quantity="other">%d 个书签</item>
+    </plurals>
+    <plurals name="tmp_removed">
+        <item quantity="other">临时空间已满，已移除最早的 %d 个临时副本以腾出空间。</item>
+    </plurals>
+    <plurals name="ab_lib_tile_audio">
+        <item quantity="other">%d 本有声书</item>
+    </plurals>
+</resources>

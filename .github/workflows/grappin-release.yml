@@ -1,0 +1,235 @@
+name: Grappin release
+
+# Builds the signed release APK and publishes it as a GitHub release in the PUBLIC repository Nic69Han/Grappin,
+# where the app looks for updates. Nothing is uploaded to this (private) repository except the R8 mapping.txt of the build
+# (private artifact, 400 days), which is what turns an obfuscated stack trace of that version back into readable names.
+#
+#   git tag v1.0.0 && git push origin v1.0.0          (stable: published as the latest release)
+#   git tag v1.1.0-beta.1 && git push origin v1.1.0-beta.1   (alpha / beta / rc: published as a pre-release, never "latest")
+#
+# The tag must equal the version in Grappin/version.properties, and release-notes/<version>.md must exist
+# (see Grappin/RELEASING.md). Or run it by hand (Actions > Grappin release > Run workflow) with the version "1.0.0".
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, X.Y.Z or X.Y.Z-alpha|beta|rc.N (without the v)"
+        type: string
+        required: true
+
+concurrency:
+  group: grappin-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: Grappin
+    env:
+      PUBLIC_REPO: Nic69Han/Grappin
+    steps:
+      - name: Check the secrets
+        working-directory: .
+        env:
+          KEYSTORE_B64: ${{ secrets.GRAPPIN_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.GRAPPIN_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.GRAPPIN_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.GRAPPIN_KEY_PASSWORD }}
+          PUBLIC_TOKEN: ${{ secrets.GRAPPIN_PUBLIC_TOKEN }}
+        run: |
+          missing=0
+          for name in KEYSTORE_B64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD PUBLIC_TOKEN; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The repository secret GRAPPIN_${name} is missing or empty."
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Robolectric's android-all jar (~145 MB) lives in ~/.m2, which setup-gradle does not cache.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('Grappin/app/build.gradle.kts') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Make wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Work out the version
+        id: ver
+        working-directory: .
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then raw="$INPUT_VERSION"; else raw="$REF_NAME"; fi
+          out="$(Grappin/scripts/release-tag.sh "$raw")"
+          version="$(echo "$out" | sed -n 's/^version=//p')"
+          prerelease="$(echo "$out" | sed -n 's/^prerelease=//p')"
+          # The tag must name the version that is in the source: bump version.properties BEFORE tagging.
+          file_version="$(sed -n 's/^version=//p' Grappin/version.properties | tr -d '[:space:]')"
+          if [ "$file_version" != "$version" ]; then
+            echo "::error::The tag says $version but Grappin/version.properties says '$file_version'. Bump version.properties, commit, then tag again."
+            exit 1
+          fi
+          # A release always needs its notes: the GitHub release shows release-notes/<version>.md.
+          notes="Grappin/release-notes/$version.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::$notes is missing or empty. Write the release notes before tagging."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
+      # The Gradle distribution host sometimes answers 5xx or drops the connection; retry the wrapper download
+      # a few times so a transient outage does not fail the build before any code is compiled.
+      - name: Download Gradle (with retries)
+        run: |
+          for i in 1 2 3 4 5; do
+            ./gradlew --version --no-daemon && exit 0
+            echo "Gradle download failed (attempt $i), retrying in $((i * 20)) s"
+            sleep $((i * 20))
+          done
+          exit 1
+
+      - name: Check the version with Gradle (the only implementation of the versionCode rule)
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          if ! info="$(./gradlew -q printVersion --no-daemon 2>gradle-err.txt)"; then
+            echo "::error::Gradle refused the version: $(grep -v '^Picked up' gradle-err.txt | grep -m1 -A1 -i 'invalid version\|went wrong' | tr '\n' ' ')"
+            cat gradle-err.txt >&2
+            exit 1
+          fi
+          echo "$info"
+          code="$(echo "$info" | sed -n 's/^versionCode=//p')"
+          printed="$(echo "$info" | sed -n 's/^version=//p')"
+          if [ -z "$code" ] || [ "$printed" != "$VERSION" ]; then
+            echo "::error::Gradle reports version '$printed' (code '$code'), expected $VERSION."
+            exit 1
+          fi
+          echo "Releasing Grappin $VERSION (versionCode $code)"
+
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Decode the keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.GRAPPIN_KEYSTORE_B64 }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/grappin-release.jks"
+          echo "GRAPPIN_KEYSTORE_FILE=$RUNNER_TEMP/grappin-release.jks" >> "$GITHUB_ENV"
+
+      # arm64-v8a only (the default ABI split).
+      - name: Build the signed release APK
+        env:
+          GRAPPIN_KEYSTORE_PASSWORD: ${{ secrets.GRAPPIN_KEYSTORE_PASSWORD }}
+          GRAPPIN_KEY_ALIAS: ${{ secrets.GRAPPIN_KEY_ALIAS }}
+          GRAPPIN_KEY_PASSWORD: ${{ secrets.GRAPPIN_KEY_PASSWORD }}
+          # Optional (not in "Check the secrets"): without it the build still works and the anonymous statistics are simply absent.
+          GRAPPIN_APTABASE_KEY: ${{ secrets.GRAPPIN_APTABASE_KEY }}
+          # Optional as well (4 to 8 digits): only its fingerprint is compiled in; without it the build is unchanged.
+          GRAPPIN_GATE_CODE: ${{ secrets.GRAPPIN_GATE_CODE }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      # The release is minified (R8, proguard-rules.pro): fail rather than ship an unminified APK by accident, and keep the mapping
+      # that de-obfuscates this version's crash traces (private artifact only; it is NOT published with the release).
+      - name: Check the R8 mapping
+        run: |
+          if [ ! -s app/build/outputs/mapping/release/mapping.txt ]; then
+            echo "::error::mapping.txt is missing, the release was not minified."
+            exit 1
+          fi
+
+      # Kept as a private workflow artifact for 90 days (the longest this private repository allows) rather than on a draft release,
+      # so it is never one click from being published together with the APK.
+      # Non-blocking: a full artifact storage quota must not stop a signed, tested release from being published.
+      # If it fails, the run shows a warning and the mapping of that version is lost (crash traces stay obfuscated).
+      - name: Keep the R8 mapping (private)
+        id: mapping
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: grappin-mapping-${{ steps.ver.outputs.version }}
+          path: Grappin/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Warn if the mapping was not kept
+        if: steps.mapping.outcome == 'failure'
+        run: echo "::warning::The R8 mapping could not be stored (artifact quota?). This version's crash traces will stay obfuscated."
+
+      - name: Name the files and compute the checksum
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          mkdir -p dist
+          src=app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          if [ ! -f "$src" ]; then
+            echo "::error::$src was not produced (is the release signed?)."
+            ls -l app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          cp "$src" "dist/Grappin-$VERSION.apk"
+          (cd dist && sha256sum "Grappin-$VERSION.apk" > "Grappin-$VERSION.apk.sha256")
+          cat "dist/Grappin-$VERSION.apk.sha256"
+          ls -l dist
+
+      - name: Check the signature
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          apksigner="$(ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$apksigner" ]; then echo "apksigner not found, skipping the signature check"; exit 0; fi
+          # The verdict is apksigner's exit status; the signer lines are only printed for the log (their wording varies between
+          # build-tools versions, e.g. "Signer #1 certificate DN" or "Signer (minSdkVersion=30, ...) certificate DN").
+          out="$("$apksigner" verify --print-certs "dist/Grappin-$VERSION.apk")" || { echo "::error::apksigner could not verify the APK signature."; exit 1; }
+          grep -E 'certificate (DN|SHA-256)' <<< "$out" || echo "$out"
+          if grep -q 'CN=Android Debug' <<< "$out"; then echo "::error::The APK is signed with the debug key."; exit 1; fi
+
+      - name: Release notes
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          # Checked non-empty in "Work out the version"; never publish an empty note.
+          test -s "release-notes/$VERSION.md" || { echo "::error::release-notes/$VERSION.md is missing or empty."; exit 1; }
+          cp "release-notes/$VERSION.md" dist/notes.md
+
+      - name: Publish the release in the public repository
+        env:
+          GH_TOKEN: ${{ secrets.GRAPPIN_PUBLIC_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          PRERELEASE: ${{ steps.ver.outputs.prerelease }}
+        run: |
+          if gh release view "v$VERSION" --repo "$PUBLIC_REPO" > /dev/null 2>&1; then
+            echo "::error::The release v$VERSION already exists in $PUBLIC_REPO. Use a new version number."
+            exit 1
+          fi
+          # A pre-release is flagged as such and never becomes "latest" (the stable channel of the app reads /releases/latest).
+          if [ "$PRERELEASE" = "true" ]; then channel_flag=(--prerelease --latest=false); else channel_flag=(--latest); fi
+          gh release create "v$VERSION" \
+            "dist/Grappin-$VERSION.apk" "dist/Grappin-$VERSION.apk.sha256" \
+            --repo "$PUBLIC_REPO" --title "Grappin $VERSION" --notes-file dist/notes.md "${channel_flag[@]}"
+
+      - name: Delete the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/grappin-release.jks"

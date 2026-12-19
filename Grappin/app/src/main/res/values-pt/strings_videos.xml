@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the categories of videos (the Videos type and the "All" page). -->
+<resources>
+    <string name="ex_video_categories">Categorias</string>
+    <string name="ex_video_category_cd">%1$s, categoria de vídeos</string>
+    <string name="ex_video_cat_none">Não há vídeos para mostrar nesta categoria de momento.</string>
+    <string name="ex_all_see_music_cd">Ver todos os géneros musicais</string>
+    <string name="ex_all_see_videos_cd">Ver todas as categorias de vídeos</string>
+    <string name="ex_hint_videos">Pesquisar vídeos…</string>
+</resources>

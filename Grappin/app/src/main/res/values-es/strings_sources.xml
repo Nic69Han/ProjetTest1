@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Library sources: the media of the whole phone (Settings > Library > Sources) and the Grappin / Phone origin chips. -->
+    <string name="sources_title">Fuentes</string>
+    <string name="sources_intro">Añade a tu biblioteca los medios que ya están en tu teléfono. Todo se queda en el dispositivo.</string>
+    <string name="sources_music_line">≥ %1$s y %2$s · sin tonos ni notas de voz</string>
+    <string name="sources_video_line_off">≥ %1$s · sin grabaciones de pantalla</string>
+    <string name="sources_video_line_on">≥ %1$s · con grabaciones de pantalla</string>
+    <string name="sources_photo_line_off">≥ %1$d px · sin miniaturas ni stickers</string>
+    <string name="sources_photo_line_on">≥ %1$d px · con capturas de pantalla</string>
+    <string name="sources_folders">Carpetas</string>
+    <string name="sources_folders_hint">Toca una carpeta para incluirla o excluirla.</string>
+    <string name="sources_folders_empty">Aún no se ha encontrado ninguna carpeta.</string>
+    <string name="sources_excluded">excluida</string>
+    <string name="sources_state_included">Incluida</string>
+    <string name="sources_state_excluded">Excluida</string>
+    <string name="sources_advanced_link">Ajustes avanzados (umbrales, carpetas) ›</string>
+    <string name="sources_need_access">Hace falta acceso a tus medios para añadirlos desde el teléfono.</string>
+    <string name="sources_allow">Permitir el acceso</string>
+    <string name="sources_denied">Acceso rechazado. Puedes permitirlo en los ajustes de Android.</string>
+    <string name="sources_open_settings">Abrir los ajustes de Android</string>
+    <string name="sources_photos_partial">Solo se ven las fotos que seleccionaste. Permite todas las fotos para añadirlas todas.</string>
+    <string name="sources_min_music_len">Pista más corta</string>
+    <string name="sources_min_music_size">Pista más pequeña</string>
+    <string name="sources_min_video_len">Vídeo más corto</string>
+    <string name="sources_min_photo_size">Foto más ligera</string>
+    <string name="sources_min_photo_px">Lado menor de la foto</string>
+    <string name="sources_screen_rec">Incluir grabaciones de pantalla</string>
+    <string name="sources_screenshots">Incluir capturas de pantalla</string>
+    <string name="sources_advanced_footer">Los archivos por debajo de estos umbrales se ignoran: tonos, notas de voz, miniaturas y stickers quedan fuera de tu biblioteca. Tus archivos nunca se mueven ni se modifican.</string>
+    <string name="sources_no_limit">Sin límite</string>
+    <string name="sources_unit_sec">%1$d s</string>
+    <string name="sources_unit_kb">%1$d KB</string>
+    <string name="sources_unit_mb">%1$d MB</string>
+    <string name="sources_unit_px">%1$d px</string>
+    <string name="sum_sources_off">Desactivado</string>
+    <string name="origin_all">Todo</string>
+    <string name="origin_grappin">Grappin</string>
+    <string name="origin_phone">Teléfono</string>
+    <string name="origin_filter_label">Filtro de origen</string>
+    <string name="origin_badge_grappin_desc">Guardado por Grappin</string>
+    <string name="origin_badge_phone_desc">En tu teléfono</string>
+    <string name="kw_sources_page">escaneo teléfono dispositivo medios música vídeos fotos carpetas incluir excluir biblioteca</string>
+    <string name="kw_sources_advanced">umbrales mínimo duración tamaño resolución capturas grabaciones tonos</string>
+    <plurals name="phone_added_n">
+        <item quantity="one">%1$d medio del teléfono añadido</item>
+        <item quantity="many">%1$d medios del teléfono añadidos</item>
+        <item quantity="other">%1$d medios del teléfono añadidos</item>
+    </plurals>
+    <plurals name="phone_ignored_n">
+        <item quantity="one">%1$d archivo ignorado (tonos, notas de voz…)</item>
+        <item quantity="many">%1$d archivos ignorados (tonos, notas de voz…)</item>
+        <item quantity="other">%1$d archivos ignorados (tonos, notas de voz…)</item>
+    </plurals>
+</resources>

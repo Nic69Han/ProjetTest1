@@ -1,0 +1,912 @@
+{
+ "v": 1,
+ "categories": {
+  "news": [
+   {
+    "id": "top",
+    "l": {
+     "fr": "À la une",
+     "en": "Top stories",
+     "es": "Destacadas",
+     "pt": "Em destaque",
+     "zh": "头条"
+    },
+    "q": {
+     "fr": "actualités du jour",
+     "en": "news today",
+     "es": "noticias de hoy",
+     "pt": "notícias de hoje",
+     "zh": "今日新闻",
+     "de": "Nachrichten heute"
+    },
+    "dm": "news"
+   },
+   {
+    "id": "world",
+    "l": {
+     "fr": "International",
+     "en": "World",
+     "es": "Internacional",
+     "pt": "Internacional",
+     "zh": "国际"
+    },
+    "q": {
+     "fr": "actualité internationale",
+     "en": "world news",
+     "es": "noticias internacionales",
+     "pt": "notícias internacionais",
+     "zh": "国际新闻",
+     "de": "internationale Nachrichten"
+    },
+    "dm": "news"
+   },
+   {
+    "id": "politics",
+    "l": {
+     "fr": "Politique",
+     "en": "Politics",
+     "es": "Política",
+     "pt": "Política",
+     "zh": "政治"
+    },
+    "q": {
+     "fr": "actualité politique",
+     "en": "politics news",
+     "es": "política noticias",
+     "pt": "política notícias",
+     "zh": "政治新闻",
+     "de": "Politik aktuell"
+    },
+    "dm": "news"
+   },
+   {
+    "id": "economy",
+    "l": {
+     "fr": "Économie",
+     "en": "Economy",
+     "es": "Economía",
+     "pt": "Economia",
+     "zh": "经济"
+    },
+    "q": {
+     "fr": "actualité économie",
+     "en": "economy news",
+     "es": "economía noticias",
+     "pt": "economia notícias",
+     "zh": "经济新闻",
+     "de": "Wirtschaft aktuell"
+    },
+    "dm": "news"
+   },
+   {
+    "id": "science",
+    "l": {
+     "fr": "Science",
+     "en": "Science",
+     "es": "Ciencia",
+     "pt": "Ciência",
+     "zh": "科学"
+    },
+    "q": {
+     "fr": "science actualité vulgarisation",
+     "en": "science news",
+     "es": "ciencia noticias divulgación",
+     "pt": "ciência notícias",
+     "zh": "科学新闻",
+     "de": "Wissenschaft aktuell"
+    },
+    "dm": "news"
+   },
+   {
+    "id": "tech",
+    "l": {
+     "fr": "Technologie",
+     "en": "Technology",
+     "es": "Tecnología",
+     "pt": "Tecnologia",
+     "zh": "科技"
+    },
+    "q": {
+     "fr": "actualité technologie",
+     "en": "tech news",
+     "es": "tecnología noticias",
+     "pt": "tecnologia notícias",
+     "zh": "科技新闻",
+     "de": "Technik News"
+    },
+    "dm": "news"
+   },
+   {
+    "id": "health",
+    "l": {
+     "fr": "Santé",
+     "en": "Health",
+     "es": "Salud",
+     "pt": "Saúde",
+     "zh": "健康"
+    },
+    "q": {
+     "fr": "santé actualité",
+     "en": "health news",
+     "es": "salud noticias",
+     "pt": "saúde notícias",
+     "zh": "健康新闻",
+     "de": "Gesundheit aktuell"
+    },
+    "dm": "news"
+   },
+   {
+    "id": "environment",
+    "l": {
+     "fr": "Environnement",
+     "en": "Environment",
+     "es": "Medio ambiente",
+     "pt": "Meio ambiente",
+     "zh": "环境"
+    },
+    "q": {
+     "fr": "environnement climat actualité",
+     "en": "climate environment news",
+     "es": "medio ambiente clima noticias",
+     "pt": "meio ambiente clima notícias",
+     "zh": "环境气候新闻",
+     "de": "Umwelt Klima aktuell"
+    },
+    "dm": "news"
+   },
+   {
+    "id": "culture",
+    "l": {
+     "fr": "Culture",
+     "en": "Culture",
+     "es": "Cultura",
+     "pt": "Cultura",
+     "zh": "文化"
+    },
+    "q": {
+     "fr": "culture actualité",
+     "en": "culture news",
+     "es": "cultura noticias",
+     "pt": "cultura notícias",
+     "zh": "文化新闻",
+     "de": "Kultur aktuell"
+    },
+    "dm": "news"
+   },
+   {
+    "id": "crime",
+    "l": {
+     "fr": "Faits divers",
+     "en": "Crime",
+     "es": "Sucesos",
+     "pt": "Casos policiais",
+     "zh": "社会案件"
+    },
+    "q": {
+     "fr": "faits divers actualité",
+     "en": "crime news",
+     "es": "sucesos",
+     "pt": "casos policiais",
+     "zh": "社会案件 新闻",
+     "de": "Kriminalität aktuell"
+    },
+    "dm": "news"
+   }
+  ],
+  "sport": [
+   {
+    "id": "football",
+    "l": {
+     "fr": "Football",
+     "en": "Football",
+     "es": "Fútbol",
+     "pt": "Futebol",
+     "zh": "足球"
+    },
+    "q": {
+     "fr": "football résumé but",
+     "en": "football highlights goals",
+     "es": "fútbol resumen goles",
+     "pt": "futebol melhores momentos gols",
+     "zh": "足球 集锦",
+     "de": "Fußball Highlights"
+    },
+    "dm": "sport"
+   },
+   {
+    "id": "basketball",
+    "l": {
+     "fr": "Basket",
+     "en": "Basketball",
+     "es": "Baloncesto",
+     "pt": "Basquete",
+     "zh": "篮球"
+    },
+    "q": {
+     "fr": "basket NBA résumé",
+     "en": "basketball NBA highlights",
+     "es": "baloncesto NBA resumen",
+     "pt": "basquete NBA melhores momentos",
+     "zh": "篮球 NBA 集锦",
+     "de": "Basketball NBA Highlights"
+    },
+    "dm": "sport"
+   },
+   {
+    "id": "rugby",
+    "l": {
+     "fr": "Rugby",
+     "en": "Rugby",
+     "es": "Rugby",
+     "pt": "Rugby",
+     "zh": "橄榄球"
+    },
+    "q": {
+     "fr": "rugby résumé match",
+     "en": "rugby highlights",
+     "es": "rugby resumen partido",
+     "pt": "rugby melhores momentos",
+     "zh": "橄榄球 比赛",
+     "de": "Rugby Highlights"
+    },
+    "dm": "sport"
+   },
+   {
+    "id": "tennis",
+    "l": {
+     "fr": "Tennis",
+     "en": "Tennis",
+     "es": "Tenis",
+     "pt": "Tênis",
+     "zh": "网球"
+    },
+    "q": {
+     "fr": "tennis résumé match",
+     "en": "tennis highlights",
+     "es": "tenis resumen partido",
+     "pt": "tênis melhores momentos",
+     "zh": "网球 比赛",
+     "de": "Tennis Highlights"
+    },
+    "dm": "sport"
+   },
+   {
+    "id": "f1",
+    "l": {
+     "fr": "Formule 1",
+     "en": "Formula 1",
+     "es": "Fórmula 1",
+     "pt": "Fórmula 1",
+     "zh": "一级方程式"
+    },
+    "q": {
+     "fr": "Formule 1 course résumé",
+     "en": "Formula 1 race highlights",
+     "es": "Fórmula 1 carrera resumen",
+     "pt": "Fórmula 1 corrida melhores momentos",
+     "zh": "F1 一级方程式 比赛",
+     "de": "Formel 1 Rennen Highlights"
+    },
+    "dm": "auto"
+   },
+   {
+    "id": "cycling",
+    "l": {
+     "fr": "Cyclisme",
+     "en": "Cycling",
+     "es": "Ciclismo",
+     "pt": "Ciclismo",
+     "zh": "自行车"
+    },
+    "q": {
+     "fr": "cyclisme étape résumé",
+     "en": "cycling stage highlights",
+     "es": "ciclismo etapa resumen",
+     "pt": "ciclismo etapa melhores momentos",
+     "zh": "自行车 赛事",
+     "de": "Radsport Etappe Highlights"
+    },
+    "dm": "sport"
+   },
+   {
+    "id": "combat",
+    "l": {
+     "fr": "Sports de combat",
+     "en": "Combat sports",
+     "es": "Deportes de combate",
+     "pt": "Esportes de combate",
+     "zh": "格斗"
+    },
+    "q": {
+     "fr": "sports de combat MMA boxe",
+     "en": "MMA boxing fights",
+     "es": "MMA boxeo peleas",
+     "pt": "MMA boxe lutas",
+     "zh": "格斗 拳击 MMA",
+     "de": "MMA Boxen Kämpfe"
+    },
+    "dm": "sport"
+   },
+   {
+    "id": "highlights",
+    "l": {
+     "fr": "Résumés",
+     "en": "Highlights",
+     "es": "Resúmenes",
+     "pt": "Melhores momentos",
+     "zh": "精彩集锦"
+    },
+    "q": {
+     "fr": "résumé sport meilleurs moments",
+     "en": "sports highlights best moments",
+     "es": "resumen deportes mejores momentos",
+     "pt": "esportes melhores momentos",
+     "zh": "体育 精彩集锦",
+     "de": "Sport Highlights"
+    },
+    "dm": "sport"
+   },
+   {
+    "id": "live",
+    "l": {
+     "fr": "Direct",
+     "en": "Live",
+     "es": "En directo",
+     "pt": "Ao vivo",
+     "zh": "直播"
+    },
+    "q": {
+     "fr": "émission sport en direct",
+     "en": "sports show live",
+     "es": "programa deportivo en directo",
+     "pt": "programa esportivo ao vivo",
+     "zh": "体育新闻 直播",
+     "de": "Sport Talk live"
+    },
+    "dm": "sport"
+   }
+  ],
+  "gaming": [
+   {
+    "id": "popular",
+    "l": {
+     "fr": "Populaires",
+     "en": "Popular",
+     "es": "Populares",
+     "pt": "Populares",
+     "zh": "热门"
+    },
+    "q": {
+     "fr": "jeux vidéo populaires gameplay",
+     "en": "popular video games gameplay",
+     "es": "videojuegos populares gameplay",
+     "pt": "jogos populares gameplay",
+     "zh": "热门游戏 实况",
+     "de": "beliebte Spiele Gameplay"
+    },
+    "dm": "videogames"
+   },
+   {
+    "id": "esport",
+    "l": {
+     "fr": "Esport",
+     "en": "Esports",
+     "es": "Esports",
+     "pt": "Esports",
+     "zh": "电竞"
+    },
+    "q": {
+     "fr": "esport match résumé",
+     "en": "esports match highlights",
+     "es": "esports partido resumen",
+     "pt": "esports partida melhores momentos",
+     "zh": "电竞 比赛 集锦",
+     "de": "Esports Match Highlights"
+    },
+    "dm": "videogames"
+   },
+   {
+    "id": "new",
+    "l": {
+     "fr": "Nouveautés",
+     "en": "New releases",
+     "es": "Novedades",
+     "pt": "Lançamentos",
+     "zh": "新作"
+    },
+    "q": {
+     "fr": "jeux vidéo nouveautés bande-annonce",
+     "en": "new video games trailer",
+     "es": "videojuegos novedades tráiler",
+     "pt": "jogos lançamentos trailer",
+     "zh": "新游戏 预告片",
+     "de": "neue Spiele Trailer"
+    },
+    "dm": "videogames"
+   },
+   {
+    "id": "tips",
+    "l": {
+     "fr": "Astuces / Guides",
+     "en": "Tips & guides",
+     "es": "Trucos y guías",
+     "pt": "Dicas e guias",
+     "zh": "攻略"
+    },
+    "q": {
+     "fr": "jeux vidéo astuces guide",
+     "en": "video game tips guide walkthrough",
+     "es": "videojuegos trucos guía",
+     "pt": "jogos dicas guia",
+     "zh": "游戏 攻略 教程",
+     "de": "Spiele Tipps Guide"
+    },
+    "dm": "videogames"
+   },
+   {
+    "id": "retro",
+    "l": {
+     "fr": "Rétro",
+     "en": "Retro",
+     "es": "Retro",
+     "pt": "Retrô",
+     "zh": "怀旧"
+    },
+    "q": {
+     "fr": "jeux rétro retrogaming",
+     "en": "retro gaming classic games",
+     "es": "juegos retro retrogaming",
+     "pt": "jogos retrô retrogaming",
+     "zh": "怀旧游戏 复古",
+     "de": "Retro Gaming Klassiker"
+    },
+    "dm": "videogames"
+   },
+   {
+    "id": "mobile",
+    "l": {
+     "fr": "Mobile",
+     "en": "Mobile",
+     "es": "Móvil",
+     "pt": "Mobile",
+     "zh": "手游"
+    },
+    "q": {
+     "fr": "jeux mobiles gameplay",
+     "en": "mobile games gameplay",
+     "es": "juegos móviles gameplay",
+     "pt": "jogos mobile gameplay",
+     "zh": "手游 实况",
+     "de": "Handyspiele Gameplay"
+    },
+    "dm": "videogames"
+   }
+  ],
+  "music": [
+   {
+    "id": "new",
+    "l": {
+     "fr": "Nouveautés",
+     "en": "New releases",
+     "es": "Novedades",
+     "pt": "Lançamentos",
+     "zh": "新歌"
+    },
+    "q": {
+     "fr": "nouveautés musique clip officiel",
+     "en": "new music official video",
+     "es": "novedades música videoclip oficial",
+     "pt": "lançamentos música clipe oficial",
+     "zh": "新歌 官方MV",
+     "de": "neue Musik offizielles Video"
+    },
+    "dm": "music"
+   },
+   {
+    "id": "clips",
+    "l": {
+     "fr": "Clips",
+     "en": "Music videos",
+     "es": "Videoclips",
+     "pt": "Clipes",
+     "zh": "MV"
+    },
+    "q": {
+     "fr": "clip officiel musique",
+     "en": "official music video",
+     "es": "videoclip oficial",
+     "pt": "clipe oficial",
+     "zh": "官方MV",
+     "de": "offizielles Musikvideo"
+    },
+    "dm": "music"
+   },
+   {
+    "id": "live",
+    "l": {
+     "fr": "Live / Concerts",
+     "en": "Live / Concerts",
+     "es": "En vivo / Conciertos",
+     "pt": "Ao vivo / Shows",
+     "zh": "现场 / 演唱会"
+    },
+    "q": {
+     "fr": "concert live officiel",
+     "en": "official live performance",
+     "es": "concierto en vivo oficial",
+     "pt": "show ao vivo oficial",
+     "zh": "官方 现场 演出",
+     "de": "offizielles Live Konzert"
+    },
+    "dm": "music"
+   },
+   {
+    "id": "hiphop",
+    "l": {
+     "fr": "Hip-hop",
+     "en": "Hip-hop",
+     "es": "Hip-hop",
+     "pt": "Hip-hop",
+     "zh": "嘻哈"
+    },
+    "q": {
+     "fr": "rap français clip",
+     "en": "hip hop rap official video",
+     "es": "rap hip hop videoclip",
+     "pt": "rap hip hop clipe",
+     "zh": "嘻哈 说唱 MV",
+     "de": "Deutschrap Video"
+    },
+    "dm": "music"
+   },
+   {
+    "id": "pop",
+    "l": {
+     "fr": "Pop",
+     "en": "Pop",
+     "es": "Pop",
+     "pt": "Pop",
+     "zh": "流行"
+    },
+    "q": {
+     "fr": "pop musique clip",
+     "en": "pop music official video",
+     "es": "música pop videoclip",
+     "pt": "música pop clipe",
+     "zh": "流行音乐 MV",
+     "de": "Pop Musik Video"
+    },
+    "dm": "music"
+   },
+   {
+    "id": "rock",
+    "l": {
+     "fr": "Rock",
+     "en": "Rock",
+     "es": "Rock",
+     "pt": "Rock",
+     "zh": "摇滚"
+    },
+    "q": {
+     "fr": "rock concert clip",
+     "en": "rock music live",
+     "es": "rock concierto videoclip",
+     "pt": "rock show clipe",
+     "zh": "摇滚 现场",
+     "de": "Rock Konzert live"
+    },
+    "dm": "music"
+   },
+   {
+    "id": "electro",
+    "l": {
+     "fr": "Électro",
+     "en": "Electronic",
+     "es": "Electrónica",
+     "pt": "Eletrônica",
+     "zh": "电子"
+    },
+    "q": {
+     "fr": "électro set DJ",
+     "en": "electronic DJ set",
+     "es": "electrónica set DJ",
+     "pt": "eletrônica set DJ",
+     "zh": "电子 DJ 现场",
+     "de": "Elektro DJ Set"
+    },
+    "dm": "music"
+   },
+   {
+    "id": "classical",
+    "l": {
+     "fr": "Classique",
+     "en": "Classical",
+     "es": "Clásica",
+     "pt": "Clássica",
+     "zh": "古典"
+    },
+    "q": {
+     "fr": "musique classique concert",
+     "en": "classical music concert",
+     "es": "música clásica concierto",
+     "pt": "música clássica concerto",
+     "zh": "古典音乐 音乐会",
+     "de": "klassische Musik Konzert"
+    },
+    "dm": "music"
+   },
+   {
+    "id": "jazz",
+    "l": {
+     "fr": "Jazz",
+     "en": "Jazz",
+     "es": "Jazz",
+     "pt": "Jazz",
+     "zh": "爵士"
+    },
+    "q": {
+     "fr": "jazz concert live",
+     "en": "jazz live concert",
+     "es": "jazz concierto en vivo",
+     "pt": "jazz show ao vivo",
+     "zh": "爵士 现场",
+     "de": "Jazz Konzert live"
+    },
+    "dm": "music"
+   }
+  ],
+  "podcasts": [
+   {
+    "id": "news",
+    "l": {
+     "fr": "Actualités",
+     "en": "News",
+     "es": "Actualidad",
+     "pt": "Atualidades",
+     "zh": "新闻"
+    },
+    "q": {
+     "fr": "podcast actualité",
+     "en": "news podcast episode",
+     "es": "podcast actualidad",
+     "pt": "podcast atualidades",
+     "zh": "新闻 播客",
+     "de": "Nachrichten Podcast"
+    },
+    "dm": "news"
+   },
+   {
+    "id": "society",
+    "l": {
+     "fr": "Société",
+     "en": "Society",
+     "es": "Sociedad",
+     "pt": "Sociedade",
+     "zh": "社会"
+    },
+    "q": {
+     "fr": "podcast société entretien",
+     "en": "society podcast interview",
+     "es": "podcast sociedad entrevista",
+     "pt": "podcast sociedade entrevista",
+     "zh": "社会 播客 访谈",
+     "de": "Gesellschaft Podcast Interview"
+    },
+    "dm": "news"
+   },
+   {
+    "id": "science",
+    "l": {
+     "fr": "Science",
+     "en": "Science",
+     "es": "Ciencia",
+     "pt": "Ciência",
+     "zh": "科学"
+    },
+    "q": {
+     "fr": "podcast science",
+     "en": "science podcast",
+     "es": "podcast ciencia",
+     "pt": "podcast ciência",
+     "zh": "科学 播客",
+     "de": "Wissenschaft Podcast"
+    },
+    "dm": "news"
+   },
+   {
+    "id": "history",
+    "l": {
+     "fr": "Histoire",
+     "en": "History",
+     "es": "Historia",
+     "pt": "História",
+     "zh": "历史"
+    },
+    "q": {
+     "fr": "podcast histoire",
+     "en": "history podcast",
+     "es": "podcast historia",
+     "pt": "podcast história",
+     "zh": "历史 播客",
+     "de": "Geschichte Podcast"
+    },
+    "dm": "news"
+   },
+   {
+    "id": "humor",
+    "l": {
+     "fr": "Humour",
+     "en": "Comedy",
+     "es": "Humor",
+     "pt": "Humor",
+     "zh": "幽默"
+    },
+    "q": {
+     "fr": "podcast humour",
+     "en": "comedy podcast",
+     "es": "podcast humor",
+     "pt": "podcast humor",
+     "zh": "喜剧 播客",
+     "de": "Comedy Podcast"
+    },
+    "dm": "fun"
+   },
+   {
+    "id": "business",
+    "l": {
+     "fr": "Business",
+     "en": "Business",
+     "es": "Negocios",
+     "pt": "Negócios",
+     "zh": "商业"
+    },
+    "q": {
+     "fr": "podcast business entrepreneuriat",
+     "en": "business podcast",
+     "es": "podcast negocios emprendimiento",
+     "pt": "podcast negócios empreendedorismo",
+     "zh": "商业 创业 播客",
+     "de": "Business Podcast"
+    },
+    "dm": "news"
+   }
+  ],
+  "shortfilms": [
+   {
+    "id": "fiction",
+    "l": {
+     "fr": "Fiction",
+     "en": "Fiction",
+     "es": "Ficción",
+     "pt": "Ficção",
+     "zh": "剧情"
+    },
+    "q": {
+     "fr": "court métrage fiction",
+     "en": "short film fiction",
+     "es": "cortometraje ficción",
+     "pt": "curta-metragem ficção",
+     "zh": "短片 剧情",
+     "de": "Kurzfilm Fiktion"
+    },
+    "dm": "shortfilms"
+   },
+   {
+    "id": "animation",
+    "l": {
+     "fr": "Animation",
+     "en": "Animation",
+     "es": "Animación",
+     "pt": "Animação",
+     "zh": "动画"
+    },
+    "q": {
+     "fr": "court métrage d'animation",
+     "en": "animated short film",
+     "es": "cortometraje de animación",
+     "pt": "curta de animação",
+     "zh": "动画短片",
+     "de": "Animationskurzfilm"
+    },
+    "dm": "creation"
+   },
+   {
+    "id": "documentary",
+    "l": {
+     "fr": "Documentaire",
+     "en": "Documentary",
+     "es": "Documental",
+     "pt": "Documentário",
+     "zh": "纪录片"
+    },
+    "q": {
+     "fr": "court documentaire",
+     "en": "short documentary",
+     "es": "documental corto",
+     "pt": "documentário curto",
+     "zh": "纪录短片",
+     "de": "Kurzdokumentation"
+    },
+    "dm": "shortfilms"
+   }
+  ],
+  "live": [
+   {
+    "id": "news",
+    "l": {
+     "fr": "Actualités",
+     "en": "News",
+     "es": "Actualidad",
+     "pt": "Notícias",
+     "zh": "新闻"
+    },
+    "q": {
+     "fr": "info en direct",
+     "en": "live news stream",
+     "es": "noticias en directo",
+     "pt": "notícias ao vivo",
+     "zh": "新闻直播",
+     "de": "Nachrichten live"
+    },
+    "dm": "live_onair"
+   },
+   {
+    "id": "sport",
+    "l": {
+     "fr": "Sport",
+     "en": "Sport",
+     "es": "Deporte",
+     "pt": "Esporte",
+     "zh": "体育"
+    },
+    "q": {
+     "fr": "émission sport en direct",
+     "en": "sports show live",
+     "es": "programa deportivo en directo",
+     "pt": "programa esportivo ao vivo",
+     "zh": "体育新闻 直播",
+     "de": "Sport Talk live"
+    },
+    "dm": "live_onair"
+   },
+   {
+    "id": "music",
+    "l": {
+     "fr": "Musique",
+     "en": "Music",
+     "es": "Música",
+     "pt": "Música",
+     "zh": "音乐"
+    },
+    "q": {
+     "fr": "musique en direct radio live",
+     "en": "live music stream",
+     "es": "música en directo",
+     "pt": "música ao vivo",
+     "zh": "音乐直播",
+     "de": "Musik live"
+    },
+    "dm": "live_onair"
+   },
+   {
+    "id": "gaming",
+    "l": {
+     "fr": "Gaming",
+     "en": "Gaming",
+     "es": "Gaming",
+     "pt": "Gaming",
+     "zh": "游戏"
+    },
+    "q": {
+     "fr": "gaming en direct stream",
+     "en": "live gaming stream",
+     "es": "gaming en directo",
+     "pt": "gaming ao vivo",
+     "zh": "游戏直播",
+     "de": "Gaming live"
+    },
+    "dm": "live_onair"
+   }
+  ]
+ }
+}

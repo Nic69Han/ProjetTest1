@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen player widget. -->
+<resources>
+    <string name="pw_widget_name">Reproductor Grappin</string>
+    <string name="pw_widget_desc">Carátula, controles y reanudación con un toque</string>
+    <string name="pw_up_next">A continuación · %1$s</string>
+    <string name="pw_resume_title">Reanudar la escucha</string>
+    <string name="pw_resume_line">%1$s · detenido en %2$s</string>
+    <string name="pw_empty_line">Nada reproducido todavía</string>
+    <string name="pw_cd_resume">Reanudar la escucha: %1$s</string>
+</resources>

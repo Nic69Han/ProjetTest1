@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-Android 12 equivalent of data_extraction_rules.xml: the accounts' cookies are never backed up. -->
+<full-backup-content>
+    <exclude domain="file" path="accounts" />
+    <exclude domain="file" path="cookie-tmp" />
+    <exclude domain="file" path="servers" />
+    <exclude domain="sharedpref" path="analytics.xml" />
+    <exclude domain="file" path="gate" />
+    <exclude domain="sharedpref" path="gate.xml" />
+    <!-- The debug journal (its optional copy on the phone) and its switch. -->
+    <exclude domain="file" path="journal" />
+    <exclude domain="sharedpref" path="journal.xml" />
+</full-backup-content>

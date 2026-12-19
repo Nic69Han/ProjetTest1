@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer, the Actus type: the topics under each category, the two rows made of the curated channels, the refresh button and the "new" dot. -->
+<resources>
+    <string name="news_topics_cd">Topics of this category</string>
+    <string name="news_topic_all">All</string>
+    <string name="news_back_all">All shelves</string>
+    <string name="news_back_all_cd">Back to all shelves</string>
+    <string name="news_shelf_latest">Latest videos</string>
+    <string name="news_shelf_popular">Most viewed</string>
+    <string name="news_refresh">Refresh</string>
+    <string name="news_refresh_cd">Refresh the videos</string>
+    <string name="news_new_cd">New</string>
+    <string name="news_diag_title">News diagnostic</string>
+    <string name="news_diag_sub">What each news source answered last time</string>
+    <string name="news_diag_intro">The result of the last refresh of the news page. It stays on this phone and is never sent anywhere.</string>
+    <string name="news_diag_region">Region %1$s · language %2$s · channel lists %3$s</string>
+    <string name="news_diag_ok">OK · %1$d videos</string>
+    <string name="news_diag_empty">Answered with no video</string>
+    <string name="news_diag_error">Error · %1$s</string>
+    <string name="news_diag_none">Nothing yet: open the Explore page, News type, then come back here.</string>
+    <string name="news_diag_src_tv">YouTube TV page</string>
+    <string name="news_diag_src_kiosk">YouTube pages</string>
+    <string name="news_diag_src_sc">SoundCloud</string>
+    <string name="news_diag_src_dm">Dailymotion</string>
+    <string name="news_diag_src_feeds">Publishers\' channels</string>
+    <string name="news_diag_src_search">YouTube topics</string>
+    <string name="news_diag_cat">Category: %1$s</string>
+    <string name="news_diag_counts">Asked %1$d · answered %2$d · failed %3$d</string>
+    <string name="news_diag_net_mobile">Network: mobile data</string>
+    <string name="news_diag_net_wifi">Network: Wi-Fi</string>
+</resources>

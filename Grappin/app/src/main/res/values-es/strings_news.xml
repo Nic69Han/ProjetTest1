@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: the Actus type (news and trends in video, by category) and the two cards of the home page that lead to it. -->
+<resources>
+    <string name="ex_kind_news">Actualidad</string>
+    <string name="ex_hint_news">Busca un vídeo, un canal…</string>
+    <string name="news_cat_news">Noticias</string>
+    <string name="news_cat_sport">Deportes</string>
+    <string name="news_cat_gaming">Gaming</string>
+    <string name="news_cat_live">En directo</string>
+    <string name="news_cat_music">Música</string>
+    <string name="news_cat_podcasts">Pódcasts</string>
+    <string name="news_cat_films">Cortometrajes</string>
+    <string name="news_shelf_live_now">En directo ahora</string>
+    <string name="news_shelf_top">Lo más destacado</string>
+    <string name="news_shelf_most_viewed">Lo más visto hoy</string>
+    <string name="news_shelf_trending">Tendencias</string>
+    <string name="news_shelf_new_hot">Novedades</string>
+    <string name="news_shelf_more">Más vídeos</string>
+    <string name="news_live_badge">● DIRECTO</string>
+    <string name="news_views">%1$s visualizaciones</string>
+    <string name="news_watching">%1$s espectadores</string>
+    <string name="news_see_all_cd">Ver todo: %1$s</string>
+    <string name="news_card_cd">%1$s, %2$s</string>
+    <string name="news_offline">No se pueden cargar las noticias ahora. Comprueba tu conexión.</string>
+    <string name="news_categories_cd">Categorías de noticias y tendencias</string>
+    <string name="home_news_sub">Noticias, deportes, gaming, directo</string>
+    <string name="home_videos_sub">Las más vistas</string>
+    <string name="news_partial">Solo se ha podido cargar una parte de las noticias.</string>
+    <string name="news_fallback">Mostrando noticias en inglés: aún no se ha encontrado nada en tu idioma.</string>
+</resources>

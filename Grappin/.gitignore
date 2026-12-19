@@ -1,0 +1,17 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+**/build/
+*.apk
+*.aab
+*.keystore
+*.jks
+# Paparazzi working output; the exported PNGs live in marketing/
+/app/src/test/snapshots/
+.kotlin/

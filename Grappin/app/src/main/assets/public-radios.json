@@ -1,0 +1,1346 @@
+{
+"version": 1,
+"checked": "2026-11-23",
+"stations": [
+{
+"id": "bbc-r1",
+"name": "BBC Radio 1",
+"cc": "GB",
+"url": "https://as-hls-ww-live.akamaized.net/pool_01505109/live/ww/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d128000.norewind.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "bbc-r2",
+"name": "BBC Radio 2",
+"cc": "GB",
+"url": "https://as-hls-ww-live.akamaized.net/pool_74208725/live/ww/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d128000.norewind.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "bbc-r3",
+"name": "BBC Radio 3",
+"cc": "GB",
+"url": "https://as-hls-ww-live.akamaized.net/pool_23461179/live/ww/bbc_radio_three/bbc_radio_three.isml/bbc_radio_three-audio%3d128000.norewind.m3u8",
+"hls": true,
+"tags": [
+"pop"
+]
+},
+{
+"id": "bbc-r4",
+"name": "BBC Radio 4",
+"cc": "GB",
+"url": "https://as-hls-ww-live.akamaized.net/pool_55057080/live/ww/bbc_radio_fourfm/bbc_radio_fourfm.isml/bbc_radio_fourfm-audio%3d128000.norewind.m3u8",
+"hls": true,
+"tags": [
+"talk"
+]
+},
+{
+"id": "bbc-5l",
+"name": "BBC Radio 5 Live",
+"cc": "GB",
+"url": "https://as-hls-ww-live.akamaized.net/pool_89021708/live/ww/bbc_radio_five_live/bbc_radio_five_live.isml/bbc_radio_five_live-audio%3d128000.norewind.m3u8",
+"hls": true,
+"tags": [
+"sport"
+]
+},
+{
+"id": "bbc-6m",
+"name": "BBC Radio 6 Music",
+"cc": "GB",
+"url": "https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d128000.norewind.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "bbc-ws",
+"name": "BBC World Service",
+"cc": "GB",
+"url": "https://stream.live.vc.bbcmedia.co.uk/bbc_world_service",
+"hls": false,
+"tags": [
+"world"
+]
+},
+{
+"id": "bbc-1x",
+"name": "BBC Radio 1Xtra",
+"cc": "GB",
+"url": "https://as-hls-ww-live.akamaized.net/pool_92079267/live/ww/bbc_1xtra/bbc_1xtra.isml/bbc_1xtra-audio%3d128000.norewind.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "bbc-an",
+"name": "BBC Asian Network",
+"cc": "GB",
+"url": "https://as-hls-ww-live.akamaized.net/pool_22108647/live/ww/bbc_asian_network/bbc_asian_network.isml/bbc_asian_network-audio%3d128000.norewind.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "bbc-r4x",
+"name": "BBC Radio 4 Extra",
+"cc": "GB",
+"url": "https://as-hls-ww-live.akamaized.net/pool_26173715/live/ww/bbc_radio_four_extra/bbc_radio_four_extra.isml/bbc_radio_four_extra-audio%3d128000.norewind.m3u8",
+"hls": true,
+"tags": [
+"talk"
+]
+},
+{
+"id": "rf-inter",
+"name": "France Inter",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/franceinter-midfi.mp3",
+"hls": false,
+"tags": [
+"talk"
+]
+},
+{
+"id": "rf-info",
+"name": "franceinfo",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/franceinfo-midfi.mp3",
+"hls": false,
+"tags": [
+"news"
+]
+},
+{
+"id": "rf-culture",
+"name": "France Culture",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/franceculture-midfi.mp3",
+"hls": false,
+"tags": [
+"culture"
+]
+},
+{
+"id": "rf-musique",
+"name": "France Musique",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/francemusique-midfi.mp3",
+"hls": false,
+"tags": [
+"classical"
+]
+},
+{
+"id": "rf-fip",
+"name": "FIP",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/fip-midfi.mp3",
+"hls": false,
+"tags": [
+"eclectic"
+]
+},
+{
+"id": "rf-mouv",
+"name": "Mouv'",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/mouv-midfi.mp3",
+"hls": false,
+"tags": [
+"hip hop"
+]
+},
+{
+"id": "rf-fipjazz",
+"name": "FIP Jazz",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/fipjazz-midfi.mp3",
+"hls": false,
+"tags": [
+"jazz",
+"eclectic"
+]
+},
+{
+"id": "rf-fiprock",
+"name": "FIP Rock",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/fiprock-midfi.mp3",
+"hls": false,
+"tags": [
+"rock",
+"eclectic"
+]
+},
+{
+"id": "rf-fipgroove",
+"name": "FIP Groove",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/fipgroove-midfi.mp3",
+"hls": false,
+"tags": [
+"funk",
+"eclectic"
+]
+},
+{
+"id": "rf-fipworld",
+"name": "FIP Monde",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/fipworld-midfi.mp3",
+"hls": false,
+"tags": [
+"world",
+"eclectic"
+]
+},
+{
+"id": "rf-fipelectro",
+"name": "FIP Electro",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/fipelectro-midfi.mp3",
+"hls": false,
+"tags": [
+"electronic",
+"eclectic"
+]
+},
+{
+"id": "rf-fipreggae",
+"name": "FIP Reggae",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/fipreggae-midfi.mp3",
+"hls": false,
+"tags": [
+"reggae",
+"eclectic"
+]
+},
+{
+"id": "rf-fipnouv",
+"name": "FIP Nouveautés",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/fipnouveautes-midfi.mp3",
+"hls": false,
+"tags": [
+"eclectic"
+]
+},
+{
+"id": "rf-fipmetal",
+"name": "FIP Metal",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/fipmetal-midfi.mp3",
+"hls": false,
+"tags": [
+"eclectic"
+]
+},
+{
+"id": "rf-fippop",
+"name": "FIP Pop",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/fippop-midfi.mp3",
+"hls": false,
+"tags": [
+"pop",
+"eclectic"
+]
+},
+{
+"id": "rf-fipsacre",
+"name": "FIP Sacré français",
+"cc": "FR",
+"url": "https://stream.radiofrance.fr/fipsacrefrancais/fipsacrefrancais.m3u8?id=radiofrance",
+"hls": true,
+"tags": [
+"eclectic"
+]
+},
+{
+"id": "rf-mjazz",
+"name": "France Musique La Jazz",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/francemusiquelajazz-midfi.mp3",
+"hls": false,
+"tags": [
+"jazz",
+"classical"
+]
+},
+{
+"id": "rf-mclassique",
+"name": "France Musique Classique Plus",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/francemusiqueclassiqueplus-midfi.mp3",
+"hls": false,
+"tags": [
+"classical"
+]
+},
+{
+"id": "rf-mfilm",
+"name": "France Musique Ocora Monde",
+"cc": "FR",
+"url": "https://icecast.radiofrance.fr/francemusiqueocoramonde-midfi.mp3",
+"hls": false,
+"tags": [
+"classical",
+"world"
+]
+},
+{
+"id": "rtbf-premiere",
+"name": "La Première",
+"cc": "BE",
+"url": "https://radios.rtbf.be/laprem1ere-128.mp3",
+"hls": false,
+"tags": [
+"talk"
+]
+},
+{
+"id": "rtbf-vivacite",
+"name": "VivaCité",
+"cc": "BE",
+"url": "https://radios.rtbf.be/vivabxl-64.aac",
+"hls": false,
+"tags": []
+},
+{
+"id": "rtbf-musiq3",
+"name": "Musiq'3",
+"cc": "BE",
+"url": "https://radios.rtbf.be/musiq3-128.mp3",
+"hls": false,
+"tags": [
+"classical",
+"pop"
+]
+},
+{
+"id": "rtbf-classic21",
+"name": "Classic 21",
+"cc": "BE",
+"url": "https://radios.rtbf.be/classic21-128.mp3",
+"hls": false,
+"tags": [
+"classical"
+]
+},
+{
+"id": "rtbf-pure",
+"name": "Pure FM",
+"cc": "BE",
+"url": "https://radios.rtbf.be/pure-128.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "rtbf-tipik",
+"name": "Tipik",
+"cc": "BE",
+"url": "https://radio.rtbf.be/tipik/mp3-160/me",
+"hls": false,
+"tags": []
+},
+{
+"id": "rts-premiere",
+"name": "La 1ère",
+"cc": "CH",
+"url": "https://stream.srg-ssr.ch/m/la-1ere/mp3_128",
+"hls": false,
+"tags": [
+"talk"
+]
+},
+{
+"id": "rts-espace2",
+"name": "Espace 2",
+"cc": "CH",
+"url": "https://stream.srg-ssr.ch/m/espace-2/mp3_128",
+"hls": false,
+"tags": []
+},
+{
+"id": "rts-couleur3",
+"name": "Couleur 3",
+"cc": "CH",
+"url": "https://stream.srg-ssr.ch/m/couleur3/mp3_128",
+"hls": false,
+"tags": [
+"pop"
+]
+},
+{
+"id": "rts-optionmusique",
+"name": "Option Musique",
+"cc": "CH",
+"url": "https://stream.srg-ssr.ch/m/option-musique/mp3_128",
+"hls": false,
+"tags": [
+"classical"
+]
+},
+{
+"id": "srf-1",
+"name": "SRF 1",
+"cc": "CH",
+"url": "https://stream.srg-ssr.ch/m/drs1/mp3_128",
+"hls": false,
+"tags": []
+},
+{
+"id": "srf-2",
+"name": "SRF 2 Kultur",
+"cc": "CH",
+"url": "https://stream.srg-ssr.ch/m/drs2/mp3_128",
+"hls": false,
+"tags": [
+"culture"
+]
+},
+{
+"id": "srf-3",
+"name": "SRF 3",
+"cc": "CH",
+"url": "https://stream.srg-ssr.ch/m/drs3/mp3_128",
+"hls": false,
+"tags": [
+"pop"
+]
+},
+{
+"id": "srf-4",
+"name": "SRF 4 News",
+"cc": "CH",
+"url": "https://stream.srg-ssr.ch/m/drs4news/mp3_128",
+"hls": false,
+"tags": [
+"news"
+]
+},
+{
+"id": "srf-virus",
+"name": "SRF Virus",
+"cc": "CH",
+"url": "https://stream.srg-ssr.ch/m/drsvirus/mp3_128",
+"hls": false,
+"tags": [
+"pop"
+]
+},
+{
+"id": "rsi-1",
+"name": "Rete Uno",
+"cc": "CH",
+"url": "https://stream.srg-ssr.ch/m/reteuno/aacp_32",
+"hls": false,
+"tags": []
+},
+{
+"id": "rsi-2",
+"name": "Rete Due",
+"cc": "CH",
+"url": "https://stream.srg-ssr.ch/m/retedue/aacp_32",
+"hls": false,
+"tags": []
+},
+{
+"id": "rsi-3",
+"name": "Rete Tre",
+"cc": "CH",
+"url": "https://stream.srg-ssr.ch/m/retetre/aacp_32",
+"hls": false,
+"tags": []
+},
+{
+"id": "orf-oe1",
+"name": "Ö1",
+"cc": "AT",
+"url": "https://orf-live.ors-shoutcast.at/oe1-q2a",
+"hls": false,
+"tags": []
+},
+{
+"id": "orf-oe3",
+"name": "Hitradio Ö3",
+"cc": "AT",
+"url": "https://orf-live.ors-shoutcast.at/oe3-q2a",
+"hls": false,
+"tags": [
+"pop"
+]
+},
+{
+"id": "orf-fm4",
+"name": "FM4",
+"cc": "AT",
+"url": "https://orf-live.ors-shoutcast.at/fm4-q2a",
+"hls": false,
+"tags": [
+"alternative"
+]
+},
+{
+"id": "orf-wien",
+"name": "Radio Wien",
+"cc": "AT",
+"url": "https://orf-live-wie.mdn.ors.at/out/u/wie/q4a/manifest.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "orf-noe",
+"name": "Radio Niederösterreich",
+"cc": "AT",
+"url": "https://orf-live.ors-shoutcast.at/noe-q1a",
+"hls": false,
+"tags": []
+},
+{
+"id": "dlf",
+"name": "Deutschlandfunk",
+"cc": "DE",
+"url": "https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "dlf-kultur",
+"name": "Deutschlandfunk Kultur",
+"cc": "DE",
+"url": "https://st02.sslstream.dlf.de/dlf/02/128/mp3/stream.mp3",
+"hls": false,
+"tags": [
+"culture"
+]
+},
+{
+"id": "dlf-nova",
+"name": "Deutschlandfunk Nova",
+"cc": "DE",
+"url": "https://st03.sslstream.dlf.de/dlf/03/128/mp3/stream.mp3",
+"hls": false,
+"tags": [
+"eclectic"
+]
+},
+{
+"id": "wdr-1live",
+"name": "1LIVE",
+"cc": "DE",
+"url": "https://wdr-1live-live.icecastssl.wdr.de/wdr/1live/live/mp3/128/stream.mp3",
+"hls": false,
+"tags": [
+"pop"
+]
+},
+{
+"id": "wdr-2",
+"name": "WDR 2 Rheinland",
+"cc": "DE",
+"url": "https://wdr-wdr2-rheinland.icecastssl.wdr.de/wdr/wdr2/rheinland/mp3/128/stream.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "wdr-3",
+"name": "WDR 3",
+"cc": "DE",
+"url": "https://wdr-wdr3-live.icecastssl.wdr.de/wdr/wdr3/live/mp3/128/stream.mp3",
+"hls": false,
+"tags": [
+"pop"
+]
+},
+{
+"id": "wdr-5",
+"name": "WDR 5",
+"cc": "DE",
+"url": "https://wdr-wdr5-live.icecastssl.wdr.de/wdr/wdr5/live/mp3/128/stream.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "ndr-1",
+"name": "NDR 1 Niedersachsen",
+"cc": "DE",
+"url": "https://icecast.ndr.de/ndr/ndr1niedersachsen/hannover/mp3/128/stream.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "ndr-info",
+"name": "NDR Info",
+"cc": "DE",
+"url": "https://icecast.ndr.de/ndr/ndrinfo/niedersachsen/mp3/128/stream.mp3",
+"hls": false,
+"tags": [
+"news"
+]
+},
+{
+"id": "ndr-kultur",
+"name": "NDR Kultur",
+"cc": "DE",
+"url": "https://icecast.ndr.de/ndr/ndrkultur/live/mp3/128/stream.mp3",
+"hls": false,
+"tags": [
+"culture"
+]
+},
+{
+"id": "br-1",
+"name": "Bayern 1",
+"cc": "DE",
+"url": "https://dispatcher.rndfnk.com/br/br1/obb/mp3/mid",
+"hls": false,
+"tags": []
+},
+{
+"id": "br-klassik",
+"name": "BR-Klassik",
+"cc": "DE",
+"url": "https://dispatcher.rndfnk.com/br/brklassik/live/mp3/mid",
+"hls": false,
+"tags": [
+"classical"
+]
+},
+{
+"id": "hr-3",
+"name": "hr3",
+"cc": "DE",
+"url": "https://dispatcher.rndfnk.com/hr/hr3/live/mp3/128/stream.mp3",
+"hls": false,
+"tags": [
+"pop"
+]
+},
+{
+"id": "swr-3",
+"name": "SWR3",
+"cc": "DE",
+"url": "https://liveradio.swr.de/sw282p3/swr3/play.mp3",
+"hls": false,
+"tags": [
+"pop"
+]
+},
+{
+"id": "swr-kultur",
+"name": "SWR Kultur",
+"cc": "DE",
+"url": "https://liveradio.swr.de/sw282p3/swr2/play.mp3",
+"hls": false,
+"tags": [
+"culture"
+]
+},
+{
+"id": "mdr-jump",
+"name": "MDR JUMP",
+"cc": "DE",
+"url": "https://radio-hls.mdr.de/hls/live/2112904/mdr-284320-0-hls/index.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "rbb-fritz",
+"name": "Fritz",
+"cc": "DE",
+"url": "https://dispatcher.rndfnk.com/rbb/fritz/live/mp3/mid",
+"hls": false,
+"tags": []
+},
+{
+"id": "npr",
+"name": "NPR",
+"cc": "US",
+"url": "https://npr-ice.streamguys1.com/live.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "wnyc-fm",
+"name": "WNYC FM",
+"cc": "US",
+"url": "https://fm939.wnyc.org/wnycfm",
+"hls": false,
+"tags": []
+},
+{
+"id": "kexp",
+"name": "KEXP",
+"cc": "US",
+"url": "https://kexp.streamguys1.com/kexp160.aac",
+"hls": false,
+"tags": [
+"indie"
+]
+},
+{
+"id": "wfmt",
+"name": "WFMT",
+"cc": "US",
+"url": "https://wfmt.streamguys1.com/main128.aac",
+"hls": false,
+"tags": []
+},
+{
+"id": "kqed",
+"name": "KQED",
+"cc": "US",
+"url": "https://streams.kqed.org/kqedradio",
+"hls": false,
+"tags": []
+},
+{
+"id": "wbur",
+"name": "WBUR",
+"cc": "US",
+"url": "https://icecast-stream.wbur.org/wbur",
+"hls": false,
+"tags": []
+},
+{
+"id": "wamu",
+"name": "WAMU",
+"cc": "US",
+"url": "https://wamu.cdnstream1.com/wamu.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "wxpn",
+"name": "WXPN",
+"cc": "US",
+"url": "https://wxpnhi.xpn.org/xpnmp3hi",
+"hls": false,
+"tags": []
+},
+{
+"id": "cbc-music",
+"name": "CBC Music",
+"cc": "CA",
+"url": "https://cbcradiolive.akamaized.net/hls/live/2041057/ES_R2ETR/master.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "rc-musique",
+"name": "Ici Musique",
+"cc": "CA",
+"url": "https://rcavliveaudio.akamaized.net/hls/live/2006650/M-7QQUE0_QUE/master.m3u8",
+"hls": true,
+"tags": [
+"classical"
+]
+},
+{
+"id": "abc-triplej",
+"name": "triple j",
+"cc": "AU",
+"url": "https://mediaserviceslive.akamaized.net/hls/live/2038308/triplejnsw/master.m3u8",
+"hls": true,
+"tags": [
+"alternative"
+]
+},
+{
+"id": "abc-classic",
+"name": "ABC Classic",
+"cc": "AU",
+"url": "https://mediaserviceslive.akamaized.net/hls/live/2038316/classicfmnsw/masterhq.m3u8",
+"hls": true,
+"tags": [
+"classical"
+]
+},
+{
+"id": "abc-rn",
+"name": "ABC Radio National",
+"cc": "AU",
+"url": "https://mediaserviceslive.akamaized.net/hls/live/2038318/rnnsw/index.m3u8",
+"hls": true,
+"tags": [
+"talk"
+]
+},
+{
+"id": "abc-news",
+"name": "ABC NewsRadio",
+"cc": "AU",
+"url": "https://mediaserviceslive.akamaized.net/hls/live/2038311/newsradio/index.m3u8",
+"hls": true,
+"tags": [
+"news"
+]
+},
+{
+"id": "abc-jazz",
+"name": "ABC Jazz",
+"cc": "AU",
+"url": "https://mediaserviceslive.akamaized.net/hls/live/2038319/abcjazz/index.m3u8",
+"hls": true,
+"tags": [
+"jazz"
+]
+},
+{
+"id": "abc-doublej",
+"name": "Double J",
+"cc": "AU",
+"url": "https://streaming.abc-cdn.net.au/audio/hls/doublejnsw.m3u8?source=web",
+"hls": true,
+"tags": []
+},
+{
+"id": "abc-melb",
+"name": "ABC Radio Melbourne",
+"cc": "AU",
+"url": "https://mediaserviceslive.akamaized.net/hls/live/2038300/localmelbourne/masterhq.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "abc-country",
+"name": "ABC Country",
+"cc": "AU",
+"url": "https://mediaserviceslive.akamaized.net/hls/live/2038322/abccountry/index.m3u8",
+"hls": true,
+"tags": [
+"country"
+]
+},
+{
+"id": "rai-1",
+"name": "Rai Radio 1",
+"cc": "IT",
+"url": "https://icestreaming.rai.it/1.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "rai-2",
+"name": "Rai Radio 2",
+"cc": "IT",
+"url": "https://icestreaming.rai.it/2.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "rai-3",
+"name": "Rai Radio 3",
+"cc": "IT",
+"url": "https://icestreaming.rai.it/3.mp3",
+"hls": false,
+"tags": [
+"pop"
+]
+},
+{
+"id": "rai-4",
+"name": "Rai Isoradio",
+"cc": "IT",
+"url": "https://icestreaming.rai.it/4.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "rai-5",
+"name": "Rai Gr Parlamento",
+"cc": "IT",
+"url": "https://icestreaming.rai.it/5.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "rai-6",
+"name": "Rai Radio Techetè",
+"cc": "IT",
+"url": "https://icestreaming.rai.it/6.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "rai-7",
+"name": "Rai Radio Classica",
+"cc": "IT",
+"url": "https://icestreaming.rai.it/7.mp3",
+"hls": false,
+"tags": [
+"classical"
+]
+},
+{
+"id": "rai-8",
+"name": "Rai Radio Live",
+"cc": "IT",
+"url": "https://icestreaming.rai.it/8.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "rne-1",
+"name": "Radio Nacional",
+"cc": "ES",
+"url": "https://rtvelivestream.rtve.es/rtvesec/rne/rne_r1_main.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "rne-clasica",
+"name": "Radio Clásica",
+"cc": "ES",
+"url": "https://rtvelivestream.rtve.es/rtvesec/rne/rne_r2_main.m3u8",
+"hls": true,
+"tags": [
+"classical"
+]
+},
+{
+"id": "rne-3",
+"name": "Radio 3",
+"cc": "ES",
+"url": "https://rtvelivestream.rtve.es/rtvesec/rne/rne_r3_main.m3u8",
+"hls": true,
+"tags": [
+"pop"
+]
+},
+{
+"id": "rne-exterior",
+"name": "Radio Exterior",
+"cc": "ES",
+"url": "https://rtvelivestream.rtve.es/rtvesec/rne/rne_re_main_720.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "rtp-a1",
+"name": "Antena 1",
+"cc": "PT",
+"url": "https://streaming-live.rtp.pt/liveradio/antena180a/playlist.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "rtp-a2",
+"name": "Antena 2",
+"cc": "PT",
+"url": "https://streaming-live.rtp.pt/liveradio/antena280a/playlist.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "rtp-a3",
+"name": "Antena 3",
+"cc": "PT",
+"url": "https://streaming-live.rtp.pt/liveradio/antena380a/playlist.m3u8",
+"hls": true,
+"tags": [
+"pop"
+]
+},
+{
+"id": "rtp-rdp",
+"name": "RDP Internacional",
+"cc": "PT",
+"url": "https://streaming-live.rtp.pt/liveradio/rdpint80a/playlist.m3u8",
+"hls": true,
+"tags": [
+"talk"
+]
+},
+{
+"id": "rtp-africa",
+"name": "RDP África",
+"cc": "PT",
+"url": "https://streaming-live.rtp.pt/liveradio/rdpafrica80a/playlist.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "nrk-p1",
+"name": "NRK P1",
+"cc": "NO",
+"url": "https://lyd.nrk.no/nrk_radio_p1_ostlandssendingen_mp3_h",
+"hls": false,
+"tags": []
+},
+{
+"id": "nrk-p2",
+"name": "NRK P2",
+"cc": "NO",
+"url": "https://lyd.nrk.no/nrk_radio_p2_mp3_h",
+"hls": false,
+"tags": []
+},
+{
+"id": "nrk-p3",
+"name": "NRK P3",
+"cc": "NO",
+"url": "https://lyd.nrk.no/nrk_radio_p3_mp3_h",
+"hls": false,
+"tags": [
+"pop"
+]
+},
+{
+"id": "nrk-klassisk",
+"name": "NRK Klassisk",
+"cc": "NO",
+"url": "https://lyd.nrk.no/nrk_radio_klassisk_mp3_h",
+"hls": false,
+"tags": []
+},
+{
+"id": "nrk-nyheter",
+"name": "NRK Alltid Nyheter",
+"cc": "NO",
+"url": "https://lyd.nrk.no/nrk_radio_alltid_nyheter_mp3_h",
+"hls": false,
+"tags": [
+"news"
+]
+},
+{
+"id": "nrk-mp3",
+"name": "NRK mP3",
+"cc": "NO",
+"url": "https://lyd.nrk.no/nrk_radio_mp3_mp3_h",
+"hls": false,
+"tags": [
+"pop"
+]
+},
+{
+"id": "nrk-jazz",
+"name": "NRK Jazz",
+"cc": "NO",
+"url": "https://lyd.nrk.no/nrk_radio_jazz_mp3_h",
+"hls": false,
+"tags": [
+"jazz"
+]
+},
+{
+"id": "sr-p1",
+"name": "Sveriges Radio P1",
+"cc": "SE",
+"url": "https://live1.sr.se/p1-mp3-96",
+"hls": false,
+"tags": []
+},
+{
+"id": "sr-p2",
+"name": "Sveriges Radio P2",
+"cc": "SE",
+"url": "https://live1.sr.se/p2-aac-128",
+"hls": false,
+"tags": []
+},
+{
+"id": "sr-p3",
+"name": "Sveriges Radio P3",
+"cc": "SE",
+"url": "https://live1.sr.se/p3-mp3-96",
+"hls": false,
+"tags": [
+"pop"
+]
+},
+{
+"id": "sr-p4",
+"name": "Sveriges Radio P4 Stockholm",
+"cc": "SE",
+"url": "https://edge1.sr.se/p4sth-aac-320",
+"hls": false,
+"tags": []
+},
+{
+"id": "dr-p1",
+"name": "DR P1",
+"cc": "DK",
+"url": "https://live-icy.dr.dk/A/A03H.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "dr-p2",
+"name": "DR P2",
+"cc": "DK",
+"url": "https://live-icy.dr.dk/A/A04H.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "dr-p3",
+"name": "DR P3",
+"cc": "DK",
+"url": "https://live-icy.dr.dk/A/A05H.mp3",
+"hls": false,
+"tags": [
+"pop"
+]
+},
+{
+"id": "dr-p4",
+"name": "DR P4 København",
+"cc": "DK",
+"url": "https://live-icy.dr.dk/A/A08H.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "err-r2",
+"name": "ERR Raadio 2",
+"cc": "EE",
+"url": "https://icecast.err.ee/raadio2.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "err-r1",
+"name": "Vikerraadio",
+"cc": "EE",
+"url": "https://icecast.err.ee/vikerraadio.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "err-klassika",
+"name": "Klassikaraadio",
+"cc": "EE",
+"url": "https://icecast.err.ee/klassikaraadio.mp3",
+"hls": false,
+"tags": [
+"classical"
+]
+},
+{
+"id": "pr-3",
+"name": "Polskie Radio Trójka",
+"cc": "PL",
+"url": "https://stream13.polskieradio.pl/pr3/pr3.sdp/chunklist_w476233979.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "cro-zurnal",
+"name": "ČRo Radiožurnál",
+"cc": "CZ",
+"url": "https://rozhlas.stream/radiozurnal_aac_128.aac",
+"hls": false,
+"tags": []
+},
+{
+"id": "cro-jazz",
+"name": "ČRo Jazz",
+"cc": "CZ",
+"url": "https://rozhlas.stream/jazz.mp3",
+"hls": false,
+"tags": [
+"jazz"
+]
+},
+{
+"id": "mr-kossuth",
+"name": "Kossuth Rádió",
+"cc": "HU",
+"url": "https://mr-stream.connectmedia.hu/4736/mr1.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "mr-petofi",
+"name": "Petőfi Rádió",
+"cc": "HU",
+"url": "https://mr-stream.connectmedia.hu/4738/mr2.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "mr-bartok",
+"name": "Bartók Rádió",
+"cc": "HU",
+"url": "https://mr-stream.connectmedia.hu/4741/mr3.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "ert-proto",
+"name": "ERT Proto Programma",
+"cc": "GR",
+"url": "https://radiostreaming.ert.gr/ert-proto",
+"hls": false,
+"tags": []
+},
+{
+"id": "ert-deftero",
+"name": "ERT Deftero Programma",
+"cc": "GR",
+"url": "https://radiostreaming.ert.gr/ert-deftero",
+"hls": false,
+"tags": []
+},
+{
+"id": "ert-trito",
+"name": "ERT Trito Programma",
+"cc": "GR",
+"url": "https://radiostreaming.ert.gr/ert-trito",
+"hls": false,
+"tags": []
+},
+{
+"id": "trt-r1",
+"name": "TRT Radyo 1",
+"cc": "TR",
+"url": "https://trt.radyotvonline.net/trt1",
+"hls": false,
+"tags": []
+},
+{
+"id": "trt-fm",
+"name": "TRT FM",
+"cc": "TR",
+"url": "https://trt.radyotvonline.net/trtfm",
+"hls": false,
+"tags": []
+},
+{
+"id": "rte-1",
+"name": "RTÉ Radio 1",
+"cc": "IE",
+"url": "https://icecast.rte.ie/radio1",
+"hls": false,
+"tags": []
+},
+{
+"id": "rte-2fm",
+"name": "RTÉ 2FM",
+"cc": "IE",
+"url": "https://icecast.rte.ie/2fm",
+"hls": false,
+"tags": []
+},
+{
+"id": "rte-lyric",
+"name": "RTÉ lyric fm",
+"cc": "IE",
+"url": "https://icecast.rte.ie/lyric",
+"hls": false,
+"tags": [
+"classical"
+]
+},
+{
+"id": "rte-rnag",
+"name": "RTÉ Raidió na Gaeltachta",
+"cc": "IE",
+"url": "https://icecast.rte.ie/rnag",
+"hls": false,
+"tags": []
+},
+{
+"id": "air-vb",
+"name": "Vividh Bharati",
+"cc": "IN",
+"url": "https://air.pc.cdn.bitgravity.com/air/live/pbaudio001/playlist.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "ruv-ras1",
+"name": "RÚV Rás 1",
+"cc": "IS",
+"url": "https://ruv-radio-live.akamaized.net/streymi/ras1/ras1.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "ruv-ras2",
+"name": "RÚV Rás 2",
+"cc": "IS",
+"url": "https://ruv-radio-live.akamaized.net/streymi/ras2/ras2.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "lr-1",
+"name": "Latvijas Radio 1",
+"cc": "LV",
+"url": "https://muste.latvijasradio.lv/shoutcast/mp4:lr1a.stream/playlist.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "lrt-opus",
+"name": "LRT Opus",
+"cc": "LT",
+"url": "https://stream-live.lrt.lt/opus/master.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "rtvs-slovensko",
+"name": "Rádio Slovensko",
+"cc": "SK",
+"url": "https://icecast.stv.livebox.sk/slovensko_128.mp3",
+"hls": false,
+"tags": []
+},
+{
+"id": "rtv-sl-val202",
+"name": "Val 202",
+"cc": "SI",
+"url": "https://mp3.rtvslo.si/val202",
+"hls": false,
+"tags": []
+},
+{
+"id": "sabc-sa",
+"name": "SAfm",
+"cc": "ZA",
+"url": "https://playerservices.streamtheworld.com/api/livestream-redirect/SAFMAAC.aac",
+"hls": false,
+"tags": []
+},
+{
+"id": "ebc-nacional",
+"name": "Rádio Nacional",
+"cc": "BR",
+"url": "https://radionacionalrio-stream.ebc.com.br/ebc/radionacionalriodejaneiro/playlist.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "ebc-mec",
+"name": "Rádio MEC",
+"cc": "BR",
+"url": "https://radiomecfm-stream.ebc.com.br/ebc/radiomecfm/MEC_FM-mp4a_277200_eng=20000.m3u8",
+"hls": true,
+"tags": []
+},
+{
+"id": "rn-ar",
+"name": "Radio Nacional",
+"cc": "AR",
+"url": "https://sa.mp3.icecast.magma.edge-access.net/sc_rad1",
+"hls": false,
+"tags": []
+},
+{
+"id": "rne-chile",
+"name": "Radio Cooperativa",
+"cc": "CL",
+"url": "https://unlimited3-cl.dps.live/cooperativafm/aac/icecast.audio",
+"hls": false,
+"tags": []
+}
+]
+}

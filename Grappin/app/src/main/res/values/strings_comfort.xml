@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Comfort features: completion notifications, quick settings tile, widget, onboarding, sharing. -->
+<resources>
+    <string name="cf_notif_channel_done">Completed downloads</string>
+    <string name="cf_notif_play">Play</string>
+    <string name="cf_notif_open">Open</string>
+    <string name="cf_notif_share">Share</string>
+    <string name="cf_notif_view">View</string>
+    <string name="cf_notif_failed_text">Some downloads did not finish. Tap to see why.</string>
+    <string name="cf_set_group">Notifications and shortcuts</string>
+    <string name="cf_set_notify">Notify when each file is done</string>
+    <string name="cf_set_notify_sub">One notification per file, grouped when several finish together. Nothing while Grappin shows Downloads.</string>
+    <string name="cf_set_tile">Add the tile</string>
+    <string name="cf_set_tile_sub">Pause and resume from the quick settings panel</string>
+    <string name="cf_set_widget">Add the widget</string>
+    <string name="cf_set_widget_sub">Speed and pause on your home screen</string>
+    <string name="cf_tile_added">Tile added</string>
+    <string name="cf_tile_already">The tile is already in your quick settings</string>
+    <string name="cf_tile_failed">The tile could not be added. Edit your quick settings by hand.</string>
+    <string name="cf_tile_active">Active · %1$s</string>
+    <string name="cf_tile_paused">Paused</string>
+    <string name="cf_tile_idle">Idle</string>
+    <string name="cf_tile_waiting">Waiting for network</string>
+    <string name="cf_widget_desc">Speed, remaining size and a pause button</string>
+    <string name="cf_widget_remaining">%1$s left</string>
+    <string name="cf_widget_idle">No downloads</string>
+    <string name="cf_widget_waiting">Waiting for network</string>
+    <string name="cf_widget_pause">Pause</string>
+    <string name="cf_widget_resume">Resume</string>
+    <string name="cf_widget_pause_cd">Pause all downloads</string>
+    <string name="cf_widget_resume_cd">Resume all downloads</string>
+    <string name="cf_ob_skip">Skip</string>
+    <string name="cf_ob_next">Next</string>
+    <string name="cf_ob_start">Get started</string>
+    <string name="cf_ob_page">Page %1$d of %2$d</string>
+    <string name="cf_share_title">Share Grappin</string>
+    <string name="cf_share_sub">Tell someone about the app</string>
+    <string name="cf_share_link">Send the link</string>
+    <string name="cf_share_link_sub">Download page of the latest version</string>
+    <string name="cf_share_qr">QR code</string>
+    <string name="cf_share_qr_sub">To scan from another phone</string>
+    <string name="cf_share_apk">Send the app</string>
+    <string name="cf_share_apk_sub">The installation file of this version</string>
+    <string name="cf_share_apk_note">The other phone must allow installing unknown apps.</string>
+    <string name="cf_share_pitch">Grappin: a free, open-source download manager for Android.</string>
+    <string name="cf_share_qr_cd">QR code for %1$s</string>
+    <string name="cf_share_qr_hint">Scan this code from another phone.</string>
+    <string name="cf_share_back">Back</string>
+    <string name="cf_share_preparing">Preparing the file…</string>
+    <string name="cf_share_apk_failed">The app file could not be prepared for sharing.</string>
+    <string name="cf_about_replay">Replay the introduction</string>
+    <string name="cf_about_replay_sub">The four welcome pages</string>
+    <string name="cf_file_missing">File not found</string>
+    <string name="cf_kw_notify">notification notify alert done finished complete file sound</string>
+    <string name="cf_kw_tile">tile quick settings panel pause resume shortcut</string>
+    <string name="cf_kw_widget">widget home screen speed pause shortcut</string>
+    <string name="cf_kw_share">share app friend send link qr code apk invite</string>
+    <string name="cf_kw_replay">introduction onboarding welcome tour tutorial presentation intro</string>
+    <plurals name="cf_notif_done_summary">
+        <item quantity="one">%d file completed</item>
+        <item quantity="other">%d files completed</item>
+    </plurals>
+    <plurals name="cf_notif_failed">
+        <item quantity="one">%d failure</item>
+        <item quantity="other">%d failures</item>
+    </plurals>
+    <plurals name="cf_widget_active">
+        <item quantity="one">%d active</item>
+        <item quantity="other">%d active</item>
+    </plurals>
+    <plurals name="cf_widget_paused">
+        <item quantity="one">%d paused</item>
+        <item quantity="other">%d paused</item>
+    </plurals>
+    <!-- Fais découvrir Grappin -->
+    <string name="inv_title">Spread the word about Grappin</string>
+    <string name="inv_scan">Scan to install Grappin</string>
+    <string name="inv_sub">No account, no ads. Your friend lands straight on the download page.</string>
+    <string name="inv_share">Share the link</string>
+    <string name="inv_copy">Copy</string>
+    <string name="inv_copied">Link copied</string>
+    <string name="inv_message">Try Grappin: download anything, play everything. No account, no ads.</string>
+    <string name="inv_other">Other ways to share</string>
+    <string name="inv_qr_cd">QR code to install Grappin, it opens %1$s</string>
+    <string name="inv_card_title">Enjoying Grappin?</string>
+    <string name="inv_card_text">Help a friend discover it.</string>
+    <string name="inv_card_cta">Share</string>
+    <string name="inv_card_later">Not now</string>
+    <string name="inv_card_never">Don\'t suggest again</string>
+    <string name="inv_card_cd">Share Grappin</string>
+</resources>

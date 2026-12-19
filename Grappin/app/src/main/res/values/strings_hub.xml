@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: type row, My library / Online toggle, radios; home page: search field, Resume card, Discover cards. -->
+<resources>
+    <string name="ex_kind_music">Music</string>
+    <string name="ex_kind_radios">Radios</string>
+    <string name="ex_scope_library">My library</string>
+    <string name="ex_scope_online">Online ☁</string>
+    <string name="ex_scope_library_cd">My library: only what is on your phone</string>
+    <string name="ex_scope_online_cd">Online: results streamed from the internet</string>
+    <string name="ex_lib_nothing_else">Nothing else on your phone. Search online to listen to the rest.</string>
+    <string name="ex_lib_nothing">Nothing on your phone for this. Search online to listen.</string>
+    <string name="ex_hint_all">A title, an artist, a radio, a book…</string>
+    <string name="ex_hint_radios">Name of a radio…</string>
+    <string name="ex_hint_library">Search your phone…</string>
+    <string name="ex_radios_trending">Trending</string>
+    <string name="ex_radios_genres">Genres</string>
+    <string name="ex_radios_none">No radio found for this search.</string>
+    <string name="ex_radios_recent">Played lately</string>
+    <string name="ex_radio_genre_cd">%1$s radios</string>
+    <string name="ex_charts_cd">Charts: %1$s</string>
+    <string name="home_search_hint">Search everywhere…</string>
+    <string name="home_search_cd">Search everywhere: a title, an artist, a radio, a book</string>
+    <string name="home_resume_label">RESUME</string>
+    <string name="home_percent">%1$d %%</string>
+    <string name="home_time_left">%1$s left</string>
+    <string name="home_music_sub">Charts, genres</string>
+    <string name="home_radios_sub">Over 50,000 stations</string>
+    <string name="home_books_sub">Free classics</string>
+    <plurals name="home_podcasts_sub">
+        <item quantity="one">%d category</item>
+        <item quantity="other">%d categories</item>
+    </plurals>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen player widget. -->
+<resources>
+    <string name="pw_widget_name">Grappin player</string>
+    <string name="pw_widget_desc">Cover, controls and one tap to resume listening</string>
+    <string name="pw_up_next">Up next · %1$s</string>
+    <string name="pw_resume_title">Resume listening</string>
+    <string name="pw_resume_line">%1$s · stopped at %2$s</string>
+    <string name="pw_empty_line">Nothing played yet</string>
+    <string name="pw_cd_resume">Resume listening: %1$s</string>
+</resources>

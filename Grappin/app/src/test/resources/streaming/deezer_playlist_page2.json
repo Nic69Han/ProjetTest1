@@ -1,0 +1,4 @@
+{"data":[
+{"id":13,"readable":true,"title":"Desert Lights","duration":231,"artist":{"id":7,"name":"Mira Vale","type":"artist"},"album":{"id":52,"title":"Dunes","cover_xl":"https://cdn-images.dzcdn.net/images/cover/a52.jpg","type":"album"},"type":"track"},
+{"id":14,"readable":true,"title":"Coastline","duration":185,"artist":{"id":8,"name":"Solenne","type":"artist"},"album":{"id":53,"title":"Shore","cover_xl":"https://cdn-images.dzcdn.net/images/cover/a53.jpg","type":"album"},"type":"track"}
+],"total":4}

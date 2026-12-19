@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explorer: type row, My library / Online toggle, radios; home page: search field, Resume card, Discover cards. -->
+<resources>
+    <string name="ex_kind_music">Música</string>
+    <string name="ex_kind_radios">Radios</string>
+    <string name="ex_scope_library">Mi biblioteca</string>
+    <string name="ex_scope_online">En línea ☁</string>
+    <string name="ex_scope_library_cd">Mi biblioteca: solo lo que está en tu teléfono</string>
+    <string name="ex_scope_online_cd">En línea: resultados en streaming desde internet</string>
+    <string name="ex_lib_nothing_else">No hay nada más en tu teléfono. Busca en línea para escuchar el resto.</string>
+    <string name="ex_lib_nothing">No hay nada en tu teléfono para esto. Busca en línea para escuchar.</string>
+    <string name="ex_hint_all">Un título, un artista, una radio, un libro…</string>
+    <string name="ex_hint_radios">Nombre de una radio…</string>
+    <string name="ex_hint_library">Buscar en tu teléfono…</string>
+    <string name="ex_radios_trending">Tendencias</string>
+    <string name="ex_radios_genres">Géneros</string>
+    <string name="ex_radios_none">No se encontró ninguna radio para esta búsqueda.</string>
+    <string name="ex_radios_recent">Escuchadas recientemente</string>
+    <string name="ex_radio_genre_cd">Radios de %1$s</string>
+    <string name="ex_charts_cd">Listas: %1$s</string>
+    <string name="home_search_hint">Buscar en todas partes…</string>
+    <string name="home_search_cd">Buscar en todas partes: un título, un artista, una radio, un libro</string>
+    <string name="home_resume_label">CONTINUAR</string>
+    <string name="home_percent">%1$d %%</string>
+    <string name="home_time_left">Quedan %1$s</string>
+    <string name="home_music_sub">Listas, géneros</string>
+    <string name="home_radios_sub">Más de 50 000 emisoras</string>
+    <string name="home_books_sub">Clásicos gratis</string>
+    <plurals name="home_podcasts_sub">
+        <item quantity="one">%d categoría</item>
+        <item quantity="many">%d categorías</item>
+        <item quantity="other">%d categorías</item>
+    </plurals>
+</resources>

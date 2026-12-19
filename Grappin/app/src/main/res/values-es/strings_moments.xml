@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Moments: automatic films of the photos and clips (rendered on the phone). -->
+<resources>
+    <string name="moments_title">Momentos</string>
+    <string name="moments_subtitle">hechos para ti</string>
+    <string name="moments_caption">película de %1$d s · %2$s</string>
+    <string name="moments_film_caption">Película · %1$d s</string>
+    <string name="moments_make">Crear la película</string>
+    <string name="moments_retry">Reintentar</string>
+    <string name="moments_watch">▶ Ver</string>
+    <string name="moments_share">Compartir</string>
+    <string name="moments_later">Ahora no</string>
+    <string name="moments_cancel">Cancelar</string>
+    <string name="moments_rendering">Creando… %1$d %%</string>
+    <string name="moments_busy">Una película a la vez</string>
+    <string name="moments_queued">En espera…</string>
+    <string name="moments_music_line">♪ %1$s</string>
+    <string name="moments_music_calm">Música suave de Grappin</string>
+    <string name="moments_music_change">Cambiar la música</string>
+    <string name="moments_music_sheet">Música de la película</string>
+    <string name="moments_delete">Eliminar la película</string>
+    <string name="moments_empty_title">Aún no hay momentos</string>
+    <string name="moments_empty_text">Un día, un fin de semana o un viaje con al menos 8 fotos o clips se convierte aquí en una película. Se hace en tu teléfono y no se envía nada.</string>
+    <string name="moments_tile_desc">Momento: %1$s</string>
+    <string name="moments_home_desc">Momentos: %1$s. Abrir la página.</string>
+    <string name="moments_home_sub">Película de %1$d s · %2$d elementos</string>
+    <string name="moments_year_ago">Hace un año</string>
+    <string name="moments_weekend">Fin de semana del %1$s</string>
+    <string name="moments_trip">Viaje, %1$s</string>
+    <string name="moments_made_with">Hecho con Grappin</string>
+    <string name="moments_share_chooser">Compartir la película</string>
+    <string name="moments_channel">Películas de Momentos</string>
+    <string name="moments_notif_title">Creando tu película</string>
+    <string name="moments_notif_text">%1$d %%</string>
+    <string name="moments_done">Tu película está lista</string>
+    <string name="moments_failed">No se pudo crear la película</string>
+    <plurals name="moments_photos">
+        <item quantity="one">%1$d foto</item>
+        <item quantity="other">%1$d fotos</item>
+        <item quantity="many">%1$d de fotos</item>
+    </plurals>
+    <plurals name="moments_clips">
+        <item quantity="one">%1$d clip</item>
+        <item quantity="other">%1$d clips</item>
+        <item quantity="many">%1$d de clips</item>
+    </plurals>
+</resources>

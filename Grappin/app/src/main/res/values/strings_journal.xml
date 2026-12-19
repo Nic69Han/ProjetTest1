@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Journal: the debug log of beta builds (stays on the phone, nothing is sent). -->
+<resources>
+    <string name="jr_title">Journal</string>
+    <string name="jr_about_row_sub">Debug log · beta builds only</string>
+    <string name="jr_beta_badge">BETA</string>
+    <string name="jr_logo_desc">Grappin logo</string>
+    <string name="jr_hdr_app">App</string>
+    <string name="jr_hdr_device">Device</string>
+    <string name="jr_hdr_perf">Performance</string>
+    <string name="jr_hdr_network">Network</string>
+    <string name="jr_hdr_region">Region</string>
+    <string name="jr_net_wifi">Wi-Fi</string>
+    <string name="jr_net_mobile">Mobile</string>
+    <string name="jr_net_offline">Offline</string>
+    <string name="jr_net_other">Other</string>
+    <string name="jr_privacy">Nothing is sent: you choose when to copy or share.</string>
+    <string name="jr_f_all">All</string>
+    <string name="jr_f_errors">Errors</string>
+    <string name="jr_f_network">Network</string>
+    <string name="jr_f_playback">Playback</string>
+    <string name="jr_f_downloads">Downloads</string>
+    <string name="jr_f_library">Library</string>
+    <string name="jr_follow">Follow</string>
+    <string name="jr_follow_on">Follow, auto-scroll on</string>
+    <string name="jr_follow_off">Follow, auto-scroll off</string>
+    <string name="jr_lvl_error">Error</string>
+    <string name="jr_lvl_warn">Warning</string>
+    <string name="jr_lvl_info">Info</string>
+    <string name="jr_tag_net">Network</string>
+    <string name="jr_tag_play">Playback</string>
+    <string name="jr_tag_dl">Download</string>
+    <string name="jr_tag_lib">Library</string>
+    <string name="jr_tag_news">News</string>
+    <string name="jr_tag_books">Books</string>
+    <string name="jr_tag_app">App</string>
+    <string name="jr_d_code">Code</string>
+    <string name="jr_d_http">HTTP status</string>
+    <string name="jr_d_duration">Duration</string>
+    <string name="jr_d_retries">Retries</string>
+    <string name="jr_d_engine">Engine</string>
+    <string name="jr_d_frames">Frames</string>
+    <string name="jr_copy">Copy</string>
+    <string name="jr_share">Share</string>
+    <string name="jr_clear">Clear</string>
+    <string name="jr_copy_all">Copy all</string>
+    <string name="jr_copy_filtered">Copy filtered</string>
+    <string name="jr_share_more">Share…</string>
+    <string name="jr_share_sub">Opens the system share sheet</string>
+    <string name="jr_share_title">Share the journal</string>
+    <string name="jr_copied">Copied (links reduced to domain)</string>
+    <string name="jr_clear_title">Clear the journal?</string>
+    <string name="jr_clear_text">Every line is erased, including those kept on this phone. This cannot be undone.</string>
+    <string name="jr_empty">Nothing to report</string>
+    <string name="jr_empty_sub">Errors, slow replies and playback problems will appear here.</string>
+    <string name="jr_keep">Keep after a crash</string>
+    <string name="jr_keep_sub">1 MB, on this phone</string>
+    <string name="jr_row_show">Show details</string>
+    <string name="jr_row_hide">Hide details</string>
+    <plurals name="jr_lines">
+        <item quantity="one">%d line</item>
+        <item quantity="other">%d lines</item>
+    </plurals>
+</resources>

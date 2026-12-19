@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cover of the player widget in the widget picker. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#FFC96A3A" android:endColor="#FF7A3F8F" />
+    <corners android:radius="16dp" />
+</shape>

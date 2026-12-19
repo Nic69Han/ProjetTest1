@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_resume_pill">Reprendre · %1$s</string>
+    <string name="book_resume_desc">Reprendre la lecture de %1$s, %2$d %%</string>
+    <string name="book_resume_dismiss">Masquer ce raccourci</string>
+    <string name="book_resume_label">REPRENDRE LA LECTURE</string>
+    <string name="book_resume_read">Lire</string>
+</resources>

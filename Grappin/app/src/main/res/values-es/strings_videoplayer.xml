@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vp_pill_cc">CC</string>
+    <string name="vp_pill_wide">Pantalla ancha</string>
+    <string name="vp_pill_pip">Ventana mini</string>
+    <string name="vp_pill_screen_off">Pantalla apagada</string>
+    <string name="vp_chapter_n">Capítulo %1$d</string>
+    <string name="vp_chapter_named">Capítulo %1$d · %2$s</string>
+    <string name="vp_chapters">Capítulos</string>
+    <string name="vp_chapters_open">Mostrar los capítulos</string>
+    <string name="vp_skip_intro">Saltar intro</string>
+    <string name="vp_skip_intro_cd">Saltar la intro e ir a %1$s</string>
+    <string name="vp_subs_language">Idioma</string>
+    <string name="vp_subs_none">Este vídeo no tiene subtítulos</string>
+    <string name="vp_subs_size">Tamaño</string>
+    <string name="vp_subs_bg">Fondo</string>
+    <string name="vp_subs_edge">Borde</string>
+    <string name="vp_bg_none">Ninguno</string>
+    <string name="vp_bg_dark">Oscuro</string>
+    <string name="vp_bg_solid">Sólido</string>
+    <string name="vp_edge_none">Ninguno</string>
+    <string name="vp_edge_outline">Contorno</string>
+    <string name="vp_edge_shadow">Sombra</string>
+    <string name="vp_size_step">Tamaño %1$d de %2$d</string>
+    <string name="vp_subs_preview">La subida empieza en el kilómetro 40</string>
+    <string name="vp_speed_hint">Se recuerda para tus próximos vídeos. La voz mantiene su tono.</string>
+    <string name="vp_hud_hold">%1$s mientras mantienes pulsado</string>
+    <string name="vp_a11y_surface">Vídeo. Toca dos veces para mostrar u ocultar los controles.</string>
+    <string name="vp_a11y_toggle_controls">Mostrar u ocultar los controles</string>
+    <string name="vp_a11y_brightness_up">Más brillo</string>
+    <string name="vp_a11y_brightness_down">Menos brillo</string>
+    <string name="vp_a11y_volume_up">Subir el volumen</string>
+    <string name="vp_a11y_volume_down">Bajar el volumen</string>
+    <string name="vp_a11y_skip_fwd">Avanzar %1$d segundos</string>
+    <string name="vp_a11y_skip_back">Retroceder %1$d segundos</string>
+    <string name="vp_a11y_prev_chapter">Capítulo anterior</string>
+    <string name="vp_a11y_next_chapter">Capítulo siguiente</string>
+    <string name="vp_a11y_chapter_state">Capítulo %1$d de %2$d</string>
+    <string name="vp_st_skip_intro">Botón «Saltar intro»</string>
+    <string name="vp_st_skip_intro_sub">Ofrece saltar el inicio cuando los capítulos del vídeo lo indican</string>
+    <string name="vp_kw_skip_intro">saltar intro inicio resumen</string>
+</resources>

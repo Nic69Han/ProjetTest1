@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spotify 和 Deezer 链接：只读取公开元数据，音频来自应用支持的来源。播客通过其公开订阅源。 -->
+<resources>
+    <string name="preset_opus">Opus 音频</string>
+    <string name="preset_short_opus">Opus</string>
+
+    <string name="st_kind_track">单曲</string>
+    <string name="st_kind_album">专辑</string>
+    <string name="st_kind_playlist">歌单</string>
+    <string name="st_kind_episode">单集</string>
+    <string name="st_kind_podcast">播客</string>
+    <string name="st_join">%1$s · %2$s</string>
+    <plurals name="st_tracks_count">
+        <item quantity="other">%d 首歌曲</item>
+    </plurals>
+    <string name="st_dur_hm">%1$d 小时 %2$02d 分</string>
+    <string name="st_dur_min">%1$d 分钟</string>
+    <string name="st_list_default">流媒体列表</string>
+    <string name="st_reading">正在读取链接…</string>
+    <string name="st_explain">%1$s 保护其文件。Grappin 会在受支持的来源中找到每首歌曲，下载前由你确认。</string>
+    <string name="st_truncated">%1$s 只显示此列表的前 %2$d 首歌曲。</string>
+    <string name="st_format">格式</string>
+    <string name="st_opt_tags">标题、艺术家和封面</string>
+    <string name="st_opt_tags_sub">来自 %1$s</string>
+    <string name="st_opt_tags_sub_share">取自分享的文字和找到的版本</string>
+    <string name="st_opt_list">在播放器中创建列表</string>
+    <string name="st_opt_list_sub">“%1$s”，顺序相同</string>
+    <plurals name="st_find_n">
+        <item quantity="other">查找 %d 首歌曲</item>
+    </plurals>
+    <string name="st_searching">正在查找… %1$d / %2$d</string>
+    <string name="st_stop">停止</string>
+    <plurals name="st_found_n">
+        <item quantity="other">找到 %d 首歌曲</item>
+    </plurals>
+    <string name="st_filter_all">全部 %1$d</string>
+    <string name="st_filter_check">待确认 %1$d</string>
+    <string name="st_filter_missing">未找到 %1$d</string>
+    <string name="st_empty_filter">此筛选下没有内容</string>
+    <string name="st_match">匹配</string>
+    <string name="st_check">待确认</string>
+    <string name="st_missing">未找到</string>
+    <string name="st_pending">正在查找…</string>
+    <string name="st_no_version">未找到任何版本</string>
+    <string name="st_protected">受保护</string>
+    <string name="st_protected_badge">受保护</string>
+    <string name="st_protected_note">无法下载（DRM）</string>
+    <string name="st_protected_disabled">%1$s：受保护的版本，无法下载（DRM）</string>
+    <string name="st_reason_duration">%1$s，原曲为 %2$s</string>
+    <string name="st_reason_unwanted">似乎是“%1$s”版本</string>
+    <string name="st_reason_noduration">时长未知</string>
+    <string name="st_reason_unverified">时长未知，请确认</string>
+    <string name="st_from_share">详情取自分享的文字</string>
+    <string name="st_from_share_card">无法读取 %1$s：详情取自随链接分享的文字。下载前请逐个核对版本。</string>
+    <string name="st_reason_similarity">标题或艺术家不同</string>
+    <string name="st_hint_tap">点按“待确认”的歌曲可选择其他版本</string>
+    <plurals name="st_summary">
+        <item quantity="other">%1$d 首歌曲 · %2$s · 约 %3$s</item>
+    </plurals>
+    <plurals name="st_download_n">
+        <item quantity="other">下载 %d 首歌曲</item>
+    </plurals>
+    <string name="st_pick_title">选择版本</string>
+    <string name="st_pick_original">%1$s · %3$s 上为 %2$s</string>
+    <string name="st_pick_versions">找到的版本</string>
+    <string name="st_source">来源 %1$d · %2$s</string>
+    <string name="st_use_version">使用此版本</string>
+    <string name="st_skip_track">不下载这首歌曲</string>
+    <string name="st_feed_found">已找到公开订阅源</string>
+    <plurals name="st_feed_episodes">
+        <item quantity="other">播客原始文件 · %d 集</item>
+    </plurals>
+    <string name="st_latest">最新单集</string>
+    <string name="st_check_all">全选</string>
+    <string name="st_uncheck_all">取消全选</string>
+    <plurals name="st_episodes_count">
+        <item quantity="other">%d 集</item>
+    </plurals>
+    <plurals name="st_download_episodes">
+        <item quantity="other">下载 %d 集</item>
+    </plurals>
+    <string name="st_no_feed_title">未找到公开订阅源</string>
+    <string name="st_no_feed_text">Grappin 没有找到“%1$s”的公开 RSS 订阅源。仅存在于 %2$s 的播客无法下载。</string>
+    <string name="st_open_in">在 %1$s 中打开</string>
+    <string name="st_fail_network">无法读取该链接。请检查网络后重试。</string>
+    <string name="st_fail_not_found">此链接已失效，或为私密内容。</string>
+    <string name="st_fail_unreadable">%1$s 没有为此链接提供可读取的信息。</string>
+    <string name="st_fail_empty">此链接中没有可下载的内容。</string>
+    <string name="st_fail_unsupported">Grappin 可读取 %1$s 链接中的歌曲、专辑、歌单和播客，不支持此类页面。</string>
+    <string name="st_fail_search">无法进行查找。请检查网络后重试。</string>
+    <string name="st_retry">重试</string>
+    <string name="st_fail_album_tracks">已找到专辑，但无法读取曲目。%1$s 没有显示曲目列表：你可以按标题搜索这张专辑。</string>
+    <string name="st_search_album">搜索这张专辑</string>
+    <string name="st_from_catalogue_card">%1$s 没有显示这张专辑的曲目列表，因此曲目来自另一个公开曲库。下载前请逐首确认。</string>
+    <string name="st_reason_catalogue">曲目列表来自另一个曲库，请确认</string>
+</resources>

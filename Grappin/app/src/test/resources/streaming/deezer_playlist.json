@@ -1,0 +1,5 @@
+{"id":908622995,"title":"Road Trip 2026","description":"","duration":1000,"public":true,"nb_tracks":4,"picture_xl":"https://cdn-images.dzcdn.net/images/playlist/xl.jpg","picture_big":"https://cdn-images.dzcdn.net/images/playlist/big.jpg","creator":{"id":1,"name":"NiChaN","type":"user"},"type":"playlist",
+"tracks":{"data":[
+{"id":11,"readable":true,"title":"Midnight Highway","duration":222,"artist":{"id":5,"name":"Lumen Sessions","type":"artist"},"album":{"id":50,"title":"After Dark","cover_xl":"https://cdn-images.dzcdn.net/images/cover/a50.jpg","type":"album"},"type":"track"},
+{"id":12,"readable":true,"title":"Glass Tide","duration":177,"artist":{"id":6,"name":"NiChaN","type":"artist"},"album":{"id":51,"title":"Tides","cover_xl":"https://cdn-images.dzcdn.net/images/cover/a51.jpg","type":"album"},"type":"track"}
+],"checksum":"abc"}}

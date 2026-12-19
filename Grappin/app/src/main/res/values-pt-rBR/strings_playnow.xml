@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Play now while downloading, and streaming mixed with files on the phone. -->
+<resources>
+    <string name="stream_offline">Sem conexão: nada para reproduzir em streaming.</string>
+    <string name="stream_failed">Não é possível reproduzir «%1$s» agora.</string>
+    <string name="stream_wifi_blocked">O streaming está definido só para Wi-Fi.</string>
+    <string name="stream_auto_kept">Guardado no celular: %1$s</string>
+    <string name="stream_kept">Baixando para guardar: %1$s</string>
+    <string name="stream_kept_already">Já guardado ou em download: %1$s</string>
+    <string name="stream_mobile_title">Reproduzir em streaming com dados móveis?</string>
+    <string name="stream_mobile_body">Você não está no Wi-Fi. O streaming usa seus dados móveis.</string>
+    <string name="stream_mobile_once">Reproduzir agora</string>
+    <string name="stream_mobile_always">Permitir sempre</string>
+    <string name="play_now">Reproduzir agora</string>
+    <string name="play_now_cd">Reproduzir agora: %1$s</string>
+    <string name="play_all">Reproduzir tudo</string>
+    <string name="play_all_cd">Reproduzir todas as faixas em ordem</string>
+    <string name="play_row_cd">Reproduzir %1$s</string>
+    <string name="stream_badge">☁ Streaming</string>
+    <string name="stream_badge_local">✓ No celular</string>
+    <string name="stream_keep">↓ Guardar</string>
+    <string name="stream_keep_cd">Guardar %1$s no celular</string>
+    <string name="stream_cd_cloud">Reprodução em streaming pela internet</string>
+    <string name="stream_cd_local">Neste celular</string>
+    <string name="play_dl_progress">%1$d %% baixado · %2$s</string>
+    <string name="play_dl_progress_nospeed">%1$d %% baixado</string>
+    <string name="play_dl_bar_cd">Reproduzido %1$d %%, baixado %2$d %%</string>
+    <string name="st_sec_streaming">Reprodução em streaming</string>
+    <string name="st_stream_wifi">Só com Wi-Fi</string>
+    <string name="st_stream_wifi_sub">Com dados móveis, o Grappin pergunta antes de reproduzir em streaming</string>
+    <string name="st_auto_keep">Guardar o que eu repito</string>
+    <string name="st_auto_keep_sub">Um título reproduzido até o fim duas vezes em streaming em menos de uma semana é baixado sozinho</string>
+    <string name="st_stream_cache">Limite do cache de reprodução</string>
+    <string name="st_stream_cache_sub">Espaço temporário para o que você reproduz em streaming</string>
+    <string name="st_stream_cache_mb">%1$d MB</string>
+    <string name="kw_player_streamwifi">streaming wifi wi-fi dados móveis rede reproduzir agora</string>
+    <string name="kw_player_autokeep">guardar repetir repetido automático baixar duas vezes</string>
+    <string name="kw_player_streamcache">cache de reprodução streaming limite tamanho temporário</string>
+    <string name="space_playcache">Cache de reprodução</string>
+    <string name="space_playcache_sub">Arquivos temporários do que você reproduz em streaming</string>
+    <string name="space_playcache_clear">Limpar</string>
+    <string name="space_playcache_cleared">Cache de reprodução limpo: %1$s liberados</string>
+</resources>

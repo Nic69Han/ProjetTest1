@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Play now while downloading, and streaming mixed with files on the phone. -->
+<resources>
+    <string name="stream_offline">No connection: nothing to stream.</string>
+    <string name="stream_failed">Can’t play “%1$s” right now.</string>
+    <string name="stream_wifi_blocked">Streaming is set to Wi-Fi only.</string>
+    <string name="stream_auto_kept">Kept on your phone: %1$s</string>
+    <string name="stream_kept">Downloading to keep: %1$s</string>
+    <string name="stream_kept_already">Already kept or downloading: %1$s</string>
+    <string name="stream_mobile_title">Stream with mobile data?</string>
+    <string name="stream_mobile_body">You are not on Wi-Fi. Streaming uses your mobile data.</string>
+    <string name="stream_mobile_once">Stream now</string>
+    <string name="stream_mobile_always">Always allow</string>
+    <string name="play_now">Play now</string>
+    <string name="play_now_cd">Play now: %1$s</string>
+    <string name="play_all">Play all</string>
+    <string name="play_all_cd">Play all tracks in order</string>
+    <string name="play_row_cd">Play %1$s</string>
+    <string name="stream_badge">☁ Streaming</string>
+    <string name="stream_badge_local">✓ On phone</string>
+    <string name="stream_keep">↓ Keep</string>
+    <string name="stream_keep_cd">Keep %1$s on your phone</string>
+    <string name="stream_cd_cloud">Streaming from the internet</string>
+    <string name="stream_cd_local">On this phone</string>
+    <string name="play_dl_progress">%1$d%% downloaded · %2$s</string>
+    <string name="play_dl_progress_nospeed">%1$d%% downloaded</string>
+    <string name="play_dl_bar_cd">Played %1$d%%, downloaded %2$d%%</string>
+    <string name="st_sec_streaming">Streaming</string>
+    <string name="st_stream_wifi">Stream on Wi-Fi only</string>
+    <string name="st_stream_wifi_sub">On mobile data, Grappin asks before streaming</string>
+    <string name="st_auto_keep">Keep what I replay</string>
+    <string name="st_auto_keep_sub">A title streamed to the end twice within a week is downloaded by itself</string>
+    <string name="st_stream_cache">Playback cache limit</string>
+    <string name="st_stream_cache_sub">Temporary room for what you stream</string>
+    <string name="st_stream_cache_mb">%1$d MB</string>
+    <string name="kw_player_streamwifi">streaming stream wifi wi-fi mobile data cellular network play now</string>
+    <string name="kw_player_autokeep">keep replay replayed automatic download streamed twice</string>
+    <string name="kw_player_streamcache">playback cache streaming limit size temporary</string>
+    <string name="space_playcache">Playback cache</string>
+    <string name="space_playcache_sub">Temporary files of what you stream</string>
+    <string name="space_playcache_clear">Clear</string>
+    <string name="space_playcache_cleared">Playback cache cleared: %1$s freed</string>
+</resources>

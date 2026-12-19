@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home screen widget (day). The night variants live in values-night/comfort_colors.xml. -->
+    <color name="cf_widget_bg">#FFFFFFFF</color>
+    <color name="cf_widget_ink">#FF0E1220</color>
+    <color name="cf_widget_muted">#FF5A6072</color>
+    <color name="cf_widget_button">#FFFFB547</color>
+    <color name="cf_widget_on_button">#FF3A2600</color>
+</resources>

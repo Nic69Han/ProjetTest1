@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<?xml-stylesheet href="https://standardebooks.org/feeds/opds/style" type="text/xsl"?>
+	<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:schema="http://schema.org/" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/">
+		<script xmlns="http://www.w3.org/1999/xhtml" src="https://standardebooks.org/scripts/xslt-polyfill.min.js"/>
+		<id>https://standardebooks.org/feeds/opds/all?query=hugo&amp;page=1&amp;per-page=12</id>
+		<link href="https://standardebooks.org/feeds/opds/all?query=hugo&amp;page=1&amp;per-page=12" rel="self" type="application/atom+xml;profile=opds-catalog; charset=utf-8"/>
+		<link rel="first" href="https://standardebooks.org/feeds/opds/all?query=hugo&amp;page=1&amp;per-page=12" type="application/atom+xml;profile=opds-catalog; charset=utf-8"/>
+						<link rel="last" href="https://standardebooks.org/feeds/opds/all?query=hugo&amp;page=1&amp;per-page=12" type="application/atom+xml;profile=opds-catalog; charset=utf-8"/>
+		<link rel="search" href="https://standardebooks.org/opensearch" type="application/opensearchdescription+xml" title="Standard Ebooks"/>
+		<link href="https://standardebooks.org/ebooks/ebooks?query=hugo&amp;page=1&amp;per-page=12" rel="alternate" type="application/xhtml+xml"/>
+		<opensearch:totalResults>4</opensearch:totalResults>
+		<opensearch:startIndex>1</opensearch:startIndex>
+		<opensearch:itemsPerPage>12</opensearch:itemsPerPage>
+		<link href="https://standardebooks.org/feeds/opds" rel="start" type="application/atom+xml;profile=opds-catalog;kind=navigation; charset=utf-8"/>
+		<link href="https://standardebooks.org/feeds/opds/all" rel="http://opds-spec.org/crawlable" type="application/atom+xml;profile=opds-catalog;kind=acquisition; charset=utf-8"/>
+		<title>Search Results</title>
+		<subtitle>Results for “hugo”</subtitle>
+		<icon>https://standardebooks.org/images/logo.png</icon>
+		<updated>2026-11-21T20:34:33Z</updated>
+		<author>
+			<name>Standard Ebooks</name>
+			<uri>https://standardebooks.org</uri>
+		</author>
+					<entry>
+	<id>https://standardebooks.org/ebooks/henry-van-dyke-jr/poetry</id>
+	<dc:identifier>https://standardebooks.org/ebooks/henry-van-dyke-jr/poetry</dc:identifier>
+	<title>Poetry</title>
+			<author>
+			<name>Henry van Dyke Jr.</name>
+			<uri>https://standardebooks.org/ebooks/henry-van-dyke-jr</uri>
+										<schema:sameAs>https://en.wikipedia.org/wiki/Henry_van_Dyke_Jr.</schema:sameAs>
+										<schema:sameAs>https://id.loc.gov/authorities/names/n50045062.html</schema:sameAs>
+					</author>
+		<published>2025-12-09T21:53:21Z</published>
+	<dc:issued>2025-12-09T21:53:21Z</dc:issued>
+	<updated>2026-11-15T03:01:15Z</updated>
+	<dc:language>en-GB</dc:language>
+	<dc:publisher>Standard Ebooks</dc:publisher>
+	<rights>Public domain in the United States. Users located outside of the United States must check their local laws before using this ebook. Original content released to the public domain via the Creative Commons CC0 1.0 Universal Public Domain Dedication.</rights>
+	<summary type="text">A collection of poems by the American author, educator, and clergyman Henry van Dyke Jr., exploring themes of nature, faith, love, and patriotism.</summary>
+	<content type="html">&lt;p&gt;This anthology assembles the verse of &lt;a href=&quot;https://standardebooks.org/ebooks/henry-van-dyke-jr&quot;&gt;Henry van Dyke Jr.&lt;/a&gt;, drawn from a lifetime of output that stretched from the 1870s into the 1920s. His poems capture the breadth of his existence—both the outward man and the inner one—shifting seamlessly from odes to the raw beauty of the American wilderness to meditations steeped in unyielding Christian conviction. A substantial portion of the collection comprises the rousing patriotic pieces he penned while serving as a U.S. envoy in Europe, as the guns of the Great War began to thunder.&lt;/p&gt;
+			&lt;p&gt;Born in 1852 and gone by 1933, van Dyke cut a towering figure in American letters and public life: a bestselling novelist, a steadfast Presbyterian minister, a Princeton professor, and a diplomat who rubbed shoulders with kings and presidents. While readers still cherish his heartwarming Christmas tales, like “The Other Wise Man,” it was his poetry that left his enduring mark on the world. This collection includes his crowning achievement, “Hymn of Joy” (better known by its first line “Joyful, Joyful We Adore Thee”), as well as the poem “For Katrina’s Sun-Dial” (also known as “Time Is”), lines from which echoed through Westminster Abbey at the funeral of Diana, Princess of Wales.&lt;/p&gt;</content>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="American poetry--19th century"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="American poetry--20th century"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Christian poetry, American"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="History, Modern"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Hymns, English"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Narrative poetry, English"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Nature in poetry"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Songs, English"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Patriotic poetry, American"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Didactic poetry, American"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="World War, 1914-1918--Poetry"/>
+				<category scheme="https://standardebooks.org/vocab/subjects" term="Poetry"/>
+		<link href="https://standardebooks.org/ebooks/henry-van-dyke-jr/poetry/downloads/cover.jpg" rel="http://opds-spec.org/image" type="image/jpeg"/>
+	<link href="https://standardebooks.org/ebooks/henry-van-dyke-jr/poetry/downloads/cover-thumbnail.jpg" rel="http://opds-spec.org/image/thumbnail" type="image/jpeg"/>
+	<link href="https://standardebooks.org/ebooks/henry-van-dyke-jr/poetry" rel="alternate" title="This ebook’s page at Standard Ebooks" type="application/xhtml+xml"/>
+			<link href="https://standardebooks.org/ebooks/henry-van-dyke-jr/poetry/downloads/henry-van-dyke-jr_poetry.epub?source=feed" length="530796" rel="http://opds-spec.org/acquisition/open-access" title="Recommended compatible epub" type="application/epub+zip" />
+				<link href="https://standardebooks.org/ebooks/henry-van-dyke-jr/poetry/downloads/henry-van-dyke-jr_poetry_advanced.epub?source=feed" length="1420303" rel="http://opds-spec.org/acquisition/open-access" title="Advanced epub" type="application/epub+zip" />
+				<link href="https://standardebooks.org/ebooks/henry-van-dyke-jr/poetry/downloads/henry-van-dyke-jr_poetry.kepub.epub?source=feed" length="662724" rel="http://opds-spec.org/acquisition/open-access" title="Kobo Kepub epub" type="application/kepub+zip" />
+				<link href="https://standardebooks.org/ebooks/henry-van-dyke-jr/poetry/downloads/henry-van-dyke-jr_poetry.azw3?source=feed" length="847895" rel="http://opds-spec.org/acquisition/open-access" title="Amazon Kindle azw3" type="application/x-mobipocket-ebook" />
+				<link href="https://standardebooks.org/ebooks/henry-van-dyke-jr/poetry/text/single-page" length="818579" rel="http://opds-spec.org/acquisition/open-access" title="XHTML" type="application/xhtml+xml" />
+	</entry>
+					<entry>
+	<id>https://standardebooks.org/ebooks/victor-hugo/toilers-of-the-sea/william-moy-thomas</id>
+	<dc:identifier>https://standardebooks.org/ebooks/victor-hugo/toilers-of-the-sea/william-moy-thomas</dc:identifier>
+	<title>Toilers of the Sea</title>
+			<author>
+			<name>Victor Hugo</name>
+			<uri>https://standardebooks.org/ebooks/victor-hugo</uri>
+							<schema:alternateName>Victor Marie Hugo</schema:alternateName>
+										<schema:sameAs>https://en.wikipedia.org/wiki/Victor_Hugo</schema:sameAs>
+										<schema:sameAs>https://id.loc.gov/authorities/names/n79091479.html</schema:sameAs>
+					</author>
+		<published>2023-04-10T20:28:05Z</published>
+	<dc:issued>2023-04-10T20:28:05Z</dc:issued>
+	<updated>2026-11-15T03:09:33Z</updated>
+	<dc:language>en-GB</dc:language>
+	<dc:publisher>Standard Ebooks</dc:publisher>
+	<rights>Public domain in the United States. Users located outside of the United States must check their local laws before using this ebook. Original content released to the public domain via the Creative Commons CC0 1.0 Universal Public Domain Dedication.</rights>
+	<summary type="text">A man from Guernsey offers his help in a dangerous trial to salvage a wrecked ship.</summary>
+	<content type="html">&lt;p&gt;Gilliat is an accomplished sailor, but due to a mysterious mother and a home locally regarded as haunted, his acceptance into Guernsey society is limited. That isolation doesn’t stop him from falling for Déruchette, the “neat and delicate and pretty” niece of local ferry-owner Mess Lethierry. When the ship is involved in a catastrophic incident, Déruchette announces that she will marry the man who can salvage it; Gilliat immediately steps forwards to take on, alone, the impossible task.&lt;/p&gt;
+			&lt;p&gt;&lt;a href=&quot;https://standardebooks.org/ebooks/victor-hugo&quot;&gt;Victor Hugo&lt;/a&gt; wrote &lt;i&gt;Toilers of the Sea&lt;/i&gt; while living on Guernsey, in the Channel Islands. It followed his extremely successful novel &lt;a href=&quot;https://standardebooks.org/ebooks/victor-hugo/les-miserables/isabel-f-hapgood&quot;&gt;&lt;i lang=&quot;fr&quot;&gt;Les Misérables&lt;/i&gt;&lt;/a&gt;, both written there after exile from France for criticizing Napoleon’s 1851 coup d’état.&lt;/p&gt;
+			&lt;p&gt;The themes of individual struggle and triumph over the wild forces of nature are easily seen as a corollary for the industrialization happening in the society of the time, but the novel also records the contemporary life, language, and superstitions of the Channel Islands.&lt;/p&gt;
+			&lt;p&gt;The edition is based on the authorized translation of 1877 by William Moy Thomas.&lt;/p&gt;</content>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Fishers--Fiction"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Sailors--Fiction"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="French fiction--Translations into English"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Guernsey (Channel Islands)--Fiction"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Channel Islands--Fiction"/>
+				<category scheme="https://standardebooks.org/vocab/subjects" term="Fiction"/>
+		<link href="https://standardebooks.org/ebooks/victor-hugo/toilers-of-the-sea/william-moy-thomas/downloads/cover.jpg" rel="http://opds-spec.org/image" type="image/jpeg"/>
+	<link href="https://standardebooks.org/ebooks/victor-hugo/toilers-of-the-sea/william-moy-thomas/downloads/cover-thumbnail.jpg" rel="http://opds-spec.org/image/thumbnail" type="image/jpeg"/>
+	<link href="https://standardebooks.org/ebooks/victor-hugo/toilers-of-the-sea/william-moy-thomas" rel="alternate" title="This ebook’s page at Standard Ebooks" type="application/xhtml+xml"/>
+			<link href="https://standardebooks.org/ebooks/victor-hugo/toilers-of-the-sea/william-moy-thomas/downloads/victor-hugo_toilers-of-the-sea_william-moy-thomas.epub?source=feed" length="882554" rel="http://opds-spec.org/acquisition/open-access" title="Recommended compatible epub" type="application/epub+zip" />
+				<link href="https://standardebooks.org/ebooks/victor-hugo/toilers-of-the-sea/william-moy-thomas/downloads/victor-hugo_toilers-of-the-sea_william-moy-thomas_advanced.epub?source=feed" length="776672" rel="http://opds-spec.org/acquisition/open-access" title="Advanced epub" type="application/epub+zip" />
+				<link href="https://standardebooks.org/ebooks/victor-hugo/toilers-of-the-sea/william-moy-thomas/downloads/victor-hugo_toilers-of-the-sea_william-moy-thomas.kepub.epub?source=feed" length="817248" rel="http://opds-spec.org/acquisition/open-access" title="Kobo Kepub epub" type="application/kepub+zip" />
+				<link href="https://standardebooks.org/ebooks/victor-hugo/toilers-of-the-sea/william-moy-thomas/downloads/victor-hugo_toilers-of-the-sea_william-moy-thomas.azw3?source=feed" length="1007138" rel="http://opds-spec.org/acquisition/open-access" title="Amazon Kindle azw3" type="application/x-mobipocket-ebook" />
+				<link href="https://standardebooks.org/ebooks/victor-hugo/toilers-of-the-sea/william-moy-thomas/text/single-page" length="1024774" rel="http://opds-spec.org/acquisition/open-access" title="XHTML" type="application/xhtml+xml" />
+	</entry>
+					<entry>
+	<id>https://standardebooks.org/ebooks/victor-hugo/notre-dame-de-paris/isabel-f-hapgood</id>
+	<dc:identifier>https://standardebooks.org/ebooks/victor-hugo/notre-dame-de-paris/isabel-f-hapgood</dc:identifier>
+	<title>Notre-Dame de Paris</title>
+			<author>
+			<name>Victor Hugo</name>
+			<uri>https://standardebooks.org/ebooks/victor-hugo</uri>
+							<schema:alternateName>Victor Marie Hugo</schema:alternateName>
+										<schema:sameAs>https://en.wikipedia.org/wiki/Victor_Hugo</schema:sameAs>
+										<schema:sameAs>https://id.loc.gov/authorities/names/n79091479.html</schema:sameAs>
+					</author>
+		<published>2019-10-01T23:58:11Z</published>
+	<dc:issued>2019-10-01T23:58:11Z</dc:issued>
+	<updated>2026-11-15T03:09:33Z</updated>
+	<dc:language>en-GB</dc:language>
+	<dc:publisher>Standard Ebooks</dc:publisher>
+	<rights>Public domain in the United States. Users located outside of the United States must check their local laws before using this ebook. Original content released to the public domain via the Creative Commons CC0 1.0 Universal Public Domain Dedication.</rights>
+	<summary type="text">An archdeacon of Notre-Dame and his bellringer fall in love with the same gypsy, with tragic results.</summary>
+	<content type="html">&lt;p&gt;Esmeralda is a breathtaking beauty and attracts the attention of men all around her, including an actor, a captain, and an archdeacon, to whom she is of course forbidden. But because of a kindness she paid to him, there is one whose love for her is pure: the archdeacon’s bellringer. The actions of the archdeacon, who cannot control his lust for the young woman, ultimately draws all four men into her orbit, and his, with tragic consequences.&lt;/p&gt;
+			&lt;p&gt;&lt;a href=&quot;https://standardebooks.org/ebooks/victor-hugo&quot;&gt;Hugo’s&lt;/a&gt; tragic novel is an ode to gothic architecture in general and that of Notre-Dame de Paris in particular. Hugo was upset both at the neglect of buildings like Notre-Dame, and the modernization of those that weren’t being neglected. By centering on the building, he was able to bring all classes into his story: from kings and nobles to bellringers and sewer rats. The first American translation changed the title to “The Hunchback of Notre Dame,” shifting attention to the bellringer, but Hugo’s focus was always on Notre-Dame and the beautiful gothic architecture of Paris.&lt;/p&gt;</content>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Historical fiction"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="People with disabilities--Fiction"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="France--History--Louis XI, 1461-1483--Fiction"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Clergy--Fiction"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Paris (France)--History--To 1515--Fiction"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Notre-Dame de Paris (Cathedral)--Fiction"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Romances"/>
+				<category scheme="https://standardebooks.org/vocab/subjects" term="Fiction"/>
+		<link href="https://standardebooks.org/ebooks/victor-hugo/notre-dame-de-paris/isabel-f-hapgood/downloads/cover.jpg" rel="http://opds-spec.org/image" type="image/jpeg"/>
+	<link href="https://standardebooks.org/ebooks/victor-hugo/notre-dame-de-paris/isabel-f-hapgood/downloads/cover-thumbnail.jpg" rel="http://opds-spec.org/image/thumbnail" type="image/jpeg"/>
+	<link href="https://standardebooks.org/ebooks/victor-hugo/notre-dame-de-paris/isabel-f-hapgood" rel="alternate" title="This ebook’s page at Standard Ebooks" type="application/xhtml+xml"/>
+			<link href="https://standardebooks.org/ebooks/victor-hugo/notre-dame-de-paris/isabel-f-hapgood/downloads/victor-hugo_notre-dame-de-paris_isabel-f-hapgood.epub?source=feed" length="1204286" rel="http://opds-spec.org/acquisition/open-access" title="Recommended compatible epub" type="application/epub+zip" />
+				<link href="https://standardebooks.org/ebooks/victor-hugo/notre-dame-de-paris/isabel-f-hapgood/downloads/victor-hugo_notre-dame-de-paris_isabel-f-hapgood_advanced.epub?source=feed" length="1765501" rel="http://opds-spec.org/acquisition/open-access" title="Advanced epub" type="application/epub+zip" />
+				<link href="https://standardebooks.org/ebooks/victor-hugo/notre-dame-de-paris/isabel-f-hapgood/downloads/victor-hugo_notre-dame-de-paris_isabel-f-hapgood.kepub.epub?source=feed" length="1143091" rel="http://opds-spec.org/acquisition/open-access" title="Kobo Kepub epub" type="application/kepub+zip" />
+				<link href="https://standardebooks.org/ebooks/victor-hugo/notre-dame-de-paris/isabel-f-hapgood/downloads/victor-hugo_notre-dame-de-paris_isabel-f-hapgood.azw3?source=feed" length="1416330" rel="http://opds-spec.org/acquisition/open-access" title="Amazon Kindle azw3" type="application/x-mobipocket-ebook" />
+				<link href="https://standardebooks.org/ebooks/victor-hugo/notre-dame-de-paris/isabel-f-hapgood/text/single-page" length="1262158" rel="http://opds-spec.org/acquisition/open-access" title="XHTML" type="application/xhtml+xml" />
+	</entry>
+					<entry>
+	<id>https://standardebooks.org/ebooks/victor-hugo/les-miserables/isabel-f-hapgood</id>
+	<dc:identifier>https://standardebooks.org/ebooks/victor-hugo/les-miserables/isabel-f-hapgood</dc:identifier>
+	<title>Les Misérables</title>
+			<author>
+			<name>Victor Hugo</name>
+			<uri>https://standardebooks.org/ebooks/victor-hugo</uri>
+							<schema:alternateName>Victor Marie Hugo</schema:alternateName>
+										<schema:sameAs>https://en.wikipedia.org/wiki/Victor_Hugo</schema:sameAs>
+										<schema:sameAs>https://id.loc.gov/authorities/names/n79091479.html</schema:sameAs>
+					</author>
+		<published>2019-08-15T21:23:54Z</published>
+	<dc:issued>2019-08-15T21:23:54Z</dc:issued>
+	<updated>2026-11-16T16:42:41Z</updated>
+	<dc:language>en-US</dc:language>
+	<dc:publisher>Standard Ebooks</dc:publisher>
+	<rights>Public domain in the United States. Users located outside of the United States must check their local laws before using this ebook. Original content released to the public domain via the Creative Commons CC0 1.0 Universal Public Domain Dedication.</rights>
+	<summary type="text">An escaped convict steals two candlesticks and uses the proceeds to redeem himself and become an honest man.</summary>
+	<content type="html">&lt;p&gt;&lt;i&gt;Les Misérables&lt;/i&gt;, by &lt;a href=&quot;https://standardebooks.org/ebooks/victor-hugo&quot;&gt;Victor Hugo&lt;/a&gt; has been described as one of literature’s greatest novels. The first two volumes were published in French in March 1862 and translated into English later the same year. Since then it has been translated by numerous others and has been adapted for film, television, radio, animation and the stage.&lt;/p&gt;
+			&lt;p&gt;This epic novel tells the story of Jean Valjean, an ex-convict who is attempting to escape from his past. Newly released from the galley-ships, Jean Valjean steals the silverware from the bishop who has taken him in for the night. When he is captured, the bishop urges him to use the silver to become an honest citizen. Valjean becomes a wealthy man, owner of a factory and mayor of his town but his past is only a footstep away in the form of Javert, Inspector of Police, who recognises Valjean from his time as a guard.&lt;/p&gt;
+			&lt;p&gt;A factory-worker, who has been dismissed from Valjean’s employment, is sentenced to six months imprisonment but ends up dying in the town’s hospital and Valjean feels responsible for the downward spiral of her life, so rescues her child, Cosette, from the corrupt inn-keepers with whom her mother had left her.&lt;/p&gt;
+			&lt;p&gt;The rest of the novel tells the stories of Valjean, Cosette and other characters which intertwine with each other. Hugo also included a number of “digressions” on subjects including cloistered religious orders, the use of slang language and, most significantly, the battle of Waterloo.&lt;/p&gt;
+			&lt;p&gt;The book was highly anticipated in 1862, having been advertised from as early as 1860. Hugo did not allow the publishers to summarise the story in advance, surely because any summary could not do a novel of this length any justice.&lt;/p&gt;</content>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Historical fiction"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Orphans--Fiction"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Paris (France)--Fiction"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Epic literature"/>
+			<category scheme="http://purl.org/dc/terms/LCSH" term="Ex-convicts--Fiction"/>
+				<category scheme="https://standardebooks.org/vocab/subjects" term="Fiction"/>
+		<link href="https://standardebooks.org/ebooks/victor-hugo/les-miserables/isabel-f-hapgood/downloads/cover.jpg" rel="http://opds-spec.org/image" type="image/jpeg"/>
+	<link href="https://standardebooks.org/ebooks/victor-hugo/les-miserables/isabel-f-hapgood/downloads/cover-thumbnail.jpg" rel="http://opds-spec.org/image/thumbnail" type="image/jpeg"/>
+	<link href="https://standardebooks.org/ebooks/victor-hugo/les-miserables/isabel-f-hapgood" rel="alternate" title="This ebook’s page at Standard Ebooks" type="application/xhtml+xml"/>
+			<link href="https://standardebooks.org/ebooks/victor-hugo/les-miserables/isabel-f-hapgood/downloads/victor-hugo_les-miserables_isabel-f-hapgood.epub?source=feed" length="3022078" rel="http://opds-spec.org/acquisition/open-access" title="Recommended compatible epub" type="application/epub+zip" />
+				<link href="https://standardebooks.org/ebooks/victor-hugo/les-miserables/isabel-f-hapgood/downloads/victor-hugo_les-miserables_isabel-f-hapgood_advanced.epub?source=feed" length="2935186" rel="http://opds-spec.org/acquisition/open-access" title="Advanced epub" type="application/epub+zip" />
+				<link href="https://standardebooks.org/ebooks/victor-hugo/les-miserables/isabel-f-hapgood/downloads/victor-hugo_les-miserables_isabel-f-hapgood.kepub.epub?source=feed" length="3030041" rel="http://opds-spec.org/acquisition/open-access" title="Kobo Kepub epub" type="application/kepub+zip" />
+				<link href="https://standardebooks.org/ebooks/victor-hugo/les-miserables/isabel-f-hapgood/downloads/victor-hugo_les-miserables_isabel-f-hapgood.azw3?source=feed" length="3680113" rel="http://opds-spec.org/acquisition/open-access" title="Amazon Kindle azw3" type="application/x-mobipocket-ebook" />
+				<link href="https://standardebooks.org/ebooks/victor-hugo/les-miserables/isabel-f-hapgood/text/single-page" length="3840077" rel="http://opds-spec.org/acquisition/open-access" title="XHTML" type="application/xhtml+xml" />
+	</entry>
+			</feed>

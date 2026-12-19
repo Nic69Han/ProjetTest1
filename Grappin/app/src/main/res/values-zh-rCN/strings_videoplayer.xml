@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vp_pill_cc">字幕</string>
+    <string name="vp_pill_wide">宽屏</string>
+    <string name="vp_pill_pip">小窗</string>
+    <string name="vp_pill_screen_off">熄屏</string>
+    <string name="vp_chapter_n">第 %1$d 章</string>
+    <string name="vp_chapter_named">第 %1$d 章 · %2$s</string>
+    <string name="vp_chapters">章节</string>
+    <string name="vp_chapters_open">显示章节</string>
+    <string name="vp_skip_intro">跳过片头</string>
+    <string name="vp_skip_intro_cd">跳过片头，前往 %1$s</string>
+    <string name="vp_subs_language">语言</string>
+    <string name="vp_subs_none">此视频没有字幕</string>
+    <string name="vp_subs_size">大小</string>
+    <string name="vp_subs_bg">背景</string>
+    <string name="vp_subs_edge">边缘</string>
+    <string name="vp_bg_none">无</string>
+    <string name="vp_bg_dark">深色</string>
+    <string name="vp_bg_solid">纯黑</string>
+    <string name="vp_edge_none">无</string>
+    <string name="vp_edge_outline">描边</string>
+    <string name="vp_edge_shadow">阴影</string>
+    <string name="vp_size_step">大小 %1$d/%2$d</string>
+    <string name="vp_subs_preview">上坡从第 40 公里开始</string>
+    <string name="vp_speed_hint">将用于之后的视频，音调保持不变。</string>
+    <string name="vp_hud_hold">按住时 %1$s</string>
+    <string name="vp_a11y_surface">视频。双击以显示或隐藏控件。</string>
+    <string name="vp_a11y_toggle_controls">显示或隐藏控件</string>
+    <string name="vp_a11y_brightness_up">调亮</string>
+    <string name="vp_a11y_brightness_down">调暗</string>
+    <string name="vp_a11y_volume_up">调大音量</string>
+    <string name="vp_a11y_volume_down">调小音量</string>
+    <string name="vp_a11y_skip_fwd">快进 %1$d 秒</string>
+    <string name="vp_a11y_skip_back">快退 %1$d 秒</string>
+    <string name="vp_a11y_prev_chapter">上一章</string>
+    <string name="vp_a11y_next_chapter">下一章</string>
+    <string name="vp_a11y_chapter_state">第 %1$d 章，共 %2$d 章</string>
+    <string name="vp_st_skip_intro">“跳过片头”按钮</string>
+    <string name="vp_st_skip_intro_sub">当视频章节标明片头时，提供跳过按钮</string>
+    <string name="vp_kw_skip_intro">跳过 片头 开场</string>
+</resources>

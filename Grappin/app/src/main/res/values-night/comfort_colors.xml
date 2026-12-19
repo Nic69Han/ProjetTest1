@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cf_widget_bg">#FF14161E</color>
+    <color name="cf_widget_ink">#FFF2F3F7</color>
+    <color name="cf_widget_muted">#FF9AA0B4</color>
+    <color name="cf_widget_button">#FFFFB547</color>
+    <color name="cf_widget_on_button">#FF1A1305</color>
+</resources>

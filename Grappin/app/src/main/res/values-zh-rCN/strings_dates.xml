@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dt_sort_by">排序方式</string>
+    <string name="dt_sort_release">发布日期</string>
+    <string name="dt_sort_release_music">曲目发行的时间</string>
+    <string name="dt_sort_release_video">视频发布的时间</string>
+    <string name="dt_sort_added">添加日期</string>
+    <string name="dt_sort_added_hint">到达这部手机的时间</string>
+    <string name="dt_sort_title">标题</string>
+    <string name="dt_sort_title_hint">从 A 到 Z</string>
+    <string name="dt_sort_duration">时长</string>
+    <string name="dt_sort_duration_hint">最长的在前</string>
+    <string name="dt_order">顺序</string>
+    <string name="dt_order_newest">最新的在前</string>
+    <string name="dt_order_oldest">最早的在前</string>
+    <string name="dt_order_az">从 A 到 Z</string>
+    <string name="dt_order_za">从 Z 到 A</string>
+    <string name="dt_order_longest">最长的在前</string>
+    <string name="dt_order_shortest">最短的在前</string>
+    <string name="dt_go_to_year">跳到年份</string>
+    <string name="dt_year_rail">跳到年份</string>
+    <string name="dt_year_go">跳到 %1$s</string>
+    <string name="dt_all">全部</string>
+    <string name="dt_header_cd">%1$s，%2$s</string>
+    <string name="dt_unknown">日期未知</string>
+    <string name="dt_ex_sort_results">排序结果</string>
+    <string name="dt_ex_pill_relevance">最新 + 相关</string>
+    <string name="dt_ex_relevance">相关度</string>
+    <string name="dt_ex_relevance_hint">每天为最佳结果重新混排</string>
+    <string name="dt_ex_newest">最新发布</string>
+    <string name="dt_ex_newest_hint">显示月份分组</string>
+    <string name="dt_ex_viewed">观看最多</string>
+    <string name="dt_ex_viewed_hint">在已加载的结果中</string>
+    <string name="dt_ex_shuffle">重新混排</string>
+    <string name="dt_ex_shuffle_cd">重新混排最佳结果</string>
+    <string name="dt_ex_period">时间范围</string>
+    <string name="dt_ex_any">不限时间</string>
+    <string name="dt_ex_week">近7天</string>
+    <string name="dt_ex_month">近30天</string>
+    <string name="dt_ex_year">近12个月</string>
+    <string name="dt_ex_period_note">时间范围使用列表给出的日期；选择时间范围时，没有日期的结果会被隐藏。</string>
+    <string name="dt_ex_loaded_note">仅在已加载的结果中排序；继续滚动会加载更多。</string>
+    <string name="dt_ex_release_year">发行年份</string>
+    <string name="dt_ex_sort_cd">排序：%1$s</string>
+    <string name="dt_ex_period_none">已加载的结果中没有符合该时间范围的内容。</string>
+</resources>

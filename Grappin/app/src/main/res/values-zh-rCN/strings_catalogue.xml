@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The full books catalogue made in the background: its progress, its failure, and the diagnostic page of the settings. -->
+<resources>
+    <string name="books_cat_index">正在准备书库…（仅此一次）</string>
+    <string name="books_cat_failed">无法准备完整书库（%1$s）。仍显示其他来源。</string>
+    <string name="books_cat_no_space">手机可用空间不足，无法准备完整书库（约需 64 MB）。仍显示其他来源。</string>
+    <string name="books_cat_ready">完整书库已就绪。</string>
+    <string name="books_cat_refresh">刷新</string>
+    <string name="books_cat_bar_cd">正在准备书库，已完成百分之 %1$d</string>
+    <string name="books_cat_bar_cd_wait">正在准备书库</string>
+    <string name="books_diag_title">图书目录</string>
+    <string name="books_diag_sub">上次准备时发生了什么</string>
+    <string name="books_diag_intro">上次准备完整图书目录的结果。它只保存在此手机上，不会发送到任何地方。</string>
+    <string name="books_diag_none">暂无记录：请先打开“探索”页面的图书类型，再回到这里。</string>
+    <string name="books_diag_src_bundled">来源：应用内置的副本（%1$s）</string>
+    <string name="books_diag_src_refresh">来源：更新于 %1$s</string>
+    <string name="books_diag_ok">OK · %1$d 本书</string>
+    <string name="books_diag_error">错误 · %1$s</string>
+    <string name="books_diag_bytes">已读取 %1$s，用时 %2$s 秒</string>
+</resources>

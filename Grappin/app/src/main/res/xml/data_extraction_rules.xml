@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The signed-in sites' cookies (files/accounts) are never saved by Android's backup or copied to a new device.
+  They already live in noBackupFilesDir, which is excluded by default; this is belt and braces. (allowBackup is false anyway.)
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="accounts" />
+        <exclude domain="file" path="cookie-tmp" />
+    <exclude domain="file" path="servers" />
+        <!-- The anonymous-statistics answer is asked again on a new device: a restore never turns it on. -->
+        <exclude domain="sharedpref" path="analytics.xml" />
+        <!-- The optional lock's own folder and preference stay on this phone. -->
+        <exclude domain="file" path="gate" />
+        <exclude domain="sharedpref" path="gate.xml" />
+        <exclude domain="file" path="journal" />
+        <exclude domain="sharedpref" path="journal.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="accounts" />
+        <exclude domain="file" path="cookie-tmp" />
+    <exclude domain="file" path="servers" />
+        <exclude domain="sharedpref" path="analytics.xml" />
+        <exclude domain="file" path="gate" />
+        <exclude domain="sharedpref" path="gate.xml" />
+        <exclude domain="file" path="journal" />
+        <exclude domain="sharedpref" path="journal.xml" />
+    </device-transfer>
+</data-extraction-rules>

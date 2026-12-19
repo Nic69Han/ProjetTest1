@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The full books catalogue made in the background: its progress, its failure, and the diagnostic page of the settings. -->
+<resources>
+    <string name="books_cat_index">Préparation de la bibliothèque… (une seule fois)</string>
+    <string name="books_cat_failed">Le catalogue complet n\'a pas pu être préparé (%1$s). Les autres sources restent affichées.</string>
+    <string name="books_cat_no_space">Pas assez d\'espace libre sur le téléphone pour préparer le catalogue complet (environ 64 Mo nécessaires). Les autres sources restent affichées.</string>
+    <string name="books_cat_ready">Le catalogue complet est prêt.</string>
+    <string name="books_cat_refresh">Actualiser</string>
+    <string name="books_cat_bar_cd">Préparation du catalogue, %1$d pour cent</string>
+    <string name="books_cat_bar_cd_wait">Préparation du catalogue</string>
+    <string name="books_diag_title">Catalogue des livres</string>
+    <string name="books_diag_sub">Ce qui s\'est passé la dernière fois qu\'il a été préparé</string>
+    <string name="books_diag_intro">Le résultat de la dernière préparation du catalogue complet des livres. Il reste sur ce téléphone et n\'est jamais envoyé nulle part.</string>
+    <string name="books_diag_none">Rien pour l\'instant : ouvrez la page Explorer, type Livres, puis revenez ici.</string>
+    <string name="books_diag_src_bundled">Source : la copie incluse dans l\'application (%1$s)</string>
+    <string name="books_diag_src_refresh">Source : mise à jour du %1$s</string>
+    <string name="books_diag_ok">OK · %1$d livres</string>
+    <string name="books_diag_error">Erreur · %1$s</string>
+    <string name="books_diag_bytes">%1$s lus en %2$s s</string>
+</resources>
