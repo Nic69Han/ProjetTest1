@@ -26,3 +26,16 @@ object QueueCleanup {
         }
     }
 }
+
+/** When and how much of the front of a long play queue is dropped (continuous playback appends forever otherwise). */
+object QueueTrim {
+    /** Most MediaItems kept behind the current one in the player queue. */
+    const val KEEP_BEHIND = 50
+
+    /** The queue is only trimmed once more than this many played items are behind (avoids trimming on every transition). */
+    const val TRIM_AT = 100
+
+    /** How many items to remove from the front of a queue whose current item is at [currentIndex] (0 = nothing). */
+    fun count(currentIndex: Int, keepBehind: Int = KEEP_BEHIND, trimAt: Int = TRIM_AT): Int =
+        if (currentIndex > trimAt) currentIndex - keepBehind else 0
+}

@@ -65,10 +65,8 @@ object JournalEvents {
     // ---- playback ----
 
     fun playbackError(errorCode: Int, errorCodeName: String?, stream: Boolean) {
-        val name = errorCodeName.orEmpty().removePrefix("ERROR_CODE_").ifEmpty { "UNKNOWN" }
-        val words = name.lowercase().replace('_', ' ')
-        val code = "ERR_" + name.take(40)
-        Journal.log.log(JournalLevel.ERROR, JournalTag.PLAY, "Playback error · $words ($errorCode)", Journal.detail(code = code, engine = if (stream) "stream" else "local"))
+        val line = JournalDetail.playbackError(errorCode, errorCodeName, stream)
+        Journal.log.log(JournalLevel.ERROR, JournalTag.PLAY, line.message, line.detail)
     }
 
     fun streamNotFound(url: String, error: Throwable) {

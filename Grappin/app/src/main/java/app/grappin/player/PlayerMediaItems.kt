@@ -78,8 +78,7 @@ object PlayerMediaItems {
         MediaItem.Builder().setMediaId(q.id.toString()).setUri("grappin-pending://${q.id}").setMediaMetadata(metadata(q, stream = true, pending = true)).build()
 
     /** The stream cache key: the page address plus the format that was resolved (audio-only or muxed, which engine's pick), never the signed address. */
-    fun cacheKey(pageUrl: String, r: ResolvedStream): String =
-        "grappin:" + pageUrl + if (r.formatTag.isEmpty() && r.mimeType == null) "" else "#" + r.formatTag + (r.mimeType?.let { "|$it" } ?: "")
+    fun cacheKey(pageUrl: String, r: ResolvedStream): String = StreamCacheKeys.cacheKey(pageUrl, r)
 
     /** A stream item with its address: a file over HTTP or an HLS playlist, cached under a key that outlives the signed address. */
     fun ofStream(q: QueueItem, r: ResolvedStream): MediaItem {

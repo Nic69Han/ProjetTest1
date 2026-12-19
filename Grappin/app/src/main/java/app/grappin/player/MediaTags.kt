@@ -17,14 +17,8 @@ data class MediaTags(val artist: String? = null, val album: String? = null, val 
     val isEmpty: Boolean get() = artist == null && album == null && albumArtist == null
 
     companion object {
-        private val PLACEHOLDERS = setOf("unknown", "<unknown>", "unknown artist", "unknown album", "<unknown artist>", "<unknown album>", "n/a", "null", "none", "-", "?")
-
         /** Trimmed text, or null for blank values and the placeholders players and MediaStore write when a tag is missing. */
-        fun clean(raw: String?): String? {
-            val t = raw?.trim().orEmpty()
-            if (t.isEmpty() || t.lowercase() in PLACEHOLDERS) return null
-            return t
-        }
+        fun clean(raw: String?): String? = TagText.clean(raw)
 
         fun of(artist: String?, album: String?, albumArtist: String?) = MediaTags(clean(artist), clean(album), clean(albumArtist))
     }

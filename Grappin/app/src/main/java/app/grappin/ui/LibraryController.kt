@@ -698,8 +698,9 @@ internal class LibraryController(
             c.player.errors.collect { f ->
                 val title = f.title.ifBlank { "?" }
                 // Only a file that is really gone is reported as moved or deleted; anything else says why the player stopped.
-                val gone = !f.stream && f.location != null &&
-                    !kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PlaybackFiles.exists(application, f.location) }
+                val where = f.location
+                val gone = !f.stream && where != null &&
+                    !kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PlaybackFiles.exists(application, where) }
                 messages.tryEmit(
                     when {
                         f.stream -> str(R.string.stream_failed, title) // played from the network: there is no file to speak of

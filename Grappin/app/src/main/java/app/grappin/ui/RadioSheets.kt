@@ -232,7 +232,7 @@ internal fun StationPageContent(st: StationPageState, similar: List<RadioStation
                     Text(stringResource(R.string.radio_now_title), color = g.muted, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, maxLines = 1)
                     if (track != null) {
                         Text(track.title, color = g.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (track.artist != null) Text(track.artist, color = if (g.dark) Color(0xFFC3C8D8) else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        track.artist?.let { Text(it, color = if (g.dark) Color(0xFFC3C8D8) else g.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     } else Text("—", color = g.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }

@@ -90,13 +90,6 @@ object Journal {
     fun net(level: JournalLevel, message: String, code: String? = null, http: Int? = null, ms: Long? = null) =
         log.log(level, JournalTag.NET, message, detail(code, http, ms))
 
-    fun detail(code: String? = null, http: Int? = null, ms: Long? = null, retries: Int? = null, engine: String? = null): Map<String, String> {
-        val m = LinkedHashMap<String, String>()
-        if (code != null) m[JournalKeys.CODE] = code
-        if (http != null && http > 0) m[JournalKeys.HTTP] = http.toString()
-        if (ms != null && ms >= 0) m[JournalKeys.DURATION] = ms.toString()
-        if (retries != null) m[JournalKeys.RETRIES] = retries.toString()
-        if (engine != null) m[JournalKeys.ENGINE] = engine
-        return m
-    }
+    fun detail(code: String? = null, http: Int? = null, ms: Long? = null, retries: Int? = null, engine: String? = null): Map<String, String> =
+        JournalDetail.of(code, http, ms, retries, engine)
 }

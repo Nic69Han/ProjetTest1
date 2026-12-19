@@ -1,6 +1,7 @@
 package app.grappin.housekeeping
 
 import app.grappin.data.DownloadStatus
+import app.grappin.player.QueueTrim
 import java.time.LocalDate
 
 /** An unpublished (IS_PENDING = 1) MediaStore entry of the app, as far as the sweep needs to know; [modifiedMs] is when it was last written. */
@@ -24,10 +25,10 @@ object Retention {
     const val DIAG_MAX_FILE_BYTES = 64L * 1024
 
     /** Most MediaItems kept behind the current one in the player queue (continuous playback appends forever otherwise). */
-    const val QUEUE_KEEP_BEHIND = 50
+    const val QUEUE_KEEP_BEHIND = QueueTrim.KEEP_BEHIND
 
     /** The queue is only trimmed once more than this many played items are behind (avoids trimming on every transition). */
-    const val QUEUE_TRIM_AT = 100
+    const val QUEUE_TRIM_AT = QueueTrim.TRIM_AT
 
     /** Most links kept in the Links tab at once. */
     const val GRABBER_MAX_ITEMS = 3000
@@ -135,7 +136,7 @@ object Retention {
 
     /** How many items to remove from the front of a queue whose current item is at [currentIndex] (0 = nothing). */
     fun queueTrimCount(currentIndex: Int, keepBehind: Int = QUEUE_KEEP_BEHIND, trimAt: Int = QUEUE_TRIM_AT): Int =
-        if (currentIndex > trimAt) currentIndex - keepBehind else 0
+        QueueTrim.count(currentIndex, keepBehind, trimAt)
 
     /** How many more links the Links tab accepts. */
     fun grabberRoom(current: Int, max: Int = GRABBER_MAX_ITEMS): Int = (max - current).coerceAtLeast(0)
