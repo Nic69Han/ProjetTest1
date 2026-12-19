@@ -26,6 +26,10 @@ object StreamLink {
         return out
     }
 
+    /** [finishedIndex] with each row already turned into the entry to play (what the player's port gives, without the row). */
+    fun finishedLinks(rows: List<app.grappin.data.DownloadEntity>): Map<String, FinishedDownload> =
+        finishedIndex(rows).mapNotNull { (url, d) -> QueueBuilder.toItem(d)?.let { url to FinishedDownload(url, it) } }.toMap()
+
     /** The finished download of [url] that can be played from the phone. */
     fun localFor(url: String, rows: List<app.grappin.data.DownloadEntity>): app.grappin.data.DownloadEntity? =
         rows.firstOrNull { it.url == url && it.removedAt == null && QueueBuilder.toItem(it) != null }

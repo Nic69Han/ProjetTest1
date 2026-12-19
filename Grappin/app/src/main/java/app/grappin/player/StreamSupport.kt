@@ -84,8 +84,8 @@ class StreamKeeper(
     private val downloads: DownloadDao,
     private val kick: () -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
-) {
-    suspend fun noteStarted(item: QueueItem) {
+) : StreamKeepPort {
+    override suspend fun noteStarted(item: QueueItem) {
         val spec = item.stream ?: return
         val k = spec.keep ?: KeepTemplate(DownloadKind.FILE, item.subtitle.ifBlank { "Streaming" }, item.title, headers = headerLines(spec.headers), thumbnailUrl = item.thumbnailUrl)
         plays.upsert(
@@ -104,7 +104,7 @@ class StreamKeeper(
     private val lock = Mutex()
 
     /** Queues the normal download of a streamed item. False when there is nothing to keep (unknown item) or it is already queued. */
-    suspend fun keep(url: String): Boolean = withContext(Dispatchers.IO) { lock.withLock { keepLocked(url) } }
+    override suspend fun keep(url: String): Boolean = withContext(Dispatchers.IO) { lock.withLock { keepLocked(url) } }
 
     private suspend fun keepLocked(url: String): Boolean {
         val row = plays.get(url) ?: return false
@@ -119,7 +119,7 @@ class StreamKeeper(
     }
 
     /** An item reached its end by streaming. Returns true when this was the second time within a week and it was kept on the phone by itself. */
-    suspend fun noteCompleted(url: String, autoKeep: Boolean): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun noteCompleted(url: String, autoKeep: Boolean): Boolean = withContext(Dispatchers.IO) {
         lock.withLock {
             val at = now()
             val before = plays.get(url) ?: return@withLock false
@@ -130,7 +130,7 @@ class StreamKeeper(
         }
     }
 
-    suspend fun isKept(url: String): Boolean = plays.get(url)?.keptAt != null
+    override suspend fun isKept(url: String): Boolean = plays.get(url)?.keptAt != null
 
     companion object {
         const val PURGE_AFTER_MS = 90L * 24 * 3600 * 1000
@@ -148,25 +148,4 @@ class StreamKeeper(
             )
         }
     }
-}
-
-/** Everything the player needs to play from the network: addresses, keeping, the cache, the network and the downloads it follows. */
-class StreamServices(
-    val resolver: StreamResolver,
-    val keeper: StreamKeeper,
-    val cache: StreamCache,
-    val network: app.grappin.engine.NetworkMonitor,
-    val downloads: kotlinx.coroutines.flow.Flow<List<DownloadEntity>>,
-    val live: kotlinx.coroutines.flow.StateFlow<Map<Long, app.grappin.engine.LiveProgress>>,
-    val speeds: kotlinx.coroutines.flow.StateFlow<Map<Long, Long>>,
-    val media: kotlinx.coroutines.flow.StateFlow<Map<Long, app.grappin.engine.MediaProgress>>,
-    /** Warms the start of the next streamed item in the stream cache (null: no preloading, as in tests). */
-    val preload: StreamPreloadLoader? = null,
-)
-
-/** Something the person should hear about a stream, or answer. */
-sealed interface StreamEvent {
-    data class Info(val textRes: Int, val arg: String? = null) : StreamEvent
-    /** On mobile data with "Wi-Fi only": ask once. */
-    data object AskMobile : StreamEvent
 }

@@ -1,19 +1,9 @@
 package app.grappin.player
 
 import app.grappin.audiobooks.AudiobookPlayerOps
-import app.grappin.journal.Journal
 import app.grappin.journal.JournalEvents
-import app.grappin.journal.JournalLevel
-import app.grappin.journal.JournalTag
 import app.grappin.explorer.RadioNow
-import app.grappin.analytics.Analytics
-import app.grappin.analytics.FeatureProp
-import app.grappin.R
-import app.grappin.i18n.ContentLocales
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import android.content.ComponentName
 import android.content.Context
@@ -57,11 +47,18 @@ import kotlin.coroutines.resumeWithException
  * into flows for the UI and owns the sleep timer. Must be used from the main thread.
  */
 class PlayerController(
-    private val app: Context, private val prefs: PlayerPrefsRepository, private val dao: app.grappin.data.PlayerDao,
+    private val app: Context, private val prefs: PlayerPrefsRepository, positionStore: PlaybackPositionStore,
     private val streams: StreamServices? = null,
     /** Where the playback session is kept between runs (null: not kept, as in tests). */
     private val sessionStore: SessionFileStore? = null,
+    /** What the player counts or notes about itself (the app's counters and journal). */
+    private val telemetry: PlaybackTelemetry,
+    /** The language of the content (subtitles are picked by it), read each time. */
+    private val contentLanguage: () -> String = { "en" },
+    /** The playback service the controller connects to. */
+    private val serviceClass: Class<*>,
 ) {
+    private val positions = PlaybackPositions(positionStore)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val connectLock = Mutex()
     private var controller: MediaController? = null
@@ -113,7 +110,7 @@ class PlayerController(
     private val nextPreloader: MediaPreloader? = streams?.preload?.let { loader ->
         MediaPreloader(
             preloadScope, maxActive = 1, permit = { preloadPermitted() }, load = loader::load,
-            report = { _, outcome, ms -> Journal.log.log(JournalLevel.INFO, JournalTag.PLAY, "Preload · next item", Journal.detail(code = outcome.name, ms = ms)) },
+            report = { _, outcome, ms -> telemetry.preloaded(outcome.name, ms) },
             permitTtlMs = 1_000L,
         )
     }
@@ -127,13 +124,12 @@ class PlayerController(
     private val materializing = HashSet<Long>()
     private val switching = HashSet<Long>()
     private val refreshedAt = HashMap<Long, Long>()
-    private var mobileApproved = false
     /** A play stopped by the mobile data question: what it was, from where, and whether it was to sound ([autoPlay] false: a queue only loaded). */
     private class PendingPlay(val queue: PlayQueue, val positionMs: Long, val autoPlay: Boolean, val waking: Boolean)
     private var pendingPlay: PendingPlay? = null
     /** The name the current queue was started from (see [PlayQueue.from]); kept while the queue goes on, replaced by the next [play]. */
     @Volatile private var playingFrom: String = ""
-    private var latestFinished: Map<String, app.grappin.data.DownloadEntity> = emptyMap()
+    private var latestFinished: Map<String, FinishedDownload> = emptyMap()
     private val curUrl = MutableStateFlow<String?>(null)
     private val _download = MutableStateFlow<StreamDownload?>(null)
     /** The download that runs for the streamed item now playing (null when there is none). */
@@ -141,6 +137,11 @@ class PlayerController(
     private val _events = MutableSharedFlow<StreamEvent>(extraBufferCapacity = 8)
     /** Messages and the one-time mobile data question of streaming. */
     val streamEvents: SharedFlow<StreamEvent> = _events.asSharedFlow()
+    private fun tell(notice: StreamNotice, arg: String? = null) { _events.tryEmit(StreamEvent.Info(notice, arg)) }
+    /** The rules of playing from the network (null without network services, as in tests): everything it needs comes through ports. */
+    private val streaming: StreamController? = streams?.let { s ->
+        StreamController(s.resolver, s.keeper, s.network, { prefs.current.streamWifiOnly }, { prefs.current.autoKeep }, { e -> _events.tryEmit(e) })
+    }
 
     /** Whether sound is playing: the position ticker sleeps while it is not (no wake-up every 250 ms for a paused player). */
     private val isPlayingNow = MutableStateFlow(false)
@@ -221,7 +222,7 @@ class PlayerController(
 
     private suspend fun ensure(): MediaController = connectLock.withLock {
         controller ?: run {
-            val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
+            val token = SessionToken(app, ComponentName(app, serviceClass))
             val c = MediaController.Builder(app, token).setListener(disconnectListener).buildAsync().awaitFuture()
             c.addListener(listener)
             c.repeatMode = when (prefs.current.repeat) { Repeat.ONE -> Player.REPEAT_MODE_ONE; Repeat.ALL -> Player.REPEAT_MODE_ALL; Repeat.OFF -> Player.REPEAT_MODE_OFF }
@@ -366,8 +367,6 @@ class PlayerController(
         }
     }
 
-    private fun contentLanguage(): String = runCatching { ContentLocales.current(app).language }.getOrDefault("en")
-
     /** Set by the app: whether the library item [id] is a podcast episode (its speed is remembered apart, see [SpeedMemory]). */
     var isPodcast: (Long) -> Boolean = { false }
 
@@ -436,7 +435,7 @@ class PlayerController(
 
     private fun persist(location: String, positionMs: Long, durationMs: Long) {
         if (location.isEmpty() || StreamLocations.isStream(location)) return
-        scope.launch(Dispatchers.IO) { runCatching { dao.saveState(location, positionMs.coerceAtLeast(0), durationMs.coerceAtLeast(0), System.currentTimeMillis()) } }
+        scope.launch(Dispatchers.IO) { positions.persist(location, positionMs, durationMs) }
     }
 
     private fun saveProgress(force: Boolean = false) {
@@ -582,7 +581,7 @@ class PlayerController(
             play(PlayQueue(d.items.toList(), at, d.from, d.listBound), if (at == d.index || positionMs != null) pos else 0L, mobileAllowed = false, autoPlay = autoPlay, keepSession = true, waking = true)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            _events.tryEmit(StreamEvent.Info(R.string.player_unavailable))
+            tell(StreamNotice.PLAYER_UNAVAILABLE)
         }
         // The gate said no (offline, a question about mobile data): what was restored stays shown.
         if (controller?.mediaItemCount?.let { it > 0 } != true && dormant == null) { dormant = d; publishDormant() }
@@ -705,7 +704,7 @@ class PlayerController(
         if (start?.stream != null) {
             // Streaming: the gate first (offline, mobile data), then the address of the item that starts; the others wait for their turn.
             when (gate().let { if (mobileAllowed && it == GateDecision.ASK_MOBILE) GateDecision.ALLOW else it }) {
-                GateDecision.OFFLINE -> { _events.tryEmit(StreamEvent.Info(R.string.stream_offline)); return }
+                GateDecision.OFFLINE -> { tell(StreamNotice.STREAM_OFFLINE); return }
                 GateDecision.ASK_MOBILE -> { pendingPlay = PendingPlay(queue, startPositionMs, autoPlay, waking); _events.tryEmit(StreamEvent.AskMobile); return }
                 GateDecision.ALLOW -> Unit
             }
@@ -736,7 +735,7 @@ class PlayerController(
         if (autoPlay) {
             c.prepare()
             c.play()
-            Analytics.feature(FeatureProp.PLAYER)
+            telemetry.feature(PlaybackFeature.PLAYER)
         }
         refresh()
         saveSession(force = true)
@@ -911,15 +910,14 @@ class PlayerController(
     // ---------------------------------------------------------------- streaming
 
     private fun gate(): GateDecision {
-        val net = streams?.network ?: return GateDecision.ALLOW
-        return StreamGate.decide(net.isAllowed(false), net.isAllowed(true), prefs.current.streamWifiOnly, mobileApproved)
+        return streaming?.gate() ?: GateDecision.ALLOW
     }
 
     /** The answer to "Stream with mobile data?": [allow] this time, [always] also switches "Wi-Fi only" off. */
     fun answerMobile(allow: Boolean, always: Boolean) {
         val p = pendingPlay; pendingPlay = null
         if (!allow || p == null) return
-        mobileApproved = true
+        streaming?.approveMobile()
         if (always) prefs.update { it.copy(streamWifiOnly = false) }
         scope.launch {
             // A queue that was only to be loaded (an edit of a restored queue) does not start to sound because the question was answered.
@@ -930,26 +928,23 @@ class PlayerController(
                 else play(p.queue, p.positionMs, autoPlay = p.autoPlay)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                _events.tryEmit(StreamEvent.Info(R.string.player_unavailable))
+                tell(StreamNotice.PLAYER_UNAVAILABLE)
             }
         }
     }
 
     /** The playable item of a stream queue item; null (with the reason told) when it cannot play. Never streams a protected media. */
     private suspend fun resolveItem(item: QueueItem, fresh: Boolean = false): MediaItem? {
-        val spec = item.stream ?: return null
-        val svc = streams ?: return null
+        if (item.stream == null) return null
+        val r = (streaming ?: return null).resolve(item, fresh) ?: return null
+        streamItems[item.id] = item
+        resolvedFor[item.id] = r
         return try {
-            val r = svc.resolver.resolve(spec, item.kind == MediaKind.AUDIO, fresh)
-            streamItems[item.id] = item
-            resolvedFor[item.id] = r
             PlayerMediaItems.ofStream(item, r)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
-        } catch (e: ProtectedStreamException) {
-            _events.tryEmit(StreamEvent.Info(R.string.media_err_drm)); null
         } catch (e: Exception) {
-            _events.tryEmit(StreamEvent.Info(R.string.stream_failed, item.title)); null
+            tell(StreamNotice.STREAM_FAILED, item.title); null
         }
     }
 
@@ -964,9 +959,9 @@ class PlayerController(
         if (transition) {
             armedId = if (stream) id else null
             if (stream) {
-                Analytics.feature(FeatureProp.STREAM_PLAY)
+                telemetry.feature(PlaybackFeature.STREAM_PLAY)
                 // A chapter of a book is never counted as "played to the end" (nothing is kept by itself: only a tap on Keep keeps a book).
-                streamItems[id ?: 0L]?.takeIf { it.stream?.live != true && it.audiobook == null }?.let { q -> scope.launch { runCatching { streams?.keeper?.noteStarted(q) } } }
+                streamItems[id ?: 0L]?.let { q -> scope.launch { streaming?.noteStarted(q) } }
             }
         }
         val cur = c.currentMediaItemIndex
@@ -980,9 +975,7 @@ class PlayerController(
 
     /** The same rules as streaming: some network, and mobile data only when "Wi-Fi only" is off. */
     private fun preloadPermitted(): Boolean {
-        val net = streams?.network ?: return false
-        // "Wi-Fi" as the streaming gate reads it (Wi-Fi or Ethernet), and not a metered one: a phone's hotspot is mobile data for a warm-up.
-        return PreloadPolicy.networkOk(net.isAllowed(false), net.isAllowed(true) && net.isUnmetered(), prefs.current.streamWifiOnly)
+        return streaming?.preloadPermitted() ?: false
     }
 
     /**
@@ -1037,7 +1030,7 @@ class PlayerController(
     private fun noteFirstSound(c: Player) {
         if (!transitionTimer.pending() || !c.isPlaying) return
         val (ms, warmed) = transitionTimer.finished(android.os.SystemClock.elapsedRealtime()) ?: return
-        Journal.log.log(JournalLevel.INFO, JournalTag.PLAY, "Next item playing", Journal.detail(code = if (warmed) "PRELOADED" else "COLD", ms = ms))
+        telemetry.nextItemPlaying(warmed, ms)
     }
 
     /** Finds the address of the stream item at [index] and puts the real item in its place ([fresh]: the known address was refused). */
@@ -1051,7 +1044,7 @@ class PlayerController(
             try {
                 if (gate() != GateDecision.ALLOW) {
                     // A chapter of a book waits where it is (the next chapters are streamed too: skipping them would lose the place in the book).
-                    controller?.let { cc -> if (ids(cc).indexOf(id) == cc.currentMediaItemIndex) { _events.tryEmit(StreamEvent.Info(R.string.stream_wifi_blocked)); if (q.audiobook != null) cc.pause() else skipBroken(cc) } }
+                    controller?.let { cc -> if (ids(cc).indexOf(id) == cc.currentMediaItemIndex) { tell(StreamNotice.STREAM_WIFI_BLOCKED); if (q.audiobook != null) cc.pause() else skipBroken(cc) } }
                     return@launch
                 }
                 val resolved = resolveItem(q, fresh)
@@ -1095,7 +1088,7 @@ class PlayerController(
      * Streamed items whose download has finished play from the file: items further in the queue are simply replaced, the one playing
      * is replaced at the same moment (see [SourceSwitch]); near its end it finishes from the stream and is replaced when it is left.
      */
-    private fun switchFinished(finished: Map<String, app.grappin.data.DownloadEntity>) {
+    private fun switchFinished(finished: Map<String, FinishedDownload>) {
         val c = controller ?: return
         if (streamItems.isEmpty()) return
         for (i in 0 until c.mediaItemCount) {
@@ -1106,7 +1099,7 @@ class PlayerController(
             if (!switching.add(id)) continue
             scope.launch {
                 try {
-                    val plain = QueueBuilder.toItem(local) ?: return@launch
+                    val plain = local.item
                     // A chapter that is kept goes on as the same chapter of the same book (its title, its cover, its place in the book), from the file.
                     val book = streamItems[id]?.audiobook
                     val item = if (book != null) streamItems[id]!!.copy(id = plain.id, location = plain.location, stream = null) else plain
@@ -1131,13 +1124,8 @@ class PlayerController(
 
     private fun completed(id: Long?) {
         val q = streamItems[id ?: return] ?: return
-        if (q.stream?.live == true || q.audiobook != null) return
-        val url = q.stream?.url ?: return
-        val keeper = streams?.keeper ?: return
-        scope.launch {
-            val kept = runCatching { keeper.noteCompleted(url, prefs.current.autoKeep) }.getOrDefault(false)
-            if (kept) _events.tryEmit(StreamEvent.Info(R.string.stream_auto_kept, q.title))
-        }
+        val sc = streaming ?: return
+        scope.launch { sc.noteCompleted(q) }
     }
 
     /** The streamed queue item now playing (its address and what it takes to keep it); null for a file or when nothing plays. */
@@ -1151,14 +1139,8 @@ class PlayerController(
         val c = controller ?: return
         val id = c.currentMediaItem?.mediaId?.toLongOrNull() ?: return
         val q = streamItems[id] ?: return
-        if (q.stream?.live == true) return
-        val url = q.stream?.url ?: return
-        val keeper = streams?.keeper ?: return
-        scope.launch {
-            val started = runCatching { keeper.keep(url) }.getOrDefault(false)
-            // The caller's own confirmation: true when the title was queued, or is already kept (never on a failure).
-            if (onResult != null) onResult(started || runCatching { keeper.isKept(url) }.getOrDefault(false)) else _events.tryEmit(StreamEvent.Info(if (started) R.string.stream_kept else R.string.stream_kept_already, q.title))
-        }
+        val sc = streaming ?: return
+        scope.launch { sc.keep(q, onResult) }
     }
 
     // ---- tracks
@@ -1256,17 +1238,14 @@ class PlayerController(
         streams?.let { s ->
             // What the player shows of the download of the item playing: recomputed at the progress rate, but only published when it changes.
             scope.launch {
-                combine(curUrl, s.downloads, s.live, s.speeds, s.media) { url, rows, live, sp, md ->
-                    url?.let { StreamLink.downloadFor(it, rows, live, sp, md) }
-                }.distinctUntilChanged().flowOn(Dispatchers.Default).collect { dl ->
+                s.downloads.activeDownload(curUrl).collect { dl ->
                     if (dl != _download.value) _download.value = dl
                     noteWhileDownloading()
                 }
             }
             // The queue scan for finished downloads follows the download list only, not the byte counters.
             scope.launch {
-                // The scan of the whole list (which row is a playable file of which address) is done off the main thread; only the result comes back.
-                s.downloads.distinctUntilChanged().map { StreamLink.finishedIndex(it) }.flowOn(Dispatchers.Default).collect { finished ->
+                s.downloads.finished.collect { finished ->
                     latestFinished = finished
                     switchFinished(finished)
                 }
@@ -1283,7 +1262,7 @@ class PlayerController(
         val url = curUrl.value ?: run { whileDownloadingFor = null; return }
         if (_download.value == null || controller?.isPlaying != true || whileDownloadingFor == url) return
         whileDownloadingFor = url
-        Analytics.feature(FeatureProp.PLAY_WHILE_DOWNLOADING)
+        telemetry.feature(PlaybackFeature.PLAY_WHILE_DOWNLOADING)
     }
 
     private companion object {

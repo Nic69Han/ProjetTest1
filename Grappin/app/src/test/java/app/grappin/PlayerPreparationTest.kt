@@ -35,13 +35,14 @@ class PlayerPreparationTest {
         assertEquals("two notices share a text", ids.size, ids.toSet().size)
     }
 
-    @Test fun theNoticesAreExactlyTheTextsThePlayerControllerUses() {
+    @Test fun theNoticesAreExactlyTheOnesThePlayerSideEmits() {
         val base = if (File("src/main").isDirectory) "." else "app"
-        val src = File(base, "src/main/java/app/grappin/player/PlayerController.kt").readText()
-        val used = Regex("""StreamEvent\.Info\(\s*(?:if \(started\) )?R\.string\.(\w+)(?:\s*else\s*R\.string\.(\w+))?""").findAll(src)
-            .flatMap { m -> m.groupValues.drop(1).filter { it.isNotEmpty() } }.toSet()
-        val mapped = StreamNotice.entries.map { n -> val f = R.string::class.java.fields.first { it.getInt(null) == StreamNoticeText.stringRes(n) }; f.name }.toSet()
-        assertEquals(mapped, used)
+        val player = File(base, "src/main/java/app/grappin/player/PlayerController.kt").readText()
+        val controller = File(base, "../core/src/main/java/app/grappin/player/StreamController.kt").readText()
+        val used = Regex("""StreamNotice\.(\w+)""").findAll(player + controller).map { it.groupValues[1] }.toSet()
+        assertEquals(StreamNotice.entries.map { it.name }.toSet(), used)
+        // Neither side names a text of the app any more: the wording is the screen layer's.
+        assertTrue(!Regex("""R\.string""").containsMatchIn(player + controller))
     }
 
     @Test fun theNoticesWithATitleAreThoseWhoseTextTakesAnArgument() {

@@ -20,6 +20,7 @@ import app.grappin.R
 import app.grappin.explorer.ExplorerPlay.Path as P
 import app.grappin.player.LibraryItem
 import app.grappin.player.StreamEvent
+import app.grappin.player.StreamNoticeText
 import app.grappin.player.StreamingPlaylists
 import app.grappin.library.LibraryType
 import app.grappin.player.PlayerPrefs
@@ -1088,7 +1089,7 @@ class MainViewModel(app: Application, private val saved: androidx.lifecycle.Save
         viewModelScope.launch {
             c.player.streamEvents.collect { e ->
                 when (e) {
-                    is StreamEvent.Info -> messages.tryEmit(if (e.arg != null) env.str(e.textRes, e.arg) else env.str(e.textRes))
+                    is StreamEvent.Info -> { val arg = e.arg; messages.tryEmit(if (arg != null) env.str(StreamNoticeText.stringRes(e.notice), arg) else env.str(StreamNoticeText.stringRes(e.notice))) }
                     is StreamEvent.AskMobile -> _mobilePrompt.value = true
                 }
             }
