@@ -17,6 +17,7 @@ import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadStatus
 import app.grappin.engine.LiveProgress
 import app.grappin.player.Favorites
+import app.grappin.player.toRow
 import app.grappin.player.MediaKind
 import app.grappin.player.PlayerFormat
 import app.grappin.player.SleepOption
@@ -183,7 +184,7 @@ class AudiobookPlaybackTest {
         assertEquals(mapOf("https://archive.org/details/book_x" to "content://m/1"), files) // the first chapter, once
         val key = Favorites.streamKey("https://archive.org/details/book_x")
         val stored = app.grappin.data.FavoriteEntity(key, 1, "Les Misérables", "Victor Hugo", null, "AUDIO", 0)
-        assertEquals(listOf(key to "content://m/1"), Favorites.rekeyPairs(listOf(stored), files))
+        assertEquals(listOf(key to "content://m/1"), Favorites.rekeyPairs(listOf(stored.toRow()), files))
         // Both faces read as favourites meanwhile, so the heart is right whichever way the title is shown: never two hearts, never none.
         assertEquals(setOf(key, "content://m/1"), Favorites.visibleKeys(setOf(key), files))
         // A tap on the heart of the (kept) reading removes it with its other face.

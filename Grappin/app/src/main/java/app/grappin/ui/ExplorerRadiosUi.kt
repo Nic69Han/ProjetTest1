@@ -131,7 +131,7 @@ internal fun radioTagLabel(tag: String): String {
 @Composable
 private fun RadioViewTitle(v: RadioView, ui: ExplorerRadioUi) {
     val text = when {
-        v.tag != null -> radioTagLabel(v.tag)
+        v.tag != null -> radioTagLabel(requireNotNull(v.tag))
         v.publicOnly -> stringResource(R.string.radio_row_public)
         v.row == RadioRow.TRENDING -> stringResource(R.string.radio_row_trending)
         v.row == RadioRow.TOP -> stringResource(R.string.radio_row_top)

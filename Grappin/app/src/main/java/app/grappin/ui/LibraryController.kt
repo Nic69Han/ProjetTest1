@@ -5,6 +5,7 @@ import app.grappin.R
 import app.grappin.data.DownloadEntity
 import app.grappin.data.DownloadStatus
 import app.grappin.data.FavoriteEntity
+import app.grappin.player.toRow
 import app.grappin.data.PackageEntity
 import app.grappin.data.PlaybackStateEntity
 import app.grappin.data.PlaylistEntity
@@ -210,7 +211,7 @@ internal class LibraryController(
         Favorites.visibleKeys(Favorites.withPending(stored, pending), files)
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptySet())
     /** The favourites, newest first: a file, or a streamed title (cloud) until it is kept; one whose file is gone stays in the list (dimmed, removable). */
-    val favoriteItems: StateFlow<List<FavoriteEntry>> = combine(libraryAll, favoriteRows, fileByUrl) { lib, favs, files -> Favorites.entries(lib, favs, files) }
+    val favoriteItems: StateFlow<List<FavoriteEntry>> = combine(libraryAll, favoriteRows, fileByUrl) { lib, favs, files -> Favorites.entries(lib, favs.map { it.toRow() }, files) }
         .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val playlistRows = combine(c.db.playerDao().observePlaylists(), c.db.playerDao().observePlaylistItems(), library) { pls, items, lib -> Triple(pls, items, lib) }
@@ -668,7 +669,7 @@ internal class LibraryController(
         // A tap the database confirmed is no longer pending; a streamed favourite whose title was kept points at the file from then on.
         scope.launch { storedKeys.collect { stored -> pendingFavorites.update { Favorites.settle(it, stored) } } }
         scope.launch {
-            combine(favoriteRows, fileByUrl) { rows, files -> Favorites.rekeyPairs(rows, files) }.distinctUntilChanged().collect { pairs ->
+            combine(favoriteRows, fileByUrl) { rows, files -> Favorites.rekeyPairs(rows.map { it.toRow() }, files) }.distinctUntilChanged().collect { pairs ->
                 if (pairs.isNotEmpty()) withContext(favoriteWrites) { for ((from, to) in pairs) runCatching { c.db.playerDao().rekeyFavorite(from, to) } }
             }
         }

@@ -39,9 +39,6 @@ data class ResumeInfo(val item: LibraryItem, val positionMs: Long, val durationM
     val remainingMs: Long get() = if (durationMs > 0) (durationMs - positionMs).coerceAtLeast(0) else 0L
 }
 
-/** A favourite: its [location] and the library item when the file is still there ([item] null: the file is gone, the row is shown dimmed). */
-data class FavoriteEntry(val location: String, val item: LibraryItem?)
-
 /** Counts for the summary line of each tab (the playlist count comes from the playlists themselves). */
 data class LibraryCounts(val tracks: Int = 0, val tracksDurationMs: Long = 0, val videos: Int = 0, val videosInProgress: Int = 0)
 

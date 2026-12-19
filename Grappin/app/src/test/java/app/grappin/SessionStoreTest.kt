@@ -7,6 +7,7 @@ import app.grappin.player.QueueItem
 import app.grappin.player.SavedItem
 import app.grappin.player.SavedSession
 import app.grappin.player.SessionCodec
+import app.grappin.player.EnclosureRegistry
 import app.grappin.player.SessionItems
 import app.grappin.player.SessionRules
 import app.grappin.player.SessionStore
@@ -39,7 +40,7 @@ class SessionStoreTest {
     @Test fun aKeepTemplateSurvivesTheRoundTrip() {
         val q = QueueItem.streamed(StreamSpec("https://cdn.example.com/a.mp3", true, keep = KeepTemplate(DownloadKind.FILE, "Show", "a.mp3", podcastKey = "k", publishedAt = 5, publishedPrecision = 2)), "E", "Show", MediaKind.AUDIO, null)
         val saved = SessionItems.of(q)!!
-        val back = SessionItems.toQueueItem(SessionCodec.decode(SessionCodec.encode(session(listOf(saved))))!!.items[0])
+        val back = SessionItems.toQueueItem(SessionCodec.decode(SessionCodec.encode(session(listOf(saved))))!!.items[0], EnclosureRegistry { })
         assertEquals(q.stream!!.url, back.stream!!.url)
         assertEquals("k", back.stream!!.keep!!.podcastKey)
         assertEquals(q.location, back.location)
@@ -128,10 +129,12 @@ class SessionStoreTest {
     }
 
     @Test fun theSessionCodeNeverNamesThePrivateSection() {
-        fun src(n: String): String = File(if (File("src/main").isDirectory) "." else "app", "src/main/java/app/grappin/player/$n").readText()
-        for (n in listOf("SessionStore.kt", "PlayerController.kt")) {
-            val code = src(n).replace(Regex("""/\*[\s\S]*?\*/"""), "").replace(Regex("""(?m)^\s*//.*$"""), "")
-            assertFalse("$n names the private section", code.contains("app.grappin.adult") || code.contains("AdultPlayer"))
+        val root = if (File("src/main").isDirectory) "." else "app"
+        val core = if (File("src/main").isDirectory) "../core" else "core"
+        fun src(base: String, n: String): String = File(base, "src/main/java/app/grappin/player/$n").readText()
+        for ((base, n) in listOf(root to "SessionStore.kt", core to "SessionStore.kt", root to "PlayerController.kt")) {
+            val code = src(base, n).replace(Regex("""/\*[\s\S]*?\*/"""), "").replace(Regex("""(?m)^\s*//.*$"""), "")
+            assertFalse("$base/$n names the private section", code.contains("app.grappin.adult") || code.contains("AdultPlayer"))
         }
     }
 

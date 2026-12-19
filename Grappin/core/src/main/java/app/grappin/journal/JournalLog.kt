@@ -45,7 +45,7 @@ class JournalLog(
     }
 
     /** A line that is already made of safe parts and must not be changed (a crash entry built by [JournalCrash]). */
-    internal fun logRaw(level: JournalLevel, tag: JournalTag, message: String, detail: Map<String, String>): JournalEntry {
+    fun logRaw(level: JournalLevel, tag: JournalTag, message: String, detail: Map<String, String>): JournalEntry {
         val entry: JournalEntry
         synchronized(lock) {
             entry = JournalEntry(++seq, clock(), level, tag, message, detail)
@@ -98,7 +98,7 @@ class JournalLog(
         private const val MAX_VALUE = 40
         private const val MAX_FRAMES = 300
 
-        internal fun cleanDetail(detail: Map<String, String>): Map<String, String> {
+        fun cleanDetail(detail: Map<String, String>): Map<String, String> {
             if (detail.isEmpty()) return emptyMap()
             val out = LinkedHashMap<String, String>()
             for (k in JournalKeys.ALL) {

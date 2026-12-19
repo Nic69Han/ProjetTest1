@@ -1,49 +1,23 @@
 package app.grappin.discover
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.File
-import java.io.IOException
 import java.util.Locale
 
 /** What a [RadioCache] file holds and how old it is. */
 class CachedText(val text: String, val ageMs: Long)
 
-/** Small answers of the directory kept on the disk (the list of mirrors, countries, languages, tags, covers): one file each, written whole. Off the main thread. */
-class RadioCache(private val dir: File) {
-    suspend fun read(name: String, clock: () -> Long = System::currentTimeMillis): CachedText? = withContext(Dispatchers.IO) {
-        runCatching {
-            val f = File(dir, name)
-            if (f.isFile && f.length() in 1..MAX_BYTES) CachedText(f.readText(), (clock() - f.lastModified()).coerceAtLeast(0)) else null
-        }.getOrNull()
-    }
-
-    suspend fun write(name: String, text: String) = withContext(Dispatchers.IO) {
-        runCatching {
-            if (text.length > MAX_BYTES) return@runCatching
-            dir.mkdirs()
-            val tmp = File(dir, "$name.tmp")
-            tmp.writeText(text)
-            val f = File(dir, name)
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
-        }
-        Unit
-    }
-
-    companion object {
-        const val DAY_MS = 24 * 3_600_000L
-        const val WEEK_MS = 7 * DAY_MS
-        const val MAX_BYTES = 2L * 1024 * 1024
-    }
+/** How long the directory's small answers are kept. */
+object RadioCacheTimes {
+    const val DAY_MS = 24 * 3_600_000L
+    const val WEEK_MS = 7 * DAY_MS
 }
 
 /** The covers of the genre tiles, as a small JSON document {tag: [address or "", time]}: an empty address means "asked, no picture". Pure. */
 object RadioCovers {
     const val MAX = 300
-    const val TTL_MS = RadioCache.WEEK_MS
+    const val TTL_MS = RadioCacheTimes.WEEK_MS
 
     /** The address saved for [tag] (empty: none exists), or null when it was not asked or the answer is older than a week. */
     fun get(text: String?, tag: String, now: Long): String? {

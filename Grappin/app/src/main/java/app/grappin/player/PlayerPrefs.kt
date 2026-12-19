@@ -5,9 +5,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Equalizer state: [levelsMb] are band levels in millibels, one per band of the device (empty until first edited). */
-data class EqSettings(val enabled: Boolean = false, val preset: String = EqPresets.FLAT, val levelsMb: List<Int> = emptyList())
-
 /** Player preferences (Settings > Player and the choices made in the player itself). Kept apart from [app.grappin.data.AppSettings]. */
 data class PlayerPrefs(
     /** When the queue ends, go on with the rest of the library. */

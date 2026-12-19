@@ -6,6 +6,7 @@ import app.grappin.player.SavedKeep
 import app.grappin.player.SavedStream
 import app.grappin.player.MediaKind
 import app.grappin.player.QueueItem
+import app.grappin.player.PodcastEnclosureRegistry
 import app.grappin.player.SessionItems
 import app.grappin.player.SessionRules
 import app.grappin.player.StreamSpec
@@ -61,11 +62,11 @@ class FeedRulesTest {
         val url = "https://cdn.example.org/ep/restored-1.mp3"
         assertFalse(PodcastEnclosures.isRegistered(url.toHttpUrl()))
         val keep = SavedKeep("FILE", "Show", "ep.mp3", null, "audio/mpeg", null, "show-key", null, 0)
-        SessionItems.toQueueItem(SavedItem(7, "stream:$url", "Ep", "Show", false, null, SavedStream(url, true, false, keep)))
+        SessionItems.toQueueItem(SavedItem(7, "stream:$url", "Ep", "Show", false, null, SavedStream(url, true, false, keep)), PodcastEnclosureRegistry)
         assertTrue(PodcastEnclosures.isRegistered(url.toHttpUrl()))
         // A stream that is not a podcast is not registered.
         val other = "https://cdn.example.org/ep/other.mp3"
-        SessionItems.toQueueItem(SavedItem(8, "stream:$other", "T", "S", false, null, SavedStream(other, true, false, null)))
+        SessionItems.toQueueItem(SavedItem(8, "stream:$other", "T", "S", false, null, SavedStream(other, true, false, null)), PodcastEnclosureRegistry)
         assertFalse(PodcastEnclosures.isRegistered(other.toHttpUrl()))
     }
 

@@ -13,5 +13,5 @@ object ExplorerQuery {
     fun searchable(raw: String): Boolean = clean(raw).length >= MIN_LENGTH
 
     /** The same query spelled differently (case, accents, spacing): one request, not two. */
-    fun sameQuery(a: String, b: String): Boolean = app.grappin.player.Library.normalize(clean(a)) == app.grappin.player.Library.normalize(clean(b))
+    fun sameQuery(a: String, b: String): Boolean = app.grappin.util.SearchKey.normalize(clean(a)) == app.grappin.util.SearchKey.normalize(clean(b))
 }

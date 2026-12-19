@@ -1,6 +1,5 @@
 package app.grappin.player
 
-import app.grappin.data.FavoriteEntity
 import app.grappin.dupes.UrlNormalizer
 
 /**
@@ -91,7 +90,7 @@ object Favorites {
     fun settle(pending: Map<String, Boolean>, stored: Set<String>): Map<String, Boolean> = pending.filter { (k, on) -> (k in stored) != on }
 
     /** The references whose title was kept: (key of the reference, location of the file) to re-key. */
-    fun rekeyPairs(rows: List<FavoriteEntity>, fileByUrl: Map<String, String>): List<Pair<String, String>> {
+    fun rekeyPairs(rows: List<FavoriteRow>, fileByUrl: Map<String, String>): List<Pair<String, String>> {
         if (fileByUrl.isEmpty()) return emptyList()
         return rows.filter { StreamLocations.isStream(it.location) }.mapNotNull { r ->
             fileByUrl[UrlNormalizer.normalize(StreamLocations.urlOf(r.location))]?.let { r.location to it }
@@ -99,11 +98,11 @@ object Favorites {
     }
 
     /** The stored row of a streamed title. */
-    fun rowOf(ref: FavoriteRef, now: Long): FavoriteEntity =
-        FavoriteEntity(ref.key, now, ref.title, ref.subtitle.ifBlank { null }, ref.thumbnailUrl, if (ref.video) "VIDEO" else "AUDIO", ref.durationMs)
+    fun rowOf(ref: FavoriteRef, now: Long): FavoriteRow =
+        FavoriteRow(ref.key, now, ref.title, ref.subtitle.ifBlank { null }, ref.thumbnailUrl, if (ref.video) "VIDEO" else "AUDIO", ref.durationMs)
 
     /** The item the list draws for a streamed favourite: a cloud item (see [StreamingPlaylists.cloudItem]). */
-    fun cloudItem(row: FavoriteEntity): LibraryItem = StreamingPlaylists.cloudItem(
+    fun cloudItem(row: FavoriteRow): LibraryItem = StreamingPlaylists.cloudItem(
         StreamEntryMeta(row.location, row.title.orEmpty(), row.subtitle.orEmpty(), row.thumbnailUrl, row.durationMs),
     ).let { if (row.kind == "VIDEO") it.copy(kind = MediaKind.VIDEO) else it }
 
@@ -111,7 +110,7 @@ object Favorites {
      * Every favourite in stored order (newest first): a file as it is in the library (null when it is gone); a streamed reference as the file once it
      * is kept and still there, else as its cloud item.
      */
-    fun entries(all: List<LibraryItem>, rows: List<FavoriteEntity>, fileByUrl: Map<String, String> = emptyMap()): List<FavoriteEntry> {
+    fun entries(all: List<LibraryItem>, rows: List<FavoriteRow>, fileByUrl: Map<String, String> = emptyMap()): List<FavoriteEntry> {
         val byLoc = all.filter { it.available }.associateBy { it.location }
         val seen = HashSet<String>()
         return rows.mapNotNull { r ->

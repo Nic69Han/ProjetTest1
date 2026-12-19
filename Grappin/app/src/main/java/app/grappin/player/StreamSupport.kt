@@ -34,37 +34,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** The media is protected: it is never streamed (nor downloaded). */
-class ProtectedStreamException : Exception("protected media")
-
-/** What it takes to turn a streamed item into the normal download of that item (same tags, cover and format as the flow it came from). */
-data class KeepTemplate(
-    val dlKind: DownloadKind,
-    val packageName: String,
-    val fileName: String,
-    val ytdlpOptions: String? = null,
-    val headers: String? = null,
-    val mimeType: String? = null,
-    val thumbnailUrl: String? = null,
-    /** A podcast episode kept as a plain file: its "podcast:" key, so that the file is filed in Podcasts/<Show> (see [app.grappin.library.PodcastKeys]). */
-    val podcastKey: String? = null,
-    /** When the title was published, when the source said (see [app.grappin.data.DownloadEntity.publishedAt]); the kept file carries it. */
-    val publishedAt: Long? = null,
-    val publishedPrecision: Int = 0,
-)
-
-/** Where a stream item plays from. [direct] = the address is the media itself; else the engine finds the address. */
-data class StreamSpec(
-    val url: String,
-    val direct: Boolean,
-    val headers: Map<String, String> = emptyMap(),
-    /** An address already found while the link was being analysed (used while it is still fresh). */
-    val prefetched: ResolvedStream? = null,
-    val keep: KeepTemplate? = null,
-    /** A live stream (a radio): it has no end, is never cached, kept, counted as "played to the end" nor downloaded. */
-    val live: Boolean = false,
-)
-
 /** Finds (and remembers, until it expires) the address to play of a stream item. */
 class StreamResolver(
     private val fetch: suspend (url: String, audioOnly: Boolean) -> ResolvedStream,
@@ -137,7 +106,7 @@ class StreamKeeper(
             spec.url, item.title, item.subtitle, if (item.kind == MediaKind.VIDEO) "VIDEO" else "AUDIO", item.thumbnailUrl, now(),
             k.dlKind.name, k.packageName, k.fileName, k.ytdlpOptions ?: k.podcastKey, k.headers, k.mimeType,
         )
-        if (k.publishedPrecision != 0 && k.publishedAt != null) plays.setPublished(spec.url, k.publishedAt, k.publishedPrecision)
+        if (k.publishedPrecision != 0 && k.publishedAt != null) plays.setPublished(spec.url, requireNotNull(k.publishedAt), k.publishedPrecision)
         plays.purge(now() - PURGE_AFTER_MS)
     }
 

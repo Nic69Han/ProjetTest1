@@ -2,6 +2,7 @@ package app.grappin
 
 import app.grappin.data.FavoriteEntity
 import app.grappin.player.Favorites
+import app.grappin.player.toRow
 import app.grappin.tempspace.KeepResult
 import app.grappin.tempspace.TempBook
 import app.grappin.tempspace.TempBookKeeper
@@ -190,7 +191,7 @@ class TempSpaceTest {
         val epub = "https://archive.org/download/abc/abc.epub"
         val files = Favorites.fileByUrl(listOf(epub to "content://media/books/abc.epub"))
         val key = Favorites.streamKey(epub)
-        assertEquals(listOf(key to "content://media/books/abc.epub"), Favorites.rekeyPairs(listOf(FavoriteEntity(key, 1, "Title abc", "Author", null, "AUDIO", 0)), files))
+        assertEquals(listOf(key to "content://media/books/abc.epub"), Favorites.rekeyPairs(listOf(FavoriteEntity(key, 1, "Title abc", "Author", null, "AUDIO", 0).toRow()), files))
         assertEquals(setOf(key, "content://media/books/abc.epub"), Favorites.visibleKeys(setOf(key), files))
     }
 

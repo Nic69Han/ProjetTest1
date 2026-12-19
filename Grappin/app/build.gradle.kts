@@ -288,6 +288,11 @@ val exportLogo by tasks.registering(Copy::class) {
 tasks.matching { it.name == "recordPaparazziDebug" }.configureEach { finalizedBy(exportLogo) }
 tasks.matching { it.name == "recordPaparazziDebug" }.configureEach { finalizedBy(exportMarketingScreens) }
 
+// :core is built without the Compose compiler: its immutable value classes read by the screens are declared stable here.
+composeCompiler {
+    stabilityConfigurationFile.set(layout.projectDirectory.file("compose_stability.conf"))
+}
+
 dependencies {
     implementation(project(":core"))
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")

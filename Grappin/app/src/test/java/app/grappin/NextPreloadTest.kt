@@ -6,6 +6,7 @@ import app.grappin.player.MediaPreloader
 import app.grappin.player.PlayerMediaItems
 import app.grappin.player.PreloadOutcome
 import app.grappin.player.PreloadPolicy
+import app.grappin.player.queueKey
 import app.grappin.player.PreloadTarget
 import app.grappin.player.QueueItem
 import app.grappin.player.ResolvedStream
@@ -35,6 +36,11 @@ class NextPreloadTest {
     private fun target(key: String, kind: MediaKind = MediaKind.AUDIO) = PreloadPolicy.targetOf(item("https://x/$key", kind), key)!!
 
     // ---- when
+    @Test fun theRepeatModesOfThePolicyAreThoseOfTheMediaPlayer() {
+        assertEquals(Player.REPEAT_MODE_ONE, PreloadPolicy.REPEAT_MODE_ONE)
+        assertEquals(Player.REPEAT_MODE_ALL, PreloadPolicy.REPEAT_MODE_ALL)
+    }
+
     @Test fun dueAtOnceWhenTheLengthIsUnknownOrShort() {
         assertTrue(PreloadPolicy.due(-1, 0))
         assertTrue(PreloadPolicy.due(0, 0))

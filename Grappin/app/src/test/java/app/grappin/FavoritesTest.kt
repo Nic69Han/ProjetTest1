@@ -8,6 +8,7 @@ import app.grappin.explorer.ExplorerSource
 import app.grappin.explorer.ResultType
 import app.grappin.player.FavoriteRef
 import app.grappin.player.Favorites
+import app.grappin.player.toRow
 import app.grappin.player.LibraryItem
 import app.grappin.player.MediaKind
 import app.grappin.player.PlaySource
@@ -115,27 +116,27 @@ class FavoritesTest {
 
     @Test fun rekeyPointsAReferenceAtItsFile() {
         val rows = listOf(FavoriteEntity(Favorites.streamKey(yt), 5, "T", "A"), FavoriteEntity("content://x", 4), FavoriteEntity("stream:https://a.b/c", 3, "U"))
-        val pairs = Favorites.rekeyPairs(rows, Favorites.fileByUrl(listOf(ytShort to file)))
+        val pairs = Favorites.rekeyPairs(rows.map { it.toRow() }, Favorites.fileByUrl(listOf(ytShort to file)))
         assertEquals(listOf(Favorites.streamKey(yt) to file), pairs)
-        assertTrue(Favorites.rekeyPairs(rows, emptyMap()).isEmpty())
+        assertTrue(Favorites.rekeyPairs(rows.map { it.toRow() }, emptyMap()).isEmpty())
     }
 
     // ---- the list
 
     @Test fun theListShowsACloudEntryUntilItIsKeptThenTheFile() {
         val rows = listOf(FavoriteEntity(Favorites.streamKey(yt), 5, "Song", "Band", "https://i/c.jpg", "AUDIO", 61_000), FavoriteEntity("content://gone", 4))
-        val cloud = Favorites.entries(listOf(item(file)), rows)
+        val cloud = Favorites.entries(listOf(item(file)), rows.map { it.toRow() })
         assertEquals(2, cloud.size)
         assertEquals(Favorites.streamKey(yt), cloud[0].location)
         assertEquals("Song", cloud[0].item!!.title); assertEquals("Band", cloud[0].item!!.subtitle); assertEquals(61_000, cloud[0].item!!.durationMs)
         assertNull(cloud[1].item) // a deleted file stays dimmed and removable
-        val kept = Favorites.entries(listOf(item(file, "Song")), rows, Favorites.fileByUrl(listOf(yt to file)))
+        val kept = Favorites.entries(listOf(item(file, "Song")), rows.map { it.toRow() }, Favorites.fileByUrl(listOf(yt to file)))
         assertEquals(file, kept[0].location); assertEquals("Song", kept[0].item!!.title)
     }
 
     @Test fun aFileFavouritedAndItsReferenceAreOneEntry() {
         val rows = listOf(FavoriteEntity(file, 9), FavoriteEntity(Favorites.streamKey(yt), 5, "Song"))
-        val l = Favorites.entries(listOf(item(file)), rows, Favorites.fileByUrl(listOf(yt to file)))
+        val l = Favorites.entries(listOf(item(file)), rows.map { it.toRow() }, Favorites.fileByUrl(listOf(yt to file)))
         assertEquals(listOf(file), l.map { it.location })
     }
 
