@@ -4,13 +4,7 @@ import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.Response
 import java.io.IOException
-import java.io.InterruptedIOException
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.SocketException
-import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLException
 
 /**
  * Writes the network failures of the app's shared clients to the journal: the domain name, a short code, the HTTP status and the duration.
@@ -48,14 +42,7 @@ class JournalNetListener(private val log: JournalLog = Journal.log, private val 
     companion object {
         const val SLOW_MS = 6_000L
 
-        fun codeOf(e: Throwable): String = when {
-            e is java.net.SocketTimeoutException || e is InterruptedIOException -> "ERR_TIMEOUT"
-            e is UnknownHostException -> "ERR_DNS"
-            e is ConnectException || e is NoRouteToHostException -> "ERR_CONNECT"
-            e is SSLException -> "ERR_TLS"
-            e is SocketException -> "ERR_RESET"
-            else -> "ERR_IO"
-        }
+        fun codeOf(e: Throwable): String = app.grappin.util.NetErrorCode.of(e)
 
         fun messageOf(code: String): String = when (code) {
             "ERR_TIMEOUT" -> "Timeout"

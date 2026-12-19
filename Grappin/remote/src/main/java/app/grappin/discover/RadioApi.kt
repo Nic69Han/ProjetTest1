@@ -79,7 +79,7 @@ class RadioApi(
     private val breaker: MirrorBreaker = MirrorBreaker(clock),
     /** The tags bundled with the app (a JSON array of names): the genres are there offline and at the first launch. */
     private val bundledTags: suspend () -> String = { "[]" },
-) {
+) : RadioDirectoryPort {
     @Volatile private var servers: List<String>? = null
     private val pages = object : LinkedHashMap<String, Pair<Long, List<RadioStation>>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, List<RadioStation>>>?) = size > MAX_PAGES
@@ -132,7 +132,7 @@ class RadioApi(
     }
 
     /** The stations of [q]. The first page of a list is served from memory for 15 minutes, and stale when no mirror answers. */
-    suspend fun stations(q: RadioQuery): List<RadioStation> {
+    override suspend fun stations(q: RadioQuery): List<RadioStation> {
         val key = if (q.offset == 0) RadioUrls.search("key.invalid", q) else null
         val now = clock()
         if (key != null) synchronized(pages) { pages[key] }?.let { (t, rows) -> if (now - t < PAGE_TTL_MS) return rows }
@@ -159,21 +159,21 @@ class RadioApi(
     }
 
     /** The countries with their number of stations (kept 7 days). */
-    suspend fun countries(): List<RadioCountry> = kept(COUNTRIES, RadioCache.WEEK_MS, RadioCatalogParser::countries, RadioUrls::countries)
+    override suspend fun countries(): List<RadioCountry> = kept(COUNTRIES, RadioCache.WEEK_MS, RadioCatalogParser::countries, RadioUrls::countries)
 
     /** The languages (kept 7 days). */
-    suspend fun languages(): List<RadioLanguage> = kept(LANGUAGES, RadioCache.WEEK_MS, RadioCatalogParser::languages, RadioUrls::languages, 2L * 1024 * 1024)
+    override suspend fun languages(): List<RadioLanguage> = kept(LANGUAGES, RadioCache.WEEK_MS, RadioCatalogParser::languages, RadioUrls::languages, 2L * 1024 * 1024)
 
     /** The genres: the biggest tags (kept 7 days); the bundled list when there is no network and nothing saved. Never empty. */
-    suspend fun tags(): List<RadioTag> {
-        val live = try { RadioTags.catalogue(kept(TAGS, RadioCache.WEEK_MS, RadioCatalogParser::tags, { RadioUrls.tags(it) })) } catch (e: IOException) { emptyList() }
-        return live.ifEmpty { RadioTags.fallback(runCatching { bundledTags() }.getOrDefault("[]")) }
+    override suspend fun tags(): List<RadioTag> {
+        val live = try { RadioTagRules.catalogue(kept(TAGS, RadioCache.WEEK_MS, RadioCatalogParser::tags, { RadioUrls.tags(it) })) } catch (e: IOException) { emptyList() }
+        return live.ifEmpty { RadioTagRules.fallback(runCatching { bundledTags() }.getOrDefault("[]")) }
     }
 
     private val coverLock = kotlinx.coroutines.sync.Mutex()
 
     /** The picture of a station of [tag]: the logo of its most listened station that has one (null when none). Asked once per tag, kept 7 days. */
-    suspend fun cover(tag: String): String? {
+    override suspend fun cover(tag: String): String? {
         cache?.read(COVERS, clock)?.let { c -> RadioCovers.get(c.text, tag, clock())?.let { return it.ifEmpty { null } } }
         val url = viaMirrors({ RadioUrls.byTag(it, tag, 3) }, 512L * 1024) { RadioBrowserParser.stations(it).firstNotNullOfOrNull { s -> s.favicon } }
         if (cache != null) coverLock.withLock { cache.write(COVERS, RadioCovers.put(cache.read(COVERS, clock)?.text, tag, url.orEmpty(), clock())) }
@@ -181,7 +181,7 @@ class RadioApi(
     }
 
     /** The address to play: the station's own when it is a stream, the first address of its playlist file otherwise. Null when there is none. */
-    suspend fun playableUrl(s: RadioStation): String? {
+    override suspend fun playableUrl(s: RadioStation): String? {
         val first = s.streamUrl.ifBlank { s.rawUrl }
         // The directory's addresses are anyone's: never one inside the phone's network (or with a login in it).
         if (!RadioStreams.isPlayable(first)) return null
@@ -223,10 +223,10 @@ class RadioFavoritesStore(private val file: File) {
         fun toggle(list: List<RadioStation>, station: RadioStation): List<RadioStation> =
             if (list.any { it.id == station.id }) list.filter { it.id != station.id } else listOf(station) + list
 
-        internal fun toJson(s: RadioStation) = JSONObject().put("id", s.id).put("name", s.name).put("url", s.streamUrl).put("raw", s.rawUrl).put("home", s.homepage)
+        fun toJson(s: RadioStation) = JSONObject().put("id", s.id).put("name", s.name).put("url", s.streamUrl).put("raw", s.rawUrl).put("home", s.homepage)
             .put("fav", s.favicon).put("tags", JSONArray(s.tags)).put("country", s.country).put("cc", s.countryCode).put("codec", s.codec).put("br", s.bitrate).put("hls", s.hls)
 
-        internal fun fromJson(o: JSONObject): RadioStation? {
+        fun fromJson(o: JSONObject): RadioStation? {
             val id = o.optString("id").ifEmpty { return null }
             val url = o.optString("url").ifEmpty { return null }
             return RadioStation(

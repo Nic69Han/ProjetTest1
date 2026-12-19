@@ -50,7 +50,7 @@ class OkHttpStreamFetcher(
             throw e
         } catch (e: IOException) {
             // Too large an answer included: told as a network problem, never read whole.
-            throw StreamReadException(StreamReadException.Reason.NETWORK, e.message ?: e.javaClass.simpleName, app.grappin.journal.JournalNetListener.codeOf(e))
+            throw StreamReadException(StreamReadException.Reason.NETWORK, e.message ?: e.javaClass.simpleName, app.grappin.util.NetErrorCode.of(e))
         } catch (e: IllegalArgumentException) {
             throw StreamReadException(StreamReadException.Reason.UNREADABLE, e.message ?: "bad address", "ERR_ADDRESS")
         }
@@ -83,14 +83,14 @@ class OkHttpStreamFetcher(
         private const val MAX_HOPS = 5
 
         /** Hosts a short link may redirect through: the services' own, plus the redirect host Spotify's short links use. */
-        internal fun isAllowedRedirectHost(host: String): Boolean =
+        fun isAllowedRedirectHost(host: String): Boolean =
             StreamProviders.forHost(host) != null || host.lowercase() == "spotify.app.link"
 
         /**
          * False when a request to one of the services' hosts ([asked]) ended, after OkHttp's redirects, on another host or on http from https.
          * Requests to any other host (podcast feeds) are not concerned.
          */
-        internal fun staysOnService(asked: String, ended: okhttp3.HttpUrl): Boolean {
+        fun staysOnService(asked: String, ended: okhttp3.HttpUrl): Boolean {
             val a = asked.toHttpUrlOrNull() ?: return true
             if (!isAllowedRedirectHost(a.host)) return true
             return isAllowedRedirectHost(ended.host) && (ended.isHttps || !a.isHttps)
@@ -99,7 +99,7 @@ class OkHttpStreamFetcher(
         private const val PAGE_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.5"
 
         /** A web page of one of the services (not its API): the only requests that get the browser-like headers. */
-        internal fun isServicePage(url: String): Boolean {
+        fun isServicePage(url: String): Boolean {
             val host = url.toHttpUrlOrNull()?.host?.lowercase() ?: return false
             return !host.startsWith("api.") && isAllowedRedirectHost(host)
         }
@@ -108,7 +108,7 @@ class OkHttpStreamFetcher(
          * The phone's language first, English as the fallback ("fr-FR,fr;q=0.9,en;q=0.8"). Only the language, script and region, as a browser
          * sends them: never the Unicode extensions of the phone's regional preferences ("-u-fw-mon-mu-celsius").
          */
-        internal fun acceptLanguage(locale: java.util.Locale = java.util.Locale.getDefault()): String {
+        fun acceptLanguage(locale: java.util.Locale = java.util.Locale.getDefault()): String {
             val lang = locale.language.takeIf { it.isNotEmpty() && it != "und" && it.all { c -> c in 'a'..'z' } } ?: return "en-US,en;q=0.8"
             val plain = runCatching { java.util.Locale.Builder().setLanguage(lang).setScript(locale.script).setRegion(locale.country).build() }
                 .getOrElse { java.util.Locale.Builder().setLanguage(lang).build() }

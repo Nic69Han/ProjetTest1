@@ -14,7 +14,7 @@ class CoreBoundaryTest {
         /** Adapter libraries `:core` may never use, whatever the symbol. */
         val FORBIDDEN_LIBRARIES = listOf(
             "androidx.room", "androidx.work", "androidx.compose", "androidx.appcompat", "androidx.media3",
-            "com.yausername", "youtubedl", "okhttp3", "coil",
+            "com.yausername", "youtubedl", "okhttp3", "coil", "org.schabi",
         )
 
         /**
@@ -34,7 +34,7 @@ class CoreBoundaryTest {
         private val QUALIFIED_NAME = Regex("(?<![\\w.])(?:" + FORBIDDEN_IMPORTS.joinToString("|") { Regex.escape(it) } + ")(?:\\.\\w+)+")
 
         private val DECLARATION = Regex(
-            "^(?:(?:public|internal|private|protected|open|abstract|sealed|final|data|enum|annotation|value|inline|const|expect|actual|fun)\\s+)*" +
+            "^(?:(?:public|internal|private|protected|open|abstract|sealed|final|data|enum|annotation|value|inline|const|expect|actual|suspend|fun)\\s+)*" +
                 "(class|object|interface|typealias|fun|val|var)\\s+(?:<[^>]*>\\s*)?(?:[\\w.<>?, ]+\\.)?([A-Za-z_]\\w*)",
         )
 

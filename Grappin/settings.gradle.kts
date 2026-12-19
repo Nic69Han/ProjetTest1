@@ -21,3 +21,4 @@ rootProject.name = "Grappin"
 include(":app")
 include(":core")
 include(":player")
+include(":remote")

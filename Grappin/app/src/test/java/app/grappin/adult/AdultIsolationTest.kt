@@ -365,7 +365,7 @@ class AdultIsolationTest {
         val adultDir = File(main(), "java/app/grappin/adult").canonicalFile
         val root = File(repo(), "..").canonicalFile
         val files = textFiles(main()) { it.canonicalFile.startsWith(adultDir) } +
-            textFiles(File(repo(), "core/src/main")) { false } + textFiles(File(repo(), "player/src/main")) { false } +
+            textFiles(File(repo(), "core/src/main")) { false } + textFiles(File(repo(), "player/src/main")) { false } + textFiles(File(repo(), "remote/src/main")) { false } +
             listOf(File(appDir(), "proguard-rules.pro"), File(appDir(), "build.gradle.kts"), File(root, "README.md")).filter { it.isFile } +
             textFiles(File(repo(), "release-notes")) { false } + listOf("README.md", "CHANGELOG.md", "RELEASING.md", "TESTING.md").map { File(repo(), it) }.filter { it.isFile } +
             File(root, ".github").takeIf { it.isDirectory }?.let { textFiles(it) { false } }.orEmpty()

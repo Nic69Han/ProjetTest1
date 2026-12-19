@@ -79,6 +79,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import app.grappin.engine.newpipe.NewPipeHolder
+import app.grappin.journal.JournalEvents
 import app.grappin.journal.JournalCrash
 import app.grappin.journal.JournalNetListener
 import app.grappin.lyrics.LyricsService
@@ -127,6 +128,7 @@ class AppContainer(private val app: Application) {
     /** NewPipeExtractor for fast search and stream addresses (its HTTP layer is the cookie-free client). */
     init {
         // The language and country of the app's content (see ContentLocale), read at every call: a change of language in Settings reaches the extractor at once.
+        NewPipeHolder.debug = BuildConfig.DEBUG
         NewPipeHolder.install(plainClient) { ContentLocales.current(app) }
     }
     val fileStore = FileStore(app)
@@ -159,7 +161,11 @@ class AppContainer(private val app: Application) {
     val tempBooks = TempBooks(
         app, plainClient, db.downloadDao(), db.bookDao(), fileStore, { playerPrefs.current.streamCacheMb }, { settings.current.keepFreeBytes }, { spaceProbe.freeBytes() }, { engine.kick() },
     )
-    val streamResolver = StreamResolver({ url, audioOnly -> ytdlp.fetchStream(url, audioOnly) })
+    val streamResolver = StreamResolver(
+        { url, audioOnly -> ytdlp.fetchStream(url, audioOnly) },
+        fast = { NewPipeHolder.current }, breaker = NewPipeHolder.breaker, log = NewPipeHolder::log,
+        notFound = JournalEvents::streamNotFound,
+    )
     /** The network source of streamed items: the player's service reads through it, and so does the preloading (same headers, same cache keys). */
     @OptIn(androidx.media3.common.util.UnstableApi::class)
     val streamUpstream: androidx.media3.datasource.DataSource.Factory by lazy { StreamUpstream.create(plainClient) }

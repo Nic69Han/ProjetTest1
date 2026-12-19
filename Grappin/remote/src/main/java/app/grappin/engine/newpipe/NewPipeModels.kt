@@ -1,5 +1,7 @@
 package app.grappin.engine.newpipe
 
+import app.grappin.player.ResolvedStream
+import app.grappin.streaming.FastStreamSource
 import app.grappin.streaming.SearchSource
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
@@ -36,7 +38,15 @@ class NpPage<T>(val items: List<T>, val next: Any? = null)
  * without network). Blocking work is the implementation's business: it moves to the IO dispatcher itself. Any exception means "this
  * engine could not answer": the callers fall back to yt-dlp.
  */
-interface NewPipeGateway {
+interface NewPipeGateway : FastStreamSource {
+    /** The extractor serves the pages of the sites it knows (see [NewPipeUrls]). */
+    override fun supports(url: String): Boolean = NewPipeUrls.serviceOf(url) != null
+
+    /** The streams of the page ([streams]), reduced by [NewPipeStreamPick] to the one to play: protected media comes back flagged, with no address. */
+    override suspend fun resolve(url: String, audioOnly: Boolean, now: () -> Long): ResolvedStream? =
+        NewPipeStreamPick.pick(streams(url), audioOnly, now(), NewPipeStreamPick::youtubeAgent)
+
+
     suspend fun search(source: SearchSource, query: String, limit: Int): List<StreamInfoItem>
 
     /** The playlists (YouTube) / sets (SoundCloud) a search finds; empty by default (a gateway that does not search lists). */

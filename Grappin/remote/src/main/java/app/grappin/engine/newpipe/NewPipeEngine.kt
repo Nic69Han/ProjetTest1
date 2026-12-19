@@ -1,7 +1,6 @@
 package app.grappin.engine.newpipe
 
 import android.util.Log
-import app.grappin.BuildConfig
 import app.grappin.i18n.ContentLocale
 import app.grappin.streaming.SearchSource
 import kotlinx.coroutines.Dispatchers
@@ -158,7 +157,7 @@ class NewPipeEngine(client: OkHttpClient, setup: NewPipeSetup = RealNewPipeSetup
 
     /** Debug builds only: how long a call took (the point of this engine is speed). */
     private inline fun <T> timed(what: String, block: () -> T): T {
-        if (!BuildConfig.DEBUG) return block()
+        if (!NewPipeHolder.debug) return block()
         val t0 = System.nanoTime()
         return try { block() } finally { runCatching { Log.d(TAG, "$what: ${(System.nanoTime() - t0) / 1_000_000} ms") } }
     }
@@ -174,6 +173,9 @@ object NewPipeHolder {
     @Volatile var current: NewPipeGateway? = null
         private set
 
+    /** Debug builds only (set once by the app before [install]): the timings and the fallbacks are written to the system log. Never an address or a title. */
+    @Volatile var debug: Boolean = false
+
     /** Shared by search and stream resolution: one site change must pause both. */
     val breaker = NewPipeBreaker()
 
@@ -181,6 +183,6 @@ object NewPipeHolder {
     fun installForTest(g: NewPipeGateway?) { current = g }
 
     fun log(message: String) {
-        if (BuildConfig.DEBUG) Log.d(NewPipeEngine.TAG, message)
+        if (debug) Log.d(NewPipeEngine.TAG, message)
     }
 }

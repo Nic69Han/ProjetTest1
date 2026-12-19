@@ -296,6 +296,7 @@ composeCompiler {
 dependencies {
     implementation(project(":core"))
     implementation(project(":player"))
+    implementation(project(":remote"))
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
