@@ -166,8 +166,8 @@ class StreamPickRankedTest {
     /** The cookies of a stream are read by the section's own player only: the shared player never puts them on a request. */
     @Test fun only_the_section_reads_the_cookies_of_a_stream() {
         val appDir = File("src/main").let { if (it.isDirectory) File(".") else File("app") }
-        // The app and the core (where the stream types live now) are both read.
-        val roots = listOf(File(appDir, "src/main/java/app/grappin"), File(appDir, "../core/src/main/java/app/grappin"))
+        // The app, the core (where the stream types live now) and the player module are all read.
+        val roots = listOf(File(appDir, "src/main/java/app/grappin"), File(appDir, "../core/src/main/java/app/grappin"), File(appDir, "../player/src/main/java/app/grappin"))
         assertTrue(roots.all { it.isDirectory })
         val readers = roots.flatMap { java ->
             java.walkTopDown().filter { it.isFile && it.extension == "kt" }

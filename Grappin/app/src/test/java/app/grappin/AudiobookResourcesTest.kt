@@ -99,7 +99,8 @@ class AudiobookResourcesTest {
 
     @Test fun nothingIsCountedAndTheirSectionIsNeverTouched() {
         val dirs = listOf("audiobooks", "tempspace").map { File(root, "java/app/grappin/$it") } +
-            File(root, "../../../core/src/main/java/app/grappin/audiobooks").also { assertTrue(it.isDirectory) }
+            File(root, "../../../core/src/main/java/app/grappin/audiobooks").also { assertTrue(it.isDirectory) } +
+            File(root, "../../../player/src/main/java/app/grappin/audiobooks").also { assertTrue(it.isDirectory) }
         val files = dirs.flatMap { it.walkTopDown().filter { f -> f.extension == "kt" }.toList() } + uiFiles +
             listOf("ui/AudiobookController.kt", "ui/TempSpaceController.kt").map { File(root, "java/app/grappin/$it") }
         assertTrue(files.size >= 12)
