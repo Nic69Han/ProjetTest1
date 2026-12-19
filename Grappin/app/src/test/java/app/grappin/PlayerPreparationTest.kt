@@ -37,7 +37,7 @@ class PlayerPreparationTest {
 
     @Test fun theNoticesAreExactlyTheOnesThePlayerSideEmits() {
         val base = if (File("src/main").isDirectory) "." else "app"
-        val player = File(base, "src/main/java/app/grappin/player/PlayerController.kt").readText()
+        val player = File(base, "../player/src/main/java/app/grappin/player/PlayerController.kt").readText()
         val controller = File(base, "../core/src/main/java/app/grappin/player/StreamController.kt").readText()
         val used = Regex("""StreamNotice\.(\w+)""").findAll(player + controller).map { it.groupValues[1] }.toSet()
         assertEquals(StreamNotice.entries.map { it.name }.toSet(), used)

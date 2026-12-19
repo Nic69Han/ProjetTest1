@@ -131,8 +131,9 @@ class SessionStoreTest {
     @Test fun theSessionCodeNeverNamesThePrivateSection() {
         val root = if (File("src/main").isDirectory) "." else "app"
         val core = if (File("src/main").isDirectory) "../core" else "core"
+        val player = if (File("src/main").isDirectory) "../player" else "player"
         fun src(base: String, n: String): String = File(base, "src/main/java/app/grappin/player/$n").readText()
-        for ((base, n) in listOf(root to "SessionStore.kt", core to "SessionStore.kt", root to "PlayerController.kt")) {
+        for ((base, n) in listOf(root to "SessionStore.kt", core to "SessionStore.kt", player to "PlayerController.kt")) {
             val code = src(base, n).replace(Regex("""/\*[\s\S]*?\*/"""), "").replace(Regex("""(?m)^\s*//.*$"""), "")
             assertFalse("$base/$n names the private section", code.contains("app.grappin.adult") || code.contains("AdultPlayer"))
         }
@@ -144,7 +145,7 @@ class SessionStoreTest {
         assertTrue(page.contains("vm.forgetPlaybackSession()"))
         val vm = File(base, "src/main/java/app/grappin/ui/MainViewModel.kt").readText()
         assertTrue(vm.contains("fun forgetPlaybackSession()"))
-        val pc = File(base, "src/main/java/app/grappin/player/PlayerController.kt").readText()
+        val pc = File(base, "../player/src/main/java/app/grappin/player/PlayerController.kt").readText()
         assertTrue(pc.contains("fun stop()") && pc.contains("forgetSession()"))
     }
 
@@ -162,7 +163,7 @@ class SessionStoreTest {
         val base = if (File("src/main").isDirectory) "." else "app"
         val feed = File(base, "src/main/java/app/grappin/ui/FeedController.kt").readText()
         assertTrue(feed.contains("keepSession = false"))
-        val pc = File(base, "src/main/java/app/grappin/player/PlayerController.kt").readText()
+        val pc = File(base, "../player/src/main/java/app/grappin/player/PlayerController.kt").readText()
         assertTrue(pc.contains("sessionStore == null || sessionPaused"))
     }
 }

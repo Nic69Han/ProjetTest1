@@ -131,10 +131,10 @@ class PlayerBoundaryTest {
 
     private fun appMain(): File {
         val here = File("src/main")
-        return if (File(here, "java/app/grappin/player/PlayerController.kt").isFile) here else File("app/src/main")
+        return if (File(here, "java/app/grappin/GrappinApp.kt").isFile) here else File("app/src/main")
     }
 
-    private val controllerFile get() = File(appMain(), "java/app/grappin/player/PlayerController.kt")
+    private val controllerFile get() = File(main("player"), "java/app/grappin/player/PlayerController.kt")
 
     /** The code of [source] with its comments and its text literals taken out. */
     private fun code(source: String): String =
